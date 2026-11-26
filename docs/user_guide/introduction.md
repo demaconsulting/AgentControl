@@ -393,8 +393,14 @@ in, and then by its own repo payments-api](images/nested-groups.png)
   becomes the **last subgroup** of the one you choose, with its repos and subgroups. For a group that is inside another
   group the submenu starts with **Move to top level**, which makes it a top-level group again (the last one). This does
   the same as dragging and needs no dragging. The group itself, the groups inside it and the group it is already inside
-  are not listed; the item is disabled, with a tooltip that says why, while the filter has text and for a top-level
-  group that has no other group to go into.
+  are not listed; the item is disabled, with a tooltip that says why, only while the filter has text.
+- **Put a group inside a new group.** The last entry of the **Move into group** submenu is **New group...**, which is
+  always there, also when the group has no other group to go into. Choose it and type a name: the prompt checks the name
+  as you type like the **New subgroup...** prompt does, and refuses the name of **any** existing group (letter case
+  ignored). The new group is created **in the place of the group** - inside the same parent group, or at the top level
+  for a top-level group, and at the same position among its neighbors - and the group, with its repos and subgroups,
+  is put inside it. To wrap several groups in one, choose **New group...** for the first, and then, for each other
+  group, **Move into group** and the new group. Cancel changes nothing.
 - **Move up and Move down** move a group one place among the groups of its own level. They are disabled at the ends
   of the level, and while the filter has text.
 - **Rename** keeps a group's place in the tree, its color, and everything inside it.

@@ -4794,11 +4794,6 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
         "shown, so the groups cannot be rearranged.";
 
     /// <summary>
-    ///     The explanation shown when a top-level group has no other group it could be moved into.
-    /// </summary>
-    public const string GroupMoveIntoNoTargetMessage = "There is no other group this group can be moved into.";
-
-    /// <summary>
     ///     Gets the groups a group can be moved into from its header's menu, in the order the list shows
     ///     them (each group followed by its subgroups).
     /// </summary>
@@ -4846,8 +4841,8 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     /// </summary>
     /// <remarks>
     ///     The wording is what the menu shows as the tooltip of the disabled item. The choices are available
-    ///     when the filter has no text and the group can go into at least one group, or is inside a group and
-    ///     so can go to the top level.
+    ///     whenever the filter has no text and the group exists, because "New group..." is always a place the
+    ///     group can go (see <see cref="MoveGroupIntoNewGroup"/>), also when no other group is a target.
     /// </remarks>
     /// <param name="groupName">The group's name; letter case is ignored.</param>
     /// <returns>The reason, or <see langword="null"/> when the group can be moved somewhere.</returns>
@@ -4871,9 +4866,7 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
             return "This group is no longer in the list.";
         }
 
-        return tree.GetParent(groupName) is null && GetMoveIntoTargets(tree, groupName).Count == 0
-            ? GroupMoveIntoNoTargetMessage
-            : null;
+        return null;
     }
 
     /// <summary>
@@ -4916,6 +4909,65 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
         var last = tree.GetChildren(parent).LastOrDefault(child => !RepoGroupName.Comparer.Equals(child, group));
         return PlaceGroup(plan, group, parent, last, insertBefore: false);
+    }
+
+    /// <summary>
+    ///     Creates a new group in the place of a group and moves the group into it, from the group header's
+    ///     menu - the way to wrap a group in a group of its own without dragging.
+    /// </summary>
+    /// <remarks>
+    ///     The new group is created inside the group's parent (at the top level for a top-level group) and
+    ///     at the group's displayed position among its siblings; the group, with its repos and subgroups,
+    ///     becomes the only subgroup of the new group. The hierarchy and the order are stored in one save.
+    ///     Collapsed states are not touched, so a collapsed group stays collapsed. Group names are unique
+    ///     across the whole tree, so a name that any group already has (also Favorites and Ungrouped, and
+    ///     whatever the letter case) is refused. Nothing changes (and nothing is saved) when the filter has
+    ///     text, the group does not exist or the name cannot be used.
+    /// </remarks>
+    /// <param name="groupName">The group's name; letter case is ignored. It must exist.</param>
+    /// <param name="newGroupName">The new group's name. It must be valid (see
+    ///     <see cref="RepoGroupName.Validate"/>) and must not be any existing group's name.</param>
+    /// <returns><see langword="true"/> when the new group was created and the group moved into it;
+    ///     <see langword="false"/> otherwise, in which case nothing changed.</returns>
+    public bool MoveGroupIntoNewGroup(string groupName, string newGroupName)
+    {
+        ArgumentNullException.ThrowIfNull(groupName);
+
+        if (!IsReorderEnabled)
+        {
+            return false;
+        }
+
+        var plan = BuildGroupPlan();
+        var tree = plan.Tree;
+        var group = tree.GetName(groupName);
+        var created = RepoGroupName.Normalize(newGroupName);
+        if (group is null ||
+            created is null ||
+            RepoGroupName.Validate(created) != RepoGroupNameProblem.None ||
+            tree.Contains(created))
+        {
+            return false;
+        }
+
+        // The new group takes the place of the group in the hierarchy, and the group goes inside it; the
+        // new group's ancestors are registered already because the group has a parent that is
+        var parents = tree.GetStoredParents();
+        parents[created] = tree.GetParent(group) ?? string.Empty;
+        parents[group] = created;
+
+        // The whole order is stored, with the new group right before the group so it takes the group's
+        // displayed place among its siblings
+        var order = RepoGroupHierarchy.ArrangeGroups(tree.Groups, _settings.GroupOrder).ToList();
+        order.Insert(order.FindIndex(name => RepoGroupName.Comparer.Equals(name, group)), created);
+
+        CommitSettingsChange(settings =>
+        {
+            settings.GroupParents = parents;
+            settings.GroupOrder = [.. order];
+        });
+        UpdateDisplayedRepoCards();
+        return true;
     }
 
     /// <summary>

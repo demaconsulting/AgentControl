@@ -1313,10 +1313,19 @@ name. The requirements are split by behavior; each is covered by the tests that 
   Client) starts with "Move to top level" and lists the groups Project and Home - not Alpha, not Client, which is its
   parent (replaced by "Move to top level") - with the path as the tooltip; choosing Home puts Alpha inside Home (its
   header says `inside Home`, the settings hold the parent). `MainWindow_HeaderMenu_MoveInto_NestedGroupOffersTopLevel`:
-  the item of Client, which has nowhere to go (everything else is inside it), is disabled with that reason as its
-  tooltip and no entries; choosing "Move to top level" for Alpha makes it a top-level group again; while the filter has
-  text the item is   disabled and its tooltip says to clear the filter. The menu holds the item after Move down
+  the item of Client, which has no group to go into (everything else is inside it), is enabled and its submenu holds
+  only "New group..."; choosing "Move to top level" for Alpha makes it a top-level group again; while the filter has
+  text the item is disabled and its tooltip says to clear the filter. The menu holds the item after Move down
   (`MainWindow_HeaderMenu_AddRepositoryIsFirstItemBeforeSeparator`).
+- `AgentControl-LauncherUI-GroupMoveIntoNewGroup` (wrapping a group in a new group from its header's menu):
+  `MainWindow_HeaderMenu_MoveInto_NewGroup_PromptsWrapsGroupAndKeepsItsPlace`: with the top-level groups Home, Play and
+  Work, the "Move into group" submenu of Play ends with a separator and then "New group..." (AutomationId
+  `GroupMoveIntoNewGroupMenuItem`, with a tooltip); choosing it opens the prompt titled *New group*; canceled, nothing
+  changes; the name of another group in another letter case is refused (an error, no note that the group would be
+  joined, accept unavailable); the name `DEMA` creates the group where Play was (the headers read Home, DEMA, Play
+  `inside DEMA`, Work) and the settings hold both parents.
+  `MainWindow_HeaderMenu_MoveInto_OnlyGroup_OffersJustNewGroup`: the menu of a lone group has an enabled "Move into
+  group" item with the usual tooltip, whose submenu holds exactly "New group..." and no separator.
 - `AgentControl-LauncherUI-NestedGroupDrag` (dragging a group header into, out of and among groups):
   `MainWindow_DragGroupHeader_ThreeZones_NestBeforeAndAfter`: a top-level group is dragged over the middle of another
   group's header (the header is tinted, no line) and dropped inside it, over the upper third of a nested group's header

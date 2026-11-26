@@ -1457,7 +1457,7 @@ sections:
           headers - "Move to top level" first for a nested group, then every group it can go into, each
           with its path as the tooltip - which puts the group, with its repos and subgroups, inside the
           chosen group as its last subgroup (or at the end of the top level), and is disabled with a tooltip
-          that says why while the filter has text or when the group has nowhere to go.
+          that says why while the filter has text.
         justification: |
           Dragging a header is not possible for everybody, so nesting a group and bringing it back to the top
           level must also be possible from the menu (WCAG 2.2 SC 2.5.7 Dragging Movements).
@@ -1467,6 +1467,25 @@ sections:
         tests:
           - MainWindow_HeaderMenu_MoveInto_ListsValidTargetsAndMovesGroup
           - MainWindow_HeaderMenu_MoveInto_NestedGroupOffersTopLevel
+
+      - id: AgentControl-LauncherUI-GroupMoveIntoNewGroup
+        title: >-
+          The LauncherUI subsystem shall offer "New group..." as the last choice of the "Move into group"
+          menu of each of the user's group headers, also when no group is a target, which asks for the new
+          group's name in a prompt that refuses the name of any existing group and can be canceled without
+          changing anything, and which creates the group in the place of the header's group - inside the same
+          parent, at the same position among its siblings - and puts the header's group, with its repos and
+          subgroups, inside it.
+        justification: |
+          A group can be wrapped in a group of its own without dragging (WCAG 2.2 SC 2.5.7 Dragging
+          Movements) and without first creating a group elsewhere, which is the first step of putting
+          several groups into one.
+        children:
+          - AgentControl-MainWindowViewModel-GroupMoveIntoNewGroup
+          - AgentControl-GroupNameViewModel-NewSubgroup
+        tests:
+          - MainWindow_HeaderMenu_MoveInto_NewGroup_PromptsWrapsGroupAndKeepsItsPlace
+          - MainWindow_HeaderMenu_MoveInto_OnlyGroup_OffersJustNewGroup
 
       - id: AgentControl-LauncherUI-GroupDragReorder
         title: >-

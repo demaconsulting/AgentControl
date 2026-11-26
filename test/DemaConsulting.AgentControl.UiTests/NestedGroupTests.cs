@@ -157,6 +157,81 @@ public sealed class NestedGroupTests
     }
 
     /// <summary>
+    ///     Choosing "New group..." in the "Move into group" menu of a group header and typing a name wraps
+    ///     the group in a new group created in its place (the new header comes where the group was, the
+    ///     group's header says it is inside the new one); another group is then moved into the new group
+    ///     from its own menu, the hierarchy is stored in the settings file only and the same tree is shown
+    ///     after a restart. This is the way to put several groups in a group of their own without dragging.
+    /// </summary>
+    [Fact]
+    public void GroupHeaderMenu_MoveIntoNewGroup_WrapsGroupInNewGroupInItsPlaceThenOtherGroupJoinsItAndKeepsTreeAfterRestart()
+    {
+        if (!System.OperatingSystem.IsWindows())
+        {
+            Assert.Skip("FlaUI end-to-end tests require Windows UI Automation.");
+            return;
+        }
+
+        // Arrange: the repo is in the group "Work", another repo is in the group "Play"
+        using var context = new AgentControlTestContext(customizeSettings: SeedWorkAndPlayGroups);
+        var mainWindow = context.Launch();
+        mainWindow.SetForeground();
+        Assert.True(Retry.WhileFalse(
+            () => HeaderNames(mainWindow).SequenceEqual(["Play, 1 repo, expanded", "Work, 1 repo, expanded"]),
+            TimeSpan.FromSeconds(10),
+            TimeSpan.FromMilliseconds(200)).Result);
+
+        // Act: ... on the Work header > Move into group > New group..., type a name and confirm
+        ExpandMenuItem(OpenGroupMenuItem(mainWindow, "Work", "GroupMoveIntoMenuItem"));
+        Find(mainWindow, "GroupMoveIntoNewGroupMenuItem").AsMenuItem().Invoke();
+        var prompt = context.WaitForWindowWithDescendant("GroupNameTextBox", TimeSpan.FromSeconds(15));
+        Assert.NotNull(prompt);
+        Find(prompt, "GroupNameTextBox").AsTextBox().Text = "DEMA";
+        Find(prompt, "GroupNameAcceptButton").AsButton().Invoke();
+
+        // Assert: DEMA is where Work was, and Work is inside it
+        Assert.True(Retry.WhileFalse(
+            () => HeaderNames(mainWindow).SequenceEqual(
+                ["Play, 1 repo, expanded", "DEMA, 1 repo, expanded", "Work, 1 repo, expanded, inside DEMA"]),
+            TimeSpan.FromSeconds(10),
+            TimeSpan.FromMilliseconds(200)).Result);
+
+        // Act: ... on the Play header > Move into group > DEMA
+        ExpandMenuItem(OpenGroupMenuItem(mainWindow, "Play", "GroupMoveIntoMenuItem"));
+        Find(mainWindow, "GroupMoveIntoItem", candidate => candidate.Name == "DEMA").AsMenuItem().Invoke();
+
+        // Assert: both groups are inside DEMA, which counts the repos of both
+        string[] wrapped =
+        [
+            "DEMA, 2 repos, expanded", "Work, 1 repo, expanded, inside DEMA", "Play, 1 repo, expanded, inside DEMA"
+        ];
+        Assert.True(Retry.WhileFalse(
+            () => HeaderNames(mainWindow).SequenceEqual(wrapped),
+            TimeSpan.FromSeconds(10),
+            TimeSpan.FromMilliseconds(200)).Result);
+
+        // Assert: the hierarchy is stored in the settings, and nothing was written into the repository
+        Assert.True(Retry.WhileFalse(
+            () => ReadSettings(context) is var text &&
+                  text.Contains("\"Work\": \"DEMA\"", StringComparison.Ordinal) &&
+                  text.Contains("\"Play\": \"DEMA\"", StringComparison.Ordinal),
+            TimeSpan.FromSeconds(10),
+            TimeSpan.FromMilliseconds(200)).Result);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(context.RepoPath));
+
+        // Act: restart the application against the same settings
+        context.CloseApplication();
+        var restarted = context.Launch();
+        restarted.SetForeground();
+
+        // Assert: the same tree
+        Assert.True(Retry.WhileFalse(
+            () => HeaderNames(restarted).SequenceEqual(wrapped),
+            TimeSpan.FromSeconds(10),
+            TimeSpan.FromMilliseconds(200)).Result);
+    }
+
+    /// <summary>
     ///     Dragging a group's header with the real mouse and dropping it on the middle of another group's
     ///     header puts the dragged group inside the other one (its header says so), and stores the hierarchy
     ///     in the settings.

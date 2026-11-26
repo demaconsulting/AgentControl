@@ -132,12 +132,12 @@ sections:
       - id: AgentControl-GroupNameViewModel-NewSubgroup
         title: >-
           The GroupNameViewModel class shall, when asking for the name of a group created inside
-          another group, refuse the name of every existing group, in any letter case, saying that
+          another group or in another group's place, refuse the name of every existing group, in any letter case, saying that
           it already exists and not offering to join it, and shall complete with the name as typed,
           cleaned of surrounding and repeated white space (letter case kept).
         justification: |
-          Group names are unique across the whole tree, so a group created inside another cannot
-          join an existing group the way a repo moved into a new group can.
+          Group names are unique across the whole tree, so a group created inside another, or in the place of
+          another to wrap it, cannot join an existing group the way a repo moved into a new group can.
         tests:
           - GroupNameViewModel_NewSubgroup_RefusesExistingNamesAcceptsFreshName
 

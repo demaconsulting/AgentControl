@@ -174,8 +174,10 @@ without it.
   `GroupMoveIntoMenuItem` (a submenu built when the menu opens, so a group can be nested without dragging: first
   `GroupMoveToTopLevelMenuItem` for a nested group, then one `GroupMoveIntoItem` per group it can go into - its
   accessible name is the group's name, so `menu GroupMoveIntoMenuItem/Work` reaches it; the group becomes the last
-  subgroup of the one chosen; the item is disabled, with the reason as its tooltip, while the filter has text and
-  when no group is a target),
+  subgroup of the one chosen; the last item, `GroupMoveIntoNewGroupMenuItem` (accessible name `New group...`, so
+  `menu GroupMoveIntoMenuItem/New group...` reaches it), asks for a new name and wraps the group in a new group created
+  in its place, and is always there, so the item is disabled, with the reason as its tooltip, only while the filter
+  has text),
   `GroupSortByNameMenuItem` (sorts the repos listed directly in the group by name; disabled, with the reason as its
   tooltip, while the filter has text, for a group with fewer than two repos of its own and when they are sorted
   already), `GroupColorMenuItem`, `RenameGroupMenuItem`, `RemoveGroupMenuItem` (its text is `Delete group, keep

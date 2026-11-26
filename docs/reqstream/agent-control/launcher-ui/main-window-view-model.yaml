@@ -622,7 +622,23 @@ sections:
         tests:
           - MainWindowViewModel_MoveGroupInto_IntoAndOutOfGroupsAsLastChildAndSavesOnce
           - MainWindowViewModel_MoveGroupInto_RefusedWhileFilteringOrForLoop
-          - MainWindowViewModel_GetGroupMoveIntoDisabledReason_OnlyGroupHasNowhereToGo
+          - MainWindowViewModel_GetGroupMoveIntoDisabledReason_OnlyGroupIsStillMovable
+
+      - id: AgentControl-MainWindowViewModel-GroupMoveIntoNewGroup
+        title: >-
+          The MainWindowViewModel class shall create a new group in the place of a group - inside the group's
+          parent (at the top level for a top-level group) and at the group's displayed position among its
+          siblings - and move the group, with its repos and subgroups, into it, storing the hierarchy and the
+          order in one save, and shall refuse, changing nothing and saving nothing, a name that is invalid or
+          that any group already has, a group that does not exist, and any change while the filter has text.
+        justification: |
+          Wrapping a group must leave the list where it was, so the new group takes the group's place, and
+          the hierarchy and the order must be saved together, or a restart could show them out of step.
+        tests:
+          - MainWindowViewModel_MoveGroupIntoNewGroup_TopLevelGroup_WrapsItInNewGroupAtItsPlace
+          - MainWindowViewModel_MoveGroupIntoNewGroup_NestedGroup_WrapsItInsideTheSameParentAtItsPlace
+          - MainWindowViewModel_MoveGroupIntoNewGroup_RefusesInvalidTakenUnknownAndFiltering
+          - MainWindowViewModel_MoveGroupIntoNewGroup_SavesHierarchyAndOrderInOneSave
 
       - id: AgentControl-MainWindowViewModel-GroupOrderPersisted
         title: >-

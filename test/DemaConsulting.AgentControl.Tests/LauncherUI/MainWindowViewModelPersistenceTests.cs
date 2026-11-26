@@ -286,6 +286,39 @@ public sealed class MainWindowViewModelPersistenceTests : IDisposable
     }
 
     /// <summary>
+    ///     Test that wrapping a group in a new group stores the hierarchy and the order in exactly one
+    ///     save, and that a refused name saves nothing.
+    /// </summary>
+    [Fact]
+    public async Task MainWindowViewModel_MoveGroupIntoNewGroup_SavesHierarchyAndOrderInOneSave()
+    {
+        // Arrange: two top-level groups, with the settled saves counted
+        var fixture = CreateFixture(("alpha", "Work"), ("beta", "Play"));
+        await fixture.ViewModel.FlushSettingsAsync();
+        var before = fixture.Saving.Saves;
+
+        // Act: a taken name (other letter case) is refused and saves nothing
+        var refused = fixture.ViewModel.MoveGroupIntoNewGroup("Work", "play");
+        await fixture.ViewModel.FlushSettingsAsync();
+        var afterRefused = fixture.Saving.Saves;
+
+        // Act: wrap Work in DEMA
+        var wrapped = fixture.ViewModel.MoveGroupIntoNewGroup("Work", "DEMA");
+        await fixture.ViewModel.FlushSettingsAsync();
+
+        // Assert: one save for the wrap, holding both the hierarchy and the order
+        Assert.False(refused);
+        Assert.Equal(before, afterRefused);
+        Assert.True(wrapped);
+        Assert.Equal(before + 1, fixture.Saving.Saves);
+        var saved = SettingsStore.Load(fixture.ConfigDirectory);
+        Assert.Equal(
+            new Dictionary<string, string> { ["Work"] = "DEMA", ["DEMA"] = string.Empty },
+            saved.GroupParents);
+        Assert.Equal(["Play", "DEMA", "Work"], saved.GroupOrder);
+    }
+
+    /// <summary>
     ///     Test that adding a repo whose save fails adds nothing: not to the cards, the displayed list
     ///     or the settings - an add is applied only once it was saved.
     /// </summary>

@@ -22,7 +22,8 @@ N/A - standard test environment (no window, no files and no processes are involv
   and completes with the existing group's spelling.
 - Renaming starts with the group's own name, refuses another group's name, accepts a change of letter case only and
   completes with the name as typed, cleaned of surrounding and repeated white space.
-- A prompt for a new subgroup (a new name is required) refuses the name of every existing group in any letter case,
+- A prompt for a new subgroup (a new name is required; the prompt of "New group..." in "Move into group" is the same)
+  refuses the name of every existing group in any letter case,
   shows no hint about joining it, and completes with the cleaned name when a fresh one is typed.
 - The prompt completes exactly once - with the name when accepted, with none when canceled - whatever is done
   afterwards.
@@ -91,7 +92,8 @@ has no error and no note and completes with `work`. This scenario is tested by
 `GroupNameViewModel_Rename_RefusesOtherGroupsAcceptsCaseChange`, covering
 `AgentControl-GroupNameViewModel-RenameAcceptsCaseChange`.
 
-**GroupNameViewModel_NewSubgroup**: A prompt that requires a new name, with the groups *Home* and *Work* existing,
+**GroupNameViewModel_NewSubgroup**: A prompt that requires a new name (the new-subgroup prompt, which the
+"New group..." choice of "Move into group" uses as well), with the groups *Home* and *Work* existing,
 refuses `HOME` with the "already exists" message and no hint of joining it, and cannot accept it; `  new   Name ` is
 accepted and completes with `new Name`. This scenario is tested by
 `GroupNameViewModel_NewSubgroup_RefusesExistingNamesAcceptsFreshName`, covering

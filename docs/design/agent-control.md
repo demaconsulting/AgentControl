@@ -240,12 +240,14 @@ draws it, and - for what must persist - `Settings`. Nothing here touches a repo.
   the list scrolls, a header is split in halves, before and after, and nothing nests); a drop onto the group itself or
   one of its own subgroups is refused. The same moves are in the header's menu, which does not need dragging: **Move
   into group** lists the groups it can go into (and **Move to top level** for a nested group) and puts it there as the
-  last subgroup. The tree is the user's own choice and is kept in the settings (`AppSettings.GroupParents`, child to
-  parent, beside the existing group order); `RepoGroupHierarchy` (a `Settings` unit) holds the rules - which moves keep
-  it a tree, the order within a level and the repair of a stored tree that was edited by hand or is stale - and
-  `MainWindowViewModel` builds the listing from it. Collapsing a group hides its whole subtree, a rename keeps the
-  group's place, and the header and the cards of a nested group are indented by depth. A file written before groups
-  nested loads with every group at the top level, exactly as it was shown.
+  last subgroup, and ends in **New group...**, which wraps the group in a new group created in its place (inside the
+  same parent, at the same position among its siblings; the same name rules as a new subgroup). The tree is the user's
+  own choice and is kept in the settings (`AppSettings.GroupParents`, child to parent, beside the existing group order);
+  `RepoGroupHierarchy` (a `Settings` unit) holds the rules - which moves keep it a tree, the order within a level and
+  the repair of a stored tree that was edited by hand or is stale - and `MainWindowViewModel` builds the listing from
+  it. Collapsing a group hides its whole subtree, a rename keeps the group's place, and the header and the cards of a
+  nested group are indented by depth. A file written before groups nested loads with every group at the top level,
+  exactly as it was shown.
 - *Sorting a group* (`AgentControl-System-GroupSortByName`): **Sort by name** in a header's menu puts the group's own
   repos in alphabetical order of their names (ignoring letter case, by the current culture, ties keeping their order)
   by writing them back into the same places of the stored list, so no other section is touched; it is unavailable,

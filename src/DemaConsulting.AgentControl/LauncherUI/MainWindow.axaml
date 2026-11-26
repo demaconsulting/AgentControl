@@ -320,14 +320,14 @@
                                                 <materialIcons:MaterialIcon Kind="ArrowDown" />
                                             </MenuItem.Icon>
                                         </MenuItem>
-                                        <!-- Move into group: the submenu (Move to top level, then one entry per
-                                             group it can go into) is filled in when the menu opens - see
-                                             GroupMenu_Opening; the item is disabled, with the reason as its
-                                             tooltip, while the filter has text and when no group is a target -->
+                                        <!-- Move into group: the submenu (Move to top level, one entry per
+                                             group it can go into, then New group...) is filled in when the
+                                             menu opens - see GroupMenu_Opening; the item is disabled, with
+                                             the reason as its tooltip, only while the filter has text -->
                                         <MenuItem Name="GroupMoveIntoMenuItem"
                                                    AutomationProperties.AutomationId="GroupMoveIntoMenuItem"
                                                    Header="Move into group"
-                                                   ToolTip.Tip="Put this group inside another group, or back at the top level, without dragging"
+                                                   ToolTip.Tip="Put this group inside another group, a new group or back at the top level, without dragging"
                                                    ToolTip.ShowOnDisabled="True">
                                             <MenuItem.Icon>
                                                 <materialIcons:MaterialIcon Kind="FolderMove" />

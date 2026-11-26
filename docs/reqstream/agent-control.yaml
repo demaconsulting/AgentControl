@@ -406,24 +406,29 @@ sections:
       - id: AgentControl-System-NestedGroups
         title: >-
           The tool shall let the user nest groups - create a group inside another group from its
-          header's menu, and move a group into or out of another group by dragging its header or with
-          "Move into group" and "Move to top level" in its menu - listing a nested group under its parent
-          with a header that says which group it is inside, and shall remember the tree.
+          header's menu, move a group into or out of another group by dragging its header or with
+          "Move into group" and "Move to top level" in its menu, and wrap a group in a new group, created
+          in its place, with "New group..." in the "Move into group" menu - listing a nested group under
+          its parent with a header that says which group it is inside, and shall remember the tree.
         tags: [system]
         justification: |
           Developers who work for several customers, each with several projects, need groups inside
           groups to keep a large collection of repos organized; a menu choice is there for everybody who
-          cannot or does not want to drag (WCAG 2.2 SC 2.5.7). Collapsing a nested group and moving a
-          group among its siblings are verified one level down (the LauncherUI subsystem).
+          cannot or does not want to drag (WCAG 2.2 SC 2.5.7), and a group that is to hold several others
+          needs a container of its own, which "New group..." makes without first creating a group
+          elsewhere. Collapsing a nested group and moving a group among its siblings are verified one
+          level down (the LauncherUI subsystem).
         children:
           - AgentControl-LauncherUI-NestedGroupTree
           - AgentControl-LauncherUI-NestedGroupCreate
           - AgentControl-LauncherUI-NestedGroupDrag
           - AgentControl-LauncherUI-GroupMoveInto
+          - AgentControl-LauncherUI-GroupMoveIntoNewGroup
           - AgentControl-LauncherUI-NestedGroupRemembered
         tests:
           - windows@GroupHeaderMenu_NewSubgroup_ListsGroupInsideParentStoresHierarchyInSettingsOnlyAndKeepsItAfterRestart
           - windows@GroupHeaderMenu_MoveIntoGroupAndMoveToTopLevel_NestsItThenMovesItBackAndKeepsTreeAfterRestart
+          - windows@GroupHeaderMenu_MoveIntoNewGroup_WrapsGroupInNewGroupInItsPlaceThenOtherGroupJoinsItAndKeepsTreeAfterRestart
           - windows@RepoList_DragGroupHeaderOntoMiddleOfAnother_NestsItInside
 
       - id: AgentControl-System-RepoGroupCollapseRemembered

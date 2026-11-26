@@ -411,9 +411,28 @@ read back from the file hold the result
 group it is inside already, to the top level for a top-level group, of or into a group that does not exist or a
 built-in section, and any move while the filter has text, are refused and change nothing, with the reasons for the
 disabled item for *Favorites*, an unknown group and the filter
-(`MainWindowViewModel_MoveGroupInto_RefusedWhileFilteringOrForLoop`, covering `-GroupMoveInto`); a top-level group with
-no group to go into has the "nowhere to go" reason and a nested group has none, because it can go to the top level
-(`MainWindowViewModel_GetGroupMoveIntoDisabledReason_OnlyGroupHasNowhereToGo`, covering `-GroupMoveInto`).
+(`MainWindowViewModel_MoveGroupInto_RefusedWhileFilteringOrForLoop`, covering `-GroupMoveInto`); a lone group, and a
+top-level group that has only descendants, have no reason to disable the item although no group is a target, because
+"New group..." is always a place to go, while the filter, *Favorites* and an unknown group keep their reasons
+(`MainWindowViewModel_GetGroupMoveIntoDisabledReason_OnlyGroupIsStillMovable`, covering `-GroupMoveInto`).
+
+**MainWindowViewModel_MoveGroupIntoNewGroup**: Tested by `RepoGroupTreeTests.cs` and
+`MainWindowViewModelPersistenceTests.cs`, covering `AgentControl-MainWindowViewModel-GroupMoveIntoNewGroup`. With the
+top-level groups Alpha, Beta and Gamma (Gamma holds a subgroup and has been moved up, so the shown order Alpha, Gamma,
+Beta is not alphabetical), wrapping Gamma in `  Wrap   per ` creates `Wrap per` at the top level between Alpha and
+Beta, puts Gamma, with its subgroup and repos, inside it, cleans the name, and the new group's header counts the
+repos of its whole subtree (`MainWindowViewModel_MoveGroupIntoNewGroup_TopLevelGroup_WrapsItInNewGroupAtItsPlace`).
+With Client holding the subgroups Project and Alpha (Project moved up first), wrapping Alpha and then Project creates
+the new groups inside Client in the places of the groups they wrap, and wrapping the grandchild Alpha creates its new
+group inside Alpha's parent; the stored hierarchy and order read back from the file hold the result, each new group
+stored before the group it wraps
+(`MainWindowViewModel_MoveGroupIntoNewGroup_NestedGroup_WrapsItInsideTheSameParentAtItsPlace`). A blank name, the
+built-in names, a name over the limit, the name of an existing group in another letter case (a nested group's included),
+a group that does not exist, *Favorites* and any call while the filter has text are refused, and the list, the
+hierarchy and the order are unchanged
+(`MainWindowViewModel_MoveGroupIntoNewGroup_RefusesInvalidTakenUnknownAndFiltering`). A wrap with a settings
+writer that counts its writes makes exactly one write, holding the hierarchy and the order, and a refused name makes
+none (`MainWindowViewModel_MoveGroupIntoNewGroup_SavesHierarchyAndOrderInOneSave`).
 
 **MainWindowViewModel_SortGroupByName_SortsDirectReposOfOneGroupByName**: Tested by `RepoGroupSortTests.cs`. Sorting a
 group puts its direct repos in name order ignoring letter case, in the places its repos had in the stored list, so repos

@@ -1054,8 +1054,8 @@ internal sealed partial class MainWindow : Window
     /// <summary>
     ///     Fills the "Move into group" submenu of a group header's "..." menu just before the menu opens:
     ///     "Move to top level" when the group is inside another group, then one entry per group it can be
-    ///     moved into; the item is disabled, with the reason as its tooltip, while the filter has text or
-    ///     when the group has nowhere to go.
+    ///     moved into, then "New group..." (always, so the submenu is never empty); the item is disabled,
+    ///     with the reason as its tooltip, while the filter has text.
     /// </summary>
     /// <remarks>
     ///     Like the card's "Move to group" submenu the entries depend on the groups that exist at that
@@ -1080,7 +1080,7 @@ internal sealed partial class MainWindow : Window
         submenu.IsEnabled = reason is null;
         ToolTip.SetTip(
             submenu,
-            reason ?? $"Put {header.Name} inside another group, or back at the top level, without dragging");
+            reason ?? $"Put {header.Name} inside another group, a new group or back at the top level, without dragging");
         if (viewModel is null || reason is not null)
         {
             return;
@@ -1111,6 +1111,31 @@ internal sealed partial class MainWindow : Window
             entry.Click += (_, _) => viewModel.MoveGroupInto(header.Name, target);
             submenu.Items.Add(entry);
         }
+
+        // "New group..." is always possible, so the submenu is never empty; it is set apart by a separator
+        // only when other entries come before it
+        if (submenu.Items.Count > 0)
+        {
+            submenu.Items.Add(new Separator());
+        }
+
+        var newGroup = new MenuItem
+        {
+            Header = "New group...",
+            Icon = new MaterialIcon { Kind = MaterialIconKind.FolderPlus }
+        };
+        AutomationProperties.SetAutomationId(newGroup, "GroupMoveIntoNewGroupMenuItem");
+        AutomationProperties.SetName(newGroup, "New group...");
+        ToolTip.SetTip(newGroup, $"Create a new group in the place of {header.Name} and put {header.Name} inside it");
+        var window = TopLevel.GetTopLevel(flyout.Target) as MainWindow;
+        newGroup.Click += async (_, _) =>
+        {
+            if (window is not null)
+            {
+                await window.ShowMoveIntoNewGroupPrompt(viewModel, header.Name);
+            }
+        };
+        submenu.Items.Add(newGroup);
     }
 
     /// <summary>
@@ -2786,6 +2811,33 @@ internal sealed partial class MainWindow : Window
             // The prompt allows only a usable, unused name; the group is created at once and saved in
             // the background
             viewModel.CreateSubgroup(parentName, name);
+        }
+    }
+
+    /// <summary>
+    ///     Shows the name prompt for a new group to put a group inside and, when a name is chosen, creates
+    ///     the group in the place of the first and moves the first into it.
+    /// </summary>
+    /// <remarks>
+    ///     Group names are unique across the whole tree, so the prompt refuses the name of every existing
+    ///     group, like the prompt for a new subgroup. Canceling the prompt changes nothing.
+    /// </remarks>
+    /// <param name="viewModel">The main view model that owns the groups.</param>
+    /// <param name="groupName">The group to put inside the new group.</param>
+    private async Task ShowMoveIntoNewGroupPrompt(MainWindowViewModel viewModel, string groupName)
+    {
+        var prompt = new GroupNameViewModel(
+            "New group",
+            $"Name of the new group to put \"{groupName}\" inside:",
+            "Create",
+            viewModel.GroupNames,
+            requireNewName: true);
+        var name = await new GroupNameWindow(prompt).ShowDialog<string?>(this);
+        if (name is not null)
+        {
+            // The prompt allows only a usable, unused name; the group is created and moved at once and
+            // saved in the background
+            viewModel.MoveGroupIntoNewGroup(groupName, name);
         }
     }
 

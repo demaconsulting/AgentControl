@@ -861,6 +861,16 @@ longer name Work as inside Play. This scenario is tested by
 `windows@GroupHeaderMenu_MoveIntoGroupAndMoveToTopLevel_NestsItThenMovesItBackAndKeepsTreeAfterRestart`, covering
 `AgentControl-System-NestedGroups`.
 
+**AgentControl_NestedGroups_MoveIntoNewGroupWrapsGroupAndOtherGroupJoinsItAndKeepsTreeAfterRestart**: With the same two
+groups, choosing "Move into group" and then "New group..." in the Work header's menu opens the name prompt; typing
+`DEMA` and confirming lists the group `DEMA` where Work was, with Work inside it (`Play, 1 repo, expanded`,
+`DEMA, 1 repo, expanded`, `Work, 1 repo, expanded, inside DEMA`). Choosing "Move into group" and then `DEMA` in the
+Play header's menu puts Play inside DEMA as well (`DEMA, 2 repos, expanded`), the settings file names both Work and
+Play as inside DEMA and nothing is written into the repository. After the application is closed and started again the
+same tree is listed. This scenario is tested by
+`windows@GroupHeaderMenu_MoveIntoNewGroup_WrapsGroupInNewGroupInItsPlaceThenOtherGroupJoinsItAndKeepsTreeAfterRestart`,
+covering `AgentControl-System-NestedGroups`.
+
 **AgentControl_NestedGroups_DragGroupHeaderOntoMiddleOfAnotherNestsIt**: With the same two groups, the Work header is
 dragged with the real mouse and dropped on the middle of the Play header: Work is listed inside Play and the settings
 file names Work as inside Play. This scenario is tested by

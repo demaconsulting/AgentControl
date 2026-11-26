@@ -943,9 +943,16 @@ same way in the `Opening` event of the header's flyout (`GroupMenu_Opening`, the
 target): **Move to top level** (`GroupMoveToTopLevelMenuItem`) first for a nested group, then one entry per group the
 group can go into (`GroupMoveIntoItem`, accessible name the group's name, tooltip the path), from
 `MainWindowViewModel.GetGroupMoveIntoTargets`; choosing one calls `MoveGroupInto`, which makes the group the last
-subgroup of that group (or the last top-level group). The submenu item is disabled, with the reason as its tooltip,
-while the filter has text and for a top-level group with no target (`GetGroupMoveIntoDisabledReason`;
-`AgentControl-LauncherUI-GroupMoveInto`). Group names are
+subgroup of that group (or the last top-level group). The last entry is always **New group...**
+(`GroupMoveIntoNewGroupMenuItem`, accessible name `New group...`, tooltip *Create a new group in the place of X and put
+X inside it*), set apart by a separator only when other entries come before it; so the submenu is never empty and
+the submenu item is disabled, with the reason as its tooltip, only while the filter has text
+(`GetGroupMoveIntoDisabledReason`). Choosing **New group...** calls `ShowMoveIntoNewGroupPrompt`: the same
+`GroupNameWindow`, titled *New group*, over a `GroupNameViewModel` that must be given a new name (it refuses the name
+of any group of the whole tree, like the prompt of **New subgroup...**); an accepted name is passed to
+`MainWindowViewModel.MoveGroupIntoNewGroup`, which creates the group in the header's group's place and moves the
+group into it, and canceling changes nothing (`AgentControl-LauncherUI-GroupMoveInto`,
+`AgentControl-LauncherUI-GroupMoveIntoNewGroup`). Group names are
 shown in text blocks, so an underscore is not taken as an access key. **New group...** and **Rename group...** show the
 small `GroupNameWindow`, whose `GroupNameViewModel` validates while the user types (blank, longer than 40 characters,
 and the built-in names *Favorites* and *Ungrouped* are refused; a duplicate is refused when renaming and joins the

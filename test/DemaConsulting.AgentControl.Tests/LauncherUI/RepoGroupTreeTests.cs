@@ -616,11 +616,13 @@ public sealed class RepoGroupTreeTests : IDisposable
     }
 
     /// <summary>
-    ///     Test that a top-level group with no other group to go into has no "Move into group" choice, and
-    ///     that a nested group always has one (the top level).
+    ///     Test that "Move into group" is available for every existing group while the filter has no text,
+    ///     also for a lone group and for a top-level group with only descendants (no other group is a target;
+    ///     "New group..." is always a place to go), and that the filter, Favorites and an unknown group keep
+    ///     their reasons.
     /// </summary>
     [Fact]
-    public void MainWindowViewModel_GetGroupMoveIntoDisabledReason_OnlyGroupHasNowhereToGo()
+    public void MainWindowViewModel_GetGroupMoveIntoDisabledReason_OnlyGroupIsStillMovable()
     {
         // Arrange: one top-level group; and a pair where the nested one can still go to the top level
         var alone = CreateViewModel(parents: null, new Spec("h1", Group: "Home"));
@@ -628,11 +630,158 @@ public sealed class RepoGroupTreeTests : IDisposable
             new Dictionary<string, string> { ["Client"] = string.Empty, ["Alpha"] = "Client" },
             new Spec("a1", Group: "Alpha"));
 
-        // Act / Assert
-        Assert.Equal(MainWindowViewModel.GroupMoveIntoNoTargetMessage, alone.GetGroupMoveIntoDisabledReason("Home"));
-        Assert.Equal(MainWindowViewModel.GroupMoveIntoNoTargetMessage, pair.GetGroupMoveIntoDisabledReason("Client"));
-        Assert.Null(pair.GetGroupMoveIntoDisabledReason("Alpha"));
-        Assert.Empty(pair.GetGroupMoveIntoTargets("Alpha"));
+        // Act / Assert: no reason, though the lone group and Client have no target
+        Assert.Multiple(
+            () => Assert.Null(alone.GetGroupMoveIntoDisabledReason("Home")),
+            () => Assert.Empty(alone.GetGroupMoveIntoTargets("Home")),
+            () => Assert.Null(pair.GetGroupMoveIntoDisabledReason("Client")),
+            () => Assert.Empty(pair.GetGroupMoveIntoTargets("Client")),
+            () => Assert.Null(pair.GetGroupMoveIntoDisabledReason("Alpha")),
+            () => Assert.Empty(pair.GetGroupMoveIntoTargets("Alpha")),
+            () => Assert.Equal(
+                "Favorites always come first and Ungrouped last, so they cannot be moved.",
+                alone.GetGroupMoveIntoDisabledReason("Favorites")),
+            () => Assert.Equal("This group is no longer in the list.", alone.GetGroupMoveIntoDisabledReason("Missing")));
+
+        // Act / Assert: the filter still gives its reason
+        alone.FilterText = "h1";
+        Assert.Equal(
+            MainWindowViewModel.GroupMoveIntoDisabledWhileFilteringMessage,
+            alone.GetGroupMoveIntoDisabledReason("Home"));
+    }
+
+    /// <summary>
+    ///     Test that wrapping a top-level group in a new group puts the new group at the group's displayed
+    ///     position (the order is not alphabetical here), the group with its repos and subgroups inside
+    ///     it, and that the new group's header counts the repos of its whole subtree.
+    /// </summary>
+    [Fact]
+    public void MainWindowViewModel_MoveGroupIntoNewGroup_TopLevelGroup_WrapsItInNewGroupAtItsPlace()
+    {
+        // Arrange: Alpha, Beta and Gamma (which holds GammaSub); Gamma is moved up so the shown order
+        // (Alpha, Gamma, Beta) is not the alphabetical one
+        var viewModel = CreateViewModel(
+            new Dictionary<string, string> { ["Gamma"] = string.Empty, ["GammaSub"] = "Gamma" },
+            new Spec("a1", Group: "Alpha"),
+            new Spec("b1", Group: "Beta"),
+            new Spec("g1", Group: "Gamma"),
+            new Spec("gs1", Group: "GammaSub"));
+        Assert.True(viewModel.MoveGroup("Gamma", RepoGroupMove.Up));
+        Assert.Equal(
+            ["[Alpha 1]", "a1", "[Gamma 2]", "[GammaSub 1]", "gs1", "g1", "[Beta 1]", "b1"],
+            Describe(viewModel));
+
+        // Act: wrap Gamma, with the name cleaned of extra white space
+        var wrapped = viewModel.MoveGroupIntoNewGroup("gamma", "  Wrap   per ");
+
+        // Assert: Wrap per takes Gamma's place and Gamma, with its subgroup and repos, is inside it
+        Assert.True(wrapped);
+        Assert.Equal(
+            ["[Alpha 1]", "a1", "[Wrap per 2]", "[Gamma 2]", "[GammaSub 1]", "gs1", "g1", "[Beta 1]", "b1"],
+            Describe(viewModel));
+        Assert.Multiple(
+            () => Assert.Null(viewModel.GetGroupParent("Wrap per")),
+            () => Assert.Equal("Wrap per", viewModel.GetGroupParent("Gamma")),
+            () => Assert.Equal("Gamma", viewModel.GetGroupParent("GammaSub")),
+            () => Assert.Equal(["Alpha", "Beta", "Gamma", "GammaSub", "Wrap per"], viewModel.GroupNames.Order()),
+            () => Assert.Equal("Gamma", viewModel.RepoCards.Single(card => card.RepoName == "g1").GroupName));
+    }
+
+    /// <summary>
+    ///     Test that wrapping a nested group (and a grandchild) puts the new group inside the same parent at
+    ///     the group's displayed position, leaves the order of its siblings as it was, and stores the
+    ///     hierarchy and the order.
+    /// </summary>
+    [Fact]
+    public async Task MainWindowViewModel_MoveGroupIntoNewGroup_NestedGroup_WrapsItInsideTheSameParentAtItsPlace()
+    {
+        // Arrange: Client holds c1 and the subgroups Alpha (a1) and Project (p1); Project is moved up so the
+        // shown order (Project, Alpha) is not the alphabetical one
+        var configDir = CreateTempDirectory();
+        var viewModel = CreateClientTree(configDir);
+        Assert.True(viewModel.MoveGroup("Project", RepoGroupMove.Up));
+        var start = Describe(viewModel);
+        Assert.Equal(["[Client 3]", "[Project 1]", "p1", "[Alpha 1]", "a1", "c1", "[Ungrouped 1]", "loose"], start);
+
+        // Act: wrap the second subgroup, then the first
+        Assert.True(viewModel.MoveGroupIntoNewGroup("Alpha", "Second"));
+        Assert.True(viewModel.MoveGroupIntoNewGroup("Project", "First"));
+
+        // Assert: both wrappers are inside Client, in the places of the groups they wrap
+        Assert.Equal(
+            ["[Client 3]", "[First 1]", "[Project 1]", "p1", "[Second 1]", "[Alpha 1]", "a1", "c1", "[Ungrouped 1]", "loose"],
+            Describe(viewModel));
+        Assert.Multiple(
+            () => Assert.Equal("Client", viewModel.GetGroupParent("First")),
+            () => Assert.Equal("Client", viewModel.GetGroupParent("Second")),
+            () => Assert.Equal("First", viewModel.GetGroupParent("Project")),
+            () => Assert.Equal("Second", viewModel.GetGroupParent("Alpha")));
+
+        // Act: wrap a grandchild (Alpha is inside Second, inside Client)
+        Assert.True(viewModel.MoveGroupIntoNewGroup("alpha", "Inner"));
+
+        // Assert: Inner is inside Second, which is still inside Client
+        Assert.Equal(
+            ["[Client 3]", "[First 1]", "[Project 1]", "p1", "[Second 1]", "[Inner 1]", "[Alpha 1]", "a1", "c1", "[Ungrouped 1]", "loose"],
+            Describe(viewModel));
+        Assert.Equal("Second", viewModel.GetGroupParent("Inner"));
+
+        // Assert: the hierarchy and the order are stored
+        await viewModel.FlushSettingsAsync();
+        var saved = SettingsStore.Load(configDir);
+        Assert.Equal(
+            new Dictionary<string, string>
+            {
+                ["Client"] = string.Empty,
+                ["Project"] = "First",
+                ["Alpha"] = "Inner",
+                ["First"] = "Client",
+                ["Second"] = "Client",
+                ["Inner"] = "Second"
+            },
+            saved.GroupParents);
+        var order = saved.GroupOrder;
+        Assert.True(order.IndexOf("First") < order.IndexOf("Second"), "First stays before Second");
+        Assert.True(order.IndexOf("First") < order.IndexOf("Project"), "First is stored before the group it wraps");
+        Assert.True(order.IndexOf("Inner") < order.IndexOf("Alpha"), "Inner is stored before the group it wraps");
+    }
+
+    /// <summary>
+    ///     Test that "New group..." is refused, changing and saving nothing, for a blank, reserved, over-long
+    ///     or taken name (any letter case, a nested group's name included), for a group that does not exist
+    ///     and while the filter has text.
+    /// </summary>
+    [Fact]
+    public void MainWindowViewModel_MoveGroupIntoNewGroup_RefusesInvalidTakenUnknownAndFiltering()
+    {
+        // Arrange
+        var viewModel = CreateMoveIntoTree();
+        var before = Describe(viewModel);
+        var parents = new Dictionary<string, string>(viewModel.Settings.GroupParents);
+        var order = viewModel.Settings.GroupOrder.ToList();
+
+        // Act / Assert: nothing is created or moved
+        Assert.Multiple(
+            () => Assert.False(viewModel.MoveGroupIntoNewGroup("Home", string.Empty)),
+            () => Assert.False(viewModel.MoveGroupIntoNewGroup("Home", "   ")),
+            () => Assert.False(viewModel.MoveGroupIntoNewGroup("Home", "Favorites")),
+            () => Assert.False(viewModel.MoveGroupIntoNewGroup("Home", "ungrouped")),
+            () => Assert.False(viewModel.MoveGroupIntoNewGroup("Home", new string('x', 41))),
+            () => Assert.False(viewModel.MoveGroupIntoNewGroup("Home", "CLIENT")),
+            () => Assert.False(viewModel.MoveGroupIntoNewGroup("Home", "home")),
+            () => Assert.False(viewModel.MoveGroupIntoNewGroup("Home", "deep")),
+            () => Assert.False(viewModel.MoveGroupIntoNewGroup("Missing", "Wrapper")),
+            () => Assert.False(viewModel.MoveGroupIntoNewGroup("Favorites", "Wrapper")));
+
+        // Act: with filter text every call is refused
+        viewModel.FilterText = "h1";
+        Assert.False(viewModel.MoveGroupIntoNewGroup("Home", "Wrapper"));
+        viewModel.FilterText = string.Empty;
+
+        // Assert: the list, the hierarchy and the order are as they were
+        Assert.Equal(before, Describe(viewModel));
+        Assert.Equal(parents, viewModel.Settings.GroupParents);
+        Assert.Equal(order, viewModel.Settings.GroupOrder);
     }
 
     /// <summary>
