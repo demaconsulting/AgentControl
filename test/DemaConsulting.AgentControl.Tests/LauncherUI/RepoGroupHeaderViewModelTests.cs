@@ -593,4 +593,80 @@ public class RepoGroupHeaderViewModelTests
             () => Assert.False(string.IsNullOrWhiteSpace(header.MoveDownTooltip)),
             () => Assert.False(string.IsNullOrWhiteSpace(header.SortByNameTooltip)));
     }
+
+    /// <summary>
+    ///     Test that the "Move into group" item says how many groups it moves when its group is one of several
+    ///     selected (like a card's "Remove N selected repos"), that the header reports being selected, and that
+    ///     each change is announced.
+    /// </summary>
+    [Fact]
+    public void RepoGroupHeaderViewModel_UpdateSelection_MoveIntoMenuTextAndTooltipSayHowManyGroups()
+    {
+        // Arrange
+        var header = new RepoGroupHeaderViewModel(RepoGroupKind.Group, "Work");
+        var changed = new List<string>();
+        header.PropertyChanged += (_, args) => changed.Add(args.PropertyName ?? string.Empty);
+
+        // Assert: not selected
+        Assert.Multiple(
+            () => Assert.Equal(0, header.SelectionSize),
+            () => Assert.False(header.IsSelected),
+            () => Assert.Equal("Move into group", header.MoveIntoMenuText),
+            () => Assert.DoesNotContain("selected", header.MoveIntoMenuTooltip));
+
+        // Act: selected alone
+        header.UpdateSelection(1);
+
+        // Assert: selected, the text unchanged
+        Assert.Multiple(
+            () => Assert.True(header.IsSelected),
+            () => Assert.Equal("Move into group", header.MoveIntoMenuText),
+            () => Assert.Contains(nameof(RepoGroupHeaderViewModel.IsSelected), changed));
+
+        // Act: one of three
+        changed.Clear();
+        header.UpdateSelection(3);
+
+        // Assert
+        Assert.Multiple(
+            () => Assert.Equal(3, header.SelectionSize),
+            () => Assert.Equal("Move 3 selected groups into group", header.MoveIntoMenuText),
+            () => Assert.Contains("3 selected groups", header.MoveIntoMenuTooltip),
+            () => Assert.Contains(nameof(RepoGroupHeaderViewModel.MoveIntoMenuText), changed),
+            () => Assert.Contains(nameof(RepoGroupHeaderViewModel.MoveIntoMenuTooltip), changed));
+
+        // Act: the same size again, then none
+        changed.Clear();
+        header.UpdateSelection(3);
+        Assert.Empty(changed);
+        header.UpdateSelection(0);
+
+        // Assert
+        Assert.Multiple(
+            () => Assert.False(header.IsSelected),
+            () => Assert.Equal("Move into group", header.MoveIntoMenuText));
+    }
+
+    /// <summary>
+    ///     Test that Favorites and Ungrouped cannot be selected: whatever the owner says, they are never selected
+    ///     and keep the plain menu text.
+    /// </summary>
+    /// <param name="kindName">The name of the kind of built-in section.</param>
+    [Theory]
+    [InlineData(nameof(RepoGroupKind.Favorites))]
+    [InlineData(nameof(RepoGroupKind.Ungrouped))]
+    public void RepoGroupHeaderViewModel_UpdateSelection_BuiltInSection_IsNeverSelected(string kindName)
+    {
+        // Arrange
+        var header = new RepoGroupHeaderViewModel(Enum.Parse<RepoGroupKind>(kindName), "Section");
+
+        // Act
+        header.UpdateSelection(2);
+
+        // Assert
+        Assert.Multiple(
+            () => Assert.Equal(0, header.SelectionSize),
+            () => Assert.False(header.IsSelected),
+            () => Assert.Equal("Move into group", header.MoveIntoMenuText));
+    }
 }

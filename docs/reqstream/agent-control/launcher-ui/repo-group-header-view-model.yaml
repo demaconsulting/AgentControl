@@ -202,3 +202,16 @@ sections:
         tests:
           - RepoGroupHeaderViewModel_UpdateSort_AvailabilityTooltipAndRequest
           - RepoGroupHeaderViewModel_UpdateOrderAndSort_BuiltInSection_NeverOffersMoveOrSort
+
+      - id: AgentControl-RepoGroupHeaderViewModel-GroupSelection
+        title: >-
+          The RepoGroupHeaderViewModel class shall expose whether its group is selected, together with how
+          many groups are selected with it, and say in the text and tooltip of its "Move into group" menu
+          item how many groups the item moves when several are selected, and shall never be selected for
+          Favorites or Ungrouped.
+        justification: |
+          The header shows its selection mark and tells the user that the move menu then acts on all the
+          selected groups; the selection itself is the owner's state.
+        tests:
+          - RepoGroupHeaderViewModel_UpdateSelection_MoveIntoMenuTextAndTooltipSayHowManyGroups
+          - RepoGroupHeaderViewModel_UpdateSelection_BuiltInSection_IsNeverSelected

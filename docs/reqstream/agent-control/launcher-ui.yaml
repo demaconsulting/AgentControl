@@ -555,6 +555,60 @@ sections:
           - MainWindow_RepoList_SelectedCard_UsesSelectedSurfaceInLightAndDark
           - MainWindow_RepoList_SelectedCards_AreExposedThroughTheRowAndTheAutomationPeers
 
+      - id: AgentControl-LauncherUI-GroupMultiSelect
+        title: >-
+          The LauncherUI subsystem shall let the user select several of the user's group headers - Ctrl+click
+          adds or removes a header, Shift+click selects the headers between the last clicked one and the one
+          clicked in the order the list shows them (headers only), a plain click acts as before - without
+          collapsing or expanding the groups, shall never select the Favorites or Ungrouped header or a header
+          that is not shown, and shall keep selected cards and selected headers mutually exclusive (selecting
+          one kind clears the other).
+        justification: |
+          The group selection is what the group moves act on, so it must hold exactly the groups the user can
+          see and chose, and must never mix with the card selection that Delete and the card menu act on.
+        children:
+          - AgentControl-MainWindowViewModel-GroupSelection
+        tests:
+          - MainWindow_RepoList_CtrlAndShiftClickHeaders_SelectGroupsWithoutCollapsingThem
+          - MainWindow_RepoList_GroupAndCardSelection_ExcludeEachOther
+
+      - id: AgentControl-LauncherUI-GroupMultiSelectHighlight
+        title: >-
+          The LauncherUI subsystem shall make a selected group header distinguishable from an unselected one
+          without relying on color alone (a tinted, outlined box and a check mark) and keep it, and its text,
+          legible in the light and the dark theme (outline and check mark at least 3:1, text at least 4.5:1),
+          and shall expose each header's selected state, and that the list allows several selected items, to
+          assistive technology.
+        justification: |
+          A selection that cannot be seen against both themes, or that only a mouse user can read, is not a
+          selection.
+        children:
+          - AgentControl-RepoGroupHeaderViewModel-GroupSelection
+        tests:
+          - ThemeResources_SelectedGroupHeader_IsTintedAndStaysLegibleInLightAndDark
+          - MainWindow_RepoList_SelectedGroupHeaders_UseSelectedSurfaceInLightAndDark
+          - MainWindow_RepoList_SelectedGroupHeaders_AreExposedThroughTheRowAndTheAutomationPeers
+
+      - id: AgentControl-LauncherUI-GroupMultiSelectActions
+        title: >-
+          The LauncherUI subsystem shall, when the header of a selected group is used, apply "Move into
+          group", "New group..." and "Move to top level" (with the number of groups in the menu text) and a
+          drag of that header to all the selected groups together - offering only targets that are valid for
+          every one of them, leaving a selected group that is inside another selected group to move with it,
+          and refusing a drop on one of the selected groups or inside one - while every other header action
+          keeps acting on the clicked group only.
+        justification: |
+          One action for many groups is the point of selecting them; a target that would be refused for one
+          of them must not be offered, or the whole move would fail after the choice.
+        children:
+          - AgentControl-MainWindowViewModel-GroupMultiMove
+        tests:
+          - MainWindow_HeaderMenu_MoveInto_OnSelectedHeader_MovesAllSelectedGroups
+          - MainWindow_HeaderMenu_MoveToTopLevel_OnSelectedHeaders_NeedsEveryGroupNested
+          - MainWindow_HeaderMenu_MoveInto_NewGroupOnSelectedHeader_WrapsAllSelectedGroups
+          - MainWindow_RepoList_DragSelectedHeader_CarriesAllSelectedGroupsAndDropsThemInTheGroup
+          - MainWindow_RepoList_DragSelectedHeaders_DropOnOwnGroupOrInsideIt_IsRefused
+
       - id: AgentControl-LauncherUI-RepoMultiDrag
         title: >-
           The LauncherUI subsystem shall start a drag of all the selected cards when one of them is dragged

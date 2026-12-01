@@ -344,6 +344,52 @@ public class ThemeResourceTests
     });
 
     /// <summary>
+    ///     Test that a selected group header is drawn with its own tinted surface in both themes - not the
+    ///     page's, so the selection is not carried by the outline alone - that the header's text and chevron
+    ///     keep AA text contrast and the grey count chip too on it, and that the outline and the check mark
+    ///     keep graphics contrast (3:1) against the page and the tint.
+    /// </summary>
+    /// <param name="variantName">The theme variant to check.</param>
+    [Theory]
+    [InlineData("Light")]
+    [InlineData("Dark")]
+    public void ThemeResources_SelectedGroupHeader_IsTintedAndStaysLegibleInLightAndDark(string variantName) => HeadlessTestApp.Run(() =>
+    {
+        // Arrange
+        var palette = LoadPalette(variantName == "Light" ? ThemeVariant.Light : ThemeVariant.Dark);
+        var tint = Opaque(palette, "GroupHeaderBackgroundSelected");
+        var outline = Opaque(palette, "GroupHeaderBorderSelected");
+        var page = Opaque(palette, "PageBackground");
+        var failures = new List<string>();
+
+        void Check(string label, Color foreground, Color background, double minimum)
+        {
+            var ratio = Contrast(foreground, background);
+            if (ratio < minimum)
+            {
+                failures.Add($"{label}: {ratio:F2} < {minimum}");
+            }
+        }
+
+        // Act: the header's text and chevron on the tint, the count chip over the tint, the outline and the
+        // check mark (which share the outline's brush) against the page outside and the tint inside
+        Check("GroupHeaderForeground on the tint", Opaque(palette, "GroupHeaderForeground"), tint, TextContrast);
+        Check("Chevron on the tint", Opaque(palette, "MenuGroupHeaderForeground"), tint, TextContrast);
+        Check(
+            "Grey count chip on the tint",
+            Opaque(palette, "ChipGreyForeground"),
+            Over(Brush(palette, "ChipGreyBackground"), tint),
+            TextContrast);
+        Check("Outline against the page", outline, page, GraphicContrast);
+        Check("Outline and check mark against the tint", outline, tint, GraphicContrast);
+
+        // Assert: its own surface, visibly different from the page, and everything keeps its contrast
+        Assert.NotEqual(page, tint);
+        Assert.True(Contrast(tint, page) >= 1.05, $"selected tint against the page: {Contrast(tint, page):F2}");
+        Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
+    });
+
+    /// <summary>
     ///     Test that the global progress strip under the app bar is legible in both themes: the bar
     ///     reaches graphics contrast against its track and against the strip, and the status text keeps
     ///     AA contrast on the strip.

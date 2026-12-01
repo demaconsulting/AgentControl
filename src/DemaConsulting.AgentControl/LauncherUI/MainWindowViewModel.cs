@@ -256,6 +256,30 @@ internal enum RepoGroupMove
 internal sealed record GroupDropTarget(string GroupName, bool InsertBefore, bool Inside = false);
 
 /// <summary>
+///     How a click on a group header (with a modifier key) changes the selection of groups.
+/// </summary>
+internal enum GroupSelectionMode
+{
+    /// <summary>
+    ///     Ctrl+click: the clicked group is added to the selection, or taken out when it is selected; it
+    ///     becomes the anchor of later range selections.
+    /// </summary>
+    Toggle,
+
+    /// <summary>
+    ///     Shift+click: the selection becomes the groups between the anchor and the clicked group
+    ///     (both included), counting the group headers only; the anchor stays.
+    /// </summary>
+    Range,
+
+    /// <summary>
+    ///     Ctrl+Shift+click: the groups between the anchor and the clicked group are added to the selection;
+    ///     the anchor stays.
+    /// </summary>
+    AddRange
+}
+
+/// <summary>
 ///     What is in a group, for the confirmations of the two ways of deleting it.
 /// </summary>
 /// <param name="Name">The group's name as stored (its own spelling, whatever letter case was asked
@@ -869,8 +893,9 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     /// <remarks>
     ///     Only cards that are shown can be selected: a card hidden by a collapsed group or by the filter is
     ///     taken out of the selection when it disappears, so an action on the selection can never reach a
-    ///     repo the user cannot see. Section headers are never part of the selection. Change notifications
-    ///     are raised for this property whenever the list may have changed (also when the cards are the
+    ///     repo the user cannot see. Section headers are never part of this selection (the groups the user
+    ///     selected are <see cref="SelectedGroups"/>, and cards and groups are never selected together).
+    ///     Change notifications are raised for this property whenever the list may have changed (also when the cards are the
     ///     same), so a view that mirrors the selection can bring itself up to date.
     /// </remarks>
     public IReadOnlyList<RepoCardViewModel> SelectedCards => _selectedCards;
@@ -895,7 +920,16 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        ApplySelection(cards is null ? [] : OrderCards(cards).Where(DisplayedRepoCards.Contains).ToList());
+        var wanted = cards is null ? [] : OrderCards(cards).Where(DisplayedRepoCards.Contains).ToList();
+
+        // Cards and groups are never selected together: selecting a card ends the selection of groups
+        var groupsCleared = wanted.Count > 0 && SetGroupState([]);
+        ApplySelection(wanted);
+        if (groupsCleared)
+        {
+            _groupAnchor = null;
+            OnPropertyChanged(nameof(SelectedGroups));
+        }
     }
 
     /// <summary>
@@ -904,6 +938,21 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     /// </summary>
     /// <param name="wanted">The new selection.</param>
     private void ApplySelection(List<RepoCardViewModel> wanted)
+    {
+        var changed = SetCardState(wanted);
+        if (changed || _selectedCards.Count > 0)
+        {
+            OnPropertyChanged(nameof(SelectedCards));
+        }
+    }
+
+    /// <summary>
+    ///     Stores the selected cards and tells the cards how many are selected, without telling anyone that
+    ///     <see cref="SelectedCards"/> changed (see <see cref="ApplySelection"/>).
+    /// </summary>
+    /// <param name="wanted">The new selection, in the order of the list.</param>
+    /// <returns><see langword="true"/> when the selection is not what it was.</returns>
+    private bool SetCardState(List<RepoCardViewModel> wanted)
     {
         var changed = !wanted.SequenceEqual(_selectedCards, ReferenceEqualityComparer.Instance);
         if (changed)
@@ -919,10 +968,232 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
             OnPropertyChanged(nameof(SelectedCount));
         }
 
-        if (changed || _selectedCards.Count > 0)
+        return changed;
+    }
+
+    /// <summary>
+    ///     The groups the user selected in the list, in the order the list shows them; kept by
+    ///     <see cref="SetSelectedGroups"/>, <see cref="SelectGroup"/> and <see cref="UpdateDisplayedRepoCards"/>.
+    /// </summary>
+    private readonly List<string> _selectedGroups = [];
+
+    /// <summary>
+    ///     The group a range selection (Shift+click) starts from: the group last clicked with Ctrl.
+    /// </summary>
+    private string? _groupAnchor;
+
+    /// <summary>
+    ///     Gets the groups the user selected in the list (with Ctrl+click or Shift+click on their headers), in
+    ///     the order the list shows them (each group followed by its subgroups).
+    /// </summary>
+    /// <remarks>
+    ///     Only the headers of the user's own groups that are shown can be selected - not Favorites or
+    ///     Ungrouped - so a group hidden by a collapsed parent or by the filter, deleted or renamed is taken out
+    ///     of the selection, and an action on the selection can never reach a group the user cannot see. Groups
+    ///     and cards are never selected together (see <see cref="SelectedCards"/>). A group selected inside
+    ///     another selected group stays selected, but moves with the other (see <see cref="GetActionGroups"/>).
+    ///     Change notifications are raised for this property whenever the list may have changed (also when the
+    ///     groups are the same), so a view that mirrors the selection can bring itself up to date.
+    /// </remarks>
+    public IReadOnlyList<string> SelectedGroups => _selectedGroups;
+
+    /// <summary>
+    ///     Gets how many groups are selected.
+    /// </summary>
+    public int SelectedGroupCount => _selectedGroups.Count;
+
+    /// <summary>
+    ///     Sets the selected groups, as the list reports them.
+    /// </summary>
+    /// <param name="names">The selected groups' names in any order; a name that is not a shown group (or is
+    ///     listed twice) is left out. <see langword="null"/> clears the selection.</param>
+    public void SetSelectedGroups(IEnumerable<string>? names)
+    {
+        // See SetSelectedCards: the list's selection is not the user's while the list is rebuilt
+        if (_isUpdatingList)
+        {
+            return;
+        }
+
+        var wanted = names is null ? [] : OrderGroups(names);
+        if (wanted.Count > 0 && (_groupAnchor is null || !wanted.Contains(_groupAnchor, RepoGroupName.Comparer)))
+        {
+            _groupAnchor = wanted[0];
+        }
+
+        ApplyGroupSelection(wanted);
+    }
+
+    /// <summary>
+    ///     Changes the selection of groups by a click on a group's header with Ctrl and/or Shift held.
+    /// </summary>
+    /// <remarks>
+    ///     A range counts the headers of the user's groups only, in the order the list shows them (the cards
+    ///     between them are not selected). With no anchor yet, or an anchor that is not shown any more, a range
+    ///     selects just the clicked group and makes it the anchor. Selecting a group ends the selection of
+    ///     cards. Nothing changes for a name that is not a shown group.
+    /// </remarks>
+    /// <param name="groupName">The clicked group's name; letter case is ignored.</param>
+    /// <param name="mode">How the click changes the selection.</param>
+    public void SelectGroup(string groupName, GroupSelectionMode mode)
+    {
+        ArgumentNullException.ThrowIfNull(groupName);
+
+        var names = GetShownGroupHeaders().Select(header => header.Name).ToList();
+        var clickedIndex = names.FindIndex(name => RepoGroupName.Comparer.Equals(name, groupName));
+        if (clickedIndex < 0)
+        {
+            return;
+        }
+
+        var clicked = names[clickedIndex];
+        var wanted = new HashSet<string>(_selectedGroups, RepoGroupName.Comparer);
+        if (mode == GroupSelectionMode.Toggle)
+        {
+            if (!wanted.Remove(clicked))
+            {
+                wanted.Add(clicked);
+            }
+
+            _groupAnchor = clicked;
+        }
+        else
+        {
+            var anchorIndex = _groupAnchor is null
+                ? -1
+                : names.FindIndex(name => RepoGroupName.Comparer.Equals(name, _groupAnchor));
+            if (anchorIndex < 0)
+            {
+                anchorIndex = clickedIndex;
+                _groupAnchor = clicked;
+            }
+
+            if (mode == GroupSelectionMode.Range)
+            {
+                wanted.Clear();
+            }
+
+            var first = Math.Min(anchorIndex, clickedIndex);
+            var last = Math.Max(anchorIndex, clickedIndex);
+            wanted.UnionWith(names.Skip(first).Take(last - first + 1));
+        }
+
+        ApplyGroupSelection(OrderGroups(wanted));
+    }
+
+    /// <summary>
+    ///     Gets the headers of the user's own groups that the list shows, first to last.
+    /// </summary>
+    /// <returns>The headers.</returns>
+    private IEnumerable<RepoGroupHeaderViewModel> GetShownGroupHeaders() =>
+        DisplayedItems.OfType<RepoGroupHeaderViewModel>().Where(header => header.IsUserGroup);
+
+    /// <summary>
+    ///     Keeps the names that are shown groups, in the order the list shows them.
+    /// </summary>
+    /// <param name="names">The names in any order.</param>
+    /// <returns>The shown groups' names as spelled, without duplicates.</returns>
+    private List<string> OrderGroups(IEnumerable<string> names)
+    {
+        var requested = new HashSet<string>(names, RepoGroupName.Comparer);
+        return [.. GetShownGroupHeaders().Select(header => header.Name).Where(requested.Contains)];
+    }
+
+    /// <summary>
+    ///     Makes the selection the given groups (shown, in the order of the list), which ends the selection
+    ///     of cards, and tells the headers whether they are one of several, which their menu says.
+    /// </summary>
+    /// <param name="wanted">The new selection.</param>
+    private void ApplyGroupSelection(List<string> wanted)
+    {
+        var cardsCleared = wanted.Count > 0 && SetCardState([]);
+        var changed = SetGroupState(wanted);
+        if (cardsCleared)
         {
             OnPropertyChanged(nameof(SelectedCards));
         }
+
+        if (changed || _selectedGroups.Count > 0)
+        {
+            OnPropertyChanged(nameof(SelectedGroups));
+        }
+    }
+
+    /// <summary>
+    ///     Stores the selected groups and tells the headers how many are selected, without telling anyone that
+    ///     <see cref="SelectedGroups"/> changed (see <see cref="ApplyGroupSelection"/>).
+    /// </summary>
+    /// <param name="wanted">The new selection, in the order of the list.</param>
+    /// <returns><see langword="true"/> when the selection is not what it was.</returns>
+    private bool SetGroupState(List<string> wanted)
+    {
+        var changed = !wanted.SequenceEqual(_selectedGroups, RepoGroupName.Comparer);
+        if (changed)
+        {
+            _selectedGroups.Clear();
+            _selectedGroups.AddRange(wanted);
+            foreach (var header in _headers.Values)
+            {
+                header.UpdateSelection(wanted.Contains(header.Name, RepoGroupName.Comparer) ? wanted.Count : 0);
+            }
+
+            OnPropertyChanged(nameof(SelectedGroupCount));
+        }
+
+        return changed;
+    }
+
+    /// <summary>
+    ///     Gets the groups an action on a group's header acts on: all selected groups when the group is one of
+    ///     several selected, otherwise the group alone.
+    /// </summary>
+    /// <remarks>
+    ///     This is what the header's "Move into group" items and a drag from the header move. A group that is
+    ///     selected inside another selected group is not listed: it moves with the other.
+    /// </remarks>
+    /// <param name="groupName">The group whose header the menu or the drag belongs to; letter case is
+    ///     ignored.</param>
+    /// <returns>The groups' names as spelled, in the order the list shows them (the first is the first selected
+    ///     group); the group alone when it is not selected or the only selected group.</returns>
+    public IReadOnlyList<string> GetActionGroups(string groupName)
+    {
+        ArgumentNullException.ThrowIfNull(groupName);
+
+        var tree = BuildGroupHierarchy();
+        if (_selectedGroups.Count > 1 && _selectedGroups.Contains(groupName, RepoGroupName.Comparer))
+        {
+            var roots = NormalizeGroups(tree, _selectedGroups);
+            if (roots.Count > 0)
+            {
+                return roots;
+            }
+        }
+
+        return [tree.GetName(groupName) ?? groupName];
+    }
+
+    /// <summary>
+    ///     Resolves group names to the groups that are moved: those that exist, without duplicates and without
+    ///     any group that is inside another of the groups, in the order the list shows them.
+    /// </summary>
+    /// <param name="tree">The group tree.</param>
+    /// <param name="names">The requested groups' names; letter case is ignored.</param>
+    /// <returns>The groups' names as spelled; the first is the first of them in display order.</returns>
+    private static List<string> NormalizeGroups(RepoGroupHierarchy tree, IEnumerable<string> names)
+    {
+        var known = names.Select(tree.GetName).OfType<string>().Distinct(RepoGroupName.Comparer).ToList();
+        var rank = new Dictionary<string, int>(RepoGroupName.Comparer);
+        foreach (var node in tree.GetTreeOrder())
+        {
+            rank.TryAdd(node.Name, rank.Count);
+        }
+
+        return
+        [
+            .. known
+                .Where(group => !tree.GetAncestors(group).Any(ancestor => known.Contains(ancestor, RepoGroupName.Comparer)))
+                .OrderBy(group => rank.GetValueOrDefault(group, int.MaxValue))
+        ];
     }
 
     /// <summary>
@@ -4120,18 +4391,24 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>
-    ///     Keeps in the selection only the cards that are shown, in the order of the list, and tells the
-    ///     view to bring its own selection up to date (the list deselects the rows it moved).
+    ///     Keeps in the selection only the cards and groups that are shown, in the order of the list, and tells
+    ///     the view to bring its own selection up to date (the list deselects the rows it moved).
     /// </summary>
     private void PruneSelection()
     {
+        if (_selectedGroups.Count > 0)
+        {
+            var shown = GetShownGroupHeaders().Select(header => header.Name).ToHashSet(RepoGroupName.Comparer);
+            ApplyGroupSelection([.. _selectedGroups.Where(shown.Contains)]);
+        }
+
         if (_selectedCards.Count == 0)
         {
             return;
         }
 
-        var shown = new HashSet<RepoCardViewModel>(DisplayedRepoCards, ReferenceEqualityComparer.Instance);
-        ApplySelection(OrderCards(_selectedCards.Where(shown.Contains)));
+        var shownCards = new HashSet<RepoCardViewModel>(DisplayedRepoCards, ReferenceEqualityComparer.Instance);
+        ApplySelection(OrderCards(_selectedCards.Where(shownCards.Contains)));
     }
 
     /// <summary>
@@ -4782,7 +5059,7 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
         var siblings = GetSiblingGroups(plan, parent);
         var index = siblings.FindIndex(group => RepoGroupName.Comparer.Equals(group, groupName));
         var neighbor = siblings[move == RepoGroupMove.Up ? index - 1 : index + 1];
-        return PlaceGroup(plan, siblings[index], parent, neighbor, insertBefore: move == RepoGroupMove.Up);
+        return PlaceGroups(plan, [siblings[index]], parent, neighbor, insertBefore: move == RepoGroupMove.Up);
     }
 
     /// <summary>
@@ -4809,31 +5086,63 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     {
         ArgumentNullException.ThrowIfNull(groupName);
 
-        return GetMoveIntoTargets(BuildGroupHierarchy(), groupName);
+        return GetGroupMoveIntoTargets([groupName]);
     }
 
     /// <summary>
-    ///     Gets the groups a group can be moved into, for a tree that is already built.
+    ///     Gets the groups several groups can be moved into together, in the order the list shows them
+    ///     (each group followed by its subgroups).
     /// </summary>
-    /// <param name="tree">The tree.</param>
-    /// <param name="groupName">The group's name; letter case is ignored.</param>
-    /// <returns>The target groups' names, in tree order.</returns>
-    private static List<string> GetMoveIntoTargets(RepoGroupHierarchy tree, string groupName)
+    /// <remarks>
+    ///     A group is listed only when the move into it is allowed for every one of the groups (see
+    ///     <see cref="GetGroupMoveIntoTargets(string)"/>): it is none of them, not inside any of them and not
+    ///     the group any of them is inside already. A group that is inside another of the groups moves with it
+    ///     and is not looked at separately.
+    /// </remarks>
+    /// <param name="groupNames">The groups' names; letter case is ignored.</param>
+    /// <returns>The target groups' names as spelled; empty when no name is a group.</returns>
+    public IReadOnlyList<string> GetGroupMoveIntoTargets(IReadOnlyList<string> groupNames)
     {
-        if (!tree.Contains(groupName))
-        {
-            return [];
-        }
+        ArgumentNullException.ThrowIfNull(groupNames);
 
-        var parent = tree.GetParent(groupName) ?? string.Empty;
+        var tree = BuildGroupHierarchy();
+        var roots = NormalizeGroups(tree, groupNames);
         return
         [
             .. tree.GetTreeOrder()
                 .Select(node => node.Name)
-                .Where(name => !RepoGroupName.Comparer.Equals(name, groupName) &&
-                               !RepoGroupName.Comparer.Equals(name, parent) &&
-                               tree.CanMove(groupName, name))
+                .Where(name => roots.Count > 0 && roots.All(root => CanMoveInto(tree, root, name)))
         ];
+    }
+
+    /// <summary>
+    ///     Gets whether a group can be put inside another group (or at the top level) from a header's menu:
+    ///     that does not make a loop and changes where the group is.
+    /// </summary>
+    /// <param name="tree">The tree.</param>
+    /// <param name="group">The group to move, as spelled.</param>
+    /// <param name="newParent">The group to put it inside, or <see langword="null"/> for the top level.</param>
+    /// <returns><see langword="true"/> when the move is allowed.</returns>
+    private static bool CanMoveInto(RepoGroupHierarchy tree, string group, string? newParent) =>
+        tree.CanMove(group, newParent) &&
+        !RepoGroupName.Comparer.Equals(tree.GetParent(group) ?? string.Empty, tree.GetName(newParent) ?? string.Empty);
+
+    /// <summary>
+    ///     Gets whether several groups can all be taken out of their parent groups and put at the top level.
+    /// </summary>
+    /// <remarks>
+    ///     The "Move to top level" item is offered only when every one of the groups (those that are not inside
+    ///     another of them) is inside a group; a top-level group is at the top level already.
+    /// </remarks>
+    /// <param name="groupNames">The groups' names; letter case is ignored.</param>
+    /// <returns><see langword="true"/> when the move to the top level is allowed.</returns>
+    public bool CanMoveGroupsToTopLevel(IReadOnlyList<string> groupNames)
+    {
+        ArgumentNullException.ThrowIfNull(groupNames);
+
+        var tree = BuildGroupHierarchy();
+        var roots = NormalizeGroups(tree, groupNames);
+        return roots.Count > 0 && roots.All(root => CanMoveInto(tree, root, null));
     }
 
     /// <summary>
@@ -4842,7 +5151,7 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     /// <remarks>
     ///     The wording is what the menu shows as the tooltip of the disabled item. The choices are available
     ///     whenever the filter has no text and the group exists, because "New group..." is always a place the
-    ///     group can go (see <see cref="MoveGroupIntoNewGroup"/>), also when no other group is a target.
+    ///     group can go (see <see cref="MoveGroupIntoNewGroup(string, string)"/>), also when no other group is a target.
     /// </remarks>
     /// <param name="groupName">The group's name; letter case is ignored.</param>
     /// <returns>The reason, or <see langword="null"/> when the group can be moved somewhere.</returns>
@@ -4850,18 +5159,30 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     {
         ArgumentNullException.ThrowIfNull(groupName);
 
+        return GetGroupMoveIntoDisabledReason([groupName]);
+    }
+
+    /// <summary>
+    ///     Gets why the "Move into group" choices of a header menu are not available now for several groups.
+    /// </summary>
+    /// <param name="groupNames">The groups' names; letter case is ignored.</param>
+    /// <returns>The reason, or <see langword="null"/> when the groups can be moved somewhere: the filter has
+    ///     no text and at least one name is a group.</returns>
+    public string? GetGroupMoveIntoDisabledReason(IReadOnlyList<string> groupNames)
+    {
+        ArgumentNullException.ThrowIfNull(groupNames);
+
         if (!IsReorderEnabled)
         {
             return GroupMoveIntoDisabledWhileFilteringMessage;
         }
 
-        if (RepoGroupName.IsReserved(groupName))
+        if (groupNames.Any(RepoGroupName.IsReserved))
         {
             return "Favorites always come first and Ungrouped last, so they cannot be moved.";
         }
 
-        var tree = BuildGroupHierarchy();
-        if (!tree.Contains(groupName))
+        if (NormalizeGroups(BuildGroupHierarchy(), groupNames).Count == 0)
         {
             return "This group is no longer in the list.";
         }
@@ -4888,6 +5209,27 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     {
         ArgumentNullException.ThrowIfNull(groupName);
 
+        return MoveGroupInto([groupName], newParent);
+    }
+
+    /// <summary>
+    ///     Moves several groups into another group, or to the top level, in one step and one save.
+    /// </summary>
+    /// <remarks>
+    ///     The groups become the last subgroups of the new parent (or the last top-level groups), in the order
+    ///     the list shows them, each with its repos and subgroups. A group that is inside another of the groups
+    ///     is not moved separately: it moves with that group. Nothing changes (and nothing is saved) when the
+    ///     move is not allowed for even one of the groups (see
+    ///     <see cref="GetGroupMoveIntoTargets(IReadOnlyList{string})"/>) or the filter has text.
+    /// </remarks>
+    /// <param name="groupNames">The groups' names; letter case is ignored.</param>
+    /// <param name="newParent">The group to move them into (letter case is ignored), or
+    ///     <see langword="null"/> for the top level.</param>
+    /// <returns><see langword="true"/> when the groups were moved; <see langword="false"/> otherwise.</returns>
+    public bool MoveGroupInto(IReadOnlyList<string> groupNames, string? newParent)
+    {
+        ArgumentNullException.ThrowIfNull(groupNames);
+
         if (!IsReorderEnabled)
         {
             return false;
@@ -4895,20 +5237,16 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
         var plan = BuildGroupPlan();
         var tree = plan.Tree;
-        var group = tree.GetName(groupName);
-        if (group is null || !tree.CanMove(group, newParent))
+        var roots = NormalizeGroups(tree, groupNames);
+        if (roots.Count == 0 || roots.Any(root => !CanMoveInto(tree, root, newParent)))
         {
             return false;
         }
 
+        // After the target's last subgroup that is not moved; with none, where the first moved group is
         var parent = tree.GetName(newParent);
-        if (RepoGroupName.Comparer.Equals(tree.GetParent(group) ?? string.Empty, parent ?? string.Empty))
-        {
-            return false;
-        }
-
-        var last = tree.GetChildren(parent).LastOrDefault(child => !RepoGroupName.Comparer.Equals(child, group));
-        return PlaceGroup(plan, group, parent, last, insertBefore: false);
+        var last = tree.GetChildren(parent).LastOrDefault(child => !roots.Contains(child, RepoGroupName.Comparer));
+        return PlaceGroups(plan, roots, parent, last, insertBefore: false);
     }
 
     /// <summary>
@@ -4933,6 +5271,32 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     {
         ArgumentNullException.ThrowIfNull(groupName);
 
+        return MoveGroupIntoNewGroup([groupName], newGroupName);
+    }
+
+    /// <summary>
+    ///     Creates a new group in the place of the first of several groups and moves all of them into it, from
+    ///     a group header's menu - the way to put groups together in a group of their own without dragging.
+    /// </summary>
+    /// <remarks>
+    ///     The new group is created inside the first group's parent (at the top level for a top-level group)
+    ///     and at the first group's displayed position among its siblings, the first being the first in the
+    ///     order the list shows the groups; the groups, with their repos and subgroups, become its subgroups in
+    ///     that order. A group that is inside another of the groups is not moved separately. The hierarchy and
+    ///     the order are stored in one save. Collapsed states are not touched, so a collapsed group stays
+    ///     collapsed. Group names are unique across the whole tree, so a name that any group already has (also
+    ///     Favorites and Ungrouped, and whatever the letter case) is refused. Nothing changes (and nothing is
+    ///     saved) when the filter has text, no name is a group or the name cannot be used.
+    /// </remarks>
+    /// <param name="groupNames">The groups' names; letter case is ignored. At least one must exist.</param>
+    /// <param name="newGroupName">The new group's name. It must be valid (see
+    ///     <see cref="RepoGroupName.Validate"/>) and must not be any existing group's name.</param>
+    /// <returns><see langword="true"/> when the new group was created and the groups moved into it;
+    ///     <see langword="false"/> otherwise, in which case nothing changed.</returns>
+    public bool MoveGroupIntoNewGroup(IReadOnlyList<string> groupNames, string newGroupName)
+    {
+        ArgumentNullException.ThrowIfNull(groupNames);
+
         if (!IsReorderEnabled)
         {
             return false;
@@ -4940,9 +5304,9 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
         var plan = BuildGroupPlan();
         var tree = plan.Tree;
-        var group = tree.GetName(groupName);
+        var roots = NormalizeGroups(tree, groupNames);
         var created = RepoGroupName.Normalize(newGroupName);
-        if (group is null ||
+        if (roots.Count == 0 ||
             created is null ||
             RepoGroupName.Validate(created) != RepoGroupNameProblem.None ||
             tree.Contains(created))
@@ -4950,16 +5314,30 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
             return false;
         }
 
-        // The new group takes the place of the group in the hierarchy, and the group goes inside it; the
-        // new group's ancestors are registered already because the group has a parent that is
+        // The new group takes the place of the first group in the hierarchy, and the groups go inside it;
+        // the new group's ancestors are registered already because the first group has a parent that is
         var parents = tree.GetStoredParents();
-        parents[created] = tree.GetParent(group) ?? string.Empty;
-        parents[group] = created;
+        parents[created] = tree.GetParent(roots[0]) ?? string.Empty;
+        foreach (var root in roots)
+        {
+            parents[root] = created;
+        }
 
-        // The whole order is stored, with the new group right before the group so it takes the group's
-        // displayed place among its siblings
-        var order = RepoGroupHierarchy.ArrangeGroups(tree.Groups, _settings.GroupOrder).ToList();
-        order.Insert(order.FindIndex(name => RepoGroupName.Comparer.Equals(name, group)), created);
+        // The whole order is stored, with the new group and the groups (in display order) where the first
+        // group was, so the new group takes the first group's displayed place among its siblings
+        var order = new List<string>();
+        foreach (var group in RepoGroupHierarchy.ArrangeGroups(tree.Groups, _settings.GroupOrder))
+        {
+            if (RepoGroupName.Comparer.Equals(group, roots[0]))
+            {
+                order.Add(created);
+                order.AddRange(roots);
+            }
+            else if (!roots.Contains(group, RepoGroupName.Comparer))
+            {
+                order.Add(group);
+            }
+        }
 
         CommitSettingsChange(settings =>
         {
@@ -5129,17 +5507,39 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public bool CanDropGroup(string groupName, GroupDropTarget target)
     {
         ArgumentNullException.ThrowIfNull(groupName);
+
+        return CanDropGroups([groupName], target);
+    }
+
+    /// <summary>
+    ///     Gets whether several dragged group headers may be dropped on another group's header.
+    /// </summary>
+    /// <remarks>
+    ///     Pure: nothing is changed. The rules of <see cref="CanDropGroup"/> hold for every one of the groups
+    ///     (those that are not inside another of them): the drop is refused when the target is one of them or
+    ///     inside one of them, or when any of them has no section of its own.
+    /// </remarks>
+    /// <param name="groupNames">The dragged groups' names; letter case is ignored.</param>
+    /// <param name="target">The place.</param>
+    /// <returns><see langword="true"/> when <see cref="DropGroups"/> would accept the drop.</returns>
+    public bool CanDropGroups(IReadOnlyList<string> groupNames, GroupDropTarget target)
+    {
+        ArgumentNullException.ThrowIfNull(groupNames);
         ArgumentNullException.ThrowIfNull(target);
 
-        if (!IsReorderEnabled || RepoGroupName.Comparer.Equals(groupName, target.GroupName))
+        if (!IsReorderEnabled)
         {
             return false;
         }
 
         var plan = BuildGroupPlan();
-        return plan.WithSection.Contains(groupName) &&
+        var roots = NormalizeGroups(plan.Tree, groupNames);
+        var dropParent = GetDropParent(plan, target);
+        return roots.Count > 0 &&
                plan.WithSection.Contains(target.GroupName) &&
-               plan.Tree.CanMove(groupName, GetDropParent(plan, target));
+               roots.All(root => !RepoGroupName.Comparer.Equals(root, target.GroupName) &&
+                                 plan.WithSection.Contains(root) &&
+                                 plan.Tree.CanMove(root, dropParent));
     }
 
     /// <summary>
@@ -5168,57 +5568,99 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     ///     the drop was refused.</returns>
     public bool DropGroup(string groupName, GroupDropTarget target)
     {
-        if (!CanDropGroup(groupName, target))
+        ArgumentNullException.ThrowIfNull(groupName);
+
+        return DropGroups([groupName], target);
+    }
+
+    /// <summary>
+    ///     Drops several dragged group headers before or after another group's header (as that group's
+    ///     siblings), or inside it, and saves the new tree and order in one save.
+    /// </summary>
+    /// <remarks>
+    ///     The groups end up next to each other, in the order the list shows them, with their repos and
+    ///     subgroups; a group that is inside another of the groups moves with it. Dropped inside a group they
+    ///     become its last subgroups. See <see cref="DropGroup"/> for the rest.
+    /// </remarks>
+    /// <param name="groupNames">The dragged groups' names; letter case is ignored.</param>
+    /// <param name="target">The place; see <see cref="CanDropGroups"/> for what is refused.</param>
+    /// <returns><see langword="true"/> when the groups are now at the place; <see langword="false"/> when
+    ///     the drop was refused.</returns>
+    public bool DropGroups(IReadOnlyList<string> groupNames, GroupDropTarget target)
+    {
+        if (!CanDropGroups(groupNames, target))
         {
             return false;
         }
 
         var plan = BuildGroupPlan();
-        var dragged = plan.Tree.GetName(groupName)!;
+        var roots = NormalizeGroups(plan.Tree, groupNames);
         var anchorGroup = plan.Tree.GetName(target.GroupName)!;
         var newParent = GetDropParent(plan, target);
         if (!target.Inside)
         {
-            return PlaceGroup(plan, dragged, newParent, anchorGroup, target.InsertBefore);
+            return PlaceGroups(plan, roots, newParent, anchorGroup, target.InsertBefore);
         }
 
         // Inside: after the target's last other subgroup; with none, the order needs no change
         var last = plan.Tree.GetChildren(anchorGroup)
-            .LastOrDefault(child => !RepoGroupName.Comparer.Equals(child, dragged));
-        return PlaceGroup(plan, dragged, newParent, last, insertBefore: false);
+            .LastOrDefault(child => !roots.Contains(child, RepoGroupName.Comparer));
+        return PlaceGroups(plan, roots, newParent, last, insertBefore: false);
     }
 
     /// <summary>
-    ///     Puts a group inside a parent group (or at the top level) and before or after another group in
+    ///     Puts groups inside a parent group (or at the top level) and before or after another group in
     ///     the order of all groups, saves the hierarchy and the order together and updates the list.
     /// </summary>
     /// <param name="plan">The plan the placement is decided on.</param>
-    /// <param name="groupName">The group to place, as spelled.</param>
-    /// <param name="newParent">The group it ends up inside, or <see langword="null"/> for the top
-    ///     level; the placement must be allowed (<see cref="RepoGroupHierarchy.CanMove"/>).</param>
-    /// <param name="anchor">The group to place it next to, as spelled, or <see langword="null"/> to leave
-    ///     the order as it is.</param>
-    /// <param name="insertBefore"><see langword="true"/> to place it before <paramref name="anchor"/>,
+    /// <param name="roots">The groups to place, as spelled, in the order the list shows them (none is inside
+    ///     another).</param>
+    /// <param name="newParent">The group they end up inside, or <see langword="null"/> for the top
+    ///     level; the placement must be allowed (<see cref="RepoGroupHierarchy.CanMove"/>) for every group.</param>
+    /// <param name="anchor">The group to place them next to, as spelled (not one of them), or
+    ///     <see langword="null"/> to keep them together where the first of them is in the order.</param>
+    /// <param name="insertBefore"><see langword="true"/> to place them before <paramref name="anchor"/>,
     ///     <see langword="false"/> after it.</param>
-    /// <returns><see langword="true"/>: the group is at the place (including when it already was, in
+    /// <returns><see langword="true"/>: the groups are at the place (including when they already were, in
     ///     which case nothing is saved).</returns>
-    private bool PlaceGroup(GroupPlan plan, string groupName, string? newParent, string? anchor, bool insertBefore)
+    private bool PlaceGroups(
+        GroupPlan plan, IReadOnlyList<string> roots, string? newParent, string? anchor, bool insertBefore)
     {
         // Every group (also those whose repos are all favorites) keeps a place, so the order stays
         // complete
         var current = RepoGroupHierarchy.ArrangeGroups(plan.Tree.Groups, _settings.GroupOrder);
-        var order = current.Where(group => !RepoGroupName.Comparer.Equals(group, groupName)).ToList();
+        var order = current.Where(group => !roots.Contains(group, RepoGroupName.Comparer)).ToList();
+        int index;
         if (anchor is null)
         {
-            order = [.. current];
+            index = current.TakeWhile(group => !RepoGroupName.Comparer.Equals(group, roots[0]))
+                .Count(group => !roots.Contains(group, RepoGroupName.Comparer));
         }
         else
         {
-            var index = order.FindIndex(group => RepoGroupName.Comparer.Equals(group, anchor));
-            order.Insert(insertBefore ? index : index + 1, groupName);
+            index = order.FindIndex(group => RepoGroupName.Comparer.Equals(group, anchor)) + (insertBefore ? 0 : 1);
         }
 
-        var parents = plan.Tree.PutInside(groupName, newParent);
+        order.InsertRange(index, roots);
+
+        // The parents of all the groups: each group's own entry, and the ancestors of the new parent, which
+        // every placement registers alike (PutInside returns the whole stored hierarchy, so only the entry of
+        // the group it moves is taken over from each call)
+        var parents = plan.Tree.GetStoredParents();
+        foreach (var root in roots)
+        {
+            var placed = plan.Tree.PutInside(root, newParent);
+            if (placed.TryGetValue(root, out var rootParent))
+            {
+                parents[root] = rootParent;
+            }
+
+            foreach (var (name, parent) in placed)
+            {
+                parents.TryAdd(name, parent);
+            }
+        }
+
         var stored = plan.Tree.GetStoredParents();
         var parentsChanged = parents.Count != stored.Count ||
                              parents.Any(pair => !stored.TryGetValue(pair.Key, out var was) || was != pair.Value);

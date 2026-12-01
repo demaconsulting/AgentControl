@@ -434,6 +434,37 @@ hierarchy and the order are unchanged
 writer that counts its writes makes exactly one write, holding the hierarchy and the order, and a refused name makes
 none (`MainWindowViewModel_MoveGroupIntoNewGroup_SavesHierarchyAndOrderInOneSave`).
 
+**MainWindowViewModel_GroupSelection**: Tested by `RepoGroupSelectionTests.cs`, covering
+`AgentControl-MainWindowViewModel-GroupSelection`. Toggling groups in any order keeps the selection in list order and
+every selected header knows the count (`MainWindowViewModel_SelectGroup_Toggle_AddsAndRemovesInDisplayOrder`); a range
+selects the shown headers between the anchor and the clicked one only, replacing the selection, and an added range adds
+(`MainWindowViewModel_SelectGroup_Range_SelectsHeadersBetweenAnchorAndClickedOnly`); with no shown anchor the clicked
+group alone is selected and becomes the anchor
+(`MainWindowViewModel_SelectGroup_Range_WithoutShownAnchorSelectsClickedGroupAlone`); Favorites, Ungrouped and unknown
+names are never selected and the list's report is ordered and de-duplicated
+(`MainWindowViewModel_SetSelectedGroups_OnlyShownUserGroupsInDisplayOrder`); selecting groups clears the cards and the
+other way round (`MainWindowViewModel_GroupAndCardSelection_AreMutuallyExclusive`); a group that stops being shown
+(collapsed parent, filter, removal, rename) leaves the selection and the change is announced
+(`MainWindowViewModel_SelectedGroups_AreKeptOnlyWhileTheirHeadersAreShown`,
+`MainWindowViewModel_SelectedGroups_AnnouncedAlsoWhenUnchangedButNotEmpty`).
+
+**MainWindowViewModel_GroupMultiMove**: Tested by `RepoGroupSelectionTests.cs`, `RepoGroupTreeTests.cs` and
+`MainWindowViewModelPersistenceTests.cs`, covering `AgentControl-MainWindowViewModel-GroupMultiMove`. The groups an
+action covers are all the selected groups when the header is one of several, otherwise the group alone, without a
+selected group that is inside another selected one
+(`MainWindowViewModel_GetActionGroups_AllSelectedWhenOneOfSeveralElseTheGroupAlone`). The targets are those valid for
+every group (`MainWindowViewModel_GetGroupMoveIntoTargets_SeveralGroups_ValidForEveryOne`). Moving several groups into a
+group makes them its last subgroups in display order whatever order they were named in, takes a group inside another of
+the groups along with it, moves to the top level, and is refused whole, changing nothing, when any group cannot go there
+(`MainWindowViewModel_MoveGroupInto_SeveralGroups_LastSubgroupsInDisplayOrderOrRefusedWhole`). "New group..." creates
+the group in the place of the first group in display order with all inside it
+(`MainWindowViewModel_MoveGroupIntoNewGroup_SeveralGroups_NewGroupTakesFirstGroupsPlace`). A drop places the groups
+together in display order or is refused
+(`MainWindowViewModel_DropGroups_SeveralGroups_PlacedTogetherInDisplayOrderOrRefused`). A settings writer that counts
+its writes sees exactly one for each operation, and none for a refused one
+(`MainWindowViewModel_MoveGroupsIntoNewGroup_SavesHierarchyAndOrderInOneSave`,
+`MainWindowViewModel_MoveGroupsIntoAndDropGroups_SaveOncePerOperation`).
+
 **MainWindowViewModel_SortGroupByName_SortsDirectReposOfOneGroupByName**: Tested by `RepoGroupSortTests.cs`. Sorting a
 group puts its direct repos in name order ignoring letter case, in the places its repos had in the stored list, so repos
 of other groups and ungrouped repos between them do not move, and the new order is the user's own

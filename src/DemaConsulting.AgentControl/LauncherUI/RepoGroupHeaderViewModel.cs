@@ -606,6 +606,55 @@ internal sealed class RepoGroupHeaderViewModel : ViewModelBase
         }
     }
 
+    /// <summary>Backing field for <see cref="SelectionSize"/>.</summary>
+    private int _selectionSize;
+
+    /// <summary>
+    ///     Gets how many groups are selected together with this one (this one included), or 0 when this group
+    ///     is not selected; set by the owning <see cref="MainWindowViewModel"/> when the selection changes.
+    ///     Favorites and Ungrouped are never selected, so it is always 0 for them.
+    /// </summary>
+    public int SelectionSize
+    {
+        get => _selectionSize;
+        private set
+        {
+            if (SetField(ref _selectionSize, value))
+            {
+                OnPropertyChanged(nameof(IsSelected));
+                OnPropertyChanged(nameof(MoveIntoMenuText));
+                OnPropertyChanged(nameof(MoveIntoMenuTooltip));
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Gets a value indicating whether this group is selected (alone or with other groups); the header's
+    ///     check mark is shown for it, in addition to the selection state of its list row.
+    /// </summary>
+    public bool IsSelected => _selectionSize > 0;
+
+    /// <summary>
+    ///     Gets the text of the "Move into group" menu item: it says how many groups it moves when this group
+    ///     is one of several selected, because the item (and the "New group..." and "Move to top level"
+    ///     items in its submenu) then acts on all of them.
+    /// </summary>
+    public string MoveIntoMenuText => _selectionSize > 1 ? $"Move {_selectionSize} selected groups into group" : "Move into group";
+
+    /// <summary>
+    ///     Gets the tooltip of the "Move into group" menu item.
+    /// </summary>
+    public string MoveIntoMenuTooltip => _selectionSize > 1
+        ? $"Put the {_selectionSize} selected groups inside another group, a new group or back at the top level, without dragging; a group selected inside another selected group moves with it"
+        : "Put this group inside another group, a new group or back at the top level, without dragging";
+
+    /// <summary>
+    ///     Records how many groups are selected together with this one.
+    /// </summary>
+    /// <param name="size">The number of selected groups when this group is selected, otherwise 0. Ignored (0)
+    ///     for Favorites and Ungrouped, which cannot be selected.</param>
+    internal void UpdateSelection(int size) => SelectionSize = IsUserGroup ? Math.Max(size, 0) : 0;
+
     /// <summary>
     ///     Gets the text that identifies this row to assistive technology: the list item that hosts
     ///     the header takes its accessible name from the row's text, which would otherwise be the

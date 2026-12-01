@@ -332,7 +332,8 @@ internal sealed partial class MainWindow : Window
     /// <param name="args">Names the property that changed.</param>
     private void ViewModelPropertyChanged(object? sender, PropertyChangedEventArgs args)
     {
-        if (args.PropertyName == nameof(MainWindowViewModel.SelectedCards) && sender is MainWindowViewModel viewModel)
+        if (args.PropertyName is nameof(MainWindowViewModel.SelectedCards) or nameof(MainWindowViewModel.SelectedGroups) &&
+            sender is MainWindowViewModel viewModel)
         {
             SyncListSelectionFromViewModel(viewModel);
         }
@@ -1053,16 +1054,19 @@ internal sealed partial class MainWindow : Window
 
     /// <summary>
     ///     Fills the "Move into group" submenu of a group header's "..." menu just before the menu opens:
-    ///     "Move to top level" when the group is inside another group, then one entry per group it can be
-    ///     moved into, then "New group..." (always, so the submenu is never empty); the item is disabled,
-    ///     with the reason as its tooltip, while the filter has text.
+    ///     "Move to top level" when the group is inside another group (when every selected group is, for a
+    ///     header that is one of several selected), then one entry per group it can be moved into (that every
+    ///     selected group can be moved into), then "New group..." (always, so the submenu is never empty); the
+    ///     item is disabled, with the reason as its tooltip, while the filter has text.
     /// </summary>
     /// <remarks>
     ///     Like the card's "Move to group" submenu the entries depend on the groups that exist at that
     ///     moment, so the code-behind builds them from the view model, which also decides what is allowed
-    ///     (see <see cref="MainWindowViewModel.GetGroupMoveIntoTargets"/> and
-    ///     <see cref="MainWindowViewModel.GetGroupMoveIntoDisabledReason"/>) and does the move. The header is
-    ///     found through the flyout's placement target, whose data context is the header.
+    ///     (see <see cref="MainWindowViewModel.GetGroupMoveIntoTargets(IReadOnlyList{string})"/> and
+    ///     <see cref="MainWindowViewModel.GetGroupMoveIntoDisabledReason(IReadOnlyList{string})"/>) and does the
+    ///     move. The header is found through the flyout's placement target, whose data context is the header;
+    ///     when it is one of several selected groups every entry acts on all of them
+    ///     (<see cref="MainWindowViewModel.GetActionGroups"/>).
     /// </remarks>
     /// <param name="sender">The header's <see cref="MenuFlyout"/>.</param>
     /// <param name="e">Event arguments (unused).</param>
@@ -1076,17 +1080,22 @@ internal sealed partial class MainWindow : Window
 
         submenu.Items.Clear();
         var viewModel = TopLevel.GetTopLevel(flyout.Target)?.DataContext as MainWindowViewModel;
-        var reason = viewModel is null ? "The groups cannot be moved now." : viewModel.GetGroupMoveIntoDisabledReason(header.Name);
+
+        // The groups the menu acts on: all selected groups when this header is one of several, else just it
+        IReadOnlyList<string> groups = viewModel?.GetActionGroups(header.Name) ?? [header.Name];
+        var many = header.SelectionSize > 1;
+        var subject = many ? $"the {header.SelectionSize} selected groups" : header.Name;
+        var reason = viewModel is null ? "The groups cannot be moved now." : viewModel.GetGroupMoveIntoDisabledReason(groups);
         submenu.IsEnabled = reason is null;
         ToolTip.SetTip(
             submenu,
-            reason ?? $"Put {header.Name} inside another group, a new group or back at the top level, without dragging");
+            reason ?? $"Put {subject} inside another group, a new group or back at the top level, without dragging");
         if (viewModel is null || reason is not null)
         {
             return;
         }
 
-        if (viewModel.GetGroupParent(header.Name) is not null)
+        if (viewModel.CanMoveGroupsToTopLevel(groups))
         {
             var top = new MenuItem
             {
@@ -1094,21 +1103,21 @@ internal sealed partial class MainWindow : Window
                 Icon = new MaterialIcon { Kind = MaterialIconKind.FolderUpload }
             };
             AutomationProperties.SetAutomationId(top, "GroupMoveToTopLevelMenuItem");
-            ToolTip.SetTip(top, $"Take {header.Name} out of its parent group and make it a top-level group");
-            top.Click += (_, _) => viewModel.MoveGroupInto(header.Name, null);
+            ToolTip.SetTip(top, $"Take {subject} out of {(many ? "their parent groups" : "its parent group")} and make {(many ? "them top-level groups" : "it a top-level group")}");
+            top.Click += (_, _) => viewModel.MoveGroupInto(groups, null);
             submenu.Items.Add(top);
             submenu.Items.Add(new Separator());
         }
 
-        foreach (var target in viewModel.GetGroupMoveIntoTargets(header.Name))
+        foreach (var target in viewModel.GetGroupMoveIntoTargets(groups))
         {
             // The header is a TextBlock so an underscore in a group name is not taken as an access key;
             // the tooltip gives the path so groups inside different groups are told apart
             var entry = new MenuItem { Header = new TextBlock { Text = target } };
             AutomationProperties.SetAutomationId(entry, "GroupMoveIntoItem");
             AutomationProperties.SetName(entry, target);
-            ToolTip.SetTip(entry, $"Put {header.Name} inside the group {viewModel.GetGroupPath(target)}");
-            entry.Click += (_, _) => viewModel.MoveGroupInto(header.Name, target);
+            ToolTip.SetTip(entry, $"Put {subject} inside the group {viewModel.GetGroupPath(target)}");
+            entry.Click += (_, _) => viewModel.MoveGroupInto(groups, target);
             submenu.Items.Add(entry);
         }
 
@@ -1126,13 +1135,17 @@ internal sealed partial class MainWindow : Window
         };
         AutomationProperties.SetAutomationId(newGroup, "GroupMoveIntoNewGroupMenuItem");
         AutomationProperties.SetName(newGroup, "New group...");
-        ToolTip.SetTip(newGroup, $"Create a new group in the place of {header.Name} and put {header.Name} inside it");
+        ToolTip.SetTip(
+            newGroup,
+            many
+                ? $"Create a new group in the place of {groups[0]}, the first of the groups, and put {subject} inside it"
+                : $"Create a new group in the place of {header.Name} and put {header.Name} inside it");
         var window = TopLevel.GetTopLevel(flyout.Target) as MainWindow;
         newGroup.Click += async (_, _) =>
         {
             if (window is not null)
             {
-                await window.ShowMoveIntoNewGroupPrompt(viewModel, header.Name);
+                await window.ShowMoveIntoNewGroupPrompt(viewModel, groups);
             }
         };
         submenu.Items.Add(newGroup);
@@ -1234,7 +1247,9 @@ internal sealed partial class MainWindow : Window
 
     /// <summary>
     ///     Connects the repo list's selection: what the user selects (with Ctrl+click, Shift+click or
-    ///     Ctrl+A) is told to the view model, and the Delete key asks to remove the selected cards.
+    ///     Ctrl+A) is told to the view model - cards through the list, groups through their headers
+    ///     (see <see cref="RepoList_HeaderSelectPress"/>) - and the Delete key asks to remove the selected
+    ///     cards.
     /// </summary>
     private void WireRepoListSelection()
     {
@@ -1244,6 +1259,7 @@ internal sealed partial class MainWindow : Window
         }
 
         list.SelectionChanged += RepoList_SelectionChanged;
+        list.AddHandler(PointerPressedEvent, RepoList_HeaderSelectPress, RoutingStrategies.Tunnel);
         list.DeleteRequested += async (_, _) =>
         {
             if (DataContext is MainWindowViewModel { SelectedCards.Count: > 0 } viewModel)
@@ -1254,12 +1270,17 @@ internal sealed partial class MainWindow : Window
     }
 
     /// <summary>
-    ///     Tells the view model which cards are selected, after taking the section headers out of the
-    ///     selection (a range, a click on a header or a keyboard move can select one, but only cards are
-    ///     ever selected).
+    ///     Tells the view model which cards or groups are selected, after taking out of the list's selection
+    ///     what cannot be selected: the Favorites and Ungrouped headers, and either the cards or the group
+    ///     headers (cards and groups are never selected together).
     /// </summary>
+    /// <remarks>
+    ///     When a change leaves both kinds selected the cards win if the change added a card (a range
+    ///     with Shift+click or Shift+arrow that crosses a header selects only cards, as it always did),
+    ///     otherwise the group headers win (a header was selected by the keyboard or by assistive technology).
+    /// </remarks>
     /// <param name="sender">The list.</param>
-    /// <param name="e">The selection change (unused).</param>
+    /// <param name="e">The selection change.</param>
     private void RepoList_SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (_isSyncingSelection || sender is not ListBox list || DataContext is not MainWindowViewModel viewModel)
@@ -1267,15 +1288,32 @@ internal sealed partial class MainWindow : Window
             return;
         }
 
-        var headers = list.SelectedItems?.OfType<RepoGroupHeaderViewModel>().ToList() ?? [];
-        if (headers.Count > 0)
+        var selected = list.SelectedItems?.Cast<object>().ToList() ?? [];
+        var cards = selected.OfType<RepoCardViewModel>().ToList();
+        var groups = selected.OfType<RepoGroupHeaderViewModel>().Where(header => header.IsUserGroup).ToList();
+        var unwanted = new List<object>(selected.OfType<RepoGroupHeaderViewModel>().Where(header => !header.IsUserGroup));
+        if (cards.Count > 0 && groups.Count > 0)
+        {
+            if (e.AddedItems.OfType<RepoCardViewModel>().Any() || !e.AddedItems.OfType<RepoGroupHeaderViewModel>().Any())
+            {
+                unwanted.AddRange(groups);
+                groups.Clear();
+            }
+            else
+            {
+                unwanted.AddRange(cards);
+                cards.Clear();
+            }
+        }
+
+        if (unwanted.Count > 0)
         {
             _isSyncingSelection = true;
             try
             {
-                foreach (var header in headers)
+                foreach (var item in unwanted)
                 {
-                    list.SelectedItems!.Remove(header);
+                    list.SelectedItems!.Remove(item);
                 }
             }
             finally
@@ -1284,13 +1322,14 @@ internal sealed partial class MainWindow : Window
             }
         }
 
-        viewModel.SetSelectedCards(list.SelectedItems?.OfType<RepoCardViewModel>());
+        viewModel.SetSelectedCards(cards);
+        viewModel.SetSelectedGroups(groups.Select(header => header.Name));
     }
 
     /// <summary>
-    ///     Brings the list's selection up to date with the view model's: the view model drops the cards it
-    ///     no longer shows from the selection, and the list deselects the rows it moved (after a drop, for
-    ///     one), so the cards that are still selected are selected again.
+    ///     Brings the list's selection up to date with the view model's: the view model drops the cards and
+    ///     groups it no longer shows from the selection, and the list deselects the rows it moved (after a
+    ///     drop, for one), so the cards or groups that are still selected are selected again.
     /// </summary>
     /// <param name="viewModel">The window's view model.</param>
     private void SyncListSelectionFromViewModel(MainWindowViewModel viewModel)
@@ -1300,9 +1339,15 @@ internal sealed partial class MainWindow : Window
             return;
         }
 
-        var wanted = viewModel.SelectedCards;
+        var wanted = new List<object>(viewModel.SelectedCards);
+        if (viewModel.SelectedGroups.Count > 0)
+        {
+            wanted.AddRange(viewModel.DisplayedItems.OfType<RepoGroupHeaderViewModel>()
+                .Where(header => header.IsUserGroup && viewModel.SelectedGroups.Contains(header.Name, RepoGroupName.Comparer)));
+        }
+
         var current = list.SelectedItems!.Cast<object>().ToList();
-        if (current.Count == wanted.Count && wanted.All(card => current.Contains(card)))
+        if (current.Count == wanted.Count && wanted.All(item => current.Contains(item)))
         {
             return;
         }
@@ -1312,9 +1357,9 @@ internal sealed partial class MainWindow : Window
         try
         {
             list.Selection.Clear();
-            foreach (var card in wanted)
+            foreach (var item in wanted)
             {
-                var index = list.Items.IndexOf(card);
+                var index = list.Items.IndexOf(item);
                 if (index >= 0)
                 {
                     list.Selection.Select(index);
@@ -1325,6 +1370,58 @@ internal sealed partial class MainWindow : Window
         {
             list.Selection.EndBatchUpdate();
             _isSyncingSelection = false;
+        }
+    }
+
+    /// <summary>
+    ///     Selects groups with Ctrl+click and Shift+click on their headers: a left press with Ctrl and/or
+    ///     Shift on a header row (not on its "..." menu button) is taken over, so neither the header's toggle
+    ///     button collapses the group nor the list selects the row by itself, and the view model changes the
+    ///     selection of groups.
+    /// </summary>
+    /// <remarks>
+    ///     Ctrl+click toggles the group, Shift+click selects the headers from the anchor to the clicked
+    ///     one, Ctrl+Shift+click adds that range. A press with a modifier on the Favorites or Ungrouped
+    ///     header does nothing (they cannot be selected, and are not collapsed by it either). A plain
+    ///     press is left to the header's controls and the list.
+    /// </remarks>
+    /// <param name="sender">The list.</param>
+    /// <param name="e">The press.</param>
+    private void RepoList_HeaderSelectPress(object? sender, PointerPressedEventArgs e)
+    {
+        if (sender is not ListBox list ||
+            DataContext is not MainWindowViewModel viewModel ||
+            !e.GetCurrentPoint(list).Properties.IsLeftButtonPressed ||
+            e.Source is not Visual source)
+        {
+            return;
+        }
+
+        var ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
+        var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+        if ((!ctrl && !shift) || e.KeyModifiers.HasFlag(KeyModifiers.Alt))
+        {
+            return;
+        }
+
+        var ancestors = source.GetSelfAndVisualAncestors().ToList();
+        if (ancestors.OfType<ListBoxItem>().FirstOrDefault() is not { DataContext: RepoGroupHeaderViewModel header } ||
+            ancestors.TakeWhile(visual => visual is not ListBoxItem)
+                .Any(visual => visual is Button { Name: "GroupHeaderMenuButton" } or MenuItem or TextBox or ScrollBar))
+        {
+            return;
+        }
+
+        e.Handled = true;
+        if (header.IsUserGroup)
+        {
+            var mode = GroupSelectionMode.Range;
+            if (ctrl)
+            {
+                mode = shift ? GroupSelectionMode.AddRange : GroupSelectionMode.Toggle;
+            }
+
+            viewModel.SelectGroup(header.Name, mode);
         }
     }
 
@@ -1645,13 +1742,16 @@ internal sealed partial class MainWindow : Window
 
     /// <summary>
     ///     Runs a drag of a group header: dims the header, hands the group's name to the drag source
-    ///     and, when the drag ends however it ends, removes the dimming and any drop feedback.
+    ///     and, when the drag ends however it ends, removes the dimming and any drop feedback. When the group is
+    ///     one of several selected groups the drag carries all of them (one item each, the grabbed group first)
+    ///     and dims them all.
     /// </summary>
     /// <remarks>
     ///     The header's toggle button took the pointer capture when it was pressed; the capture is
     ///     released first, so the button loses its pressed state and the release at the end of the drag
     ///     is not taken as a click that would collapse or expand the section. A collapsed group stays
-    ///     collapsed.
+    ///     collapsed. The selection stays as it is: the press that began this drag must not reduce it on
+    ///     release.
     /// </remarks>
     /// <param name="header">The dragged group's header.</param>
     /// <param name="container">The header's list row.</param>
@@ -1661,9 +1761,33 @@ internal sealed partial class MainWindow : Window
         RepoGroupHeaderViewModel header, ListBoxItem container, PointerPressedEventArgs press)
     {
         press.Pointer.Capture(null);
+        var list = this.FindControl<ListBox>("RepoListBox");
+        (list as RepoListBox)?.CancelDeferredSelection();
+        var viewModel = DataContext as MainWindowViewModel;
+        var groups = viewModel?.GetActionGroups(header.Name) ?? [header.Name];
         var transfer = new DataTransfer();
         transfer.Add(DataTransferItem.Create(RepoGroupDataFormat, header.Name));
-        container.Classes.Add("dragging");
+        foreach (var other in groups.Where(other => !RepoGroupName.Comparer.Equals(other, header.Name)))
+        {
+            transfer.Add(DataTransferItem.Create(RepoGroupDataFormat, other));
+        }
+
+        var dimmed = new List<Control> { container };
+        var others = viewModel?.DisplayedItems.OfType<RepoGroupHeaderViewModel>()
+            .Where(shown => !ReferenceEquals(shown, header) && groups.Contains(shown.Name, RepoGroupName.Comparer)) ?? [];
+        foreach (var other in others)
+        {
+            if (list?.ContainerFromItem(other) is Control row)
+            {
+                dimmed.Add(row);
+            }
+        }
+
+        foreach (var row in dimmed)
+        {
+            row.Classes.Add("dragging");
+        }
+
         try
         {
             var starter = DragStarter ?? DragDrop.DoDragDropAsync;
@@ -1671,7 +1795,11 @@ internal sealed partial class MainWindow : Window
         }
         finally
         {
-            container.Classes.Remove("dragging");
+            foreach (var row in dimmed)
+            {
+                row.Classes.Remove("dragging");
+            }
+
             ClearDropFeedback();
         }
     }
@@ -1723,21 +1851,33 @@ internal sealed partial class MainWindow : Window
         cards.Count == 1 ? viewModel.CanDrop(cards[0], target) : viewModel.CanDropCards(cards, target);
 
     /// <summary>
-    ///     Gets the group whose header is being dragged over the list, from the data of the drag.
+    ///     Gets the groups whose headers are being dragged over the list, from the data of the drag.
     /// </summary>
     /// <param name="data">The data of the drag.</param>
     /// <param name="viewModel">The window's view model.</param>
-    /// <param name="groupName">The dragged group's name when this returns <see langword="true"/>.</param>
-    /// <returns><see langword="true"/> when the drag carries a group name and the window has its view
-    ///     model.</returns>
-    private bool TryGetDraggedGroup(
+    /// <param name="groupNames">The dragged groups' names, the grabbed one first, when this returns
+    ///     <see langword="true"/>.</param>
+    /// <returns><see langword="true"/> when the drag carries at least one group name and the window has its
+    ///     view model.</returns>
+    private bool TryGetDraggedGroups(
         IDataTransfer data,
         [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out MainWindowViewModel? viewModel,
-        [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out string? groupName)
+        [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out IReadOnlyList<string>? groupNames)
     {
         viewModel = DataContext as MainWindowViewModel;
-        groupName = viewModel is null ? null : data.TryGetValue(RepoGroupDataFormat);
-        return viewModel is not null && !string.IsNullOrWhiteSpace(groupName);
+        groupNames = null;
+        if (viewModel is null)
+        {
+            return false;
+        }
+
+        var found = (data.TryGetValues(RepoGroupDataFormat) ?? [])
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .Distinct(RepoGroupName.Comparer)
+            .ToList();
+
+        groupNames = found;
+        return found.Count > 0;
     }
 
     /// <summary>
@@ -1961,14 +2101,14 @@ internal sealed partial class MainWindow : Window
     /// <param name="e">The drag event.</param>
     private void GroupDragOver(DragEventArgs e)
     {
-        if (!TryGetDraggedGroup(e.DataTransfer, out var viewModel, out var groupName))
+        if (!TryGetDraggedGroups(e.DataTransfer, out var viewModel, out var groupNames))
         {
             return;
         }
 
         e.Handled = true;
         var point = e.GetPosition(this);
-        e.DragEffects = ShowGroupDropFeedback(viewModel, groupName, point) ? DragDropEffects.Move : DragDropEffects.None;
+        e.DragEffects = ShowGroupDropFeedback(viewModel, groupNames, point) ? DragDropEffects.Move : DragDropEffects.None;
         UpdateAutoScroll(e.DataTransfer, point);
     }
 
@@ -1978,13 +2118,13 @@ internal sealed partial class MainWindow : Window
     ///     cannot be dropped there.
     /// </summary>
     /// <param name="viewModel">The window's view model.</param>
-    /// <param name="groupName">The dragged group's name.</param>
+    /// <param name="groupNames">The dragged groups' names.</param>
     /// <param name="pointInWindow">The pointer's position, relative to this window.</param>
-    /// <returns><see langword="true"/> when the group can be dropped there.</returns>
-    private bool ShowGroupDropFeedback(MainWindowViewModel viewModel, string groupName, Point pointInWindow)
+    /// <returns><see langword="true"/> when the groups can be dropped there.</returns>
+    private bool ShowGroupDropFeedback(MainWindowViewModel viewModel, IReadOnlyList<string> groupNames, Point pointInWindow)
     {
         var found = GetGroupDropTarget(pointInWindow);
-        var allowed = found is { } target && viewModel.CanDropGroup(groupName, target.Target);
+        var allowed = found is { } target && viewModel.CanDropGroups(groupNames, target.Target);
         if (allowed && found is { } shown)
         {
             var feedbackClass = shown.Target.InsertBefore ? "dropAbove" : "dropBelow";
@@ -2063,19 +2203,19 @@ internal sealed partial class MainWindow : Window
     }
 
     /// <summary>
-    ///     Drops the dragged group header before or after the group header the pointer is over, through
-    ///     the view model.
+    ///     Drops the dragged group header, or headers, before or after the group header the pointer is over (or
+    ///     inside it), through the view model.
     /// </summary>
     /// <param name="e">The drag event.</param>
     private void GroupDrop(DragEventArgs e)
     {
-        if (!TryGetDraggedGroup(e.DataTransfer, out var viewModel, out var groupName))
+        if (!TryGetDraggedGroups(e.DataTransfer, out var viewModel, out var groupNames))
         {
             return;
         }
 
         e.Handled = true;
-        e.DragEffects = GetGroupDropTarget(e.GetPosition(this)) is { } found && viewModel.DropGroup(groupName, found.Target)
+        e.DragEffects = GetGroupDropTarget(e.GetPosition(this)) is { } found && viewModel.DropGroups(groupNames, found.Target)
             ? DragDropEffects.Move
             : DragDropEffects.None;
     }
@@ -2614,9 +2754,9 @@ internal sealed partial class MainWindow : Window
         {
             ShowCardDropFeedback(viewModel, cards, pointInWindow);
         }
-        else if (TryGetDraggedGroup(data, out viewModel, out var groupName))
+        else if (TryGetDraggedGroups(data, out viewModel, out var groupNames))
         {
-            ShowGroupDropFeedback(viewModel, groupName, pointInWindow);
+            ShowGroupDropFeedback(viewModel, groupNames, pointInWindow);
         }
         else if (IsExternalFileDrag(data))
         {
@@ -2815,29 +2955,32 @@ internal sealed partial class MainWindow : Window
     }
 
     /// <summary>
-    ///     Shows the name prompt for a new group to put a group inside and, when a name is chosen, creates
-    ///     the group in the place of the first and moves the first into it.
+    ///     Shows the name prompt for a new group to put one or several groups inside and, when a name is
+    ///     chosen, creates the group in the place of the first and moves the groups into it.
     /// </summary>
     /// <remarks>
     ///     Group names are unique across the whole tree, so the prompt refuses the name of every existing
     ///     group, like the prompt for a new subgroup. Canceling the prompt changes nothing.
     /// </remarks>
     /// <param name="viewModel">The main view model that owns the groups.</param>
-    /// <param name="groupName">The group to put inside the new group.</param>
-    private async Task ShowMoveIntoNewGroupPrompt(MainWindowViewModel viewModel, string groupName)
+    /// <param name="groupNames">The groups to put inside the new group, as the header's menu acts on
+    ///     them (see <see cref="MainWindowViewModel.GetActionGroups"/>).</param>
+    private async Task ShowMoveIntoNewGroupPrompt(MainWindowViewModel viewModel, IReadOnlyList<string> groupNames)
     {
         var prompt = new GroupNameViewModel(
             "New group",
-            $"Name of the new group to put \"{groupName}\" inside:",
+            groupNames.Count == 1
+                ? $"Name of the new group to put \"{groupNames[0]}\" inside:"
+                : $"Name of the new group to put the {groupNames.Count} selected groups inside:",
             "Create",
             viewModel.GroupNames,
             requireNewName: true);
         var name = await new GroupNameWindow(prompt).ShowDialog<string?>(this);
         if (name is not null)
         {
-            // The prompt allows only a usable, unused name; the group is created and moved at once and
-            // saved in the background
-            viewModel.MoveGroupIntoNewGroup(groupName, name);
+            // The prompt allows only a usable, unused name; the group is created and the groups are moved
+            // at once and saved in the background
+            viewModel.MoveGroupIntoNewGroup(groupNames, name);
         }
     }
 

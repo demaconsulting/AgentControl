@@ -1083,6 +1083,25 @@ live in `MainWindowViewModel` and the window only translates input and shows fee
   AgentControl's recent-repos list?" and that nothing on disk is deleted or modified, then
   `MainWindowViewModel.RemoveRepos` in one change; with one card selected the question is the single card's. The item of
   a card that is not selected removes that card alone.
+- *Selecting several groups* (`AgentControl-System-GroupMultiSelect`, `AgentControl-LauncherUI-GroupMultiSelect`,
+  `-GroupMultiSelectHighlight`, `-GroupMultiSelectActions`): group headers are rows of the same `RepoListBox`, so the
+  list's selection holds headers or cards. `MainWindow` takes over a left press with Ctrl and/or Shift on a header row
+  (`RepoList_HeaderSelectPress`, a tunneling handler; not on the header's "..." button, a menu item, a text box or a
+  scroll bar) so that neither the header's toggle button collapses the group nor the list selects the row by itself:
+  Ctrl+click calls `MainWindowViewModel.SelectGroup(name, Toggle)`, Shift+click `Range`, Ctrl+Shift+click `AddRange`;
+  Favorites and Ungrouped do nothing. The `SelectionChanged` handler keeps only user-group headers, enforces the
+  exclusion (the kind that was just added wins and the other is deselected) and gives the groups to `SetSelectedGroups`
+  and the cards to `SetSelectedCards`; `SyncListSelectionFromViewModel` selects the view model's cards and headers in
+  the list again when the view model changes them. A selected header shows the `GroupSelectionHighlight` border
+  (`AppStyles.axaml`, `ListBoxItem:selected Border.GroupSelection`, brushes `GroupHeaderBackgroundSelected` and
+  `GroupHeaderBorderSelected` in both theme dictionaries) and the `GroupSelectedCheck` icon bound to
+  `RepoGroupHeaderViewModel.IsSelected`; `ThemeResourceTests` checks the keys exist in both themes, the outline and
+  check mark keep 3:1 against the page and the header text 4.5:1 on the tint. The header menu's `GroupMenu_Opening` asks
+  `GetActionGroups` which groups the menu covers (all selected ones when the header is one of several selected,
+  otherwise the header's group), fills the "Move into group" submenu with `GetGroupMoveIntoTargets` for those groups
+  (**Move to top level** only when every one of them is nested) and **New group...** (a prompt, then
+  `MoveGroupIntoNewGroup`); dragging a selected header carries every selected group and the drop calls
+  `CanDropGroups`/`DropGroups`.
 - *What a drop does* (`AgentControl-LauncherUI-RepoDragReorder`, `-RepoDragBetweenSections`,
   `-RepoDropOnHeader`): within a
   section it moves the card to the drop position. Into another section it first changes the card's section - the group

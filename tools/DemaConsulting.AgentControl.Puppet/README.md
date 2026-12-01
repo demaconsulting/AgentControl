@@ -186,7 +186,9 @@ without it.
   subgroup). A nested group's header name also says `, inside {parent}`. A user group's header can also be dragged
   (press anywhere on it except `GroupHeaderMenuButton`) above or below another group's header to reorder the groups, or
   onto the middle of another group's header to put it inside that group (the menu's `GroupMoveIntoMenuItem` does the
-  same without dragging).
+  same without dragging). The list item of a user group's header also reports `selected=True|False` (Ctrl+click and
+  Shift+click on headers select several groups, never together with cards; the header's `GroupMoveIntoMenuItem` then
+  moves all the selected groups and its name says how many, for example `Move 2 selected groups into group`).
   `--item` matches repo cards only, so a header command acts on the first header (the one at the top of the list);
   to start with a particular group collapsed, list it in `CollapsedGroups` in the settings file before `launch`.
 - **Repo card** (repeated, one per list item): `RepoNameText`, `RepoStatusAccent` (the status bar; its name is the

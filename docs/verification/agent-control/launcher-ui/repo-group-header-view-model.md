@@ -145,5 +145,15 @@ change (`RepoGroupHeaderViewModel_UpdateContents_FalseAfterTrue_RevertsTextAndCo
 `AgentControl-RepoGroupHeaderViewModel-RemoveGroupWithContentsRequest` and the tooltip of
 `AgentControl-RepoGroupHeaderViewModel-RemoveGroupRequest`.
 
+**RepoGroupHeaderViewModel_GroupSelection**: A new user group is not selected (`SelectionSize` and `IsSelected` say
+so) and its "Move into group" text and tooltip are the single-group ones; told that it is selected alone it is
+selected and the text is unchanged; told that 3 groups are selected with it, its text reads "Move 3 selected groups
+into group", its tooltip says it moves them, and the change notifications are raised (none when told the same size
+again); told 0, it is not selected and the single-group text returns. A *Favorites* or *Ungrouped* header told that
+groups are selected stays unselected. This scenario is tested by
+`RepoGroupHeaderViewModel_UpdateSelection_MoveIntoMenuTextAndTooltipSayHowManyGroups` and
+`RepoGroupHeaderViewModel_UpdateSelection_BuiltInSection_IsNeverSelected`, covering
+`AgentControl-RepoGroupHeaderViewModel-GroupSelection`.
+
 **RepoGroupHeaderViewModel_RequiresName**: A blank name and a `null` name are refused. This scenario is tested by
 `RepoGroupHeaderViewModel_Constructor_BlankName_Throws`, covering `AgentControl-RepoGroupHeaderViewModel-RequiresName`.

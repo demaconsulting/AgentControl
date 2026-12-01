@@ -81,6 +81,21 @@ the cards (`RepoCardViewModel.UpdateSelection`) how many cards are selected with
 item says. **GetDragCards(card)** gives the cards a drag that starts on `card` moves: the whole selection when `card` is
 in it, otherwise `card` alone (`-DragCards`).
 
+**SelectedGroups**: `IReadOnlyList<string>` and **SelectedGroupCount**: `int` - The user groups the user selected
+(Ctrl+click, Shift+click on their headers), in the order the list shows them, never Favorites, Ungrouped, an unknown
+group or a header that is not shown (`AgentControl-MainWindowViewModel-GroupSelection`). **SelectGroup(name, mode)**
+applies a click: `Toggle` adds or removes the group (and makes it the anchor), `Range` selects the shown
+user-group headers between the anchor and the group in `DisplayedItems` order (headers only; the group alone when the
+anchor is not shown) and `AddRange` adds that range to the selection. **SetSelectedGroups(names)** replaces the
+selection with the shown user groups among the names (what the window reports after the list's own selection logic).
+Group and card selection exclude each other: selecting groups clears `SelectedCards` and selecting cards clears the
+selected groups. The selection is pruned to the headers still shown after every rebuild, a change notification for
+`SelectedGroups` is raised also when the groups are the same (so the window selects the surviving rows again), and each
+change tells the headers (`RepoGroupHeaderViewModel.UpdateSelection`) how many groups are selected with them.
+**GetActionGroups(group)** gives the groups an action on a header covers: all selected groups when `group` is one of
+several selected, otherwise `group` alone; a selected group inside another selected group is left out, because it moves
+with its ancestor, and the names are in display order (`AgentControl-MainWindowViewModel-GroupMultiMove`).
+
 **HasGroups**: `bool` (derived) — `true` when at least one repo is in a group or the hierarchy holds a group (one that
 may have no repo); selects sectioned over flat. **GroupNames**: `IReadOnlyList<string>` (derived) — the names of the
 groups that exist (`AppSettings.GetGroupNames`: those a repo is in and the registered ones), alphabetically (the card
@@ -1005,6 +1020,19 @@ the header menu's "Move into group" (`AgentControl-MainWindowViewModel-GroupMove
   in one `CommitSettingsChange`, one save, and then `UpdateDisplayedRepoCards` re-lists the groups, because no card's
   group changes. Collapsed states are not touched, so a collapsed group stays collapsed inside the new group; the new
   group's header counts the repos of its whole subtree.
+
+**GetGroupMoveIntoTargets(groups)** / **GetGroupMoveIntoDisabledReason(groups)** / **CanMoveGroupsToTopLevel(groups)** /
+**MoveGroupInto(groups, newParent)** / **MoveGroupIntoNewGroup(groups, newName)** / **CanDropGroups** / **DropGroups**:
+The same members for several groups at once, which the header menu and a drag of a selected header use
+(`AgentControl-MainWindowViewModel-GroupMultiMove`). Every list of names is normalized first: unknown names and
+duplicates are dropped, a group that is inside another of the groups is left out (it moves with its ancestor), and the
+rest is put in display order. A target is offered only when it is valid for every group (the intersection of the
+single-group targets), "Move to top level" only when every group is nested, and a move or drop that any one group cannot
+make is refused whole, changing and saving nothing. `MoveGroupInto` and `DropGroups` place the groups together, in
+display order, as the last subgroups of the target (or before/after the drop target), and `MoveGroupIntoNewGroup`
+creates the new group in the place of the first group (same parent, same displayed position among its siblings) and
+moves all of them into it in display order; each operation is one `CommitSettingsChange`, so one save. The
+single-group members are the one-element case.
 
 **GetGroupMoveDisabledReason** / **CanMoveGroup**: Say whether a group can be moved a `RepoGroupMove` now, and if not
 why (`AgentControl-MainWindowViewModel-MoveGroupAvailability`).

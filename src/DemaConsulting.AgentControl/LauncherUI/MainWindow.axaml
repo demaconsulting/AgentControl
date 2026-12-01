@@ -208,6 +208,15 @@
                          group header can be dragged above or below another group's header; the two
                          lines show where it would land. -->
                     <Panel>
+                        <!-- Selection highlight (one of several groups can be selected with Ctrl+click or
+                             Shift+click): a tinted, outlined rounded box behind the header; shown by the
+                             list row's selected state (see AppStyles.axaml). The state is also carried by
+                             the check mark in the header and by the row's UI Automation selection state,
+                             so it is never conveyed by color alone. -->
+                        <Border Name="GroupSelectionHighlight"
+                                 Classes="GroupSelection"
+                                 IsHitTestVisible="False"
+                                 Margin="{Binding IndentWidth, Converter={x:Static vm:GroupIndentConverter.Instance}, ConverterParameter=8}" />
                         <Grid Name="GroupHeader" ColumnDefinitions="Auto,*,Auto"
                                Margin="{Binding IndentWidth, Converter={x:Static vm:GroupIndentConverter.Instance}, ConverterParameter=8}">
                             <!-- Group color accent: a fixed-width slot, so headers stay aligned whether or
@@ -265,6 +274,10 @@
                                                     AutomationProperties.AutomationId="GroupHeaderCountText"
                                                     Text="{Binding Count}" />
                                     </Border>
+                                    <materialIcons:MaterialIcon Name="GroupSelectedCheck"
+                                                                  Kind="CheckCircle" Width="16" Height="16"
+                                                                  Foreground="{DynamicResource GroupHeaderBorderSelected}"
+                                                                  IsVisible="{Binding IsSelected}" />
                                 </StackPanel>
                             </Button>
 
@@ -326,7 +339,7 @@
                                              the reason as its tooltip, only while the filter has text -->
                                         <MenuItem Name="GroupMoveIntoMenuItem"
                                                    AutomationProperties.AutomationId="GroupMoveIntoMenuItem"
-                                                   Header="Move into group"
+                                                   Header="{Binding MoveIntoMenuText}"
                                                    ToolTip.Tip="Put this group inside another group, a new group or back at the top level, without dragging"
                                                    ToolTip.ShowOnDisabled="True">
                                             <MenuItem.Icon>
