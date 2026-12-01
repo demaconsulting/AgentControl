@@ -943,9 +943,16 @@ same way in the `Opening` event of the header's flyout (`GroupMenu_Opening`, the
 target): **Move to top level** (`GroupMoveToTopLevelMenuItem`) first for a nested group, then one entry per group the
 group can go into (`GroupMoveIntoItem`, accessible name the group's name, tooltip the path), from
 `MainWindowViewModel.GetGroupMoveIntoTargets`; choosing one calls `MoveGroupInto`, which makes the group the last
-subgroup of that group (or the last top-level group). The submenu item is disabled, with the reason as its tooltip,
-while the filter has text and for a top-level group with no target (`GetGroupMoveIntoDisabledReason`;
-`AgentControl-LauncherUI-GroupMoveInto`). Group names are
+subgroup of that group (or the last top-level group). The last entry is always **New group...**
+(`GroupMoveIntoNewGroupMenuItem`, accessible name `New group...`, tooltip *Create a new group in the place of X and put
+X inside it*), set apart by a separator only when other entries come before it; so the submenu is never empty and
+the submenu item is disabled, with the reason as its tooltip, only while the filter has text
+(`GetGroupMoveIntoDisabledReason`). Choosing **New group...** calls `ShowMoveIntoNewGroupPrompt`: the same
+`GroupNameWindow`, titled *New group*, over a `GroupNameViewModel` that must be given a new name (it refuses the name
+of any group of the whole tree, like the prompt of **New subgroup...**); an accepted name is passed to
+`MainWindowViewModel.MoveGroupIntoNewGroup`, which creates the group in the header's group's place and moves the
+group into it, and canceling changes nothing (`AgentControl-LauncherUI-GroupMoveInto`,
+`AgentControl-LauncherUI-GroupMoveIntoNewGroup`). Group names are
 shown in text blocks, so an underscore is not taken as an access key. **New group...** and **Rename group...** show the
 small `GroupNameWindow`, whose `GroupNameViewModel` validates while the user types (blank, longer than 40 characters,
 and the built-in names *Favorites* and *Ungrouped* are refused; a duplicate is refused when renaming and joins the
@@ -1076,6 +1083,25 @@ live in `MainWindowViewModel` and the window only translates input and shows fee
   AgentControl's recent-repos list?" and that nothing on disk is deleted or modified, then
   `MainWindowViewModel.RemoveRepos` in one change; with one card selected the question is the single card's. The item of
   a card that is not selected removes that card alone.
+- *Selecting several groups* (`AgentControl-System-GroupMultiSelect`, `AgentControl-LauncherUI-GroupMultiSelect`,
+  `-GroupMultiSelectHighlight`, `-GroupMultiSelectActions`): group headers are rows of the same `RepoListBox`, so the
+  list's selection holds headers or cards. `MainWindow` takes over a left press with Ctrl and/or Shift on a header row
+  (`RepoList_HeaderSelectPress`, a tunneling handler; not on the header's "..." button, a menu item, a text box or a
+  scroll bar) so that neither the header's toggle button collapses the group nor the list selects the row by itself:
+  Ctrl+click calls `MainWindowViewModel.SelectGroup(name, Toggle)`, Shift+click `Range`, Ctrl+Shift+click `AddRange`;
+  Favorites and Ungrouped do nothing. The `SelectionChanged` handler keeps only user-group headers, enforces the
+  exclusion (the kind that was just added wins and the other is deselected) and gives the groups to `SetSelectedGroups`
+  and the cards to `SetSelectedCards`; `SyncListSelectionFromViewModel` selects the view model's cards and headers in
+  the list again when the view model changes them. A selected header shows the `GroupSelectionHighlight` border
+  (`AppStyles.axaml`, `ListBoxItem:selected Border.GroupSelection`, brushes `GroupHeaderBackgroundSelected` and
+  `GroupHeaderBorderSelected` in both theme dictionaries) and the `GroupSelectedCheck` icon bound to
+  `RepoGroupHeaderViewModel.IsSelected`; `ThemeResourceTests` checks the keys exist in both themes, the outline and
+  check mark keep 3:1 against the page and the header text 4.5:1 on the tint. The header menu's `GroupMenu_Opening` asks
+  `GetActionGroups` which groups the menu covers (all selected ones when the header is one of several selected,
+  otherwise the header's group), fills the "Move into group" submenu with `GetGroupMoveIntoTargets` for those groups
+  (**Move to top level** only when every one of them is nested) and **New group...** (a prompt, then
+  `MoveGroupIntoNewGroup`); dragging a selected header carries every selected group and the drop calls
+  `CanDropGroups`/`DropGroups`.
 - *What a drop does* (`AgentControl-LauncherUI-RepoDragReorder`, `-RepoDragBetweenSections`,
   `-RepoDropOnHeader`): within a
   section it moves the card to the drop position. Into another section it first changes the card's section - the group

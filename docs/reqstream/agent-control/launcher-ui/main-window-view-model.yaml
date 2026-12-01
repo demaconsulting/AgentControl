@@ -622,7 +622,23 @@ sections:
         tests:
           - MainWindowViewModel_MoveGroupInto_IntoAndOutOfGroupsAsLastChildAndSavesOnce
           - MainWindowViewModel_MoveGroupInto_RefusedWhileFilteringOrForLoop
-          - MainWindowViewModel_GetGroupMoveIntoDisabledReason_OnlyGroupHasNowhereToGo
+          - MainWindowViewModel_GetGroupMoveIntoDisabledReason_OnlyGroupIsStillMovable
+
+      - id: AgentControl-MainWindowViewModel-GroupMoveIntoNewGroup
+        title: >-
+          The MainWindowViewModel class shall create a new group in the place of a group - inside the group's
+          parent (at the top level for a top-level group) and at the group's displayed position among its
+          siblings - and move the group, with its repos and subgroups, into it, storing the hierarchy and the
+          order in one save, and shall refuse, changing nothing and saving nothing, a name that is invalid or
+          that any group already has, a group that does not exist, and any change while the filter has text.
+        justification: |
+          Wrapping a group must leave the list where it was, so the new group takes the group's place, and
+          the hierarchy and the order must be saved together, or a restart could show them out of step.
+        tests:
+          - MainWindowViewModel_MoveGroupIntoNewGroup_TopLevelGroup_WrapsItInNewGroupAtItsPlace
+          - MainWindowViewModel_MoveGroupIntoNewGroup_NestedGroup_WrapsItInsideTheSameParentAtItsPlace
+          - MainWindowViewModel_MoveGroupIntoNewGroup_RefusesInvalidTakenUnknownAndFiltering
+          - MainWindowViewModel_MoveGroupIntoNewGroup_SavesHierarchyAndOrderInOneSave
 
       - id: AgentControl-MainWindowViewModel-GroupOrderPersisted
         title: >-
@@ -1057,6 +1073,49 @@ sections:
           An action on the selection must never reach a repo the user cannot see.
         tests:
           - MainWindowViewModel_SelectedCards_CollapseAndFilterPruneTheSelection
+
+      - id: AgentControl-MainWindowViewModel-GroupSelection
+        title: >-
+          The MainWindowViewModel class shall hold the user's group headers the list reports as selected in
+          the order the list shows them, leaving out Favorites, Ungrouped, an unknown group and a header
+          that is not shown (and taking a header out when it stops being shown), toggle one with a Ctrl
+          click, select the shown headers between the anchor and the clicked header with a Shift click (the
+          clicked header alone when the anchor is not shown), clear the selected cards when headers are
+          selected and the selected headers when cards are selected, and announce a change of the selection.
+        justification: |
+          Ranges and group moves follow the order the user sees, only shown user groups may be acted on, and
+          the group selection and the card selection act on different things, so they must never both be
+          held.
+        tests:
+          - MainWindowViewModel_SelectGroup_Toggle_AddsAndRemovesInDisplayOrder
+          - MainWindowViewModel_SelectGroup_Range_SelectsHeadersBetweenAnchorAndClickedOnly
+          - MainWindowViewModel_SelectGroup_Range_WithoutShownAnchorSelectsClickedGroupAlone
+          - MainWindowViewModel_SetSelectedGroups_OnlyShownUserGroupsInDisplayOrder
+          - MainWindowViewModel_GroupAndCardSelection_AreMutuallyExclusive
+          - MainWindowViewModel_SelectedGroups_AreKeptOnlyWhileTheirHeadersAreShown
+          - MainWindowViewModel_SelectedGroups_AnnouncedAlsoWhenUnchangedButNotEmpty
+
+      - id: AgentControl-MainWindowViewModel-GroupMultiMove
+        title: >-
+          The MainWindowViewModel class shall name the groups an action on a header covers - all the selected
+          groups when the header is one of several selected, otherwise the header's group alone - and move
+          several groups together, in the order the list shows them: into a group (as its last subgroups),
+          to the top level, into a new group that takes the place of the first of them, or by a drop; a
+          group inside another of the groups moves with that group and not separately; the targets offered
+          are those valid for every one of the groups, and a move that any one of them cannot make is
+          refused whole; each operation is one save.
+        justification: |
+          The result of a multi-move must not depend on the order the groups were selected in, must never
+          tear a selected group away from a selected ancestor, and must leave the tree and the settings
+          consistent, in one save, or fail without a trace.
+        tests:
+          - MainWindowViewModel_GetActionGroups_AllSelectedWhenOneOfSeveralElseTheGroupAlone
+          - MainWindowViewModel_GetGroupMoveIntoTargets_SeveralGroups_ValidForEveryOne
+          - MainWindowViewModel_MoveGroupInto_SeveralGroups_LastSubgroupsInDisplayOrderOrRefusedWhole
+          - MainWindowViewModel_MoveGroupIntoNewGroup_SeveralGroups_NewGroupTakesFirstGroupsPlace
+          - MainWindowViewModel_DropGroups_SeveralGroups_PlacedTogetherInDisplayOrderOrRefused
+          - MainWindowViewModel_MoveGroupsIntoNewGroup_SavesHierarchyAndOrderInOneSave
+          - MainWindowViewModel_MoveGroupsIntoAndDropGroups_SaveOncePerOperation
 
       - id: AgentControl-MainWindowViewModel-DragCards
         title: >-

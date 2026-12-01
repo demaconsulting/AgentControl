@@ -286,6 +286,108 @@ public sealed class MainWindowViewModelPersistenceTests : IDisposable
     }
 
     /// <summary>
+    ///     Test that wrapping a group in a new group stores the hierarchy and the order in exactly one
+    ///     save, and that a refused name saves nothing.
+    /// </summary>
+    [Fact]
+    public async Task MainWindowViewModel_MoveGroupIntoNewGroup_SavesHierarchyAndOrderInOneSave()
+    {
+        // Arrange: two top-level groups, with the settled saves counted
+        var fixture = CreateFixture(("alpha", "Work"), ("beta", "Play"));
+        await fixture.ViewModel.FlushSettingsAsync();
+        var before = fixture.Saving.Saves;
+
+        // Act: a taken name (other letter case) is refused and saves nothing
+        var refused = fixture.ViewModel.MoveGroupIntoNewGroup("Work", "play");
+        await fixture.ViewModel.FlushSettingsAsync();
+        var afterRefused = fixture.Saving.Saves;
+
+        // Act: wrap Work in DEMA
+        var wrapped = fixture.ViewModel.MoveGroupIntoNewGroup("Work", "DEMA");
+        await fixture.ViewModel.FlushSettingsAsync();
+
+        // Assert: one save for the wrap, holding both the hierarchy and the order
+        Assert.False(refused);
+        Assert.Equal(before, afterRefused);
+        Assert.True(wrapped);
+        Assert.Equal(before + 1, fixture.Saving.Saves);
+        var saved = SettingsStore.Load(fixture.ConfigDirectory);
+        Assert.Equal(
+            new Dictionary<string, string> { ["Work"] = "DEMA", ["DEMA"] = string.Empty },
+            saved.GroupParents);
+        Assert.Equal(["Play", "DEMA", "Work"], saved.GroupOrder);
+    }
+
+    /// <summary>
+    ///     Test that wrapping several groups in a new group stores the hierarchy and the order in exactly
+    ///     one save, the new group taking the place of the first of them in display order whatever order they
+    ///     were asked for in.
+    /// </summary>
+    [Fact]
+    public async Task MainWindowViewModel_MoveGroupsIntoNewGroup_SavesHierarchyAndOrderInOneSave()
+    {
+        // Arrange: three top-level groups shown Home, Play, Work, with the settled saves counted
+        var fixture = CreateFixture(("alpha", "Work"), ("beta", "Play"), ("gamma", "Home"));
+        await fixture.ViewModel.FlushSettingsAsync();
+        var before = fixture.Saving.Saves;
+
+        // Act: wrap Work and Home (asked for in the opposite order)
+        var wrapped = fixture.ViewModel.MoveGroupIntoNewGroup(["Work", "Home"], "DEMA");
+        await fixture.ViewModel.FlushSettingsAsync();
+
+        // Assert: one save, holding the hierarchy and the order: DEMA, then Home and Work, then Play
+        Assert.True(wrapped);
+        Assert.Equal(before + 1, fixture.Saving.Saves);
+        var saved = SettingsStore.Load(fixture.ConfigDirectory);
+        Assert.Equal(
+            new Dictionary<string, string> { ["Work"] = "DEMA", ["Home"] = "DEMA", ["DEMA"] = string.Empty },
+            saved.GroupParents);
+        Assert.Equal(["DEMA", "Home", "Work", "Play"], saved.GroupOrder);
+    }
+
+    /// <summary>
+    ///     Test that moving several groups into a group and dropping several groups next to a group each
+    ///     store the new hierarchy and order in exactly one save, and that a drop that changes nothing saves
+    ///     nothing.
+    /// </summary>
+    [Fact]
+    public async Task MainWindowViewModel_MoveGroupsIntoAndDropGroups_SaveOncePerOperation()
+    {
+        // Arrange: four top-level groups shown Home, Play, Work, Zed
+        var fixture = CreateFixture(("alpha", "Work"), ("beta", "Play"), ("gamma", "Home"), ("delta", "Zed"));
+        await fixture.ViewModel.FlushSettingsAsync();
+        var start = fixture.Saving.Saves;
+
+        // Act: Work and Home go into Play
+        var moved = fixture.ViewModel.MoveGroupInto(["Work", "Home"], "Play");
+        await fixture.ViewModel.FlushSettingsAsync();
+
+        // Assert: one save
+        Assert.True(moved);
+        Assert.Equal(start + 1, fixture.Saving.Saves);
+        Assert.Equal("Play", fixture.ViewModel.GetGroupParent("Work"));
+        Assert.Equal("Play", fixture.ViewModel.GetGroupParent("Home"));
+
+        // Act: both are dropped before Zed, which takes them out of Play
+        var dropped = fixture.ViewModel.DropGroups(["Work", "Home"], new GroupDropTarget("Zed", InsertBefore: true));
+        await fixture.ViewModel.FlushSettingsAsync();
+
+        // Assert: one more save
+        Assert.True(dropped);
+        Assert.Equal(start + 2, fixture.Saving.Saves);
+        Assert.Null(fixture.ViewModel.GetGroupParent("Work"));
+        Assert.Null(fixture.ViewModel.GetGroupParent("Home"));
+
+        // Act: the same drop again changes nothing
+        var again = fixture.ViewModel.DropGroups(["Work", "Home"], new GroupDropTarget("Zed", InsertBefore: true));
+        await fixture.ViewModel.FlushSettingsAsync();
+
+        // Assert: accepted, but nothing saved
+        Assert.True(again);
+        Assert.Equal(start + 2, fixture.Saving.Saves);
+    }
+
+    /// <summary>
     ///     Test that adding a repo whose save fails adds nothing: not to the cards, the displayed list
     ///     or the settings - an add is applied only once it was saved.
     /// </summary>

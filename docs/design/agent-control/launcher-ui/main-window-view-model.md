@@ -81,6 +81,21 @@ the cards (`RepoCardViewModel.UpdateSelection`) how many cards are selected with
 item says. **GetDragCards(card)** gives the cards a drag that starts on `card` moves: the whole selection when `card` is
 in it, otherwise `card` alone (`-DragCards`).
 
+**SelectedGroups**: `IReadOnlyList<string>` and **SelectedGroupCount**: `int` - The user groups the user selected
+(Ctrl+click, Shift+click on their headers), in the order the list shows them, never Favorites, Ungrouped, an unknown
+group or a header that is not shown (`AgentControl-MainWindowViewModel-GroupSelection`). **SelectGroup(name, mode)**
+applies a click: `Toggle` adds or removes the group (and makes it the anchor), `Range` selects the shown
+user-group headers between the anchor and the group in `DisplayedItems` order (headers only; the group alone when the
+anchor is not shown) and `AddRange` adds that range to the selection. **SetSelectedGroups(names)** replaces the
+selection with the shown user groups among the names (what the window reports after the list's own selection logic).
+Group and card selection exclude each other: selecting groups clears `SelectedCards` and selecting cards clears the
+selected groups. The selection is pruned to the headers still shown after every rebuild, a change notification for
+`SelectedGroups` is raised also when the groups are the same (so the window selects the surviving rows again), and each
+change tells the headers (`RepoGroupHeaderViewModel.UpdateSelection`) how many groups are selected with them.
+**GetActionGroups(group)** gives the groups an action on a header covers: all selected groups when `group` is one of
+several selected, otherwise `group` alone; a selected group inside another selected group is left out, because it moves
+with its ancestor, and the names are in display order (`AgentControl-MainWindowViewModel-GroupMultiMove`).
+
 **HasGroups**: `bool` (derived) — `true` when at least one repo is in a group or the hierarchy holds a group (one that
 may have no repo); selects sectioned over flat. **GroupNames**: `IReadOnlyList<string>` (derived) — the names of the
 groups that exist (`AppSettings.GetGroupNames`: those a repo is in and the registered ones), alphabetically (the card
@@ -318,8 +333,8 @@ failure of a streak through `WriteFailed`, which `OnSettingsWriteFailed` turns i
 (redacted by `SecretRedactor.SafeMessage`) and the note that the changes stay in effect; after the view model was
 disposed nothing is raised (`-SaveFailureReported`). The direct operations (`RemoveRepo`, `ToggleGroupCollapsed`,
 `RenameGroup`, `RemoveGroup`, `RemoveGroupWithContents`, `CreateSubgroup`, `SetGroupColor`, `MoveGroup`,
-`MoveGroupInto`, `MoveCardsToGroup`, `SortGroupByName`, `DropGroup`, `MoveCard`, `DropCard`) no longer throw or return
-`false` for a failed save. The changes that originate in a card are made through the private
+`MoveGroupInto`, `MoveGroupIntoNewGroup`, `MoveCardsToGroup`, `SortGroupByName`, `DropGroup`, `MoveCard`, `DropCard`) no
+longer throw or return `false` for a failed save. The changes that originate in a card are made through the private
 `CommitRepoChange(repo, change)`, handed to each card as its `commitChange` callback when `CreateCard` builds it: it
 applies the change to the repo's live entry through `CommitSettingsChange` (or directly, without saving, when the repo
 is no longer in the list) and returns `true`; the card applies its own property and raises its change event (see the
@@ -979,8 +994,8 @@ or do not want to drag a header (`AgentControl-MainWindowViewModel-GroupMoveInto
   empty list. A group that has no header (all its repos are favorites) is a target too: it is only the parent, and the
   move registers it. `GetGroupMoveIntoDisabledReason` gives `GroupMoveIntoDisabledWhileFilteringMessage` while the
   filter has text, the reserved-names wording for a built-in name, "This group is no longer in the list." for a
-  name that is no group, `GroupMoveIntoNoTargetMessage` for a top-level group that has no target, and `null` otherwise
-  (a nested group can always go to the top level).
+  name that is no group, and `null` otherwise (every existing group can go to a new group, and a nested group can
+  also go to the top level, so even a group with no target is movable).
 - *Postconditions*: `MoveGroupInto(group, newParent)` (a `null` parent is the top level) returns `false`, changing
   nothing, when the filter has text, the group does not exist, `CanMove` refuses the parent, or the group is inside
   that parent (or at the top level) already. Otherwise the group becomes the **last** child of the new parent - placed
@@ -988,6 +1003,36 @@ or do not want to drag a header (`AgentControl-MainWindowViewModel-GroupMoveInto
   which stores the hierarchy (`PutInside`) and the order in one `CommitSettingsChange`; a collapsed group stays
   collapsed, like after a drop. The window builds the submenu from these members when the menu opens
   (`GroupMenu_Opening`).
+
+**MoveGroupIntoNewGroup**: Creates a new group in the place of a group and moves the group into it - the last choice of
+the header menu's "Move into group" (`AgentControl-MainWindowViewModel-GroupMoveIntoNewGroup`).
+
+- *Parameters*: the group's name (letter case ignored) and the new group's name.
+- *Returns*: `false`, changing and saving nothing, when the filter has text, the group does not exist, or the new name
+  is invalid (`RepoGroupName.Normalize` gives nothing or `RepoGroupName.Validate` finds a problem) or is the name of
+  any group already (`RepoGroupHierarchy.Contains`, so Favorites, Ungrouped, nested groups and any letter case are
+  covered); `true` otherwise.
+- *Postconditions*: The new group is registered with the group's parent as its parent (the top level for a top-level
+  group), and the group's parent becomes the new group; `RepoGroupHierarchy.PutInside` is not used because it
+  requires both groups to be in the tree already. The new group's name is stored in the group order immediately before
+  the group's, in the whole arranged order, so at the group's level it takes exactly the group's displayed position
+  (the group itself is its only child, so its own position no longer matters). The hierarchy and the order are stored
+  in one `CommitSettingsChange`, one save, and then `UpdateDisplayedRepoCards` re-lists the groups, because no card's
+  group changes. Collapsed states are not touched, so a collapsed group stays collapsed inside the new group; the new
+  group's header counts the repos of its whole subtree.
+
+**GetGroupMoveIntoTargets(groups)** / **GetGroupMoveIntoDisabledReason(groups)** / **CanMoveGroupsToTopLevel(groups)** /
+**MoveGroupInto(groups, newParent)** / **MoveGroupIntoNewGroup(groups, newName)** / **CanDropGroups** / **DropGroups**:
+The same members for several groups at once, which the header menu and a drag of a selected header use
+(`AgentControl-MainWindowViewModel-GroupMultiMove`). Every list of names is normalized first: unknown names and
+duplicates are dropped, a group that is inside another of the groups is left out (it moves with its ancestor), and the
+rest is put in display order. A target is offered only when it is valid for every group (the intersection of the
+single-group targets), "Move to top level" only when every group is nested, and a move or drop that any one group cannot
+make is refused whole, changing and saving nothing. `MoveGroupInto` and `DropGroups` place the groups together, in
+display order, as the last subgroups of the target (or before/after the drop target), and `MoveGroupIntoNewGroup`
+creates the new group in the place of the first group (same parent, same displayed position among its siblings) and
+moves all of them into it in display order; each operation is one `CommitSettingsChange`, so one save. The
+single-group members are the one-element case.
 
 **GetGroupMoveDisabledReason** / **CanMoveGroup**: Say whether a group can be moved a `RepoGroupMove` now, and if not
 why (`AgentControl-MainWindowViewModel-MoveGroupAvailability`).
@@ -1175,28 +1220,29 @@ throw `ArgumentNullException` for a null argument, and `ApplySettingsAsync` thro
 adopting anything when a source location embeds a credential (synchronously) or when the settings file cannot be written
 (through its task), leaving the current settings in place. The changes made in the window (`RemoveRepo`,
 `ToggleGroupCollapsed`, `RenameGroup`, `RemoveGroup`, `RemoveGroupWithContents`, `MoveCard`, `DropCard`,
-`SetGroupColor`, `MoveGroup`, `MoveGroupInto`, `MoveCardsToGroup`, `SortGroupByName`, `DropGroup` and the card's own
-changes) never fail for a save: they are applied at once, and a background write that fails is reported once per failure
-streak through `SettingsSaveFailed` while the change stays in effect. `AddRepo` and `AddRepoToGroup` (for a new repo)
-throw `InvalidOperationException` when the settings file cannot be written, having changed nothing; the move placement
-of `AddRepoToGroup` reports it through `SettingsSaveFailed` and returns `MoveFailed`; `AddRepos` does not throw for a
-failed save either: nothing of the batch changed, every folder that would have been added or moved gets the `SaveFailed`
-outcome with the redacted reason, and the window shows the reason in the summary of `DescribeAddOutcomes`;
-`EnqueueAddReposAsync` turns a failed save into the Retry/Discard question (`AddSaveFailed`) and, on Discard, into the
-same `SaveFailed` outcomes, and its task never faults for an expected failure (a queued add whose predecessor faulted
-still runs); `CloneRepositoryAsync` throws `ArgumentNullException` for a null request and `ArgumentException` for an
-invalid group name before anything starts, and otherwise never throws: a failed clone, a refused destination and git
-that cannot be started are `Failed` results, a clone while another clone or cancelable operation runs is `Refused` and a
-cancellation is `Canceled`; a cancellation before the commit is a canceled result, not an exception; `AddRepos` and
-`EnqueueAddReposAsync` throw `ArgumentNullException` for a null list and `ArgumentException` for an invalid group name
-before adding (or queuing) anything; `ToggleGroupCollapsed` throws `ArgumentException` for a blank name, while
-`RenameGroup` and `RemoveGroup` report an unknown group or unusable name by returning `false`, as `SetGroupColor` does
-for an unknown group or color. A folder that is not a Git repository is an outcome (`NotAGitRepository`), not an error.
-Group names read from settings are repaired (`RepoGroupName.Sanitize`) on the fly, a null collapsed list reads as empty,
-so damaged values never throw. A failed background write never throws into the UI thread: the settings writer reports it
-through `WriteFailed`, and `Dispose` logs what it could not write at the close. A pin file that cannot be read while a
-folder is added is captured in its `RepoCheapFacts` (the card then shows the reason) and never prevents the add from
-succeeding. A background card refresh after a settings save that is canceled (the window closed) ends quietly.
+`SetGroupColor`, `MoveGroup`, `MoveGroupInto`, `MoveGroupIntoNewGroup`, `MoveCardsToGroup`, `SortGroupByName`,
+`DropGroup` and the card's own changes) never fail for a save: they are applied at once, and a background write that
+fails is reported once per failure streak through `SettingsSaveFailed` while the change stays in effect. `AddRepo` and
+`AddRepoToGroup` (for a new repo) throw `InvalidOperationException` when the settings file cannot be written, having
+changed nothing; the move placement of `AddRepoToGroup` reports it through `SettingsSaveFailed` and returns
+`MoveFailed`; `AddRepos` does not throw for a failed save either: nothing of the batch changed, every folder that would
+have been added or moved gets the `SaveFailed` outcome with the redacted reason, and the window shows the reason in the
+summary of `DescribeAddOutcomes`; `EnqueueAddReposAsync` turns a failed save into the Retry/Discard question
+(`AddSaveFailed`) and, on Discard, into the same `SaveFailed` outcomes, and its task never faults for an expected
+failure (a queued add whose predecessor faulted still runs); `CloneRepositoryAsync` throws `ArgumentNullException` for a
+null request and `ArgumentException` for an invalid group name before anything starts, and otherwise never throws: a
+failed clone, a refused destination and git that cannot be started are `Failed` results, a clone while another clone or
+cancelable operation runs is `Refused` and a cancellation is `Canceled`; a cancellation before the commit is a canceled
+result, not an exception; `AddRepos` and `EnqueueAddReposAsync` throw `ArgumentNullException` for a null list and
+`ArgumentException` for an invalid group name before adding (or queuing) anything; `ToggleGroupCollapsed` throws
+`ArgumentException` for a blank name, while `RenameGroup` and `RemoveGroup` report an unknown group or unusable name by
+returning `false`, as `SetGroupColor` does for an unknown group or color. A folder that is not a Git repository is an
+outcome (`NotAGitRepository`), not an error. Group names read from settings are repaired (`RepoGroupName.Sanitize`) on
+the fly, a null collapsed list reads as empty, so damaged values never throw. A failed background write never throws
+into the UI thread: the settings writer reports it through `WriteFailed`, and `Dispose` logs what it could not write at
+the close. A pin file that cannot be read while a folder is added is captured in its `RepoCheapFacts` (the card then
+shows the reason) and never prevents the add from succeeding. A background card refresh after a settings save that is
+canceled (the window closed) ends quietly.
 
 #### Dependencies
 

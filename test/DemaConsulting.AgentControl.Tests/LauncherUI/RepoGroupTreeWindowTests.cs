@@ -280,7 +280,8 @@ public sealed class RepoGroupTreeWindowTests : IDisposable
 
     /// <summary>
     ///     Test that the "Move into group" menu of a nested group starts with "Move to top level", which makes
-    ///     it a top-level group again, that a top-level group's menu does not have that entry, and that the
+    ///     it a top-level group again, that a top-level group's menu does not have that entry (Client, with
+    ///     no group to go into, is left with "New group..."), and that the
     ///     item is disabled, the reason being its tooltip, while the filter has text.
     /// </summary>
     [Fact]
@@ -291,12 +292,12 @@ public sealed class RepoGroupTreeWindowTests : IDisposable
 
         try
         {
-            // Act: Client has nowhere to go (Project and Alpha are inside it); Alpha's menu starts with
-            // "Move to top level"
+            // Act: Client has no group to go into (Project and Alpha are inside it) but can still get a new
+            // group; Alpha's menu starts with "Move to top level"
             var topMenu = OpenHeaderMenu(window, "Client");
             var topSubmenu = topMenu.Items.OfType<MenuItem>().Single(item => item.Name == "GroupMoveIntoMenuItem");
             var topEnabled = topSubmenu.IsEnabled;
-            var topReason = ToolTip.GetTip(topSubmenu)?.ToString();
+            var topItems = topSubmenu.Items.ToList();
             topMenu.Hide();
             Dispatcher.UIThread.RunJobs();
             var menu = OpenHeaderMenu(window, "Alpha");
@@ -304,11 +305,14 @@ public sealed class RepoGroupTreeWindowTests : IDisposable
                 .Items.OfType<MenuItem>().ToList();
 
             // Assert
-            Assert.False(topEnabled);
-            Assert.Equal(MainWindowViewModel.GroupMoveIntoNoTargetMessage, topReason);
-            Assert.Empty(topSubmenu.Items);
+            Assert.True(topEnabled);
+            Assert.Equal(
+                "GroupMoveIntoNewGroupMenuItem",
+                AutomationProperties.GetAutomationId(Assert.IsType<MenuItem>(Assert.Single(topItems))));
             Assert.Equal("GroupMoveToTopLevelMenuItem", AutomationProperties.GetAutomationId(entries[0]));
-            Assert.Equal(["Project"], entries.Skip(1).Select(AutomationProperties.GetName).OfType<string>());
+            Assert.Equal(
+                ["Project", "New group..."],
+                entries.Skip(1).Select(AutomationProperties.GetName).OfType<string>());
 
             // Act: Move to top level
             entries[0].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
@@ -329,6 +333,117 @@ public sealed class RepoGroupTreeWindowTests : IDisposable
             Assert.False(submenu.IsEnabled);
             Assert.Equal(MainWindowViewModel.GroupMoveIntoDisabledWhileFilteringMessage, ToolTip.GetTip(submenu)?.ToString());
             Assert.Empty(submenu.Items);
+            menu.Hide();
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    /// <summary>
+    ///     Test that "New group..." is the last choice of a group header's "Move into group" menu (after a
+    ///     separator, which is only there when other choices come first), that choosing it asks for a name in
+    ///     a prompt titled "New group" that refuses the name of any existing group and changes nothing when
+    ///     canceled, and that an accepted name creates the group in the place of the header's group and puts
+    ///     the group inside it.
+    /// </summary>
+    [Fact]
+    public void MainWindow_HeaderMenu_MoveInto_NewGroup_PromptsWrapsGroupAndKeepsItsPlace() => HeadlessTestApp.Run(() =>
+    {
+        // Arrange: three top-level groups, Home, Play and Work
+        var (window, viewModel, _) = CreateWindow(
+            new Dictionary<string, string>(), ("h1", "Home"), ("p1", "Play"), ("w1", "Work"));
+
+        try
+        {
+            // Act: the menu of Play, the middle group
+            var menu = OpenHeaderMenu(window, "Play");
+            var items = menu.Items.OfType<MenuItem>().Single(item => item.Name == "GroupMoveIntoMenuItem").Items.ToList();
+            menu.Hide();
+            Dispatcher.UIThread.RunJobs();
+
+            // Assert: Home, Work, a separator and then New group... as the last choice, with a tooltip
+            var last = Assert.IsType<MenuItem>(items[^1]);
+            Assert.Equal(4, items.Count);
+            Assert.IsType<Separator>(items[^2]);
+            Assert.Equal("GroupMoveIntoNewGroupMenuItem", AutomationProperties.GetAutomationId(last));
+            Assert.Equal("New group...", AutomationProperties.GetName(last));
+            Assert.Equal(
+                "Create a new group in the place of Play and put Play inside it",
+                ToolTip.GetTip(last)?.ToString());
+
+            // Act: choose New group... and cancel
+            ChooseMoveIntoNewGroup(window, "Play");
+            var prompt = Assert.Single(window.OwnedWindows.OfType<GroupNameWindow>());
+            var promptModel = (GroupNameViewModel)prompt.DataContext!;
+            Assert.Equal("New group", promptModel.Title);
+            DialogWindowTests.Click(prompt, "GroupNameCancelButton");
+            Dispatcher.UIThread.RunJobs();
+
+            // Assert: nothing changed
+            Assert.Equal(["Home", "Play", "Work"], viewModel.GroupNames);
+            Assert.Empty(viewModel.Settings.GroupParents);
+
+            // Act: choose it again and try the name of an existing group in another letter case
+            ChooseMoveIntoNewGroup(window, "Play");
+            prompt = Assert.Single(window.OwnedWindows.OfType<GroupNameWindow>());
+            promptModel = (GroupNameViewModel)prompt.DataContext!;
+            promptModel.Text = "work";
+
+            // Assert: refused, not "joined"
+            Assert.True(promptModel.HasError);
+            Assert.False(promptModel.CanAccept);
+            Assert.False(promptModel.HasHint);
+
+            // Act: a new name
+            promptModel.Text = "DEMA";
+            DialogWindowTests.Click(prompt, "GroupNameAcceptButton");
+            Dispatcher.UIThread.RunJobs();
+
+            // Assert: DEMA is where Play was, Play is inside it, and both are stored
+            Assert.Equal(
+                [
+                    "Home, 1 repo, expanded",
+                    "DEMA, 1 repo, expanded",
+                    "Play, 1 repo, expanded, inside DEMA",
+                    "Work, 1 repo, expanded"
+                ],
+                HeaderAccessibleNames(window));
+            Assert.Equal("DEMA", viewModel.Settings.GroupParents["Play"]);
+            Assert.Equal(string.Empty, viewModel.Settings.GroupParents["DEMA"]);
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    /// <summary>
+    ///     Test that a group with no group to go into still has an enabled "Move into group" menu, with the
+    ///     usual tooltip, holding just "New group..." and no separator.
+    /// </summary>
+    [Fact]
+    public void MainWindow_HeaderMenu_MoveInto_OnlyGroup_OffersJustNewGroup() => HeadlessTestApp.Run(() =>
+    {
+        // Arrange: one group
+        var (window, _, _) = CreateWindow(new Dictionary<string, string>(), ("h1", "Home"));
+
+        try
+        {
+            // Act
+            var menu = OpenHeaderMenu(window, "Home");
+            var submenu = menu.Items.OfType<MenuItem>().Single(item => item.Name == "GroupMoveIntoMenuItem");
+            var items = submenu.Items.ToList();
+
+            // Assert
+            Assert.True(submenu.IsEnabled);
+            Assert.Equal(
+                "Put Home inside another group, a new group or back at the top level, without dragging",
+                ToolTip.GetTip(submenu)?.ToString());
+            Assert.Equal(
+                "GroupMoveIntoNewGroupMenuItem",
+                AutomationProperties.GetAutomationId(Assert.IsType<MenuItem>(Assert.Single(items))));
             menu.Hide();
         }
         finally
@@ -994,6 +1109,22 @@ public sealed class RepoGroupTreeWindowTests : IDisposable
             .Single(candidate => candidate.DataContext is RepoGroupHeaderViewModel header && header.Name == groupName);
         var menu = OpenMenu(button);
         menu.Items.OfType<MenuItem>().Single(item => item.Name == itemName)
+            .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        menu.Hide();
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    /// <summary>
+    ///     Opens the "..." menu of a group's header and chooses "New group..." in its "Move into group"
+    ///     submenu.
+    /// </summary>
+    /// <param name="window">The main window.</param>
+    /// <param name="groupName">The group's name.</param>
+    private static void ChooseMoveIntoNewGroup(MainWindow window, string groupName)
+    {
+        var menu = OpenHeaderMenu(window, groupName);
+        menu.Items.OfType<MenuItem>().Single(item => item.Name == "GroupMoveIntoMenuItem")
+            .Items.OfType<MenuItem>().Single(item => AutomationProperties.GetAutomationId(item) == "GroupMoveIntoNewGroupMenuItem")
             .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         menu.Hide();
         Dispatcher.UIThread.RunJobs();

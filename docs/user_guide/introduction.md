@@ -26,7 +26,8 @@ This user guide covers:
 - The main window: the app bar, the repo cards, and the light and dark themes
 - Adding a repository to the repo list, and cloning a repository from its address into a new folder
 - Keeping the repo list in your own order: groups (nested, sorted by name, deleted with or without their repos),
-  selecting several repos to move or remove together, the Reorder submenu and drag and drop
+  selecting several repos to move or remove together, selecting several groups to move together, the Reorder submenu and
+  drag and drop
 - Reading a repo card's chips: pinned package, upgrade, branch, and status warnings
 - Configuring package sources (zip-package folders, NuGet-package folders, NuGet-package
   servers and Git repositories), including testing a connection and signing in
@@ -393,8 +394,27 @@ in, and then by its own repo payments-api](images/nested-groups.png)
   becomes the **last subgroup** of the one you choose, with its repos and subgroups. For a group that is inside another
   group the submenu starts with **Move to top level**, which makes it a top-level group again (the last one). This does
   the same as dragging and needs no dragging. The group itself, the groups inside it and the group it is already inside
-  are not listed; the item is disabled, with a tooltip that says why, while the filter has text and for a top-level
-  group that has no other group to go into.
+  are not listed; the item is disabled, with a tooltip that says why, only while the filter has text.
+- **Put a group inside a new group.** The last entry of the **Move into group** submenu is **New group...**, which is
+  always there, also when the group has no other group to go into. Choose it and type a name: the prompt checks the name
+  as you type like the **New subgroup...** prompt does, and refuses the name of **any** existing group (letter case
+  ignored). The new group is created **in the place of the group** - inside the same parent group, or at the top level
+  for a top-level group, and at the same position among its neighbors - and the group, with its repos and subgroups,
+  is put inside it. Cancel changes nothing.
+- **Select several groups.** **Ctrl+click** a group's header to add it to the selection or, when it is selected, take
+  it out; **Shift+click** selects the headers from the last one you clicked to the one you click, in the order the
+  list shows them (the repos between them are not selected). A selected header has a tinted, outlined box and a check
+  mark, and assistive technology reports it as selected. These clicks do not collapse or expand the group; a plain
+  click works as before. **Favorites** and **Ungrouped** cannot be selected, and selected groups and selected repos
+  exclude each other: selecting a header clears the selected repos and selecting a repo clears the selected headers.
+  When you use the menu of a selected header, **Move into group** says how many groups it moves ("Move 3 selected
+  groups into group") and, with **New group...** and **Move to top level**, acts on **all** the selected groups,
+  keeping the order the list shows them. Only groups that every selected group can go into are listed, and **Move to
+  top level** is offered only when every selected group is inside another group. **New group...** creates the group in
+  the place of the first selected group and puts all of them inside it. A selected group that is inside another
+  selected group stays inside it and moves with it. Dragging one of the selected headers moves all of them to where
+  you drop it. Every other item of the menu (color, rename, sort, delete, new subgroup) acts on the group whose menu
+  you opened only. The move is one change, saved once.
 - **Move up and Move down** move a group one place among the groups of its own level. They are disabled at the ends
   of the level, and while the filter has text.
 - **Rename** keeps a group's place in the tree, its color, and everything inside it.

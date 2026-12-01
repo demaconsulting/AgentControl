@@ -121,6 +121,12 @@ available); for *Favorites* and *Ungrouped* it is always unavailable whatever is
 raises the change notification of `SortByNameTooltip` and the command's `CanExecuteChanged`
 (`AgentControl-RepoGroupHeaderViewModel-SortByNameRequest`).
 
+**UpdateSelection(size)**: Records how many groups are selected together with this one (0 when it is not selected;
+always 0 for *Favorites* and *Ungrouped*); raises the change notifications of `SelectionSize`, `IsSelected`,
+`MoveIntoMenuText` and `MoveIntoMenuTooltip` when it changes. `IsSelected` shows the header's check mark, and
+`MoveIntoMenuText` / `MoveIntoMenuTooltip` say "Move {n} selected groups into group" and what it does when `size` is
+greater than 1 (`AgentControl-RepoGroupHeaderViewModel-GroupSelection`).
+
 **UpdateContents(hasContents)**: Records whether the group has contents; raises the change notifications of
 `HasContents`, `RemoveGroupText` and `RemoveGroupTooltip` and the command's `CanExecuteChanged` when it changes; ignored
 (no contents) for *Favorites* and *Ungrouped* (`AgentControl-RepoGroupHeaderViewModel-RemoveGroupWithContentsRequest`).

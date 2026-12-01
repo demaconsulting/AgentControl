@@ -1313,10 +1313,47 @@ name. The requirements are split by behavior; each is covered by the tests that 
   Client) starts with "Move to top level" and lists the groups Project and Home - not Alpha, not Client, which is its
   parent (replaced by "Move to top level") - with the path as the tooltip; choosing Home puts Alpha inside Home (its
   header says `inside Home`, the settings hold the parent). `MainWindow_HeaderMenu_MoveInto_NestedGroupOffersTopLevel`:
-  the item of Client, which has nowhere to go (everything else is inside it), is disabled with that reason as its
-  tooltip and no entries; choosing "Move to top level" for Alpha makes it a top-level group again; while the filter has
-  text the item is   disabled and its tooltip says to clear the filter. The menu holds the item after Move down
+  the item of Client, which has no group to go into (everything else is inside it), is enabled and its submenu holds
+  only "New group..."; choosing "Move to top level" for Alpha makes it a top-level group again; while the filter has
+  text the item is disabled and its tooltip says to clear the filter. The menu holds the item after Move down
   (`MainWindow_HeaderMenu_AddRepositoryIsFirstItemBeforeSeparator`).
+- `AgentControl-LauncherUI-GroupMoveIntoNewGroup` (wrapping a group in a new group from its header's menu):
+  `MainWindow_HeaderMenu_MoveInto_NewGroup_PromptsWrapsGroupAndKeepsItsPlace`: with the top-level groups Home, Play and
+  Work, the "Move into group" submenu of Play ends with a separator and then "New group..." (AutomationId
+  `GroupMoveIntoNewGroupMenuItem`, with a tooltip); choosing it opens the prompt titled *New group*; canceled, nothing
+  changes; the name of another group in another letter case is refused (an error, no note that the group would be
+  joined, accept unavailable); the name `DEMA` creates the group where Play was (the headers read Home, DEMA, Play
+  `inside DEMA`, Work) and the settings hold both parents.
+  `MainWindow_HeaderMenu_MoveInto_OnlyGroup_OffersJustNewGroup`: the menu of a lone group has an enabled "Move into
+  group" item with the usual tooltip, whose submenu holds exactly "New group..." and no separator.
+- `AgentControl-LauncherUI-GroupMultiSelect` (selecting several group headers; `RepoGroupMultiSelectWindowTests.cs`):
+  `MainWindow_RepoList_CtrlAndShiftClickHeaders_SelectGroupsWithoutCollapsingThem`: real pointer presses with Ctrl
+  select a header and, pressed again, deselect it without the group collapsing or expanding; Shift+click selects the
+  headers between the anchor and the clicked one with the cards between them not selected; a plain click still collapses
+  the group and leaves the selection as it is; a click with a modifier on Favorites or Ungrouped selects and collapses
+  nothing. `MainWindow_RepoList_GroupAndCardSelection_ExcludeEachOther`: selecting a card clears the selected headers
+  and selecting a header clears the selected cards, in the view model and in the list; Ctrl+A selects cards and no
+  header; Favorites and Ungrouped cannot be selected, not even through assistive technology.
+- `AgentControl-LauncherUI-GroupMultiSelectHighlight` (the selected look and what assistive technology sees):
+  `ThemeResources_SelectedGroupHeader_IsTintedAndStaysLegibleInLightAndDark` (`ThemeResourceTests.cs`): in both themes
+  the selected-header tint differs from the page, the outline and check mark keep at least 3:1 against it and the
+  header text AA contrast on it. `MainWindow_RepoList_SelectedGroupHeaders_UseSelectedSurfaceInLightAndDark`: a selected
+  header shows the highlight box with the theme's selected brushes and the check mark, an unselected one neither.
+  `MainWindow_RepoList_SelectedGroupHeaders_AreExposedThroughTheRowAndTheAutomationPeers`: the selected rows report they
+  are selected and the automation peers answer `IsSelected` true for them and false for an unselected header.
+- `AgentControl-LauncherUI-GroupMultiSelectActions` (acting on all the selected groups):
+  `MainWindow_HeaderMenu_MoveInto_OnSelectedHeader_MovesAllSelectedGroups`: the "Move into group" item of a selected
+  header says how many groups it moves and offers only the groups every selected group can go into; choosing one moves
+  all of them, a selected group inside another selected group moves with it, and the menu of an unselected header acts
+  on its group alone. `MainWindow_HeaderMenu_MoveToTopLevel_OnSelectedHeaders_NeedsEveryGroupNested`: "Move to top
+  level" is offered, and moves them all, only when every selected group is nested.
+  `MainWindow_HeaderMenu_MoveInto_NewGroupOnSelectedHeader_WrapsAllSelectedGroups`: "New group..." names the count in
+  its prompt and creates the group in the place of the first selected group with all of them inside it in list order,
+  keeping them selected. `MainWindow_RepoList_DragSelectedHeader_CarriesAllSelectedGroupsAndDropsThemInTheGroup`: a drag
+  of one selected header carries every selected group (all dimmed, no feedback over one of them), dropping inside
+  another group moves all in list order and keeps them selected, and an unselected header drags alone.
+  `MainWindow_RepoList_DragSelectedHeaders_DropOnOwnGroupOrInsideIt_IsRefused`: a drop next to one of the dragged
+  groups, or inside a group inside one of them, changes nothing.
 - `AgentControl-LauncherUI-NestedGroupDrag` (dragging a group header into, out of and among groups):
   `MainWindow_DragGroupHeader_ThreeZones_NestBeforeAndAfter`: a top-level group is dragged over the middle of another
   group's header (the header is tinted, no line) and dropped inside it, over the upper third of a nested group's header

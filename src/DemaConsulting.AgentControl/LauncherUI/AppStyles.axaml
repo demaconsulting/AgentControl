@@ -38,6 +38,10 @@
                     <SolidColorBrush x:Key="PageBackground" Color="#141416" />
                     <SolidColorBrush x:Key="MenuGroupHeaderForeground" Color="#A8A8B4" />
                     <SolidColorBrush x:Key="GroupHeaderForeground" Color="#E6E6EA" />
+                    <!-- A selected group header (several groups can be selected): the tint and outline
+                         of its highlight, and its check mark -->
+                    <SolidColorBrush x:Key="GroupHeaderBackgroundSelected" Color="#1F3350" />
+                    <SolidColorBrush x:Key="GroupHeaderBorderSelected" Color="#7CB7FF" />
                     <SolidColorBrush x:Key="SurfaceDivider" Color="#3A3A42" />
                     <SolidColorBrush x:Key="AppBarBackground" Color="#1B1B1F" />
                     <!-- Global progress strip under the app bar: bar, its track, the strip and its status text -->
@@ -186,6 +190,8 @@
                     <SolidColorBrush x:Key="PageBackground" Color="#F3F3F6" />
                     <SolidColorBrush x:Key="MenuGroupHeaderForeground" Color="#5C5C66" />
                     <SolidColorBrush x:Key="GroupHeaderForeground" Color="#2B2B30" />
+                    <SolidColorBrush x:Key="GroupHeaderBackgroundSelected" Color="#DCEAFB" />
+                    <SolidColorBrush x:Key="GroupHeaderBorderSelected" Color="#0A5FC4" />
                     <SolidColorBrush x:Key="SurfaceDivider" Color="#D0D0D8" />
                     <SolidColorBrush x:Key="AppBarBackground" Color="#FFFFFF" />
                     <!-- Global progress strip under the app bar: bar, its track, the strip and its status text -->
@@ -382,6 +388,20 @@
     </Style>
     <Style Selector="ListBoxItem:focus-visible Border.RepoCard">
         <Setter Property="BoxShadow" Value="{DynamicResource FocusRingShadow}" />
+    </Style>
+
+    <!-- A selected group header: a tinted, outlined rounded box behind the header (it is hidden until the
+         list row is selected), plus the check mark in the header; the tint keeps the header's text and
+         chevron legible in both themes (ThemeResourceTests). -->
+    <Style Selector="Border.GroupSelection">
+        <Setter Property="IsVisible" Value="False" />
+        <Setter Property="Background" Value="{DynamicResource GroupHeaderBackgroundSelected}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource GroupHeaderBorderSelected}" />
+        <Setter Property="BorderThickness" Value="2" />
+        <Setter Property="CornerRadius" Value="8" />
+    </Style>
+    <Style Selector="ListBoxItem:selected Border.GroupSelection">
+        <Setter Property="IsVisible" Value="True" />
     </Style>
 
     <!-- ===== Drag and drop: the card being dragged is dimmed, a line shows where it will land

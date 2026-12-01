@@ -44,15 +44,17 @@ corresponding `LauncherUI` and `Settings` requirements say is verified one level
 - Groups, card colors and favorites (`AgentControl-System-RepoGroups` and the requirements next to it,
   `AgentControl-System-CardColor` and its two companions, `AgentControl-System-GroupColor`,
   `AgentControl-System-GroupReorder`, `AgentControl-System-NestedGroups`, `AgentControl-System-GroupSortByName`,
-  `AgentControl-System-GroupDelete`, `AgentControl-System-RepoMultiSelect` and
-  `AgentControl-System-RepoMultiSelectActions`): the scenarios below name what is exercised. Removing a group from its
+  `AgentControl-System-GroupDelete`, `AgentControl-System-RepoMultiSelect`,
+  `AgentControl-System-RepoMultiSelectActions` and `AgentControl-System-GroupMultiSelect`): the scenarios below name
+  what is exercised. Removing a group from its
   header (both ways) is exercised end to end; renaming a group from its header and the keeping of the keyboard focus
   on the star are not, and are verified in the headless window tests of the `LauncherUI` subsystem. For a group color
   the header accent, the stored color and the accent after a restart are shown end to end; that the tiles of the
   group's repos follow it is verified in the headless window tests, because a tile's automatic color may happen to
   equal the chosen one. That a selected card is marked in a way that does not depend on color alone
   (`AgentControl-LauncherUI-RepoMultiSelectHighlight`, a child of `AgentControl-System-RepoMultiSelect`) is verified
-  only in the `LauncherUI` subsystem tests.
+  only in the `LauncherUI` subsystem tests; the same holds for a selected group header
+  (`AgentControl-LauncherUI-GroupMultiSelectHighlight`, a child of `AgentControl-System-GroupMultiSelect`).
 - About (`AgentControl-System-About`): the banner's name and tagline are shown end to end; the logo is hidden from UI
   Automation as decorative and is verified in the headless window tests of the `LauncherUI` subsystem.
 - A change that cannot be saved (`AgentControl-System-ListChangesKept`): a failing save cannot be provoked through
@@ -860,6 +862,37 @@ then "Move to top level" in the nested Work header's menu lists both groups at t
 longer name Work as inside Play. This scenario is tested by
 `windows@GroupHeaderMenu_MoveIntoGroupAndMoveToTopLevel_NestsItThenMovesItBackAndKeepsTreeAfterRestart`, covering
 `AgentControl-System-NestedGroups`.
+
+**AgentControl_NestedGroups_MoveIntoNewGroupWrapsGroupAndOtherGroupJoinsItAndKeepsTreeAfterRestart**: With the same two
+groups, choosing "Move into group" and then "New group..." in the Work header's menu opens the name prompt; typing
+`DEMA` and confirming lists the group `DEMA` where Work was, with Work inside it (`Play, 1 repo, expanded`,
+`DEMA, 1 repo, expanded`, `Work, 1 repo, expanded, inside DEMA`). Choosing "Move into group" and then `DEMA` in the
+Play header's menu puts Play inside DEMA as well (`DEMA, 2 repos, expanded`), the settings file names both Work and
+Play as inside DEMA and nothing is written into the repository. After the application is closed and started again the
+same tree is listed. This scenario is tested by
+`windows@GroupHeaderMenu_MoveIntoNewGroup_WrapsGroupInNewGroupInItsPlaceThenOtherGroupJoinsItAndKeepsTreeAfterRestart`,
+covering `AgentControl-System-NestedGroups`.
+
+**AgentControl_GroupMultiSelect_ShiftClickRangeAndCardClickSelectHeadersOnlyThenCardClickClearsThem**: With three
+top-level groups, GroupA, GroupB and GroupC, each holding one repo, Ctrl+click on the GroupA header and Shift+click on
+the GroupC header select the three headers (none of the repos between them, no group collapsed); a plain click on a
+repo card then selects that card alone and no header stays selected. This scenario is tested by
+`windows@GroupHeaders_ShiftClickRangeAndCardClick_SelectHeadersOnlyThenCardClickClearsThem`, covering
+`AgentControl-System-GroupMultiSelect`.
+
+**AgentControl_GroupMultiSelect_CtrlClickTwoThenMoveIntoNewGroupPutsBothUnderTheNewGroupInDisplayOrderAndKeepsTreeAfterRestart**:
+With the groups Play and Work, Ctrl+click on the Work header and then on the Play header selects both (listed in list
+order, neither collapsed). Choosing "Move into group" in the Work header's menu - its text reads "Move 2 selected groups
+into group" - and then "New group..." opens the name prompt; typing `DEMA` and confirming lists the group `DEMA` where
+Play, the first of the two, was, with Play and Work inside it (`DEMA, 2 repos, expanded`,
+`Play, 1 repo, expanded, inside DEMA`, `Work, 1 repo, expanded, inside DEMA`). The settings file names both as inside
+DEMA and nothing is written into the repository. After the application is closed and started again the same tree is
+listed. This scenario is tested by
+`windows@GroupHeaders_CtrlClickTwoThenMoveIntoNewGroup_PutsBothUnderTheNewGroupInDisplayOrderAndKeepsTreeAfterRestart`,
+covering `AgentControl-System-GroupMultiSelect`. That the selected headers are drawn in both themes and exposed to
+assistive technology, that the targets and "Move to top level" are valid for every selected group, that a selected
+group inside another moves with it and that a drag of a selected header carries all of them are verified in the
+headless window tests of the LauncherUI subsystem.
 
 **AgentControl_NestedGroups_DragGroupHeaderOntoMiddleOfAnotherNestsIt**: With the same two groups, the Work header is
 dragged with the real mouse and dropped on the middle of the Play header: Work is listed inside Play and the settings

@@ -174,8 +174,10 @@ without it.
   `GroupMoveIntoMenuItem` (a submenu built when the menu opens, so a group can be nested without dragging: first
   `GroupMoveToTopLevelMenuItem` for a nested group, then one `GroupMoveIntoItem` per group it can go into - its
   accessible name is the group's name, so `menu GroupMoveIntoMenuItem/Work` reaches it; the group becomes the last
-  subgroup of the one chosen; the item is disabled, with the reason as its tooltip, while the filter has text and
-  when no group is a target),
+  subgroup of the one chosen; the last item, `GroupMoveIntoNewGroupMenuItem` (accessible name `New group...`, so
+  `menu GroupMoveIntoMenuItem/New group...` reaches it), asks for a new name and wraps the group in a new group created
+  in its place, and is always there, so the item is disabled, with the reason as its tooltip, only while the filter
+  has text),
   `GroupSortByNameMenuItem` (sorts the repos listed directly in the group by name; disabled, with the reason as its
   tooltip, while the filter has text, for a group with fewer than two repos of its own and when they are sorted
   already), `GroupColorMenuItem`, `RenameGroupMenuItem`, `RemoveGroupMenuItem` (its text is `Delete group, keep
@@ -184,7 +186,9 @@ without it.
   subgroup). A nested group's header name also says `, inside {parent}`. A user group's header can also be dragged
   (press anywhere on it except `GroupHeaderMenuButton`) above or below another group's header to reorder the groups, or
   onto the middle of another group's header to put it inside that group (the menu's `GroupMoveIntoMenuItem` does the
-  same without dragging).
+  same without dragging). The list item of a user group's header also reports `selected=True|False` (Ctrl+click and
+  Shift+click on headers select several groups, never together with cards; the header's `GroupMoveIntoMenuItem` then
+  moves all the selected groups and its name says how many, for example `Move 2 selected groups into group`).
   `--item` matches repo cards only, so a header command acts on the first header (the one at the top of the list);
   to start with a particular group collapsed, list it in `CollapsedGroups` in the settings file before `launch`.
 - **Repo card** (repeated, one per list item): `RepoNameText`, `RepoStatusAccent` (the status bar; its name is the

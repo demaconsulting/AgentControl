@@ -5,7 +5,8 @@
 #### Purpose
 
 `GroupNameViewModel` backs the small prompt that asks for a repo group's name. It is used to create a group (and
-move a repo into it), to rename one and to create a subgroup inside another group. Its single responsibility is to
+move a repo into it), to rename one, to create a subgroup inside another group and to create a group in the place of
+another group to wrap it. Its single responsibility is to
 validate the typed name as the user types and
 let only a usable name through, and to run the prompt's accept/cancel lifecycle so the window itself stays free of
 logic. The rules for what a name may be live in `RepoGroupName` (`Settings` subsystem unit); this unit adds the
@@ -23,7 +24,8 @@ text (for example `Create` or `Rename`), given at construction.
 
 **Existing groups** (private): the distinct names of the groups that exist now (`RepoGroupName.DistinctNames`), for the
 clash check and for adopting an existing group's spelling. **Renaming** (private): the group being renamed, or `null`
-when a group is being created. **Require new name** (private): `true` for a group created inside another group, which
+when a group is being created. **Require new name** (private): `true` for a group created inside another group or in
+another group's place, which
 cannot join an existing group because group names are unique across the whole tree.
 
 **Text**: the name as typed; its initial value is the group's current name when renaming and empty when creating.
@@ -35,7 +37,8 @@ typed, so the prompt does not open already scolding (`AgentControl-GroupNameView
 name (`-RefusesBlankName`), a name longer than `RepoGroupName.MaxLength` (40 characters, with the length of the
 cleaned-up name in the message; exactly 40 is fine) (`-RefusesTooLongName`) and the built-in names *Favorites* and
 *Ungrouped* in any letter case (`-RefusesBuiltInNames`) are refused; when renaming, or when a new name is required (a
-group created inside another group), the name of another existing group is refused as well (`-Rename`, `-NewSubgroup`).
+group created inside another group or in another group's place), the name of another existing group is refused as well
+(`-Rename`, `-NewSubgroup`).
 
 **HintText** / **HasHint**: a friendly note that is not an error: when creating a group that may join an existing one,
 that the name matches an existing group ignoring letter case and the repo will be added to it
@@ -56,7 +59,8 @@ surrounding and repeated white space (`AgentControl-GroupNameViewModel-AcceptsUs
 the name as typed (cleaned of surrounding and repeated white space, letter case kept), so changing only the letter
 case works
 (`-RenameAcceptsCaseChange`); when renaming, the prompt starts with the group's current name
-(`-RenameStartsWithCurrentName`); a group created inside another group (a new name is required) also completes with the
+(`-RenameStartsWithCurrentName`); a group created inside another group or in another group's place (a new name is
+required) also completes with the
 typed name (`-NewSubgroup`). Creating a group that may join an existing one completes with the
 spelling of an existing group the name matches ignoring letter case (`RepoGroupName.Canonicalize`), otherwise with the
 typed name (`-NewGroupAdoptsSpelling`).
@@ -84,6 +88,8 @@ Only the constructor's argument validation throws. An unusable name is not an er
 - **MainWindow** (view) - creates one prompt for a new group (from a card's menu), one for a rename (from a header)
   and one for a new subgroup (from a header's menu: `MainWindow.ShowNewSubgroupPrompt`, with `requireNewName: true`
   and the names of every group in the tree), shows it in `GroupNameWindow` and passes the answer on to
-  `RepoCardViewModel.MoveToGroup`, `MainWindowViewModel.RenameGroup` or `MainWindowViewModel.CreateSubgroup`.
+  `RepoCardViewModel.MoveToGroup`, `MainWindowViewModel.RenameGroup` or `MainWindowViewModel.CreateSubgroup`. A
+  header menu's "Move into group" > "New group..." asks the same way (`MainWindow.ShowMoveIntoNewGroupPrompt`, titled
+  *New group*, with `requireNewName: true`) and completes through `MainWindowViewModel.MoveGroupIntoNewGroup`.
 - **GroupNameWindow** (view) - binds to it and closes when it completes; it applies `DialogBehavior` and cancels the
   prompt when the window is closed by any other route.
