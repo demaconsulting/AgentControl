@@ -5314,8 +5314,8 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
             return false;
         }
 
-        // The new group takes the place of the first group in the hierarchy, and the groups go inside it;
-        // the new group's ancestors are registered already because the first group has a parent that is
+        // The new group takes the first group's parent (empty for the top level), and the groups go inside it;
+        // the parent needs no registering, as it already holds the first group and so is in the hierarchy
         var parents = tree.GetStoredParents();
         parents[created] = tree.GetParent(roots[0]) ?? string.Empty;
         foreach (var root in roots)
