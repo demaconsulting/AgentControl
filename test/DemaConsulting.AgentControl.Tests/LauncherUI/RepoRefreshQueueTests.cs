@@ -430,6 +430,78 @@ public class RepoRefreshQueueTests
     }
 
     /// <summary>
+    ///     Test that the pull and clean job kinds obey the same concurrency limit as the reads, and that
+    ///     jobs of different kinds for one repo are separate jobs (they are not coalesced).
+    /// </summary>
+    [Fact]
+    public async Task RepoRefreshQueue_NewKinds_ShareTheConcurrencyLimit()
+    {
+        // Arrange: six jobs of the three new kinds (two per kind), all blocked on gates; the same repo
+        // is used for every kind
+        using var queue = CreateQueue();
+        var probe = new ReadProbe();
+        var kinds = new[]
+        {
+            RepoRefreshKind.PullFastForward, RepoRefreshKind.CleanPreview, RepoRefreshKind.Clean,
+            RepoRefreshKind.PullFastForward, RepoRefreshKind.CleanPreview, RepoRefreshKind.Clean
+        };
+        var repos = new[] { "same", "same", "same", "other", "other", "other" };
+
+        // Act: request them all, then wait until the queue has started as many as it will
+        var jobs = kinds
+            .Select((kind, index) => Enqueue(
+                queue,
+                new RepoRefreshKey(Path.Combine(Path.GetTempPath(), repos[index]), kind),
+                RepoRefreshPriority.Background,
+                probe.Read($"{repos[index]}-{kind}", index)))
+            .ToList();
+        await probe.WaitForStartsAsync(2);
+        var runningWhileHeld = probe.Running;
+        probe.ReleaseAll();
+        var results = await Task.WhenAll(jobs);
+
+        // Assert: two ran at a time, no job was coalesced into another, every job delivered its result
+        Assert.Equal(RepoRefreshQueue.DefaultMaxConcurrentReads, runningWhileHeld);
+        Assert.Equal(6, probe.Starts.Count);
+        Assert.Equal(2, probe.MaxRunning);
+        Assert.Equal(Enumerable.Range(0, 6), results);
+    }
+
+    /// <summary>
+    ///     Test that a waiting pull job whose requester gives up is removed and never runs, while the
+    ///     running job is not interrupted.
+    /// </summary>
+    [Fact]
+    public async Task RepoRefreshQueue_NewKinds_CanceledWaitingJobIsRemoved()
+    {
+        // Arrange: one slot, held by a running pull; a second pull waits behind it
+        using var queue = CreateQueue(maxConcurrentReads: 1);
+        var probe = new ReadProbe();
+        var running = Enqueue(
+            queue, new RepoRefreshKey(Path.Combine(Path.GetTempPath(), "a"), RepoRefreshKind.PullFastForward),
+            RepoRefreshPriority.Background, probe.Read("a", 0));
+        await probe.WaitForStartsAsync(1);
+        using var cancellation = new CancellationTokenSource();
+        var waiting = queue.EnqueueAsync(
+            new RepoRefreshKey(Path.Combine(Path.GetTempPath(), "b"), RepoRefreshKind.PullFastForward),
+            RepoRefreshPriority.Background,
+            probe.Read("b", 1),
+            reportsProgress: false,
+            cancellation.Token);
+
+        // Act: the waiting requester gives up, then the running job finishes
+        await cancellation.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting);
+        probe.ReleaseAll();
+        var result = await running;
+        await queue.WhenIdleAsync();
+
+        // Assert: the running job completed and the canceled one never started
+        Assert.Equal(0, result);
+        Assert.Equal(["a"], probe.Starts);
+    }
+
+    /// <summary>
     ///     Creates a queue with no synchronization context current, so its progress is raised on the
     ///     changing thread.
     /// </summary>

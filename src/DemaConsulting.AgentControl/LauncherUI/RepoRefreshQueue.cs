@@ -41,7 +41,24 @@ internal enum RepoRefreshKind
     ///     What a folder that is being added is (missing, a file, a plain folder or a Git repository
     ///     root) and, for a new repo, its cheap facts.
     /// </summary>
-    FolderInspection
+    FolderInspection,
+
+    /// <summary>
+    ///     A fast-forward-only pull of the repo's current branch (a group's "Pull all"). Not a read:
+    ///     it shares the queue only for its concurrency limit and its cancel-while-waiting behavior.
+    /// </summary>
+    PullFastForward,
+
+    /// <summary>
+    ///     The dry run that lists what <c>git clean</c> would remove from the repo.
+    /// </summary>
+    CleanPreview,
+
+    /// <summary>
+    ///     The <c>git clean</c> that removes the untracked and ignored files of the repo. Not a read:
+    ///     it shares the queue only for its concurrency limit and its cancel-while-waiting behavior.
+    /// </summary>
+    Clean
 }
 
 /// <summary>
@@ -146,6 +163,13 @@ internal readonly record struct RepoRefreshProgress(int Completed, int Total, bo
 ///     <see cref="ProgressChanged"/> reports each change, posted to the synchronization context that
 ///     was current when the queue was created (the UI thread in the application), in order; without
 ///     one it is raised on the thread that made the change, one raise at a time.
+///     </para>
+///     <para>
+///     <b>Per-repo git jobs.</b> The queue is also the concurrency limit of the per-repo git jobs that
+///     are not reads (<see cref="RepoRefreshKind.PullFastForward"/>, <see cref="RepoRefreshKind.CleanPreview"/>
+///     and <see cref="RepoRefreshKind.Clean"/>): they follow the same limit, coalescing, priority and
+///     cancellation rules. Two slow pulls can therefore occupy both slots; a read a user action waits
+///     for still jumps ahead of the <i>waiting</i> jobs.
 ///     </para>
 ///     <para>
 ///     <b>Threads.</b> Every member is safe to call from any thread. The bookkeeping runs under one
