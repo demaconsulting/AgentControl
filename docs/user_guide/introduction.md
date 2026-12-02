@@ -104,8 +104,8 @@ are still being read.
 
 ![The main window while AgentControl starts: the progress strip under the app bar reads "Refreshing repositories 2 of
 4..."; payments-api and docs-site have been read and show their branch main, while web-portal and mobile-app still
-show a dimmed "..." branch chip and a grey status bar; the italic "refreshing..." text of this older picture is now the
-spinning busy badge](images/startup-refreshing.png)
+show a dimmed "..." branch chip, a grey status bar and a small spinning busy badge at the right of the path
+row](images/startup-refreshing.png)
 
 The upgrade check of a card follows once it has been read. A repo on a slow or offline network share, or one with a
 very large working tree, only keeps its own card waiting: the window stays usable, and the other cards keep being
