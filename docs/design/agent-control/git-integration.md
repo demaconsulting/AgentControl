@@ -4,17 +4,14 @@
 
 ### Overview
 
-The `GitIntegration` subsystem spans `GitClient.cs` (invokes the configured git executable
-for status, pull, branch, and committed-files queries, for listing and switching branches, for cloning a repository
-and for stopping git tracking managed agent
-folders), `CommittedAgentFilesCache.cs`
-(caches the committed-agent-files-changed check keyed by HEAD commit hash),
-`GitCredentialClient.cs` (keeps, finds and removes a package feed's sign-in in the user's own Git
-credential helper) and `GitRemoteClient.cs` (runs hardened git against untrusted remote repositories for the Git
-package source). It provides the observable git-derived status/actions surfaced on
-each repo card and the saved sign-ins of package servers
-(`AgentControl-GitIntegration-SavedSignIns`, which supports `AgentControl-System-CredentialSafety`).
-It also provides the safe use of a remote repository as a package source (`AgentControl-GitIntegration-RemoteGit`,
+The `GitIntegration` subsystem spans `GitClient.cs` (invokes the configured git executable for status, pull, branch, and
+committed-files queries, for listing and switching branches, for cloning a repository and for stopping git tracking
+managed agent folders), `CommittedAgentFilesCache.cs` (caches the committed-agent-files-changed check keyed by HEAD
+commit hash), `GitCredentialClient.cs` (keeps, finds and removes a package feed's sign-in in the user's own Git
+credential helper) and `GitRemoteClient.cs` (runs hardened git against untrusted remote repositories for the Git package
+source). It provides the observable git-derived status/actions surfaced on each repo card and the saved sign-ins of
+package servers (`AgentControl-GitIntegration-SavedSignIns`, which supports `AgentControl-System-CredentialSafety`). It
+also provides the safe use of a remote repository as a package source (`AgentControl-GitIntegration-RemoteGit`,
 `-RemoteGitNoCodeExecution`, `-RemoteGitBounded`, `-RemoteGitFailureReporting` and `-RemoteGitMinimumVersion`, which
 support `AgentControl-System-GitSourceSafety`, `AgentControl-System-GitSourceTransport` and
 `AgentControl-System-GitSources`; and `-RemoteGitNoBackgroundPrompt` and `-RemoteGitSignIn`, which support
@@ -26,8 +23,12 @@ whose caller gives up (`AgentControl-GitIntegration-LocalGitTimeout`, which supp
 which support `AgentControl-System-SwitchBranch`) and clones a repository (`-CloneRepository`, which supports
 `AgentControl-System-CloneRepository`; and `-CloneUrlIsData`, `-CloneNeverLogsCredentials` and
 `-CloneRemovesOnlyWhatItCreated`, which support `AgentControl-System-CloneSafety`, the credentials one also
-`AgentControl-System-CredentialSafety`). The subsystem contains four
-units: `GitClient`, `CommittedAgentFilesCache`, `GitCredentialClient` and `GitRemoteClient`.
+`AgentControl-System-CredentialSafety`). It also cleans a repo - lists what a clean would remove, then removes the
+untracked and git-ignored files, at the repo's root only (`-Clean`, which supports `AgentControl-System-CleanRepo`) -
+and pulls a repo's current branch by fast-forward only, leaving the repo's working tree, index and current branch alone
+with a reason when that is not safe
+(`-PullFastForwardOnly`, which supports `AgentControl-System-PullAllGroup`). The subsystem contains four units:
+`GitClient`, `CommittedAgentFilesCache`, `GitCredentialClient` and `GitRemoteClient`.
 
 ### Interfaces
 
@@ -148,6 +149,30 @@ them.
   (`AgentControl-GitClient-SwitchKeepsNonConflictingChanges`); a
   blank or option-like name is refused with `ArgumentException` before git runs (`-SwitchNameIsData`); `GetBranches`
   throws `InvalidOperationException` when git cannot list the refs.
+
+**GitClient.PreviewClean / Clean**: Lists what cleaning a repo would remove, then removes it.
+
+- *Type*: In-process .NET instance methods.
+- *Role*: Provider. Its consumers are the card's "Clean..." action and the main window's clean plan in `LauncherUI`.
+- *Contract*: `PreviewClean` runs `git clean -n -d -x` and returns the entries git would remove (a folder ends in `/`)
+  and the nested repositories it would leave alone; `Clean` runs `git clean -f -d -x` and returns the command result, a
+  refusal being a result with git's redacted explanation (`AgentControl-GitIntegration-Clean`,
+  `AgentControl-GitClient-PreviewClean`, `AgentControl-GitClient-Clean`, `AgentControl-GitClient-CleanFailureReported`).
+- *Constraints*: Both refuse, with `ArgumentException` before git runs, a folder that is not a repository root
+  (`AgentControl-GitClient-CleanRepositoryRootOnly`); `-f` is passed once and no path is passed, so nested repositories
+  and everything outside the repo are left alone (`AgentControl-GitClient-CleanNeverForcesTwice`); both run under their
+  own ten-minute limit (`GitClientTimeouts.Clean`).
+
+**GitClient.PullFastForwardOnly**: Fast-forwards a repo's current branch to its upstream when that is safe.
+
+- *Type*: In-process .NET instance method.
+- *Role*: Provider. Its consumer is the card's part of a group's "Pull all" in `LauncherUI`.
+- *Contract*: returns `Pulled`, `UpToDate`, one of four `Skipped...` kinds (uncommitted changes, no upstream, detached
+  `HEAD`, not a fast-forward) with a short reason, or `Failed` with git's redacted message; never throws for any of
+  these (`AgentControl-GitIntegration-PullFastForwardOnly`, `AgentControl-GitClient-PullFastForwardOnly`,
+  `AgentControl-GitClient-PullFastForwardOnlySkips`, `AgentControl-GitClient-PullFastForwardOnlyFailureReported`).
+- *Constraints*: nothing is merged, rebased, stashed or discarded; no git message is parsed, so the answer does not
+  depend on git's language.
 
 **GitClient.Clone / CheckCloneUrl / CheckCloneDestination**: Clones a repository into a new folder, and
 tells beforehand why an address or a folder cannot be used.

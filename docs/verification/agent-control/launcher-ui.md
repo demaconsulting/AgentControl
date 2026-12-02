@@ -228,6 +228,14 @@ refresh queue, which spawn real subprocesses via `GitStub` or the system git exe
   the headless UI thread (guarded), make no pin read or write, package hash, extraction or git start there, and
   complete: the matching source is found, the package applied and the tool started.
 
+- A card is exactly as tall when idle as it was before the status badges, and the same height while work runs, after it
+  ends and after a failure with a very long message; it draws no status line.
+- The busy, error and skipped badges are icons on the path row, right of the path and no taller than the path text; the
+  error badge's tooltip and accessible name hold the whole message; an idle card shows none; the icon colors have at
+  least 3:1 contrast against the card in every state in both themes.
+- The card menu lists Clean... after Switch branch... and counts the selection; the group menu lists Pull all after New
+  subgroup..., with a tooltip, available for a group with repos.
+
 ### Test Scenarios
 
 **LauncherUI_RecentReposDisplay_ConstructorPopulatesCards**: `MainWindowViewModel` is
@@ -353,9 +361,9 @@ checks ran at once (`MainWindow_CardsShown_WorkingTreeChecksRunAtMostTwoAtOnce`)
 `AgentControl-MainWindowViewModel-SharedRepoReads`, whose unit tests show that adds and the settings refresh share the
 same limit, and `AgentControl-RepoCardViewModel-RefreshingState`).
 
-**LauncherUI_GitTimeoutShown_CardSaysGitWasStopped**: A headless main window is shown over one repo whose stub git
-hangs on its working-tree check, with a one-second git limit; the UI thread stays free, and once the check has ended
-the card's status message is visible and says that git did not answer within 1 seconds and was stopped and to use
+**LauncherUI_GitTimeoutShown_CardSaysGitWasStopped**: A headless main window is shown over one repo whose stub git hangs
+on its working-tree check, with a one-second git limit; the UI thread stays free, and once the check has ended the
+card's error badge is visible and its tooltip says that git did not answer within 1 seconds and was stopped and to use
 Refresh to try again, and the card's Git state is unknown (not clean, no Pull)
 (`MainWindow_CardShown_GitHangs_CardSaysGitWasStopped`). This covers `AgentControl-LauncherUI-GitTimeoutShown` (child
 `AgentControl-RepoCardViewModel-GitTimeoutShown`).
@@ -1208,13 +1216,14 @@ name. The requirements are split by behavior; each is covered by the tests that 
   `GroupNameWindow_ValidatesWhileTyping_AndAccepts` and `MainWindow_NewGroupPrompt_Canceled_ChangesNothing`.
 - `AgentControl-LauncherUI-SwitchBranch` (switching a repo to another branch from the card's menu):
   `MainWindow_CardMenu_SwitchBranchItemInRepositoryGroupAfterPull` (the menu's Repository group lists **Switch
-  branch...** right after Git Pull and before Refresh, with its text, tooltip and `SwitchBranchMenuItem` automation
-  identifier) and `MainWindow_SwitchBranchMenuItem_OpensDialogAndSwitchesToChosenBranch` (a real clone of a repository
-  with a `main` and a `feature` branch: choosing the item opens the dialog owned by the main window, it lists the
-  branches git knows, choosing the remote branch and Switch closes it, the repo is on `feature` with its files, and the
-  card says `Switched to branch 'feature'.`). What the switch does to the card - the pin following the branch, a refusal
-  shown in git's words, a switch that git did not finish in time (the card reads the branch and working tree again and
-  says that the result is unknown), git off the UI thread - is verified by the `RepoCardViewModel` unit tests
+  branch...** right after Git Pull, followed by **Clean...** and Refresh, with its text, tooltip and
+  `SwitchBranchMenuItem` automation identifier) and
+  `MainWindow_SwitchBranchMenuItem_OpensDialogAndSwitchesToChosenBranch` (a real clone of a repository with a `main` and
+  a `feature` branch: choosing the item opens the dialog owned by the main window, it lists the branches git knows,
+  choosing the remote branch and Switch closes it, the repo is on `feature` with its files, and the card says
+  `Switched to branch 'feature'.`). What the switch does to the card - the pin following the branch, a refusal shown in
+  git's words, a switch that git did not finish in time (the card reads the branch and working tree again and says that
+  the result is unknown), git off the UI thread - is verified by the `RepoCardViewModel` unit tests
   (`RepoCardSwitchBranchTests.cs`), whose requirements are its children.
 - `AgentControl-LauncherUI-SwitchBranchDialog` (the dialog that chooses the branch):
   `SwitchBranchWindow_Opened_ListsBranchesAndFocusesFilterBox`,
@@ -1773,3 +1782,36 @@ offer and starts the tool. This scenario is tested by `RepoCard_UpgradeCheck_Pac
 `AgentControl-LauncherUI-PackageWorkNeverBlocks` (children: `AgentControl-RepoCardViewModel-ActionIoInBackground`,
 `AgentControl-SourceEditorViewModel-HelperCheckDebounced`,
 `AgentControl-SourceEditorViewModel-TestConnectionOffUiThread`).
+
+**LauncherUI_CardHeightIsFixed**: A headless window of three cards over a stub git measures each card's height: it
+equals the height the card had before the badges (112 in the test font), and it stays the same while a read of one card
+is held (busy badge), after it ends and the pull fails with a message of more than 300 characters (error badge), and
+with a skip (skipped badge); no `RepoStatusMessageText` exists on the card
+(`MainWindow_RepoCard_HeightIsFixedWhenWorkStartsFinishesAndFails`). This covers
+`AgentControl-LauncherUI-CardHeightIsFixed`.
+
+**LauncherUI_CardStatusBadges**: After the stub git refuses a pull with the long message, the error badge is visible,
+its tooltip is the whole `ErrorDetail`, its automation name is "Failed: " and the same text (also as the automation peer
+reports it), it sits right of the path and is no taller than the path text
+(`MainWindow_RepoCard_ErrorBadge_TooltipAndAutomationNameCarryFullText`); an idle card shows no badge, and after a skip
+the skipped badge has the reason as tooltip and "Skipped: ..." as automation name, with no error badge
+(`MainWindow_RepoCard_IdleCardShowsNoBadge_SkippedBadgeCarriesReason`); the three icon brushes exist in both themes and
+have at least 3:1 contrast against the resting, hovered and selected card
+(`AppStyles_StatusBadgeIcons_ExistInBothThemesAndContrastWithEveryCardState`). The git-timeout scenario above shows the
+problem on the error badge. This covers `AgentControl-LauncherUI-CardStatusBadges`.
+
+**LauncherUI_CleanMenu**: Opening a card's menu lists `PullButton`, `SwitchBranchMenuItem`, `CleanMenuItem` and
+`RefreshMenuItem` in that order, "Clean..." with a tooltip and the automation id, available; with both cards selected
+the text reads "Clean 2 selected repos..." (`MainWindow_CardMenu_CleanItemAfterSwitchBranch_TextCountsTheSelection`).
+The flow behind it is verified by the units (`MainWindowViewModel`, `RepoCardViewModel`) and, in the published
+application, by the system test of Clean (`CleanMenuItem_ConfirmationThenRemovesUntrackedAndIgnoredFilesOnly`: the
+question names the files and says it cannot be undone, declining removes nothing, confirming removes the untracked and
+ignored files and keeps the tracked change). This covers `AgentControl-LauncherUI-CleanRepo`.
+
+**LauncherUI_PullAllMenu**: Opening a group header's menu lists `GroupPullAllMenuItem` right after
+`GroupNewSubgroupMenuItem`, "Pull all", its tooltip says "fast-forward only", and its command is available for a group
+with repos (`MainWindow_GroupMenu_PullAllItemAfterNewSubgroup_HasTooltipAndIsAvailable`). The flow behind it is verified
+by the units and, in the published application, by the system test of Pull all
+(`GroupPullAllMenuItem_PullsBehindRepoAndSkipsDirtyRepoWithReasonBadge`: the repo that is behind has the new commit, the
+repo with an untracked file is untouched (its files and branch are unchanged) and has a skipped badge named "Skipped:
+Uncommitted changes.", the summary says "Pulled 1" and "skipped 1"). This covers `AgentControl-LauncherUI-PullAllGroup`.

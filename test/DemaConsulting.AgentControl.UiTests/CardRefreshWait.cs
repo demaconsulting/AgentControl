@@ -43,7 +43,7 @@ internal static class CardRefreshWait
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(200);
 
     /// <summary>
-    ///     Waits until neither the progress strip nor a card's "refreshing..." indicator is shown, on
+    ///     Waits until neither the progress strip nor a card's busy badge is shown, on
     ///     two looks <see cref="ConfirmDelay"/> apart.
     /// </summary>
     /// <param name="mainWindow">The main window.</param>
@@ -90,7 +90,7 @@ internal static class CardRefreshWait
             .OrderBy(element => element.BoundingRectangle.Top)];
 
     /// <summary>
-    ///     Tells whether the window shows neither the progress strip nor a "refreshing..." indicator.
+    ///     Tells whether the window shows neither the progress strip nor a busy badge.
     /// </summary>
     /// <param name="mainWindow">The main window.</param>
     /// <returns><see langword="true"/> when nothing is being read.</returns>
@@ -99,7 +99,7 @@ internal static class CardRefreshWait
         try
         {
             return FindShown(mainWindow, "GlobalProgressStrip") is null &&
-                   FindShown(mainWindow, "RepoRefreshingText") is null;
+                   FindShown(mainWindow, "BusyBadge") is null;
         }
         catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or TimeoutException)
         {

@@ -17,7 +17,11 @@ and `-FailureIsolated` (each prefixed `AgentControl-RepoRefreshQueue`), and toge
 
 #### Data Model
 
-**RepoRefreshKind** (enum): what a read finds out - `CheapFacts`, `WorkingTree` or `FolderInspection`.
+**RepoRefreshKind** (enum): what a job is - `CheapFacts`, `WorkingTree` or `FolderInspection` (reads), and
+`PullFastForward`, `CleanPreview` or `Clean` (per-repo git jobs of a group's Pull all and of Clean: not reads, they use
+the queue only for its concurrency limit and its cancel-while-waiting behavior, so a Pull all of many repos never runs
+more than two git processes at once, and a canceled one never starts the pulls that had not begun;
+`AgentControl-RepoRefreshQueue-MaintenanceJobs`).
 
 **RepoRefreshPriority** (enum, ordered): `Background` (0, work nobody looks at yet), `Visible` (1, a card on screen
 or a folder being added), `UserAction` (2, a read a user action waits for).

@@ -80,19 +80,20 @@ section (see *Organizing Repos with Groups* and *Ordering Your Repos*). With no 
 none, a short message says so instead.
 
 While AgentControl works on many repos at once - reading the cards when it starts, adding repositories, or refreshing
-every card after you save Settings - a thin **progress strip** appears directly under the app bar: a progress bar and
-a short line that counts the work, such as "Adding 7 of 20 repositories..." or "Refreshing repositories 12 of 50...",
-with a **Cancel** button while repositories are being added (reading and refreshing the cards cannot be canceled, and
-need not be: they only read). The window stays usable meanwhile. The strip disappears, taking no space, as soon as the
-work is done. Work on a single card - its **Refresh**, a **Git Pull**, a launch - shows on that card instead.
+every card after you save Settings - a thin **progress strip** appears directly under the app bar: a progress bar and a
+short line that counts the work, such as "Adding 7 of 20 repositories..." or "Refreshing repositories 12 of 50...", with
+a **Cancel** button while repositories are being added (reading and refreshing the cards cannot be canceled, and need
+not be: they only read). The window stays usable meanwhile. The strip disappears, taking no space, as soon as the work
+is done. Work on a single card - its **Refresh**, a **Git Pull**, a launch - shows on that card instead, as a small
+spinning icon (see *Reading the Badges*).
 
 **When AgentControl starts**, the window and every card appear at once, built from what AgentControl remembered, and
 each card is then filled in in the background: its pin file, Git branch and committed agent folders are read, the
 cards you can see first, two repos at a time, while the strip counts them ("Refreshing repositories 3 of 12..."). Until
 a card has been read it does not show anything it does not know yet as a fact:
 
-- an italic **refreshing...** appears among its chips (it also appears whenever the card is read again, next to the
-  values it already shows),
+- a small spinning **busy badge** appears at the right of its path row (it also appears whenever the card is read again,
+  next to the values it already shows; hover it for what is happening),
 - its status bar is grey, and hovering it says "Refreshing: reading this repo's folder, pin file and Git state...",
 - its branch chip shows a dimmed **...** (hover: "Reading the current Git branch..."), and
 - the **No agent package** chip and the **committed agent files** warning are not shown yet, and **Git Pull** says
@@ -103,7 +104,8 @@ are still being read.
 
 ![The main window while AgentControl starts: the progress strip under the app bar reads "Refreshing repositories 2 of
 4..."; payments-api and docs-site have been read and show their branch main, while web-portal and mobile-app still
-show an italic refreshing..., a dimmed "..." branch chip and a grey status bar](images/startup-refreshing.png)
+show a dimmed "..." branch chip, a grey status bar and a small spinning busy badge at the right of the path
+row](images/startup-refreshing.png)
 
 The upgrade check of a card follows once it has been read. A repo on a slow or offline network share, or one with a
 very large working tree, only keeps its own card waiting: the window stays usable, and the other cards keep being
@@ -112,9 +114,9 @@ read meanwhile.
 **Actions wait for the card, not the window.** If you click **Launch**, or choose **Git Pull**, **Upgrade** or apply a
 package, while the card is still being read, the card shows that it is busy, its read is moved to the front of the
 queue, and the action continues as soon as the card's state is known - you do not need to click again, and the window
-stays usable meanwhile. If the read finds that the action no longer applies (for example the folder is gone, the
-working tree now has uncommitted changes, or the pinned package changed), the card says so in its message and nothing
-is done. A card whose state is already known acts at once.
+stays usable meanwhile. If the read finds that the action no longer applies (for example the folder is gone, the working
+tree now has uncommitted changes, or the pinned package changed), the card says so (see *Reading the Badges*) and
+nothing is done. A card whose state is already known acts at once.
 
 AgentControl follows your operating system's light or dark setting by default, and every window works in both
 themes; to always use one of them, choose a **Theme** in Settings (see *Settings*).
@@ -621,12 +623,11 @@ its last repo leaves it.
   available, while AgentControl is still checking, or when there is a problem.
 - **Upgrade chip** (amber, up arrow) — **Upgrade to** and the version an upgrade would move to, for example
   `Upgrade to 1.1.0`. It appears only when one of your configured sources offers a newer version of the package (the
-  newest one across all of them). **Click
-  the chip** (its tooltip says "Upgrade the agent files to 1.1.0"), or use the card's "..." menu >
-  **Upgrade to 1.1.0**, to apply it: both do exactly the same thing, with the same confirmations, and both are
-  unavailable while another operation is running on the card. While AgentControl is still checking the
-  source, the chip is not shown yet (the card shows "checking for updates..."); a slow or unreachable
-  source never blocks the window.
+  newest one across all of them). **Click the chip** (its tooltip says "Upgrade the agent files to 1.1.0"), or use the
+  card's "..." menu > **Upgrade to 1.1.0**, to apply it: both do exactly the same thing, with the same confirmations,
+  and both are unavailable while another operation is running on the card. While AgentControl is still checking the
+  source, the chip is not shown yet (the card's busy badge spins and says "Checking for updates..." when you hover it);
+  a slow or unreachable source never blocks the window.
 - **No agent package chip** (grey) — the repo has no pin yet. Click it, or use "..." > **Select
   Package...**, to choose one.
 - **Branch chip** — the repo's current git branch. While the card
@@ -667,8 +668,23 @@ its last repo leaves it.
   or the server rejects what you typed, the chip stays, so you can click it again to retry. The other red source
   chips are not clickable: their tooltip explains what to change.
 
-Below the chips, a card shows the outcome of the last action you started on it - for example the reason a
-**Git Pull** failed - in small text under the repo's path (hover for the full text).
+## Reading the Badges
+
+A card is always the same height, whether it is idle, busy or has just failed: it has no line of status text. What is
+going on is shown by small icons at the right end of the card's path row (the path shortens with an ellipsis to make
+room):
+
+- **Busy** (a spinning circle) - something is running on the card: a **Git Pull**, **Switch branch**, **Clean**, a
+  launch's preparation, a refresh or the check for upgrades. Hover it for what is running. When the operation can be
+  stopped, a small **Cancel** button (a circle with a cross) appears next to it.
+- **Failed** (a circle with an exclamation mark, red) - the last action on the card failed, or Git did not answer in
+  time. Hover it for the complete message - for example the reason a **Git Pull** failed; a screen reader reads it as
+  "Failed:" and the message. It goes away when you start the next action on the card, and when that action works.
+- **Skipped** (a circle with a forward arrow, amber) - **Pull all** left the repo alone; hover it for the reason (see
+  *Pulling All Repos of a Group*). It goes away when you start the next action on the card.
+
+A success shows no badge. The three icons differ in shape as well as color, and their colors have enough contrast
+against the card in the light and the dark theme.
 
 **When Git does not answer.** AgentControl gives each Git command on your repo 60 seconds (a **Git Pull** 10 minutes,
 since it uses the network and may wait for your sign-in; switching branches 10 minutes, since checking out a large
@@ -1502,7 +1518,7 @@ working directory. Agent-package state does **not block** a launch — an agenti
 CLI tool remains useful whether or not any agent files are present, and may even help you
 migrate away from agent files you've committed to the repo. The one thing that can stop a launch is your own
 **Cancel** when agent files that were needed could not be installed (see below). If the card is still being read
-when you click **Launch** (it shows **refreshing...**), the launch waits for that read, without holding up the
+when you click **Launch** (its busy badge spins), the launch waits for that read, without holding up the
 window, so the check below sees the repo as it is now (see *The Main Window*).
 
 Before starting the tool, Launch checks that the agent files in the repo are those of the package the repo is pinned
@@ -1565,21 +1581,69 @@ nothing and records no launch. If you cancel the wait itself while the check is 
 
 # Pulling Changes
 
-**Git Pull**, in the "..." menu of a repo card (under **Repository**), runs `git pull` in that repo's working
-directory. When the pull has finished, the card refreshes itself completely - the same as **Refresh** - so a pin
-file, branch or committed agent files that the pull changed, and the upgrade chip, are current at once. If the card
-was still being read when you chose **Git Pull**, the pull first waits for that read, and does not run if the
-working tree turns out to have uncommitted changes. The result of
-the pull ("Pull succeeded." or the reason it failed) stays shown. It stays in the menu but is disabled (with a tooltip
-explaining why, shown even while it is
-disabled) whenever the repo's working tree has
-uncommitted changes, the repo is missing, or the repo's Git status could not be determined
-(for example, the folder is not a Git repository, or git could not be run). It also starts
-disabled, with a "Git status has not been checked yet" tooltip, briefly while a repo card is
-first realized, before its initial (deferred) Git status check has completed. The
-"Uncommitted changes" chip, if shown, specifically denotes a confirmed dirty working tree - it is not
-shown when Git Pull is disabled because of a missing repo, an undetermined status, or a status
-check that simply hasn't run yet.
+**Git Pull**, in the "..." menu of a repo card (under **Repository**), runs `git pull` in that repo's working directory.
+When the pull has finished, the card refreshes itself completely - the same as **Refresh** - so a pin file, branch or
+committed agent files that the pull changed, and the upgrade chip, are current at once. If the card was still being read
+when you chose **Git Pull**, the pull first waits for that read, and does not run if the working tree turns out to have
+uncommitted changes. A pull that fails shows the **Failed** badge, whose tooltip is the reason (see *Reading the
+Badges*); one that works shows no badge. It stays in the menu but is disabled (with a tooltip explaining why, shown even
+while it is disabled) whenever the repo's working tree has uncommitted changes, the repo is missing, or the repo's Git
+status could not be determined (for example, the folder is not a Git repository, or git could not be run). It also
+starts disabled, with a "Git status has not been checked yet" tooltip, briefly while a repo card is first realized,
+before its initial (deferred) Git status check has completed. The "Uncommitted changes" chip, if shown, specifically
+denotes a confirmed dirty working tree - it is not shown when Git Pull is disabled because of a missing repo, an
+undetermined status, or a status check that simply hasn't run yet.
+
+## Pulling All Repos of a Group
+
+**Pull all**, in the "..." menu of a group's header (right after **New subgroup...**), brings every repo of the group up
+to date in one go - the repos directly in the group and those in the groups inside it. When several groups are selected
+(see *Selecting Several Repos*) and you use the menu of one of them, it says "Pull all in 3 selected groups" and pulls
+them all, each repo once.
+
+It only ever **fast-forwards the branch that is checked out** in each repo: it never merges, never rebases and never
+touches your changes. A repo is **skipped**, and its working tree, index and checked-out branch are left exactly as they
+were, when
+
+- it has uncommitted changes (untracked files count),
+- its current branch has no upstream branch,
+- it is on a detached HEAD, or
+- its branch and its upstream have each got commits the other lacks, so pulling would need a merge.
+
+A skipped repo's card shows the **Skipped** badge; hover it for the reason. A repo whose Git fails (for example the
+remote cannot be reached) shows the **Failed** badge with Git's message, and the other repos are pulled all the same. A
+repo that is already up to date, or has only commits of its own, is counted as up to date.
+
+While it runs, the progress strip shows "Pulling 12 repositories... (5 of 12)" with a **Cancel** button, and each card
+spins while its repo waits for its turn (no more than two repos are pulled at once) and while it is pulled. **Cancel**
+stops the pulls that have not started; a pull that has started finishes. At the end a message gives the counts - pulled,
+up to date, skipped, failed - and lists the first ten repos that were skipped or failed with their reasons.
+
+# Cleaning a Repo
+
+**Clean...**, in the "..." menu of a repo card (under **Repository**, right after **Switch branch...**), removes the
+files in the repo that Git does not track: new files you never added **and** the files Git ignores (build output,
+caches, `node_modules`, the agent folders AgentControl manages). It is for starting an agent session from what is really
+in the repo. When several cards are selected (see *Selecting Several Repos*) the item says "Clean 3 selected repos..."
+and cleans them all.
+
+**This cannot be undone.** Nothing is removed before you have seen what would go and agreed:
+
+1. The cards show their spinning busy badge while AgentControl asks Git what a clean would remove (a dry run that
+   changes nothing). If there is nothing to remove, a message says so and that is all. A repo that is busy with another
+   operation, or whose check fails, is not part of the clean: the question and the message name it with the reason.
+2. A question lists how many files and folders would be removed from which repos and the first five paths, which repos
+   are left out and why, and says that only the listed repos will be cleaned and that the clean cannot be undone. **No**
+   is the default answer.
+3. Only if you choose **Clean** is anything removed. The cards spin while it runs and are read again afterwards. A repo
+   where the clean fails shows the **Failed** badge with Git's reason; the others are still cleaned.
+
+What a clean leaves alone: files Git tracks, and the changes you made to them (they stay as they are), and repositories
+inside the repo. What it removes that may surprise you: the **git-ignored agent folders** (`.github/agents`,
+`.github/standards`, `.github/templates` and `.github/skills`) - AgentControl puts the agent package there and keeps it
+out of Git. They are restored from the package the repo is pinned to the next time you launch the repo. The question
+warns you when the pin file (`.agentcontrol.json`) or `AGENTS.md` is among the files to remove: if Git does not track
+them, they cannot be restored.
 
 # Switching Branches
 

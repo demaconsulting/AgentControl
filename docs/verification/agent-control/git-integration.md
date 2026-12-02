@@ -62,6 +62,9 @@ the test's isolated git configuration.
 - The git of package sources and of credential helpers is started off the thread that asks: a tag listing and a
   credential-helper question asked from a thread guarded against blocking calls are answered with nothing refused.
 
+- A clean and a fast-forward pull on real repositories follow their contracts: the dry run and the clean agree on what
+  is removed, tracked changes survive, and a pull is refused while the tree is dirty and works once it is clean.
+
 ### Test Scenarios
 
 **GitIntegration_QueriesFromAnyThread_SubsystemTestUsesTheRealGitOnSeveralThreads**: Against a real temporary repository
@@ -232,3 +235,11 @@ log message or a result: with a stub whose clone fails and echoes the address, t
 the result for the password. That scenario is tested by
 `GitIntegrationSubsystem_CloneWithCredentialsInUrl_NeverLogsThePassword`, covering
 `AgentControl-GitIntegration-CloneNeverLogsCredentials` (child `AgentControl-GitClient-CloneRedactsCredentials`).
+
+**GitIntegration_CleanAndFastForwardPull**: In a real clone that is behind its remote and has an untracked file, the
+pull is skipped because of the file, the dry run lists the file, the clean removes it, and the pull then fast-forwards
+while the tracked file is intact
+(`GitIntegrationSubsystem_CleanAndFastForwardPull_OnRealRepositories_FollowTheContract`; the clean also by
+`GitClient_Clean_RealRepo_RemovesUntrackedAndIgnoredKeepsTrackedChanges`, a diverged history is skipped without merging
+by `GitClient_PullFastForwardOnly_RealRepo_DivergedHistorySkipsNotFastForwardAndMergesNothing`). This covers
+`AgentControl-GitIntegration-Clean` and `AgentControl-GitIntegration-PullFastForwardOnly`.

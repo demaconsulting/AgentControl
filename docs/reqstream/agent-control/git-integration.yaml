@@ -415,3 +415,39 @@ sections:
         tests:
           - GitClient_Clone_Canceled_RemovesOnlyItsTempFolder
           - GitClient_Clone_Fails_RemovesItsTempFolderAndReturnsGitsReason
+
+      - id: AgentControl-GitIntegration-Clean
+        title: >-
+          The GitIntegration subsystem shall list what cleaning a repo would remove without removing
+          anything, and clean a repo's untracked and git-ignored files only at the repo's root folder,
+          never with the force option that removes nested repositories, keeping tracked files and the
+          changes made to them, and report a clean git refuses with git's explanation.
+        justification: |
+          Clean is irreversible; the user decides after seeing the list, and the command must not reach
+          beyond the repo's own untracked and ignored files.
+        children:
+          - AgentControl-GitClient-PreviewClean
+          - AgentControl-GitClient-Clean
+          - AgentControl-GitClient-CleanNeverForcesTwice
+          - AgentControl-GitClient-CleanRepositoryRootOnly
+          - AgentControl-GitClient-CleanFailureReported
+          - AgentControl-GitClient-EnvironmentPolicy
+        tests:
+          - GitIntegrationSubsystem_CleanAndFastForwardPull_OnRealRepositories_FollowTheContract
+          - GitClient_Clean_RealRepo_RemovesUntrackedAndIgnoredKeepsTrackedChanges
+
+      - id: AgentControl-GitIntegration-PullFastForwardOnly
+        title: >-
+          The GitIntegration subsystem shall pull a repo's current branch only by fast-forward - never
+          merging, rebasing or discarding anything - and leave a repo alone with a stated reason when
+          that is not safe or possible.
+        justification: |
+          Pulling many repos in one go must never leave a conflict or a merge commit behind for the
+          developer to find later.
+        children:
+          - AgentControl-GitClient-PullFastForwardOnly
+          - AgentControl-GitClient-PullFastForwardOnlySkips
+          - AgentControl-GitClient-PullFastForwardOnlyFailureReported
+        tests:
+          - GitIntegrationSubsystem_CleanAndFastForwardPull_OnRealRepositories_FollowTheContract
+          - GitClient_PullFastForwardOnly_RealRepo_DivergedHistorySkipsNotFastForwardAndMergesNothing

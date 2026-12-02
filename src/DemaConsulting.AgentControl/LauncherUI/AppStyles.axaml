@@ -672,6 +672,25 @@
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
 
+    <!-- Status badges on a card's path row: a bare icon no taller than the path text, so showing or
+         hiding one never changes the card's height. The transparent background makes the whole icon
+         area hit-testable for its tooltip. -->
+    <Style Selector="Border.statusBadge">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.statusBadge materialIcons|MaterialIcon">
+        <Setter Property="Width" Value="14" />
+        <Setter Property="Height" Value="14" />
+    </Style>
+    <!-- The busy badge's icon turns only while the badge is shown, so the many hidden badges of a long
+         list run no animation. The icon, the tooltip and the accessible name carry the meaning; the
+         rotation is only decoration. -->
+    <Style Selector="Border.busyBadge[IsVisible=True] materialIcons|MaterialIcon.busySpinner">
+        <Setter Property="Animation" Value="Spin" />
+    </Style>
+
     <!-- A clickable chip is a flat button wrapping a chip: the chip itself shows hover, press and
          keyboard focus, with color changes only so nothing around it moves -->
     <Style Selector="Button.chipButton">

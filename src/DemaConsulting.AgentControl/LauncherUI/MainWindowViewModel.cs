@@ -375,8 +375,95 @@ internal sealed record RepoDropTarget(RepoGroupKind Kind, string Name, RepoCardV
 }
 
 /// <summary>
-///     View model for the main launcher window: owns the user-ordered repo list and the settings
-///     persistence lifecycle.
+///     What Clean would remove from one repo of a clean plan.
+/// </summary>
+/// <param name="Card">The repo's card.</param>
+/// <param name="Entries">The files and folders that would be removed (a folder ends with <c>/</c>),
+///     relative to the repo's root; never empty.</param>
+/// <param name="SkippedRepositories">The nested repositories that are left alone.</param>
+internal sealed record CleanPlanItem(
+    RepoCardViewModel Card, IReadOnlyList<string> Entries, IReadOnlyList<string> SkippedRepositories);
+
+/// <summary>
+///     What Clean would do for the cards the user chose, found by dry runs that changed nothing.
+/// </summary>
+/// <param name="Items">The repos that have something to remove.</param>
+/// <param name="Busy">The repos that were busy with another operation, so were not checked.</param>
+/// <param name="Unchecked">The repos whose dry run failed or did not run; each shows why on its card.</param>
+/// <param name="CheckedCount">How many cards were asked.</param>
+internal sealed record CleanPlan(
+    IReadOnlyList<CleanPlanItem> Items,
+    IReadOnlyList<RepoCardViewModel> Busy,
+    IReadOnlyList<RepoCardViewModel> Unchecked,
+    int CheckedCount)
+{
+    /// <summary>
+    ///     Gets a value indicating whether there is nothing to remove from any repo.
+    /// </summary>
+    public bool IsEmpty => Items.Count == 0;
+
+    /// <summary>
+    ///     Gets the total number of entries Clean would remove.
+    /// </summary>
+    public int EntryCount => Items.Sum(item => item.Entries.Count);
+}
+
+/// <summary>
+///     One repo's part of a "Pull all" that was not simply pulled or up to date.
+/// </summary>
+/// <param name="RepoName">The repo's name.</param>
+/// <param name="Kind"><see cref="PullAllCardKind.Skipped"/>, <see cref="PullAllCardKind.Failed"/> or
+///     <see cref="PullAllCardKind.Canceled"/>.</param>
+/// <param name="Reason">Why.</param>
+internal sealed record PullAllProblem(string RepoName, PullAllCardKind Kind, string Reason);
+
+/// <summary>
+///     How a "Pull all" ended.
+/// </summary>
+/// <param name="Pulled">How many repos were fast-forwarded.</param>
+/// <param name="UpToDate">How many had nothing to take.</param>
+/// <param name="Skipped">How many were left alone for a reason.</param>
+/// <param name="Failed">How many failed.</param>
+/// <param name="Canceled">How many were not started because the pull was canceled.</param>
+/// <param name="Problems">The skipped, failed and canceled repos with their reasons, in list order.</param>
+internal sealed record PullAllSummary(
+    int Pulled, int UpToDate, int Skipped, int Failed, int Canceled, IReadOnlyList<PullAllProblem> Problems)
+{
+    /// <summary>
+    ///     The most problems <see cref="ToText"/> lists by name.
+    /// </summary>
+    private const int MaximumListedProblems = 10;
+
+    /// <summary>
+    ///     Gets the number of repos the pull covered.
+    /// </summary>
+    public int Total => Pulled + UpToDate + Skipped + Failed + Canceled;
+
+    /// <summary>
+    ///     Words the summary for the user: the counts, then up to ten repos that were skipped or failed,
+    ///     each with its reason.
+    /// </summary>
+    /// <returns>The text.</returns>
+    public string ToText()
+    {
+        var counts = $"Pulled {Pulled}, up to date {UpToDate}, skipped {Skipped}, failed {Failed}";
+        var text = new System.Text.StringBuilder(Canceled > 0 ? $"{counts}, canceled {Canceled}." : $"{counts}.");
+        foreach (var problem in Problems.Take(MaximumListedProblems))
+        {
+            text.Append("\n- ").Append(problem.RepoName).Append(": ").Append(problem.Reason);
+        }
+
+        if (Problems.Count > MaximumListedProblems)
+        {
+            text.Append("\n... and ").Append(Problems.Count - MaximumListedProblems).Append(" more.");
+        }
+
+        return text.ToString();
+    }
+}
+
+/// <summary>
+///     View model for the main launcher window: owns the user-ordered repo list and the settings///     persistence lifecycle.
 /// </summary>
 /// <remarks>
 ///     Window-management concerns (opening <c>SettingsWindow</c>/<c>ReleaseNotesViewer</c>,
@@ -1231,6 +1318,314 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
         return _selectedCards.Contains(card) ? [.. _selectedCards] : [card];
     }
 
+    /// <summary>
+    ///     The most entries a clean confirmation lists by path.
+    /// </summary>
+    private const int MaximumListedCleanPaths = 5;
+
+    /// <summary>
+    ///     How the strip's Cancel button is named while a "Pull all" is shown.
+    /// </summary>
+    private static readonly GlobalProgressCancelDescription PullAllCancelDescription = new(
+        "Cancel pulling repositories",
+        "Stop pulling; repositories already pulled stay pulled, and a pull that has started finishes");
+
+    /// <summary>
+    ///     The cancellations of the "Pull all" runs that are going, which <see cref="Dispose"/> signals
+    ///     (UI thread only).
+    /// </summary>
+    private readonly List<CancellationTokenSource> _pullAllCancellations = [];
+
+    /// <summary>
+    ///     Asks every one of the cards what Clean would remove, without removing anything (dry runs, run
+    ///     through the shared queue), and sorts the answers into what there is to remove, what was busy
+    ///     and what could not be checked.
+    /// </summary>
+    /// <remarks>
+    ///     Every card shows its busy badge while its dry run waits or runs; a card whose dry run failed
+    ///     shows its error badge. A card that has nothing to clean says so as its status and drops out
+    ///     of the plan.
+    /// </remarks>
+    /// <param name="cards">The cards to clean (the selection, or the card the menu belongs to).</param>
+    /// <param name="cancellationToken">Gives up the dry runs that have not started.</param>
+    /// <returns>The plan.</returns>
+    internal static async Task<CleanPlan> PrepareCleanAsync(
+        IReadOnlyList<RepoCardViewModel> cards, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(cards);
+
+        var answers = await Task.WhenAll(cards.Select(async card => (Card: card, Result: await card.PreviewCleanAsync(cancellationToken))));
+        var items = new List<CleanPlanItem>();
+        var busy = new List<RepoCardViewModel>();
+        var unchecked_ = new List<RepoCardViewModel>();
+        foreach (var (card, result) in answers)
+        {
+            if (result is { Kind: CleanPreviewKind.Ready, Preview: { Entries.Count: > 0 } preview })
+            {
+                items.Add(new CleanPlanItem(card, preview.Entries, preview.SkippedRepositories));
+            }
+            else if (result.Kind == CleanPreviewKind.Busy)
+            {
+                busy.Add(card);
+            }
+            else if (result.Kind != CleanPreviewKind.Ready)
+            {
+                unchecked_.Add(card);
+            }
+        }
+        return new CleanPlan(items, busy, unchecked_, cards.Count);
+    }
+
+    /// <summary>
+    ///     Lists the cards a clean plan leaves out, each with its reason, and says that only the repos
+    ///     listed in the confirmation will be cleaned.
+    /// </summary>
+    /// <param name="plan">The plan.</param>
+    /// <returns>The text (a blank line first, a newline last), or an empty string when no card was left
+    ///     out.</returns>
+    internal static string DescribeCleanOmissions(CleanPlan plan)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+
+        if (plan.Busy.Count + plan.Unchecked.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        var text = new System.Text.StringBuilder();
+        text.Append("\nNot cleaned (only the repos listed above will be cleaned):\n");
+        foreach (var card in plan.Busy)
+        {
+            text.Append($"  {card.RepoName}: busy with another operation\n");
+        }
+
+        foreach (var card in plan.Unchecked)
+        {
+            var reason = card.ErrorDetail ?? card.StatusMessage;
+            text.Append(string.IsNullOrWhiteSpace(reason)
+                ? $"  {card.RepoName}: could not check (see the badge on its card)\n"
+                : $"  {card.RepoName}: could not check: {reason.Trim()}\n");
+        }
+
+        return text.ToString();
+    }
+
+    /// <summary>
+    ///     Words the message shown when a clean plan has nothing to remove: that there is nothing to
+    ///     clean, and, when some cards were left out (busy, or the dry run failed), which and why.
+    /// </summary>
+    /// <param name="plan">The plan; must be empty.</param>
+    /// <returns>The text.</returns>
+    internal static string BuildNothingToCleanMessage(CleanPlan plan)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+
+        var omitted = plan.Busy.Count + plan.Unchecked.Count;
+        if (omitted == 0)
+        {
+            return plan.CheckedCount == 1
+                ? "Nothing to clean: the repo has no untracked or git-ignored files."
+                : "Nothing to clean.";
+        }
+
+        var others = plan.CheckedCount - omitted;
+        string opening;
+        if (others > 0)
+        {
+            var verb = others == 1 ? "repo has" : "repos have";
+            opening = $"Nothing was cleaned: the {others} other {verb} nothing to clean, and {omitted} could not be checked.";
+        }
+        else
+        {
+            var subject = omitted == 1 ? "the repo" : $"all {omitted} repos";
+            opening = $"Nothing was cleaned: {subject} could not be checked.";
+        }
+
+        return opening + "\n" + DescribeCleanOmissions(plan);
+    }
+
+    /// <summary>
+    ///     Words the confirmation of a clean: that it cannot be undone, how many entries go from which
+    ///     repos, the first few paths, and what else the user should know before saying yes.
+    /// </summary>
+    /// <param name="plan">The plan; must not be empty.</param>
+    /// <returns>The text.</returns>
+    internal static string BuildCleanConfirmation(CleanPlan plan)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+
+        var text = new System.Text.StringBuilder();
+        var several = plan.Items.Count > 1;
+        var total = plan.EntryCount;
+        var entryNoun = total == 1 ? "file or folder" : "files and folders";
+        if (several)
+        {
+            text.Append($"Clean {plan.Items.Count} repos? This permanently removes {total} {entryNoun}:\n");
+            foreach (var item in plan.Items)
+            {
+                text.Append($"  {item.Card.RepoName}: {item.Entries.Count}\n");
+            }
+        }
+        else
+        {
+            var only = plan.Items[0];
+            text.Append($"Clean {only.Card.RepoName}? This permanently removes {total} {entryNoun} from {only.Card.RepoPath}.\n");
+        }
+
+        text.Append("\nFor example:\n");
+        var listed = plan.Items
+            .SelectMany(item => item.Entries.Select(entry => several ? $"{item.Card.RepoName}: {entry}" : entry))
+            .ToList();
+        foreach (var path in listed.Take(MaximumListedCleanPaths))
+        {
+            text.Append($"  {path}\n");
+        }
+
+        if (listed.Count > MaximumListedCleanPaths)
+        {
+            text.Append($"  ... and {listed.Count - MaximumListedCleanPaths} more\n");
+        }
+
+        text.Append(DescribeCleanOmissions(plan));
+        text.Append("\nThis cannot be undone. Files that are not tracked by Git are removed, and so are files Git ignores. ");
+        text.Append("Tracked files and your changes to them are not touched, and repositories inside the repo are left alone.\n");
+        text.Append("\nThe agent folders AgentControl manages (.github/agents, .github/standards, .github/templates, .github/skills) are ");
+        text.Append("ignored by Git, so they are removed too; they are restored from the pinned agent package the next time you launch the repo.");
+        var pinLost = plan.Items
+            .Where(item => item.Entries.Any(entry =>
+                string.Equals(entry, ".agentcontrol.json", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(entry, "AGENTS.md", StringComparison.OrdinalIgnoreCase)))
+            .Select(item => item.Card.RepoName)
+            .ToList();
+        if (pinLost.Count > 0)
+        {
+            text.Append($"\n\nWarning: in {string.Join(", ", pinLost)} the pin file (.agentcontrol.json) or AGENTS.md is not tracked by Git, ");
+            text.Append("so it is removed too and cannot be restored.");
+        }
+
+        return text.ToString();
+    }
+
+    /// <summary>
+    ///     Cleans the repos of a confirmed plan, each through its card (so each card shows its busy
+    ///     badge, its error badge when git refuses, and is refreshed afterwards). One repo failing does
+    ///     not stop the others.
+    /// </summary>
+    /// <param name="plan">The confirmed plan.</param>
+    /// <param name="cancellationToken">Gives up the cleans that have not started.</param>
+    /// <returns>A task that completes when every repo has been cleaned or has failed.</returns>
+    internal static async Task RunCleanAsync(CleanPlan plan, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+
+        await Task.WhenAll(plan.Items.Select(item => item.Card.CleanAsync(cancellationToken)));
+    }
+
+    /// <summary>
+    ///     Pulls the current branch of every repo in the groups, and the groups inside them,
+    ///     fast-forward only, through the shared queue, and reports what happened.
+    /// </summary>
+    /// <remarks>
+    ///     Each card shows its own outcome (busy badge while it waits or runs; skipped badge with the
+    ///     reason for uncommitted changes, no upstream, a detached <c>HEAD</c> or a branch that is not a
+    ///     fast-forward; error badge for a failure), and one repo's failure never stops another. The
+    ///     queue, not this loop, limits how many git processes run. The strip shows the progress with a
+    ///     Cancel button: waiting pulls are given up, a pull git has started finishes.
+    ///     <see cref="PullAllCompleted"/> is raised at the end.
+    /// </remarks>
+    /// <param name="groupNames">The groups to pull (see <see cref="GetActionGroups"/>); letter case is
+    ///     ignored.</param>
+    /// <param name="cancellationToken">Cancels the pull, like the strip's Cancel button.</param>
+    /// <returns>The summary.</returns>
+    internal async Task<PullAllSummary> PullAllAsync(
+        IReadOnlyList<string> groupNames, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(groupNames);
+
+        var tree = BuildGroupHierarchy();
+        var inside = new HashSet<string>(RepoGroupName.Comparer);
+        foreach (var group in groupNames)
+        {
+            inside.UnionWith(tree.GetSubtree(group));
+        }
+
+        var cards = OrderCards(RepoCards.Where(card => card.HasGroup && inside.Contains(card.GroupName!)));
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        _pullAllCancellations.Add(cancellation);
+        var total = cards.Count;
+        var done = 0;
+        var noun = total == 1 ? "repository" : "repositories";
+        var progress = GlobalProgress.Begin($"Pulling {total} {noun}...", () => cancellation.Cancel(), PullAllCancelDescription);
+        try
+        {
+            progress.Report(0, total, $"Pulling {total} {noun}... (0 of {total})");
+            var results = await Task.WhenAll(cards.Select(async card =>
+            {
+                PullAllCardResult result;
+                try
+                {
+                    result = await card.PullFastForwardOnlyAsync(cancellation.Token);
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                {
+                    result = new PullAllCardResult(PullAllCardKind.Failed, SecretRedactor.SafeMessage(ex));
+                }
+
+                var finished = Interlocked.Increment(ref done);
+                if (!_disposed)
+                {
+                    progress.Report(finished, total, $"Pulling {total} {noun}... ({finished} of {total})");
+                }
+
+                return (Card: card, Result: result);
+            }));
+
+            var summary = new PullAllSummary(
+                results.Count(r => r.Result.Kind == PullAllCardKind.Pulled),
+                results.Count(r => r.Result.Kind == PullAllCardKind.UpToDate),
+                results.Count(r => r.Result.Kind == PullAllCardKind.Skipped),
+                results.Count(r => r.Result.Kind == PullAllCardKind.Failed),
+                results.Count(r => r.Result.Kind == PullAllCardKind.Canceled),
+                [
+                    .. results
+                        .Where(r => r.Result.Kind is PullAllCardKind.Skipped or PullAllCardKind.Failed or PullAllCardKind.Canceled)
+                        .Select(r => new PullAllProblem(r.Card.RepoName, r.Result.Kind, r.Result.Reason))
+                ]);
+            if (!_disposed && total > 0)
+            {
+                PullAllCompleted?.Invoke(this, summary);
+            }
+
+            return summary;
+        }
+        finally
+        {
+            progress.Dispose();
+            _pullAllCancellations.Remove(cancellation);
+        }
+    }
+
+    /// <summary>
+    ///     Raised when a "Pull all" has ended, with what happened; the window shows it.
+    /// </summary>
+    internal event EventHandler<PullAllSummary>? PullAllCompleted;
+
+    /// <summary>
+    ///     Starts a "Pull all" for a group's header (the selected groups when the group is one of several
+    ///     selected) and does not wait for it; its outcome is shown on the cards and in the summary.
+    /// </summary>
+    /// <param name="groupName">The group whose header was used.</param>
+    private async Task StartPullAllAsync(string groupName)
+    {
+        try
+        {
+            await PullAllAsync(GetActionGroups(groupName), CancellationToken.None);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Logger.LogError(ex, "Pulling all repos of group '{Group}' failed unexpectedly", groupName);
+        }
+    }
     /// <summary>
     ///     Gets what the main window's list binds to: the cards of <see cref="DisplayedRepoCards"/>
     ///     interleaved with the <see cref="RepoGroupHeaderViewModel"/> that starts each section.
@@ -3434,6 +3829,12 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
         _recheckTimer = null;
         CancelPeriodicRecheck();
 
+        // A Pull all that runs stops giving out new pulls; a pull git has started finishes
+        foreach (var running in _pullAllCancellations.ToArray())
+        {
+            running.Cancel();
+        }
+
         // Adds that have not saved yet stop: nothing more is added after the window closed
         CancelAddRepos();
 
@@ -4505,6 +4906,7 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
         header.NewSubgroupRequested += (_, _) => GroupNewSubgroupRequested?.Invoke(this, header.Name);
         header.MoveRequested += (_, move) => MoveGroup(header.Name, move);
         header.SortByNameRequested += (_, _) => SortGroupByName(header.Name);
+        header.PullAllRequested += (_, _) => _ = StartPullAllAsync(header.Name);
         _headers[key] = header;
         return header;
     }

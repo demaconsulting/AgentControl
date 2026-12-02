@@ -70,7 +70,84 @@ internal sealed record GitClientTimeouts(TimeSpan LocalCommand, TimeSpan Pull, T
     ///     the limit is only a backstop. Must be positive; defaults to sixty minutes.
     /// </summary>
     public TimeSpan CloneRepository { get; init; } = TimeSpan.FromMinutes(60);
+
+    /// <summary>
+    ///     Gets the limit for <c>git clean</c> and its dry run, which walk and delete a whole working
+    ///     tree: a huge ignored folder (<c>node_modules</c>, <c>bin</c>/<c>obj</c>) takes far longer
+    ///     than the local-command limit. Must be positive; defaults to ten minutes.
+    /// </summary>
+    public TimeSpan Clean { get; init; } = TimeSpan.FromMinutes(10);
 }
+
+/// <summary>
+///     What <see cref="GitClient.PreviewClean"/> found: what <c>git clean</c> would remove.
+/// </summary>
+/// <param name="ExitCode">The exit code of the dry run; 0 when it worked.</param>
+/// <param name="Entries">The files and folders (a folder ends with <c>/</c>) that <c>git clean -fdx</c>
+///     would remove, relative to the repository root with <c>/</c> separators, in git's order.</param>
+/// <param name="SkippedRepositories">The nested repositories (folders that have their own <c>.git</c>)
+///     that the clean leaves alone, relative to the repository root.</param>
+/// <param name="StandardError">Git's error text, redacted; empty when the dry run worked.</param>
+internal sealed record GitCleanPreview(
+    int ExitCode,
+    IReadOnlyList<string> Entries,
+    IReadOnlyList<string> SkippedRepositories,
+    string StandardError)
+{
+    /// <summary>
+    ///     Gets a value indicating whether the dry run worked (exit code 0).
+    /// </summary>
+    public bool Succeeded => ExitCode == 0;
+}
+
+/// <summary>
+///     How a fast-forward-only pull ended; see <see cref="GitClient.PullFastForwardOnly"/>.
+/// </summary>
+internal enum GitPullOutcomeKind
+{
+    /// <summary>
+    ///     The branch was behind its upstream and was fast-forwarded.
+    /// </summary>
+    Pulled,
+
+    /// <summary>
+    ///     The branch has nothing to take from its upstream (it may have local commits the upstream lacks).
+    /// </summary>
+    UpToDate,
+
+    /// <summary>
+    ///     Skipped: the working tree has uncommitted changes (including untracked files).
+    /// </summary>
+    SkippedUncommittedChanges,
+
+    /// <summary>
+    ///     Skipped: the current branch has no upstream branch.
+    /// </summary>
+    SkippedNoUpstream,
+
+    /// <summary>
+    ///     Skipped: <c>HEAD</c> is detached, so there is no current branch to pull.
+    /// </summary>
+    SkippedDetachedHead,
+
+    /// <summary>
+    ///     Skipped: local and upstream history have diverged, so a pull would need a merge or a rebase.
+    /// </summary>
+    SkippedNotFastForward,
+
+    /// <summary>
+    ///     A git command failed (for example the fetch could not reach the remote); nothing was merged.
+    /// </summary>
+    Failed
+}
+
+/// <summary>
+///     The result of <see cref="GitClient.PullFastForwardOnly"/>.
+/// </summary>
+/// <param name="Kind">How the pull ended.</param>
+/// <param name="Message">A short sentence for the user: the reason for a skip, git's redacted error
+///     for a failure, otherwise what was done.</param>
+internal sealed record GitPullOutcome(GitPullOutcomeKind Kind, string Message);
 
 /// <summary>
 ///     A branch of a remote that the local repository already knows (a remote-tracking ref).
@@ -409,6 +486,7 @@ internal sealed partial class GitClient
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(_timeouts.Stop, TimeSpan.Zero);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(_timeouts.SwitchBranch, TimeSpan.Zero);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(_timeouts.CloneRepository, TimeSpan.Zero);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(_timeouts.Clean, TimeSpan.Zero);
         _gitExecutablePath = gitExecutablePath;
         _extraEnvironment = extraEnvironment;
         _logger = logger ?? AppLogging.Factory.CreateLogger<GitClient>();
@@ -472,6 +550,261 @@ internal sealed partial class GitClient
     public GitCommandResult Pull(string repositoryPath, CancellationToken cancellationToken = default)
     {
         return RunGit(repositoryPath, _timeouts.Pull, cancellationToken, "pull");
+    }
+
+    /// <summary>
+    ///     Lists what <c>git clean -fdx</c> would remove from a repository, without removing anything
+    ///     (<c>git clean -n -d -x</c>).
+    /// </summary>
+    /// <param name="repositoryPath">Absolute path of the repository's root folder.</param>
+    /// <param name="cancellationToken">Stops git and abandons the call when signaled.</param>
+    /// <returns>The listing. A dry run git refuses is a normal outcome, reported as a result that has
+    ///     not <see cref="GitCleanPreview.Succeeded"/> with git's redacted explanation.</returns>
+    /// <remarks>
+    ///     Never passes <c>-f</c> twice, so a nested repository is listed as skipped, not as removed. Git's
+    ///     message texts are translated, so the command runs with <c>LC_ALL=C</c> to make the
+    ///     <c>Would remove</c> and <c>Would skip repository</c> prefixes stable. Runs under the clean
+    ///     limit (<see cref="GitClientTimeouts.Clean"/>).
+    /// </remarks>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="repositoryPath"/> is blank or
+    ///     is not the root folder of a repository (see <see cref="IsRepositoryRoot"/>); git was not
+    ///     started.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when the git executable cannot be
+    ///     started.</exception>
+    /// <exception cref="GitCommandTimeoutException">Thrown when git did not finish within the clean
+    ///     limit and was stopped.</exception>
+    /// <exception cref="OperationCanceledException">Thrown when
+    ///     <paramref name="cancellationToken"/> was signaled; git was stopped.</exception>
+    /// <exception cref="BlockingCallOnGuardedThreadException">Thrown when called on a thread guarded
+    ///     by <see cref="BlockingCallGuard"/>; git was not started.</exception>
+    public GitCleanPreview PreviewClean(string repositoryPath, CancellationToken cancellationToken = default)
+    {
+        RequireRepositoryRoot(repositoryPath);
+
+        var result = RunGitCore(
+            repositoryPath, _timeouts.Clean, cancellationToken, StableMessagesEnvironment, ["clean", "-n", "-d", "-x"]);
+        var entries = new List<string>();
+        var skipped = new List<string>();
+        foreach (var rawLine in result.StandardOutput.Split('\n'))
+        {
+            var line = rawLine.TrimEnd('\r');
+            if (line.StartsWith(WouldRemovePrefix, StringComparison.Ordinal))
+            {
+                entries.Add(line[WouldRemovePrefix.Length..]);
+            }
+            else if (line.StartsWith(WouldSkipRepositoryPrefix, StringComparison.Ordinal))
+            {
+                skipped.Add(line[WouldSkipRepositoryPrefix.Length..]);
+            }
+        }
+
+        return new GitCleanPreview(result.ExitCode, entries, skipped, SecretRedactor.Redact(result.StandardError));
+    }
+
+    /// <summary>
+    ///     Removes the untracked and git-ignored files and folders of a repository
+    ///     (<c>git clean -f -d -x</c>). This cannot be undone.
+    /// </summary>
+    /// <param name="repositoryPath">Absolute path of the repository's root folder.</param>
+    /// <param name="cancellationToken">Stops git and abandons the call when signaled.</param>
+    /// <returns>The command result with both streams redacted. A clean git refuses or cannot finish
+    ///     (a file another process holds open) is a normal outcome, reported as a result that has not
+    ///     <see cref="GitCommandResult.Succeeded"/> with git's explanation.</returns>
+    /// <remarks>
+    ///     Tracked files and their changes are never touched (git semantics). <c>-f</c> is passed once
+    ///     and never twice, so nested repositories are left alone; no pathspec is passed, and the call
+    ///     is refused unless <paramref name="repositoryPath"/> is a repository root, because git would
+    ///     otherwise clean relative to the folder it runs in. Runs under the clean limit
+    ///     (<see cref="GitClientTimeouts.Clean"/>).
+    /// </remarks>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="repositoryPath"/> is blank or
+    ///     is not the root folder of a repository (see <see cref="IsRepositoryRoot"/>); git was not
+    ///     started.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when the git executable cannot be
+    ///     started.</exception>
+    /// <exception cref="GitCommandTimeoutException">Thrown when git did not finish within the clean
+    ///     limit and was stopped.</exception>
+    /// <exception cref="OperationCanceledException">Thrown when
+    ///     <paramref name="cancellationToken"/> was signaled; git was stopped.</exception>
+    /// <exception cref="BlockingCallOnGuardedThreadException">Thrown when called on a thread guarded
+    ///     by <see cref="BlockingCallGuard"/>; git was not started.</exception>
+    public GitCommandResult Clean(string repositoryPath, CancellationToken cancellationToken = default)
+    {
+        RequireRepositoryRoot(repositoryPath);
+
+        var result = RunGit(repositoryPath, _timeouts.Clean, cancellationToken, "clean", "-f", "-d", "-x");
+        return result with
+        {
+            StandardOutput = SecretRedactor.Redact(result.StandardOutput),
+            StandardError = SecretRedactor.Redact(result.StandardError)
+        };
+    }
+
+    /// <summary>
+    ///     Fast-forwards the current branch of a repository to its upstream when that is safe, and says
+    ///     why when it is not.
+    /// </summary>
+    /// <param name="repositoryPath">Absolute path to the repository working directory.</param>
+    /// <param name="cancellationToken">Stops git and abandons the call when signaled.</param>
+    /// <returns>How it ended; see <see cref="GitPullOutcomeKind"/>. Every outcome, including a failed
+    ///     fetch, is a normal result.</returns>
+    /// <remarks>
+    ///     <para>
+    ///     Locale independent: no git message is parsed. In this order: <c>status --porcelain</c>
+    ///     non-empty is skipped (uncommitted changes, the card's own pull gate); <c>symbolic-ref -q
+    ///     HEAD</c> failing with exit code 1 is a detached <c>HEAD</c>; no
+    ///     <c>@{upstream}</c> is skipped; <c>fetch</c> failing is a failure; then <c>rev-list
+    ///     --left-right --count HEAD...@{upstream}</c> decides: nothing behind is up to date (also when
+    ///     only ahead), ahead and behind is not a fast-forward, otherwise <c>merge --ff-only
+    ///     @{upstream}</c> moves the branch (no second network round trip).
+    ///     </para>
+    ///     <para>
+    ///     Never merges, rebases or changes anything but a fast-forward. The fetch runs under the pull
+    ///     limit (<see cref="GitClientTimeouts.Pull"/>), the other commands under the local-command
+    ///     limit. <see cref="Pull"/> (the card's plain <c>git pull</c>) is unchanged. A repository that is
+    ///     skipped keeps its working tree, index and current branch unchanged; when the skip is for a
+    ///     history that is not a fast-forward, the fetch has already run, so its remote-tracking branches
+    ///     may have been updated.
+    ///     </para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="repositoryPath"/> is null,
+    ///     empty, or whitespace.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when the git executable cannot be
+    ///     started.</exception>
+    /// <exception cref="GitCommandTimeoutException">Thrown when a git command did not finish within
+    ///     its limit and was stopped.</exception>
+    /// <exception cref="OperationCanceledException">Thrown when
+    ///     <paramref name="cancellationToken"/> was signaled; git was stopped.</exception>
+    /// <exception cref="BlockingCallOnGuardedThreadException">Thrown when called on a thread guarded
+    ///     by <see cref="BlockingCallGuard"/>; git was not started.</exception>
+    public GitPullOutcome PullFastForwardOnly(string repositoryPath, CancellationToken cancellationToken = default)
+    {
+        var status = RunGit(repositoryPath, _timeouts.LocalCommand, cancellationToken, "status", "--porcelain");
+        if (!status.Succeeded)
+        {
+            return FailedOutcome("git status", status);
+        }
+
+        if (!string.IsNullOrWhiteSpace(status.StandardOutput))
+        {
+            return new GitPullOutcome(GitPullOutcomeKind.SkippedUncommittedChanges, "Uncommitted changes.");
+        }
+
+        // Exit code 1 means HEAD is not a symbolic ref (detached); anything else non-zero is a failure
+        var head = RunGit(repositoryPath, _timeouts.LocalCommand, cancellationToken, "symbolic-ref", "-q", "HEAD");
+        if (head.ExitCode == 1)
+        {
+            return new GitPullOutcome(GitPullOutcomeKind.SkippedDetachedHead, "Detached HEAD.");
+        }
+
+        if (!head.Succeeded)
+        {
+            return FailedOutcome("git symbolic-ref", head);
+        }
+
+        var upstream = RunGit(
+            repositoryPath, _timeouts.LocalCommand, cancellationToken,
+            "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}");
+        if (!upstream.Succeeded)
+        {
+            return new GitPullOutcome(GitPullOutcomeKind.SkippedNoUpstream, "No upstream branch.");
+        }
+
+        var fetch = RunGit(repositoryPath, _timeouts.Pull, cancellationToken, "fetch");
+        if (!fetch.Succeeded)
+        {
+            return FailedOutcome("git fetch", fetch);
+        }
+
+        var counts = RunGit(
+            repositoryPath, _timeouts.LocalCommand, cancellationToken,
+            "rev-list", "--left-right", "--count", "HEAD...@{upstream}");
+        if (!counts.Succeeded || !TryParseAheadBehind(counts.StandardOutput, out var ahead, out var behind))
+        {
+            return FailedOutcome("git rev-list", counts);
+        }
+
+        if (behind == 0)
+        {
+            return new GitPullOutcome(GitPullOutcomeKind.UpToDate, "Already up to date.");
+        }
+
+        if (ahead > 0)
+        {
+            return new GitPullOutcome(
+                GitPullOutcomeKind.SkippedNotFastForward,
+                "Not a fast-forward: local and remote commits differ.");
+        }
+
+        var merge = RunGit(repositoryPath, _timeouts.LocalCommand, cancellationToken, "merge", "--ff-only", "@{upstream}");
+        if (!merge.Succeeded)
+        {
+            return FailedOutcome("git merge", merge);
+        }
+
+        var noun = behind == 1 ? "commit" : "commits";
+        return new GitPullOutcome(GitPullOutcomeKind.Pulled, $"Pulled {behind} {noun}.");
+    }
+
+    /// <summary>
+    ///     The prefix git prints before each entry a dry-run clean would remove (with
+    ///     <c>LC_ALL=C</c>).
+    /// </summary>
+    private const string WouldRemovePrefix = "Would remove ";
+
+    /// <summary>
+    ///     The prefix git prints before each nested repository a dry-run clean would leave alone.
+    /// </summary>
+    private const string WouldSkipRepositoryPrefix = "Would skip repository ";
+
+    /// <summary>
+    ///     Environment for a command whose output is parsed: untranslated messages.
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, string?> StableMessagesEnvironment =
+        new Dictionary<string, string?> { ["LC_ALL"] = "C" };
+
+    /// <summary>
+    ///     Refuses a path that is not the root folder of a repository.
+    /// </summary>
+    /// <param name="repositoryPath">The path to check.</param>
+    /// <exception cref="ArgumentException">Thrown when the path is blank or has no <c>.git</c> of its
+    ///     own: git would otherwise act on the repository that contains it, relative to that folder.</exception>
+    private static void RequireRepositoryRoot(string repositoryPath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(repositoryPath);
+        if (!IsRepositoryRoot(repositoryPath))
+        {
+            throw new ArgumentException("The folder is not the root of a Git repository.", nameof(repositoryPath));
+        }
+    }
+
+    /// <summary>
+    ///     Builds the failed outcome of a git command: git's own redacted message.
+    /// </summary>
+    /// <param name="command">The command's name, used when git said nothing.</param>
+    /// <param name="result">The failed result.</param>
+    /// <returns>The outcome.</returns>
+    private static GitPullOutcome FailedOutcome(string command, GitCommandResult result)
+    {
+        var text = SecretRedactor.Redact(result.StandardError).Trim();
+        return new GitPullOutcome(
+            GitPullOutcomeKind.Failed,
+            text.Length > 0 ? text : $"'{command}' failed with exit code {result.ExitCode}.");
+    }
+
+    /// <summary>
+    ///     Parses the output of <c>git rev-list --left-right --count</c>: two numbers separated by a tab.
+    /// </summary>
+    /// <param name="output">The standard output.</param>
+    /// <param name="ahead">The commits only the left side has.</param>
+    /// <param name="behind">The commits only the right side has.</param>
+    /// <returns><see langword="true"/> when both numbers were read.</returns>
+    private static bool TryParseAheadBehind(string output, out int ahead, out int behind)
+    {
+        var parts = output.Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+        ahead = 0;
+        behind = 0;
+        return parts.Length == 2 && int.TryParse(parts[0], out ahead) && int.TryParse(parts[1], out behind);
     }
 
     /// <summary>

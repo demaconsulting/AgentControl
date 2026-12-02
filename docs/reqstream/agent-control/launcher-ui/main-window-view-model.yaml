@@ -1535,3 +1535,91 @@ sections:
           - MainWindowViewModel_Constructor_GitHeld_ReturnsWithCardsRefreshingAndProgressShown
           - MainWindowViewModel_Constructor_ReadsComplete_CardsFillInAndProgressClears
           - MainWindowViewModel_Dispose_StartupReadsHeld_GivesThemUpAndAppliesNothing
+
+      - id: AgentControl-MainWindowViewModel-CleanPlan
+        title: >-
+          The MainWindowViewModel class shall find out, by dry runs through the cards, what a clean would
+          remove from each of the cards it is asked about, and sort them into the repos that have
+          something to remove, those that were busy with another operation and those that could not be
+          checked.
+        justification: |
+          A clean of several selected repos is one decision; the user sees one list, and a repo that
+          cannot be checked must be known rather than silently left out.
+        tests:
+          - MainWindowViewModelClean_Prepare_SelectedCards_PlansEveryRepoWithEntries
+          - MainWindowViewModelClean_Prepare_NothingToClean_ReturnsEmptyPlanAndCardsSaySo
+          - MainWindowViewModelClean_Prepare_GitRefuses_ListsCardsAsUncheckedWithErrorBadge
+          - MainWindowViewModelClean_Prepare_BusyCard_IsListedAsBusy
+
+      - id: AgentControl-MainWindowViewModel-CleanConfirmation
+        title: >-
+          The MainWindowViewModel class shall word the confirmation of a clean so that it says the clean
+          cannot be undone, how many files and folders go from which repos, the first five paths and how
+          many more there are, that tracked files and their changes and nested repositories are left
+          alone, that the git-ignored agent folders AgentControl manages are removed and restored from
+          the pinned package at the next launch, and, when the pin file or AGENTS.md is among them, that
+          it cannot be restored; and, when some selected repos were busy or could not be checked, which
+          repos were left out and why, and that only the listed repos will be cleaned (and, when nothing
+          can be cleaned for that reason, a message that gives those reasons).
+        justification: |
+          The user must agree to exactly what happens; a clean also removes ignored files, which surprises
+          people, and the pin file is the one agent file that nothing can restore. A repo that is left
+          out of a multi-selection must not vanish silently from the question.
+        tests:
+          - MainWindowViewModelClean_Confirmation_OneRepo_StatesIrreversibleCountPathsAndAgentFolders
+          - MainWindowViewModelClean_Confirmation_SeveralRepos_ShowsTotalAndPerRepoCounts
+          - MainWindowViewModelClean_Confirmation_PinFileAmongEntries_WarnsItWillBeLost
+          - MainWindowViewModelClean_Confirmation_OmittedCards_ListsThemWithReasonsAndSaysOnlyListedAreCleaned
+          - MainWindowViewModelClean_NothingToCleanMessage_OmittedCards_GivesReasons
+
+      - id: AgentControl-MainWindowViewModel-CleanRun
+        title: >-
+          The MainWindowViewModel class shall clean every repo of a confirmed plan through its card, one
+          repo's failure not stopping the others.
+        justification: |
+          The selection is cleaned as one action, but each repo succeeds or fails on its own and shows
+          its own outcome.
+        tests:
+          - MainWindowViewModelClean_Run_SelectionOfCards_CleansAll
+          - MainWindowViewModelClean_Run_OneRepoFails_OthersStillClean
+
+      - id: AgentControl-MainWindowViewModel-PullAll
+        title: >-
+          The MainWindowViewModel class shall pull, fast-forward only, every repo of the groups it is
+          given and of the groups inside them - each repo once, however the groups overlap, and no repo
+          of any other group - show the progress in the global strip with a Cancel button, and, when the
+          pull has ended, report how many repos were pulled, were up to date, were skipped and failed,
+          with the reasons of the first ten that were not.
+        justification: |
+          Updating a whole group, with its subgroups, is the point of the action; the user needs to see
+          that it is working and what became of each repo without opening every card.
+        tests:
+          - MainWindowViewModelPullAll_Group_PullsSubgroupsAndNothingElse
+          - MainWindowViewModelPullAll_SummaryText_ListsAtMostTenProblems
+
+      - id: AgentControl-MainWindowViewModel-PullAllOutcomes
+        title: >-
+          The MainWindowViewModel class shall leave a repo alone and show a skipped badge with the reason
+          when it has uncommitted changes, no upstream, a detached HEAD, a history that is not a
+          fast-forward or another operation running, show an error badge for a repo whose git failed, and
+          never let one repo's failure stop the pull of the others.
+        justification: |
+          A bulk pull is only safe when it does nothing a developer would have to undo, and one broken
+          repo must not stop the rest.
+        tests:
+          - MainWindowViewModelPullAll_SkipReasons_ShowSkippedBadgeWithReasonAndChangeNothing
+          - MainWindowViewModelPullAll_OneRepoFails_OthersStillPull
+          - MainWindowViewModelPullAll_BusyCard_IsSkippedWithReason
+
+      - id: AgentControl-MainWindowViewModel-PullAllCancel
+        title: >-
+          The MainWindowViewModel class shall, when the user cancels a pull of all repos in the strip or
+          the window is closed, give up every pull whose git has not started - no more than two at a
+          time are handed to git - report those repos as canceled without an error, and, when the window
+          was closed, report nothing.
+        justification: |
+          A pull of dozens of repos may take long; the user must be able to stop it, and a stopped pull
+          must not leave half-started work behind or tell a window that is gone.
+        tests:
+          - MainWindowViewModelPullAll_Cancel_GivesUpEveryPullThatHasNotStartedGit
+          - MainWindowViewModelPullAll_Dispose_CancelsPullAndRaisesNoSummary

@@ -3008,8 +3008,8 @@ sections:
 
       - id: AgentControl-LauncherUI-GitTimeoutShown
         title: >-
-          The LauncherUI subsystem shall say on a repo's card when git did not answer within its
-          time limit and was stopped - the repo's Git state unknown, Refresh to try again - and show
+          The LauncherUI subsystem shall say on a repo's card (on its error badge) when git did not answer
+          within its time limit and was stopped - the repo's Git state unknown, Refresh to try again - and show
           its Git state as unknown, while the window stays usable.
         justification: |
           A git that hangs is stopped; the user must learn why the card shows no Git state and what
@@ -3098,3 +3098,80 @@ sections:
           - RepoCard_Upgrade_NoBlockingCallOnUiThread
           - RepoCard_LaunchWithRestore_NoBlockingCallOnUiThread
           - RepoCard_UpgradeCheck_PackageHashedOffTheUiThread
+
+      - id: AgentControl-LauncherUI-CardStatusBadges
+        title: >-
+          The LauncherUI subsystem shall show what a repo card is doing and what went wrong as small icon
+          badges at the right of the card's path row - a spinning icon while any work runs on the card,
+          an error icon after a failed action whose tooltip and accessible name carry the full error
+          text, and a skipped icon whose tooltip and accessible name carry the reason - with no badge for
+          a success, a distinct icon for each (never color alone), colors with at least 3:1 contrast
+          against the card in both themes, an AutomationId on each, and no line of status text on the
+          card.
+        justification: |
+          A status line made cards grow and shrink as work started and ended, which makes a long list
+          jump while the user reads it; a small icon says the same without moving anything, provided its
+          meaning also reaches users who cannot see the color or the icon.
+        children:
+          - AgentControl-RepoCardViewModel-StatusBadges
+        tests:
+          - MainWindow_RepoCard_ErrorBadge_TooltipAndAutomationNameCarryFullText
+          - MainWindow_RepoCard_IdleCardShowsNoBadge_SkippedBadgeCarriesReason
+          - AppStyles_StatusBadgeIcons_ExistInBothThemesAndContrastWithEveryCardState
+
+      - id: AgentControl-LauncherUI-CardHeightIsFixed
+        title: >-
+          The LauncherUI subsystem shall keep a repo card exactly as tall as an idle card - with no
+          space reserved for a status line or a second line of chips - when work starts, when it ends and
+          when it fails with a message much longer than the card.
+        justification: |
+          The user scrolls and clicks in a list of cards; a card that changes height under the pointer
+          moves everything below it.
+        children:
+          - AgentControl-RepoCardViewModel-StatusBadges
+        tests:
+          - MainWindow_RepoCard_HeightIsFixedWhenWorkStartsFinishesAndFails
+
+      - id: AgentControl-LauncherUI-CleanRepo
+        title: >-
+          The LauncherUI subsystem shall let the user clean a repo from its card's menu (the Repository
+          group, after Switch branch; for all the selected cards when the card is one of several), find
+          what would be removed in the background and, only after showing it and stating that it cannot
+          be undone and that git-ignored agent folders are removed and restored at the next launch, and
+          getting a yes (the default answer being no), remove the untracked and git-ignored files, with
+          the busy badge on each card meanwhile and an error badge on a card whose clean failed; when
+          there is nothing to remove, tell the user so.
+        justification: |
+          Developers clean a repo of build output and strays before an agent session, often in many repos
+          at once; because it is irreversible and also removes files git ignores, the user must see and
+          approve exactly what goes.
+        children:
+          - AgentControl-RepoCardViewModel-CleanRequest
+          - AgentControl-RepoCardViewModel-CleanPreview
+          - AgentControl-RepoCardViewModel-Clean
+          - AgentControl-MainWindowViewModel-CleanPlan
+          - AgentControl-MainWindowViewModel-CleanConfirmation
+          - AgentControl-MainWindowViewModel-CleanRun
+          - AgentControl-RepoRefreshQueue-MaintenanceJobs
+        tests:
+          - MainWindow_CardMenu_CleanItemAfterSwitchBranch_TextCountsTheSelection
+
+      - id: AgentControl-LauncherUI-PullAllGroup
+        title: >-
+          The LauncherUI subsystem shall let the user pull all the repos of a group, the groups inside it
+          and every selected group from the group header's menu, each repo's current branch by
+          fast-forward only through the shared queue, skipping with a reason on the card the repos that
+          have uncommitted changes, no upstream, a detached HEAD or a history that is not a fast-forward,
+          isolating failures, showing progress with Cancel in the global strip and a summary at the end.
+        justification: |
+          A developer with many repos in a group wants them all current before a session without opening
+          each card, and without the risk of merges or lost work.
+        children:
+          - AgentControl-RepoGroupHeaderViewModel-PullAllRequest
+          - AgentControl-RepoCardViewModel-PullFastForwardOnly
+          - AgentControl-MainWindowViewModel-PullAll
+          - AgentControl-MainWindowViewModel-PullAllOutcomes
+          - AgentControl-MainWindowViewModel-PullAllCancel
+          - AgentControl-RepoRefreshQueue-MaintenanceJobs
+        tests:
+          - MainWindow_GroupMenu_PullAllItemAfterNewSubgroup_HasTooltipAndIsAvailable

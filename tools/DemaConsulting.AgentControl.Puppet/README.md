@@ -162,14 +162,16 @@ without it.
   under the app bar), `GlobalProgressBar` (its name is the status text), `GlobalProgressText` (for example
   `Adding 7 of 20 repositories...`, `Saving...` or `Refreshing repositories 3 of 12...`) and
   `GlobalProgressCancelButton` (only while repositories are being added and not yet saving; it stops the add). To wait
-  until the cards have been read after `launch`, wait until `GlobalProgressStrip` and every `RepoRefreshingText` are
+  until the cards have been read after `launch`, wait until `GlobalProgressStrip` and every `BusyBadge` are
   gone.
 - **Group header** (repeated, one per section, in `RepoListBox`; only present once a repo is in a group):
   `GroupHeaderToggleButton` (collapses or expands; its name says the section, count and state, for example
   `Work, 2 repos, collapsed`, and so does its list item), `GroupHeaderNameText`, `GroupHeaderCountText`, and, for
   the user's own groups, `GroupColorAccent` (the colored bar at the start of the header, only for a colored group;
   its name is the color, for example `Group color: Teal`) and `GroupHeaderMenuButton` with the menu items
-  `GroupAddRepoMenuItem`, `GroupNewSubgroupMenuItem` (a new group inside this one), `MoveGroupUpMenuItem`,
+  `GroupAddRepoMenuItem`, `GroupNewSubgroupMenuItem` (a new group inside this one), `GroupPullAllMenuItem` (`Pull all`,
+  or `Pull all in 3 selected groups`; pulls the current branch of every repo of the group and its subgroups,
+  fast-forward only, then shows a message with the counts), `MoveGroupUpMenuItem`,
   `MoveGroupDownMenuItem` (disabled for the first and last group among its siblings and while the filter has text),
   `GroupMoveIntoMenuItem` (a submenu built when the menu opens, so a group can be nested without dragging: first
   `GroupMoveToTopLevelMenuItem` for a nested group, then one `GroupMoveIntoItem` per group it can go into - its
@@ -202,26 +204,31 @@ without it.
   files, in the package chip; hidden when no source is known),
   CommittedAgentFilesBadge, DirtyWorkingTreeBadge, MissingRepoBadge, RepoPathText (a text control whose name is the
   full path; the path is shortened to fit, a long folder name in the middle), RepoPinnedVersionText,
-  `CurrentBranchText` (the branch; a dimmed `...` until the card's Git state has been read), `RepoRefreshingText`
-  (the italic `refreshing...`, present only while one of the card's reads is queued or running, at start-up, after
-  Settings, on Refresh, Pull and the card actions), `UpgradeCheckingText` (`checking for updates...`, present only
-  while the card's upgrade check runs), `RepoStatusMessageText` (the outcome of the last action, or the message that
-  git did not answer and was stopped), `GroupChipText` (a favorite's group), `FavoriteToggleButton` (accessible name
+  `CurrentBranchText` (the branch; a dimmed `...` until the card's Git state has been read), and the status badges at
+  the right of the path row - the card has no status text, and the badges never change its height: `BusyBadge` (a
+  spinning icon, present only while an operation, a read of the card or its upgrade check runs - at start-up, after
+  Settings, on Refresh, Pull, Clean and the other card actions; its name says what: `Refreshing...`, `Checking for
+  updates...`, `Pulling...`, `Cleaning...`), `CancelOperationButton` (only while the running operation can be stopped),
+  `ErrorBadge` (present after a failed action or when git did not answer and was stopped; its name is `Failed: ` and the
+  whole message, which is also its tooltip) and `SkippedBadge` (present after Pull all left the repo alone; its name is
+  `Skipped: ` and the reason), `GroupChipText` (a favorite's group), `FavoriteToggleButton` (accessible name
   `Favorite`; a toggle: `read` shows `toggle=On|Off`), `UpToDateCue` (the check mark in the package chip of an
   up-to-date card), `LaunchButton`,
   `MoreActionsButton`.
-- **Card menu** (pop-up of `MoreActionsButton`): `PullButton` (Git Pull), `RefreshMenuItem`, `SelectPackageMenuItem`
-  (only for a repo that has no package yet), `ChangePackageMenuItem` (Change package..., only for a repo that has a
-  package: it opens Select Package on the current choice), `UpgradeMenuItem` (only while an upgrade is available),
-  `MoveToGroupMenuItem` (its text is `Move to group`, or `Move {n} selected repos to group` when the card is one of
-  several selected cards, in which case its entries act on all of them; its submenu, built when the menu opens: one
-  `MoveToGroupItem` per group - find it by name, for
-  example `menu MoveToGroupMenuItem/Work` - then `NewGroupMenuItem`, and `RemoveFromGroupMenuItem` for a grouped repo),
-  `ReorderMenuItem` (a submenu, disabled while the filter has text and for the only repo of its section) holding
-  `MoveToTopMenuItem`, `MoveUpMenuItem`, `MoveDownMenuItem`, `MoveToBottomMenuItem` (reorder the card within its
-  section; disabled at the ends and while the filter has text; reach them as `menu ReorderMenuItem/MoveDownMenuItem`),
-  `CardColorMenuItem`, `RemoveMenuItem` (its text is `Remove from list`, or `Remove {n} selected repos from list` when
-  the card is one of several selected cards, in which case it removes all of them after one confirmation).
+- **Card menu** (pop-up of `MoreActionsButton`): `PullButton` (Git Pull), `SwitchBranchMenuItem`, `CleanMenuItem`
+  (`Clean...`, or `Clean 3 selected repos...`; asks for a confirmation that lists what would be removed,
+  `ConfirmationYesButton` and `ConfirmationNoButton`), `RefreshMenuItem`, `SelectPackageMenuItem` (only for a repo that
+  has no package yet), `ChangePackageMenuItem` (Change package..., only for a repo that has a package: it opens Select
+  Package on the current choice), `UpgradeMenuItem` (only while an upgrade is available), `MoveToGroupMenuItem` (its
+  text is `Move to group`, or `Move {n} selected repos to group` when the card is one of several selected cards, in
+  which case its entries act on all of them; its submenu, built when the menu opens: one `MoveToGroupItem` per group -
+  find it by name, for example `menu MoveToGroupMenuItem/Work` - then `NewGroupMenuItem`, and `RemoveFromGroupMenuItem`
+  for a grouped repo), `ReorderMenuItem` (a submenu, disabled while the filter has text and for the only repo of its
+  section) holding `MoveToTopMenuItem`, `MoveUpMenuItem`, `MoveDownMenuItem`, `MoveToBottomMenuItem` (reorder the card
+  within its section; disabled at the ends and while the filter has text; reach them as
+  `menu ReorderMenuItem/MoveDownMenuItem`), `CardColorMenuItem`, `RemoveMenuItem` (its text is `Remove from list`, or
+  `Remove {n} selected repos from list` when the card is one of several selected cards, in which case it removes all of
+  them after one confirmation).
 - **Card color palette** (pop-up under `MoreActionsButton`, opened by `CardColorMenuItem`): `CardColorPalette`,
   one `CardColorSwatch_<Name>` per color (`CardColorSwatch_Teal`, ...; the name is also the accessible name) and
   `CardColorAutomaticButton`.

@@ -475,19 +475,21 @@ the per-card `CommittedAgentFilesCache`, is lock-guarded (`AgentControl-GitInteg
   applied (`RepoCardViewModel.HasRepoState`), the card knows nothing git-derived, so it does not show it as a fact: its
   status is `Refreshing` (grey accent, "Refreshing" for screen readers), its branch chip shows a dimmed `...`
   (`ShowBranchChip`, `BranchChipText`, `IsBranchUnknown` with the `Chip.unknown` style), the "No agent package" chip
-  and the committed-files warning are hidden, and the working tree is "not checked yet". The italic "refreshing..."
-  indicator (`RepoRefreshingText`, next to "checking for updates...") is shown while any of the card's reads waits or
-  runs. A later re-read keeps the known values with the indicator next to them, so the accent does not flicker.
+  and the committed-files warning are hidden, and the working tree is "not checked yet". The card's busy badge shows
+  "Refreshing..." while any of the card's reads waits or runs. A later re-read keeps the known values with the badge
+  next to them, so the accent does not flicker.
+
 - *Actions wait for the card's state* (`AgentControl-LauncherUI-ActionWaitsForCardState`): Launch, Pull, Upgrade and
-  Select Package (the apply) take the card's busy row first, then promote the card's waiting reads to the front of the
-  queue and await them (`EnsureCurrentRepoStateAsync`; a card whose state was never read reads it now), and decide
-  again on what was found: a missing folder, a working tree git now reports dirty (Pull) or a pin other than the one
-  shown (Upgrade) stops the action with a status message. A card whose state is known and has nothing pending acts at
-  once, with no git round trip of its own. This was chosen over re-reading on every action (an extra git call per
-  click for state that is current) and over refusing the action until the state is known (the user would have to
-  click again): the window is never blocked, the wait is bounded by the reads already running and git's time limit,
-  and no action uses unknown or stale-pending data. The launch-time committed-files decision and the pre-launch sync
-  therefore see the card's fresh state. Because the card is busy meanwhile, the background upgrade checks skip it.
+  Select Package (the apply) take the card's busy badge first, then promote the card's waiting reads to the front of the
+  queue and await them (`EnsureCurrentRepoStateAsync`; a card whose state was never read reads it now), and decide again
+  on what was found: a missing folder, a working tree git now reports dirty (Pull) or a pin other than the one shown
+  (Upgrade) stops the action with a status message (shown on the error badge's tooltip). A card whose state is known and
+  has nothing pending acts at once, with no git round trip of its own. This was chosen over re-reading on every action
+  (an extra git call per click for state that is current) and over refusing the action until the state is known (the
+  user would have to click again): the window is never blocked, the wait is bounded by the reads already running and
+  git's time limit, and no action uses unknown or stale-pending data. The launch-time committed-files decision and the
+  pre-launch sync therefore see the card's fresh state. Because the card is busy meanwhile, the background upgrade
+  checks skip it.
 - *Refresh and Pull through the queue* (`AgentControl-LauncherUI-RefreshThroughQueue`): a card's Refresh (the menu
   item and the "Sign-in needed" chip) reads its cheap facts and working tree through the queue at `UserAction`
   priority - ahead of background work, joined with a read of the card that already waits - and only then checks the
@@ -839,40 +841,96 @@ tinted secondary), the ghost icon buttons without a border (favorite star, "more
 card menu, the drag-and-drop feedback (see *Reordering repos*) and the empty state. Per-control color setters are
 avoided on purpose.
 
-**Repo card layout.** Each card has a colored status accent bar on its left edge (`RepoCardViewModel.Status`:
-green up to date, amber upgrade available, red a problem, grey no agent package; the bar has an accessible
-name and a tooltip, and the chips state the same facts in words). The first line holds the favorite star (a
-name, ghost toggle (no border, gold and filled when favorited) and the repo name a few pixels to its right, with the
-actions - **Launch** (primary) and the **...** menu - on the right of the same line. Below it sit the avatar
-tile, left-aligned under the star and as tall as the chip row plus the path row, beside the chips and the
-path. The tile shows the repo's own `icon.png`/`logo.png` when it has one (see `RepoCardViewModel`), otherwise
-the repo name's initials on a color chosen by a deterministic hash of the repo path, otherwise a folder glyph.
-The **...** menu is grouped: *Repository* (**Git Pull**, with its enablement rules and its explanatory tooltip
-shown even while it is disabled, **Switch branch...**, enabled once the card's state is read, its folder exists and no
-other operation runs, and **Refresh**), *Agent files* (**Select Package...** when no package is pinned,
-**Change package...** when one is, and **Upgrade to x.y.z** when a newer version exists; the group is hidden when
-none applies) and *Organize* (**Move to group**, then **Reorder**, a submenu holding **Move to top**, **Move up**,
-**Move down** and **Move to bottom**, and **Card color...**) and **Remove from list**. The upgrade
-chip is a button that runs the same `UpgradeCommand` as the menu's Upgrade item
-(`AgentControl-RepoCardViewModel-UpgradeFromChip`).
+**Repo card layout.** Each card has a colored status accent bar on its left edge (`RepoCardViewModel.Status`: green up
+to date, amber upgrade available, red a problem, grey no agent package; the bar has an accessible name and a tooltip,
+and the chips state the same facts in words). The first line holds the favorite star (a name, ghost toggle (no border,
+gold and filled when favorited) and the repo name a few pixels to its right, with the actions - **Launch** (primary) and
+the **...** menu - on the right of the same line. Below it sit the avatar tile, left-aligned under the star and as tall
+as the chip row plus the path row, beside the chips and the path. The tile shows the repo's own `icon.png`/`logo.png`
+when it has one (see `RepoCardViewModel`), otherwise the repo name's initials on a color chosen by a deterministic hash
+of the repo path, otherwise a folder glyph. The **...** menu is grouped: *Repository* (**Git Pull**, with its enablement
+rules and its explanatory tooltip shown even while it is disabled, **Switch branch...**, enabled once the card's state
+is read, its folder exists and no other operation runs, **Clean...** (same availability; see *Cleaning a repo*) and
+**Refresh**), *Agent files* (**Select Package...** when no package is pinned, **Change package...** when one is, and
+**Upgrade to x.y.z** when a newer version exists; the group is hidden when none applies) and *Organize* (**Move to
+group**, then **Reorder**, a submenu holding **Move to top**, **Move up**, **Move down** and **Move to bottom**, and
+**Card color...**) and **Remove from list**. The upgrade chip is a button that runs the same `UpgradeCommand` as the
+menu's Upgrade item (`AgentControl-RepoCardViewModel-UpgradeFromChip`).
 
-**Switching branches.** *Switch branch...* (`SwitchBranchMenuItem`, bound to `SwitchBranchCommand`) opens the modal
-`SwitchBranchWindow` (`AgentControl-LauncherUI-SwitchBranchDialog`): a line saying where the repo is (`Currently on
-main` or `Detached HEAD at 1a2b3c4`), a filter box, an indeterminate bar while git is asked, the list - local branches
-first, then the remote-tracking ones with their remote as a caption, the current one marked and not selectable - the
-inline error when git cannot list the branches, the hint *Remote branches are the ones Git already knows about. Use Git
-Pull to update them.* (the dialog never fetches, so it opens fast and never asks for a sign-in), and Cancel and Switch
-buttons. Typing narrows the list (a single remaining choice is selected, so typing and Enter is enough); Enter or a
-double-click on a row chooses it; Escape cancels. The dialog only chooses. `RepoCardViewModel.SwitchBranchAsync` then
-makes the switch as an operation of the card (`AgentControl-LauncherUI-SwitchBranch`): the busy row says `Switching to
-x...`, `GitClient.SwitchBranch` runs on a worker thread (`git switch`, or `git switch --track` for a remote branch;
-never forced, nothing stashed or discarded), and on success the card's status says `Switched to branch 'x'.` and the
-card is refreshed in full exactly as after a Pull - the branch chip, the pin (each branch can pin another package or
-version; the launch re-sync rules read the pin at launch, so they follow with no further work), the committed-files
-badge and the working-tree state - without replacing the switch's status message. When git refuses (typically because
-uncommitted changes would be overwritten) nothing was changed: the status message and a message box carry git's own
-explanation followed by *Nothing was changed.*, and the card is marked as failed. Git that cannot be started or does not
-finish within the switch limit is reported as an error of the card.
+**Status badges and the card's height.** A card draws no line of status text and no progress row, so its height is the
+height of an idle card (the identity row, the chip row and the path row) and never changes when work starts, ends or
+fails (`AgentControl-LauncherUI-CardHeightIsFixed`). What used to be a message line and a busy row is a group of small
+icon badges at the right of the path row, in the same grid cell as the path (a `*` column for the path, which trims with
+an ellipsis, and an `Auto` column for the badges), none taller than the path text
+(`AgentControl-LauncherUI-CardStatusBadges`):
+
+- *Busy* (`BusyBadge`): a spinning `Loading` icon while `RepoCardViewModel.ShowBusyBadge` (an operation runs, the card's
+  state is being read or its upgrade is being checked). The spin runs only while the badge is visible
+  (`Border.busyBadge[IsVisible=True]`), so a long list of hidden badges animates nothing. Its accessible name and
+  tooltip are `BusyBadgeText` (the operation's text, else "Refreshing...", else "Checking for updates..."). Next to it,
+  when the operation can be canceled, a small `CancelOperationButton`.
+- *Error* (`ErrorBadge`): an `AlertCircleOutline` icon while `ShowErrorBadge` (the last action failed, or git did not
+  answer in time). The tooltip is the whole `ErrorDetail` (the last error the card reported, else its status message,
+  else the git problem; credentials removed) and the accessible name is `Failed: ` and the same text, so the full text
+  reaches UI Automation. It clears when the card's next operation starts, as the failed state always did.
+- *Skipped* (`SkippedBadge`): a `SkipNextCircleOutline` icon with the reason as tooltip and accessible name
+  (`Skipped: <reason>`), for a repo a Pull all left alone; not an error, cleared when the next operation starts.
+- A success shows no badge.
+
+The icons are distinct shapes, so the meaning is not carried by color alone, and are drawn with the chip foreground
+brushes (`ChipPackageForeground`, `ChipRedForeground`, `ChipAmberForeground`), which the theme test requires to have at
+least 3:1 contrast against the card in its resting, hovered and selected states in both themes. `StatusMessage` stays a
+property of the card (tests and tooltips use it) but is not drawn; the transient "refreshing..." and "checking for
+updates..." texts of the chip row are gone too, the busy badge standing for them.
+
+**Cleaning a repo.** *Clean...* (`CleanMenuItem`, bound to `CleanCommand`; its text and tooltip say how many repos when
+the card is one of several selected) raises `RepoCardViewModel.CleanRequested`, and `MainWindow.ConfirmAndCleanCards`
+takes the cards the user means (`GetDragCards`: the selection when the card is selected, else the card). It asks
+`MainWindowViewModel.PrepareCleanAsync` for a `CleanPlan`: every card runs `PreviewCleanAsync` (an operation of the
+card, busy badge "Checking what Clean would remove...", `GitClient.PreviewClean` as a `CleanPreview` job of the shared
+queue), and the repos are sorted into those with something to remove, busy ones and unchecked ones (error badge on the
+card). When nothing would be removed a message box says so (`BuildNothingToCleanMessage`; when some cards were busy or
+unchecked it gives their reasons instead of only "Nothing to clean.") and nothing else happens. Otherwise a
+`ConfirmationWindow` (default answer No, buttons *Clean* and *Cancel*) shows `BuildCleanConfirmation`: the count and
+repos, the first five paths, the repos that are left out (busy, or unchecked with the reason) with the sentence that
+only the listed repos will be cleaned, and the sentences that this cannot be undone, that tracked files and their
+changes and nested repositories are left alone, that the git-ignored agent folders AgentControl manages are removed and
+restored from the pinned package at the next launch, and, when `.agentcontrol.json` or `AGENTS.md` is among the entries,
+that it is not tracked and cannot be restored. On Yes, `RunCleanAsync` runs `CleanAsync` on every card (busy badge
+"Cleaning...", `GitClient.Clean` as a `Clean` job of the queue, never interrupted once git has started it, then the same
+full refresh as after a Pull); a failure is an error badge on that card with git's reason - no message box, and the
+other repos are still cleaned (`AgentControl-LauncherUI-CleanRepo`).
+
+**Pulling all repos of a group.** *Pull all* (`GroupPullAllMenuItem`, after *New subgroup...* in the group header's
+menu, bound to `PullAllCommand`; the text says how many groups when several are selected) makes the header raise
+`PullAllRequested`; `MainWindowViewModel` runs `PullAllAsync(GetActionGroups(name))`: the repos of those groups and of
+the groups inside them (`GetSubtree`), each once, in list order. The strip shows "Pulling n repositories... (k of n)"
+with a Cancel button. Each card runs `PullFastForwardOnlyAsync` (busy badge "Pulling...", from the moment it asks, also
+while it waits in the queue; a `PullFastForward` job of the shared queue, so at most two git processes run at once; the
+pull's git is `GitClient.PullFastForwardOnly`): a repo that is skipped gets a skipped badge with the reason, a failure
+an error badge, a repo that moved the branch is refreshed in full, a card busy with another operation is skipped with
+that reason. Cancel (or closing the window) gives up every pull whose git has not started - the queue drops the waiting
+ones and a job handed over but not begun does not start git - and reports them as canceled without an error; a pull
+whose git has started finishes and keeps its outcome. At the end `PullAllCompleted` carries a `PullAllSummary` (pulled,
+up to date, skipped, failed, canceled, and the first ten problems with their reasons), which the window shows in a
+message box (`AgentControl-LauncherUI-PullAllGroup`). **Switching branches.** *Switch branch...*
+(`SwitchBranchMenuItem`, bound to `SwitchBranchCommand`) opens the modal `SwitchBranchWindow`
+(`AgentControl-LauncherUI-SwitchBranchDialog`): a line saying where the repo is (`Currently on main` or
+`Detached HEAD at 1a2b3c4`), a filter box, an indeterminate bar while git is asked, the list - local branches first,
+then the remote-tracking ones with their remote as a caption, the current one marked and not selectable - the inline
+error when git cannot list the branches, the hint *Remote branches are the ones Git already knows about. Use Git Pull to
+update them.* (the dialog never fetches, so it opens fast and never asks for a sign-in), and Cancel and Switch buttons.
+Typing narrows the list (a single remaining choice is selected, so typing and Enter is enough); Enter or a double-click
+on a row chooses it; Escape cancels. The dialog only chooses. `RepoCardViewModel.SwitchBranchAsync` then makes the
+switch as an operation of the card (`AgentControl-LauncherUI-SwitchBranch`): the busy badge's name says
+`Switching to x...`, `GitClient.SwitchBranch` runs on a worker thread (`git switch`, or `git switch --track` for a
+remote branch; never forced, nothing stashed or discarded), and on success the card refreshes in full exactly as after a
+Pull - the branch chip, the pin (each branch can pin another package or version; the launch re-sync rules read the pin
+at launch, so they follow with no further work), the committed-files badge and the working-tree state - without
+replacing the switch's status message. When git refuses (typically because uncommitted changes would be overwritten)
+nothing was changed: the error badge's tooltip and a message box carry git's own explanation followed by *Nothing was
+changed.*, and the card is marked as failed. Git that cannot be started or does not finish within the switch limit is
+reported as an error of the card.
 
 **Cloning a repository.** The app bar's *Clone repository* button (`CloneRepoButton`, after Add) opens the modal
 `CloneRepositoryWindow` (`AgentControl-LauncherUI-CloneButton`, `-CloneRepositoryDialog`): the repository address, the
@@ -1417,7 +1475,7 @@ a card wait, but never the window. The rule is met as follows:
   - **Shutdown**: closing the window disposes the queue, which cancels the waiting reads and stops the running git.
 - *Git*: every `GitClient` command runs under a time limit (60 seconds for the local repository, 10 minutes for a
   pull, then 10 seconds for the stopped process tree to exit). A command past its limit is stopped with its process
-  tree, and the card's status message says so (`AgentControl-LauncherUI-GitTimeoutShown`).
+  tree, and the card's error badge says so (`AgentControl-LauncherUI-GitTimeoutShown`).
 - *Network upgrade checks* keep their own limiter: one `SemaphoreSlim` of four slots that every check shares
   (start-up, added repos, after Settings, the periodic round), so overlapping checks do not multiply. A Git source
   runs at most one git at a time per check. A check waits for its card's pending cheap-facts read before it takes a

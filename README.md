@@ -34,9 +34,12 @@ places them in the .github folders (normally git-ignored), and launches the agen
 - 📄 **AGENTS.md Template**: Offers a package's starter AGENTS.md to repos that lack one
 - 🚀 **Configurable Agent Tool**: Launches Copilot CLI, Claude Code, Cursor, or a custom command
 - 🐚 **Shell Choice**: Picks the launch shell and can keep it open after the tool exits
-- 🌿 **Git Integration**: Shows the branch, runs Git Pull, switches branches from the repo card, clones a repository
-  from its address into a new folder (with progress and Cancel), and warns about committed agent files
-- 🏷️ **Repo Cards**: Show a status bar and chips for package, upgrade, and branch
+- 🌿 **Git Integration**: Shows the branch, runs Git Pull, switches branches from the repo card, cleans a repo of its
+  untracked and git-ignored files (after showing what would go), pulls every repo of a group by fast-forward only (Pull
+  all), clones a repository from its address into a new folder (with progress and Cancel), and warns about committed
+  agent files
+- 🏷️ **Repo Cards**: Show a status bar and chips for package, upgrade, and branch, and small icon badges for busy,
+  failed and skipped, so a card is the same height whatever it is doing
 - ⭐ **Groups and Favorites**: Organizes repos with favorites, colored groups that can nest inside each other, card
   colors and a sort by name, all in your own order; select several repos or several groups to move them together, and
   delete a group with or without its repos
@@ -51,8 +54,8 @@ places them in the .github folders (normally git-ignored), and launches the agen
 3. Launch **AgentControl** from the Start menu.
 
 The application is self-contained, so the machine needs no .NET runtime. A Git repository package source needs
-[Git](https://git-scm.com/downloads) 2.29 or newer; switching branches needs Git 2.23 or newer; Git Pull and cloning use
-your own Git too.
+[Git](https://git-scm.com/downloads) 2.29 or newer; switching branches needs Git 2.23 or newer; Git Pull, Clean, Pull
+all and cloning use your own Git too.
 
 ## Getting Started
 

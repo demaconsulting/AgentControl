@@ -297,8 +297,8 @@ public sealed class MainWindowTests : IDisposable
     });
 
     /// <summary>
-    ///     Test that the card menu's Repository group lists "Switch branch..." right after Git Pull and
-    ///     before Refresh.
+    ///     Test that the card menu's Repository group lists "Switch branch..." right after Git Pull, then
+    ///     Clean..., and Refresh.
     /// </summary>
     [Fact]
     public void MainWindow_CardMenu_SwitchBranchItemInRepositoryGroupAfterPull() => HeadlessTestApp.Run(() =>
@@ -321,7 +321,8 @@ public sealed class MainWindowTests : IDisposable
                 var named = menu.Items.OfType<MenuItem>().Where(item => item.Name is not null).ToList();
 
                 // Assert: the order, the text and a tooltip
-                Assert.Equal(["PullButton", "SwitchBranchMenuItem", "RefreshMenuItem"], named.Take(3).Select(item => item.Name));
+                Assert.Equal(
+                    ["PullButton", "SwitchBranchMenuItem", "CleanMenuItem", "RefreshMenuItem"], named.Take(4).Select(item => item.Name));
                 var item = named[1];
                 Assert.Equal("Switch branch...", item.Header);
                 Assert.False(string.IsNullOrWhiteSpace(ToolTip.GetTip(item)?.ToString()));
@@ -1501,10 +1502,11 @@ public sealed class MainWindowTests : IDisposable
             // Assert: the window stayed free; the card's message says git was stopped and what to do,
             // and the Git state is unknown rather than clean or dirty
             Assert.True(ran);
-            var message = Assert.Single(window.GetVisualDescendantsOf<TextBlock>("RepoStatusMessageText"));
-            Assert.True(message.IsVisible);
-            Assert.Contains("Git did not answer within 1 seconds and was stopped", message.Text, StringComparison.Ordinal);
-            Assert.Contains("Use Refresh to try again.", message.Text, StringComparison.Ordinal);
+            var badge = Assert.Single(window.GetVisualDescendantsOf<Border>("ErrorBadge"));
+            Assert.True(badge.IsEffectivelyVisible);
+            var message = (string?)ToolTip.GetTip(badge);
+            Assert.Contains("Git did not answer within 1 seconds and was stopped", message, StringComparison.Ordinal);
+            Assert.Contains("Use Refresh to try again.", message, StringComparison.Ordinal);
             Assert.True(card.GitStatusUnavailable);
             Assert.False(card.CanPull);
         }
@@ -1546,7 +1548,7 @@ public sealed class MainWindowTests : IDisposable
             var ran = false;
             await Dispatcher.UIThread.InvokeAsync(() => ran = true);
             Dispatcher.UIThread.RunJobs();
-            var refreshing = window.GetVisualDescendantsOf<TextBlock>("RepoRefreshingText").ToList();
+            var refreshing = window.GetVisualDescendantsOf<Border>("BusyBadge").ToList();
             var branches = window.GetVisualDescendantsOf<TextBlock>("CurrentBranchText").ToList();
 
             // Assert: the window is free; each card says it is refreshing and shows its branch as not
@@ -1670,7 +1672,7 @@ public sealed class MainWindowTests : IDisposable
             // Assert: busy and refreshing, and the source is not read before the git work is done
             Assert.True(card.IsBusy);
             Assert.True(card.IsRefreshing);
-            Assert.True(Assert.Single(window.GetVisualDescendantsOf<TextBlock>("RepoRefreshingText")).IsVisible);
+            Assert.True(Assert.Single(window.GetVisualDescendantsOf<Border>("BusyBadge")).IsVisible);
             Assert.Equal(callsBefore, feed.ListVersionsCalls);
 
             // Act: the reads run

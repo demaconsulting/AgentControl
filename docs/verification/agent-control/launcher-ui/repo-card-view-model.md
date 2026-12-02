@@ -129,6 +129,14 @@ on, and the tests that reach no launch assert that the starter was not called.
   unchanged, no release notes, no `AGENTS.md`, no recorded decline) and the calling thread made no blocking call;
   once released the action completes.
 
+- The card's badge state: none for a new card, busy while a read or an operation is held, an error with the full
+  redacted text after a failure, a skip with its reason that is not an error, both cleared by the next operation.
+- Clean on a card: a command that is available only when the state was read and the card is idle, a dry run through the
+  queue that lists, says nothing to clean or fails to an error badge without a dialog, and a clean that shows the busy
+  badge, refreshes the card and shows git's reason on failure.
+- The card's fast-forward pull: a pulled repo shows no badge, a dirty repo a skipped badge, a failed fetch an error
+  badge, a busy card is skipped without git, a pull that has not started is canceled without an error.
+
 #### Test Scenarios
 
 **RepoCardViewModel_CheapRefreshInBackground_AppliesWhenReadAndOnlyIfStillNewest**: With the read held at the gate,
@@ -1190,3 +1198,49 @@ scenario is tested by `RepoCardViewModel_Launch_ShellAndStartRunInBackground`,
 `RepoCardViewModel_Upgrade_ApplyIoRunsInBackground`, `RepoCardViewModel_AgentsMdAccept_WritesInBackground` and
 `RepoCardViewModel_AgentsMdDecline_SavesPinInBackground`, covering
 `AgentControl-RepoCardViewModel-ActionIoInBackground`.
+
+**RepoCardBadge**: A new card shows no badge; while its read is held at the gate the busy badge shows with
+"Refreshing..." and goes when the read ends (`RepoCardBadge_NewCard_ShowsNoBadge`,
+`RepoCardBadge_RefreshHeld_ShowsBusyBadgeWithRefreshingTextUntilItEnds`); a pull the stub git refuses shows the error
+badge whose detail is the whole message and whose accessible name starts with "Failed: ", and the next operation clears
+it (`RepoCardBadge_FailedPull_ShowsErrorBadgeWithFullDetailUntilNextOperation`); a message with an address that holds a
+password is redacted in the detail and the accessible name (`RepoCardBadge_FailedPull_ErrorDetailIsRedacted`);
+`MarkSkipped` shows the skipped badge with the reason as tooltip and accessible name, leaves `LastActionFailed` and
+`Status` alone and is cleared by the next operation
+(`RepoCardBadge_Skipped_ShowsSkippedBadgeNotErrorUntilNextOperation`), and a blank reason is refused
+(`RepoCardBadge_MarkSkipped_BlankReason_ThrowsArgumentException`). This covers
+`AgentControl-RepoCardViewModel-StatusBadges`.
+
+**RepoCardClean_Request**: The clean command is not available before the card's state is read, then raises one request
+(`RepoCardClean_Command_RaisesRequestOnlyOnceStateIsRead`); the menu text and tooltip count the selection and announce
+the change (`RepoCardClean_MenuText_CountsTheSelection`); a card whose refresh is held is busy, so neither a dry run
+(`Busy`) nor a clean starts and nothing is handed to the background (`RepoCardClean_BusyCard_DoesNotStart`). This covers
+`AgentControl-RepoCardViewModel-CleanRequest`.
+
+**RepoCardClean_Preview**: Against a stub git the dry run returns the entries and the skipped repository without a badge
+(`RepoCardClean_Preview_ListsEntriesAndSkippedRepositoriesWithoutBadge`), says "Nothing to clean."
+(`RepoCardClean_Preview_NothingToRemove_SaysSo`), turns git's refusal into an error badge with the message, credentials
+removed and no `ErrorOccurred` (`RepoCardClean_Preview_GitRefuses_ShowsErrorBadgeWithGitMessage`), refuses a folder with
+no `.git` (`RepoCardClean_Preview_NotARepositoryRoot_IsRefusedWithErrorBadge`), and shows the busy badge "Checking what
+Clean would remove..." while the job is held at the gate (`RepoCardClean_Preview_ShowsBusyBadgeWhileHeld`). This covers
+`AgentControl-RepoCardViewModel-CleanPreview`.
+
+**RepoCardClean_Clean**: A clean held at the gate shows the busy badge "Cleaning..."; when it ends the status is
+"Cleaned.", there is no badge and the card is not refreshing
+(`RepoCardClean_Clean_Succeeds_ShowsBusyBadgeWhileRunningThenNothing`); a clean git cannot finish shows the error badge
+with git's text, raises no dialog, is refreshed, and the next operation clears the badge
+(`RepoCardClean_Clean_GitFails_ShowsErrorBadgeAndRefreshes`). This covers `AgentControl-RepoCardViewModel-Clean`.
+
+**RepoCardPullFastForward**: Against real clones: a repo that is behind is pulled, shows no badge and the status "Pulled
+1 commit." (`RepoCardPullFastForward_BehindRepo_PullsAndShowsNoBadge`); a repo with an untracked file is skipped with
+the badge "Skipped: Uncommitted changes.", no error, nothing changed, and the next operation clears it
+(`RepoCardPullFastForward_DirtyRepo_ShowsSkippedBadgeNotErrorUntilNextOperation`); a repo whose remote is gone shows the
+error badge "Pull failed: ..." (`RepoCardPullFastForward_FetchFails_ShowsErrorBadgeWithGitMessage`); a busy card is
+skipped with "Busy with another operation." and nothing is handed to the background
+(`RepoCardPullFastForward_BusyCard_IsSkippedWithoutStartingGit`); a busy card that was showing a failure drops the
+failure when it is skipped, so only the skipped badge shows
+(`RepoCardPullFastForward_BusyCardWithPriorFailure_ShowsOnlySkippedBadge`); the busy badge "Pulling..." shows while the
+job is held (`RepoCardPullFastForward_Held_ShowsBusyBadgeWhileQueuedAndRunning`); a pull canceled while held does not
+start git, changes nothing and shows no error
+(`RepoCardPullFastForward_CanceledBeforeGitStarts_ChangesNothingAndShowsNoError`). This covers
+`AgentControl-RepoCardViewModel-PullFastForwardOnly`.

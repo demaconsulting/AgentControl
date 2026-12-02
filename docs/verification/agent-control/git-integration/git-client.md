@@ -44,6 +44,15 @@ Approach).
   empty, before git starts; a canceled or timed-out clone removes only what it created; a failed clone deletes nothing;
   the password of an address appears in no log message, exception message or result.
 
+- A dry run of a clean lists the untracked and git-ignored entries (folders with a trailing slash) and the nested
+  repositories it would leave alone, removes nothing, and works the same whatever language git speaks.
+- A clean removes the untracked and git-ignored files, leaves tracked files with their changes and nested repositories,
+  uses its own time limit, passes `-f -d -x` once and no path, refuses a folder that is not a repository root, and
+  reports git's refusal with credentials removed.
+- A fast-forward pull moves a branch that is behind, reports a level or only-ahead branch as up to date, skips -
+  changing nothing - a repo with uncommitted changes, no upstream, a detached HEAD or a diverged history, and reports a
+  failed fetch as a failure.
+
 #### Test Scenarios
 
 **GitClient_CheckWorkingTree_ReflectsCleanDirtyAndFailureStates**: A clean working tree
@@ -322,3 +331,45 @@ the log of a failed clone, with the host kept. This scenario is tested by
 `GitClient_Clone_TimeoutAndCancelMessages_NeverContainTheCredentials` and
 `GitClient_Clone_TokenOnlyAndQueryStringUrls_AreRedactedEverywhere`, covering
 `AgentControl-GitClient-CloneRedactsCredentials`.
+
+**GitClient_PreviewClean**: Against a real repository with an untracked file, an ignored folder and a nested repository,
+the dry run lists the file and the folder (with its slash) and the nested repository as skipped, and nothing is removed
+(`GitClient_PreviewClean_RealRepo_ListsUntrackedAndIgnoredAndChangesNothing`,
+`GitClient_PreviewClean_NestedRepository_ListedAsSkippedNotAsRemoved`); a clean repo lists nothing
+(`GitClient_PreviewClean_RealRepoWithNothingToClean_ListsNothing`); against a stub the two kinds of line are split
+(`GitClient_PreviewClean_StubOutput_SplitsRemovedAndSkippedRepositories`). This covers
+`AgentControl-GitClient-PreviewClean`.
+
+**GitClient_Clean**: Against a real repository the clean removes the untracked and ignored files and keeps a tracked
+file with an uncommitted change (`GitClient_Clean_RealRepo_RemovesUntrackedAndIgnoredKeepsTrackedChanges`), leaves a
+nested repository alone (`GitClient_Clean_RealRepo_NestedRepositoryUntouched`), and runs under the clean limit and not
+the local limit (`GitClient_Clean_UsesCleanTimeoutNotLocalTimeout`). This covers `AgentControl-GitClient-Clean`.
+
+**GitClient_CleanArguments**: A stub that logs its arguments shows the clean ran `clean -f -d -x` with no second `-f`
+and no path (`GitClient_Clean_RunsCleanFDXWithoutDoubleForceOrPathspec`). This covers
+`AgentControl-GitClient-CleanNeverForcesTwice`.
+
+**GitClient_CleanRoot**: A subfolder of a repository is refused with `ArgumentException` and no git is started
+(`GitClient_Clean_SubfolderOfRepository_IsRefusedAndNothingStarted`), and so is a blank path
+(`GitClient_Clean_BlankPath_ThrowsArgumentException`). This covers `AgentControl-GitClient-CleanRepositoryRootOnly`.
+
+**GitClient_CleanFailure**: A clean whose git fails with a message that holds an address with a password returns a
+result that has not succeeded and whose text has no password (`GitClient_Clean_Failure_ReturnsRedactedGitMessage`). This
+covers `AgentControl-GitClient-CleanFailureReported`.
+
+**GitClient_PullFastForwardOnly**: Against a real clone whose remote has a new commit the branch is fast-forwarded and
+the file is there (`GitClient_PullFastForwardOnly_RealRepo_FastForwardsBehindBranch`); a level branch and a branch that
+only has local commits are up to date (`GitClient_PullFastForwardOnly_RealRepo_LevelBranchIsUpToDate`,
+`GitClient_PullFastForwardOnly_RealRepo_AheadOnlyIsUpToDate`). This covers `AgentControl-GitClient-PullFastForwardOnly`.
+
+**GitClient_PullFastForwardOnlySkips**: A clone with an untracked file is skipped as having uncommitted changes without
+fetching or merging; a branch with no upstream and a detached HEAD are skipped; a clone with a local commit while the
+remote moved is skipped as not a fast-forward and nothing is merged (its working tree, index and branch are unchanged;
+the fetch may have updated its remote-tracking branches)
+(`GitClient_PullFastForwardOnly_RealRepo_DirtyTreeSkipsWithoutFetchingOrMerging`, `..._NoUpstreamSkips`,
+`..._DetachedHeadSkips`, `..._DivergedHistorySkipsNotFastForwardAndMergesNothing`). This covers
+`AgentControl-GitClient-PullFastForwardOnlySkips`.
+
+**GitClient_PullFastForwardOnlyFailure**: A clone whose remote address no longer exists fails on the fetch and returns a
+`Failed` outcome with git's message (`GitClient_PullFastForwardOnly_RealRepo_FetchFailsReturnsFailed`). This covers
+`AgentControl-GitClient-PullFastForwardOnlyFailureReported`.

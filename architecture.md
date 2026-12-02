@@ -163,7 +163,7 @@ AgentControl
 │       GroupIndentConverter (nesting depth to indentation),
 │       RepoListBox (keeps a multi-selection while a drag starts)
 ├── GitIntegration - git status check (gates pull offer on clean working tree),
-│                     git pull, configurable git executable path override;
+│                     git pull, clean (dry run and clean), fast-forward-only pull, configurable git executable path override;
 │                     the user's own Git credential helper (saved package-feed
 │                     sign-ins); hardened git against remote repositories for
 │                     the Git package source (tag listing, one-tag shallow

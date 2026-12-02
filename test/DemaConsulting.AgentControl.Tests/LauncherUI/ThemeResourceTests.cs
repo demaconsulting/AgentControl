@@ -119,6 +119,46 @@ public class ThemeResourceTests
     });
 
     /// <summary>
+    ///     Test that the brushes of the card's status badge icons (busy, failed, skipped) are defined in
+    ///     both themes and have at least graphics contrast (3:1) against the card in each of its states -
+    ///     resting, hovered and selected - since the icons are drawn on the card itself; the meaning is
+    ///     carried by distinct icons as well as by color.
+    /// </summary>
+    /// <param name="variantName">The theme variant to check.</param>
+    [Theory]
+    [InlineData("Light")]
+    [InlineData("Dark")]
+    public void AppStyles_StatusBadgeIcons_ExistInBothThemesAndContrastWithEveryCardState(string variantName) => HeadlessTestApp.Run(() =>
+    {
+        // Arrange
+        var palette = LoadPalette(variantName == "Light" ? ThemeVariant.Light : ThemeVariant.Dark);
+        var resting = Opaque(palette, "RepoCardBackground");
+        var states = new Dictionary<string, Color>
+        {
+            ["resting"] = resting,
+            ["hovered"] = Over(Brush(palette, "RepoCardBackgroundHover"), resting),
+            ["selected"] = Opaque(palette, "RepoCardBackgroundSelected")
+        };
+        var failures = new List<string>();
+
+        // Act / Assert
+        foreach (var key in new[] { "ChipPackageForeground", "ChipRedForeground", "ChipAmberForeground" })
+        {
+            Assert.True(palette.ContainsKey(key), $"{key} is not defined");
+            foreach (var (state, card) in states)
+            {
+                var ratio = Contrast(Opaque(palette, key), card);
+                if (ratio < GraphicContrast)
+                {
+                    failures.Add($"{key} on the {state} card: {ratio:F2} < {GraphicContrast}");
+                }
+            }
+        }
+
+        Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
+    });
+
+    /// <summary>
     ///     Test that every text color of the shared styles has at least AA contrast against the
     ///     surface it is drawn on, in both themes: chips, secondary and disabled buttons, ghost icon
     ///     buttons, validation, warning and success text, the empty-state tile and every avatar

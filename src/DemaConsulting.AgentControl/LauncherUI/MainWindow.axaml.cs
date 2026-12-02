@@ -289,6 +289,7 @@ internal sealed partial class MainWindow : Window
         viewModel.GroupAddRepoRequested += OnGroupAddRepoRequested;
         viewModel.GroupNewSubgroupRequested += OnGroupNewSubgroupRequested;
         viewModel.AddSaveFailed += OnAddSaveFailed;
+        viewModel.PullAllCompleted += OnPullAllCompleted;
 
         // The upgrade check reads package sources, which may be slow or unreachable, so it starts
         // in the background now that the window has its data rather than delaying the window
@@ -322,6 +323,7 @@ internal sealed partial class MainWindow : Window
         viewModel.GroupAddRepoRequested -= OnGroupAddRepoRequested;
         viewModel.GroupNewSubgroupRequested -= OnGroupNewSubgroupRequested;
         viewModel.AddSaveFailed -= OnAddSaveFailed;
+        viewModel.PullAllCompleted -= OnPullAllCompleted;
         DetachCardHandlers([.. _cardHandlerRemovers.Keys]);
     }
 
@@ -488,6 +490,7 @@ internal sealed partial class MainWindow : Window
         async void OnRemoveRequested(object? sender, EventArgs e) => await ConfirmAndRemoveCard(card);
         async void OnSelectPackageRequested(object? sender, EventArgs e) => await ShowSelectPackageDialog(card);
         async void OnSwitchBranchRequested(object? sender, EventArgs e) => await ShowSwitchBranchDialog(card);
+        async void OnCleanRequested(object? sender, EventArgs e) => await ConfirmAndCleanCards(card);
         async void OnNewGroupRequested(object? sender, EventArgs e) => await ShowNewGroupPrompt(card);
         async void OnTemplateOfferRequested(object? sender, string templateContent)
         {
@@ -521,6 +524,7 @@ internal sealed partial class MainWindow : Window
         card.RemoveRequested += OnRemoveRequested;
         card.SelectPackageRequested += OnSelectPackageRequested;
         card.SwitchBranchRequested += OnSwitchBranchRequested;
+        card.CleanRequested += OnCleanRequested;
         card.NewGroupRequested += OnNewGroupRequested;
         card.AgentsMdTemplateOfferRequested += OnTemplateOfferRequested;
         card.ContentChangeConfirmationRequested += OnContentChangeConfirmationRequested;
@@ -535,6 +539,7 @@ internal sealed partial class MainWindow : Window
             card.RemoveRequested -= OnRemoveRequested;
             card.SelectPackageRequested -= OnSelectPackageRequested;
             card.SwitchBranchRequested -= OnSwitchBranchRequested;
+            card.CleanRequested -= OnCleanRequested;
             card.NewGroupRequested -= OnNewGroupRequested;
             card.AgentsMdTemplateOfferRequested -= OnTemplateOfferRequested;
             card.ContentChangeConfirmationRequested -= OnContentChangeConfirmationRequested;
@@ -675,6 +680,43 @@ internal sealed partial class MainWindow : Window
         }
     }
 
+    /// <summary>
+    ///     Handles a card's "Clean..." request: for all the selected cards when the card is one of several
+    ///     selected, otherwise for the card alone. A dry run in the background finds what would go; when
+    ///     there is something, the user is shown it and must confirm (the default answer is No) before
+    ///     anything is removed; when there is nothing, the user is told so.
+    /// </summary>
+    /// <param name="card">The card whose "Clean..." item the user chose.</param>
+    private async Task ConfirmAndCleanCards(RepoCardViewModel card)
+    {
+        if (DataContext is not MainWindowViewModel viewModel)
+        {
+            return;
+        }
+
+        var cards = viewModel.GetDragCards(card);
+        var plan = await MainWindowViewModel.PrepareCleanAsync(cards);
+        if (plan.IsEmpty)
+        {
+            await new MessageBoxWindow(MainWindowViewModel.BuildNothingToCleanMessage(plan)).ShowDialog(this);
+            return;
+        }
+
+        var confirmed = await new ConfirmationWindow(MainWindowViewModel.BuildCleanConfirmation(plan), "Clean", "Cancel")
+            .ShowDialog<bool>(this);
+        if (confirmed)
+        {
+            await MainWindowViewModel.RunCleanAsync(plan);
+        }
+    }
+
+    /// <summary>
+    ///     Tells the user how a "Pull all" ended, without waiting for the answer.
+    /// </summary>
+    /// <param name="sender">The view model (unused).</param>
+    /// <param name="summary">What happened.</param>
+    private void OnPullAllCompleted(object? sender, PullAllSummary summary) =>
+        _ = new MessageBoxWindow(summary.ToText()).ShowDialog(this);
     /// <summary>
     ///     Handles a card's request to be removed: when the card is one of several selected cards the
     ///     request is for all of them (the menu item says how many), otherwise for the card alone. The
