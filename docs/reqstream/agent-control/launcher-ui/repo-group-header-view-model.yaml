@@ -215,3 +215,15 @@ sections:
         tests:
           - RepoGroupHeaderViewModel_UpdateSelection_MoveIntoMenuTextAndTooltipSayHowManyGroups
           - RepoGroupHeaderViewModel_UpdateSelection_BuiltInSection_IsNeverSelected
+
+      - id: AgentControl-RepoGroupHeaderViewModel-PullAllRequest
+        title: >-
+          The RepoGroupHeaderViewModel class shall request that all the repos of its group be pulled when
+          the user chooses Pull all, offer it only while the group has a repo, and say in the text of
+          the menu item how many groups it pulls when several are selected, with a tooltip that says what
+          it leaves alone.
+        justification: |
+          The pull itself is the owner's work; the header only reports what the user asked for and tells
+          the user which repos it spares.
+        tests:
+          - RepoGroupHeaderViewModel_PullAll_RaisesRequestAndSaysCountForSelection

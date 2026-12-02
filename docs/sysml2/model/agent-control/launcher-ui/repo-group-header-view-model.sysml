@@ -2,7 +2,7 @@ package AgentControl_RepoGroupHeaderViewModel {
     private import SoftwareItemMetadata::*;
 
     part def RepoGroupHeaderViewModel {
-        doc /* Collapsible header row that starts a section of the main window's repo list (Favorites, a user group or Ungrouped): describes the section and its count and state, says where a group is in the group tree (depth, parent, indent), shows the group's color (never for Favorites or Ungrouped), offers Move up/Move down and Sort by name as its owner allows, and reports toggle, add, new-subgroup, move, sort, rename, delete and delete-with-contents requests; RepoGroupKind identifies the kind of section. */
+        doc /* Collapsible header row that starts a section of the main window's repo list (Favorites, a user group or Ungrouped): describes the section and its count and state, says where a group is in the group tree (depth, parent, indent), shows the group's color (never for Favorites or Ungrouped), offers Move up/Move down and Sort by name as its owner allows, and reports toggle, add, new-subgroup, move, sort, rename, delete and delete-with-contents requests; RepoGroupKind identifies the kind of section. Requests a pull of all the repos of the group when the user chooses Pull all, and says in its menu text how many selected groups it pulls. */
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.AgentControl/LauncherUI/RepoGroupHeaderViewModel.cs");

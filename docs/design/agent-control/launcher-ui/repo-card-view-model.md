@@ -962,10 +962,66 @@ layer to show the branch dialog and does nothing else - never reads git or the d
 (`AgentControl-RepoCardViewModel-SwitchBranchRequest`). `SwitchBranchRequested` is cleared by `Retire` like the other
 requests.
 
-**CreateSwitchBranchViewModel** (internal): Builds the `SwitchBranchViewModel` of the dialog for this repo: the repo's
-name, a function that reads the branches with this card's `GitClient` (`GetBranches`, so the git executable and time
-limits are the card's) and the card's `IBackgroundWorkRunner`, so the read runs off the UI thread when the dialog loads
-and the window never builds a git client (`AgentControl-RepoCardViewModel-SwitchBranchInBackground`).
+**Status badges** (`ShowBusyBadge`, `BusyBadgeText`, `ShowErrorBadge`, `ErrorDetail`, `ErrorBadgeAccessibleName`,
+`SkipReason`, `ShowSkippedBadge`, `SkippedBadgeTooltip`, `SkippedBadgeAccessibleName`): the card draws no status line,
+so these derived properties are everything the view shows of what the card is doing. `ShowBusyBadge` is
+`IsBusy || IsRefreshing || IsCheckingUpgrade` and `BusyBadgeText` the operation's text (`BusyMessage`), else
+"Refreshing...", else "Checking for updates..."; their setters raise both. `ShowErrorBadge` is `LastActionFailed` or a
+git problem (`_shownGitProblem`, git did not answer in time); `ErrorDetail` is the redacted text of the last
+`ErrorOccurred`, else the redacted `StatusMessage` (a failed pull, a failed clean), else the git problem, and `null`
+when there is no failure; `ErrorBadgeAccessibleName` is `Failed: ` and the detail. `SkipReason` is set by
+`MarkSkipped(reason)` (which also sets `StatusMessage` to `Skipped: {reason}`) and is not an error: `LastActionFailed`
+stays `false` and `Status` is unchanged. `RunOperationAsync` clears `LastActionFailed` (which clears the stored error)
+and `SkipReason` when the next operation starts, so an old problem never outlives the next try
+(`AgentControl-RepoCardViewModel-StatusBadges`). `StatusMessage` is still set as before and still raised through
+`HasStatusMessage`, but the window does not draw it.
+
+**Clean request** (bound to `CleanCommand`, a `RelayCommand`, executable while `!IsMissing && !IsBusy && HasRepoState`,
+like the switch-branch request): raises `CleanRequested` and does nothing else. `CleanMenuText` ("Clean..." or "Clean
+{n} selected repos...") and `CleanMenuTooltip` follow `SelectionSize` (`AgentControl-RepoCardViewModel-CleanRequest`).
+
+**PreviewCleanAsync** (internal, `CancellationToken`): Asks what a clean would remove. Returns
+`CleanPreviewResult(Kind, Preview)` with `Kind` `Busy` when the card is busy (nothing started), `NotRun` when the
+operation did not run (a missing folder, a retired card, the user canceled), `Failed` or `Ready`. It is an operation of
+the card (`RunOperationAsync("Checking what Clean would remove...", cancelable: true, ..., NoFurtherStateCheck)`), and
+the dry run is a `CleanPreview` job of the shared queue (`RunJobThroughQueueAsync`, below). A dry run git refuses, a
+timeout, git that cannot be started or a folder that is not a repository root (`ArgumentException`) marks the card as
+failed through `FailQuietly` (the redacted text becomes `StatusMessage` and `LastActionFailed` is set - no
+`ErrorOccurred`, so no message box) and gives `Failed`; an empty list sets `StatusMessage` to "Nothing to clean."
+(`AgentControl-RepoCardViewModel-CleanPreview`).
+
+**CleanAsync** (internal, `CancellationToken`): Removes the repo's untracked and git-ignored files as an operation of
+the card (`"Cleaning..."`, not cancelable, `NoFurtherStateCheck`); `GitClient.Clean` is a `Clean` job of the queue. The
+outcome is `Cleaned.` or `Clean failed: {git's reason}` (`LastActionFailed`), and in both cases the card is refreshed in
+full (`RefreshKeepingOutcomeAsync`, the refresh `PullCoreAsync` also uses: it restores the outcome as the status after
+the refresh, absorbs a canceled refresh by reading the working tree anyway, and appends a pin-file read failure),
+because a clean that stopped part-way has still removed things. A timeout reads the card again and marks it failed; git
+that cannot be started or a folder that is not a repository root is a failed card too
+(`AgentControl-RepoCardViewModel-Clean`).
+
+**PullFastForwardOnlyAsync** (internal, `CancellationToken`): The card's part of a group's Pull all; returns
+`PullAllCardResult(Kind, Reason)` with `Pulled`, `UpToDate`, `Skipped`, `Failed` or `Canceled`, and never throws. A busy
+card is skipped at once with "Busy with another operation." and nothing starts. Otherwise it is an operation of the card
+(`"Pulling..."`, cancelable, `NoFurtherStateCheck`, so the busy badge shows from the moment it starts, also while the
+pull waits in the queue), and `GitClient.PullFastForwardOnly` is a `PullFastForward` job of the queue. `Pulled` runs
+`RefreshKeepingOutcomeAsync` (the same full refresh as after a Pull); `UpToDate` sets the status; a skip calls
+`MarkSkipped` (skipped badge with the reason, not an error); a failed outcome, a timeout or git that cannot be started
+is `FailPull` (error badge). An operation that did not run is reported from the card's status: "The operation was
+canceled." is `Canceled`, anything else (a missing folder, a removed card) a skip with that text
+(`AgentControl-RepoCardViewModel-PullFastForwardOnly`).
+
+**RunJobThroughQueueAsync** (private): Runs one git job of the card through the shared `RepoRefreshQueue` without
+`IsRefreshing` (these jobs show the operation's own busy text instead). The queue lets a requester leave a job that
+already runs, which would throw although git goes on and changes the repo; so a job that has started keeps its own
+outcome as the answer (`finished`), and a job that was handed to the background but whose requester gave up before git
+started does not start git (`giveUpToken.ThrowIfCancellationRequested()` first in the job). A retired card gives up its
+jobs.
+
+**CreateSwitchBranchViewModel** (internal):**CreateSwitchBranchViewModel** (internal): Builds the
+`SwitchBranchViewModel` of the dialog for this repo: the repo's name, a function that reads the branches with this
+card's `GitClient` (`GetBranches`, so the git executable and time limits are the card's) and the card's
+`IBackgroundWorkRunner`, so the read runs off the UI thread when the dialog loads and the window never builds a git
+client (`AgentControl-RepoCardViewModel-SwitchBranchInBackground`).
 
 **SwitchBranchAsync** (public, `BranchChoice`, `CancellationToken`): Switches the repo to the chosen branch as an
 operation of the card: `RunOperationAsync("Switching to {name}...", cancelable: false, ..., NoFurtherStateCheck)`, so it

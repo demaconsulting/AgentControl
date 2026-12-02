@@ -131,7 +131,13 @@ greater than 1 (`AgentControl-RepoGroupHeaderViewModel-GroupSelection`).
 `HasContents`, `RemoveGroupText` and `RemoveGroupTooltip` and the command's `CanExecuteChanged` when it changes; ignored
 (no contents) for *Favorites* and *Ungrouped* (`AgentControl-RepoGroupHeaderViewModel-RemoveGroupWithContentsRequest`).
 
-**ToString()**: Returns `AccessibleName`.
+**PullAllCommand** (a `RelayCommand`, available while `Count > 0`; `CanExecuteChanged` is raised when `Count` changes):
+raises `PullAllRequested` for the `MainWindowViewModel` to pull the group's repos and does nothing else.
+`PullAllMenuText` says "Pull all" or, when `UpdateSelection` recorded more than one selected group, "Pull all in {n}
+selected groups" (notified with the selection); the static `PullAllTooltip` says it pulls the current branch of every
+repo of the group and the groups inside it, fast-forward only, and that repos with uncommitted changes, no upstream, a
+detached HEAD or a branch that is not a fast-forward are skipped with the reason on their card
+(`AgentControl-RepoGroupHeaderViewModel-PullAllRequest`). **ToString()**: Returns `AccessibleName`.
 
 #### Error Handling
 

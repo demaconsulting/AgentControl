@@ -1205,11 +1205,38 @@ order.
   is what the next start reads (`AgentControl-MainWindowViewModel-OrderPersisted`), and `RemoveRepo` leaves the rest
   of the order as it was.
 
-**AttachCardEvents** (private): Subscribes to each card's `FavoriteChanged` and `GroupChanged` events so the displayed
-list is refreshed. It deliberately does **not** subscribe to `LaunchRecorded` (the card still raises it): nothing
-displayed depends on a launch any more, so a launch cannot move a card - structurally, not just through the sort
-(`AgentControl-MainWindowViewModel-StableOrder`). The change itself was already applied (and scheduled to be written)
-by then: the card raises these events only after its `commitChange` callback (`CommitRepoChange`) accepted it. A color
+**PrepareCleanAsync / BuildCleanConfirmation / RunCleanAsync** (internal static): The clean of the cards a menu acts on.
+`PrepareCleanAsync(cards)` starts every card's `PreviewCleanAsync` (the shared queue, not this loop, limits how many git
+processes run) and returns a `CleanPlan(Items, Busy, Unchecked, CheckedCount)`: the repos with entries
+(`CleanPlanItem`), the cards that were busy, and the cards whose dry run failed or did not run (each shows why on its
+own badge); a card with nothing to remove drops out and says so (`AgentControl-MainWindowViewModel-CleanPlan`).
+`BuildCleanConfirmation(plan)` words the question: one repo "Clean {name}? This permanently removes {n} files and
+folders from {path}.", several "Clean {k} repos? ..." with a count per repo, then the first five paths (prefixed with
+the repo when there are several) and "... and {m} more", then that it cannot be undone, that tracked files, their
+changes and nested repositories are left alone, that the git-ignored agent folders are removed and restored from the
+pinned package at the next launch, and a warning naming the repos whose `.agentcontrol.json` or `AGENTS.md` is among the
+entries (`AgentControl-MainWindowViewModel-CleanConfirmation`). `RunCleanAsync(plan)` runs every item's `CleanAsync` and
+waits for all; a card never throws, so one repo's failure does not stop another
+(`AgentControl-MainWindowViewModel-CleanRun`).
+
+**PullAllAsync** (internal, `groupNames`, `CancellationToken`): Pulls the repos of the groups and of the groups inside
+them (`BuildGroupHierarchy().GetSubtree`), each card once, in list order (`OrderCards`). It links the caller's token
+with its own source, kept in `_pullAllCancellations` for `Dispose`, begins a global progress operation "Pulling {n}
+repositories..." with a Cancel button (its cancel cancels that source) and reports "(k of n)" as each card finishes
+(`Interlocked` count), then starts every card's `PullFastForwardOnlyAsync` and awaits all of them; an unexpected
+exception of one card becomes a `Failed` result for that card only. The result is a `PullAllSummary` (counts of
+`Pulled`, `UpToDate`, `Skipped`, `Failed`, `Canceled` and the `PullAllProblem` list in list order; `ToText` words the
+counts and the first ten problems), also raised as `PullAllCompleted` unless the view model was disposed meanwhile or no
+repo was covered (`AgentControl-MainWindowViewModel-PullAll`, `-PullAllOutcomes`). Cancel and `Dispose` give up every
+pull whose git has not started; the strip's operation is always ended
+(`AgentControl-MainWindowViewModel-PullAllCancel`). A group's header menu reaches it through
+`StartPullAllAsync(header.Name)` (`header.PullAllRequested`), which passes `GetActionGroups(name)` so every selected
+group is pulled when the header's group is one of several selected, and logs an unexpected failure. **AttachCardEvents**
+(private): Subscribes to each card's `FavoriteChanged` and `GroupChanged` events so the displayed list is refreshed. It
+deliberately does **not** subscribe to `LaunchRecorded` (the card still raises it): nothing displayed depends on a
+launch any more, so a launch cannot move a card - structurally, not just through the sort
+(`AgentControl-MainWindowViewModel-StableOrder`). The change itself was already applied (and scheduled to be written) by
+then: the card raises these events only after its `commitChange` callback (`CommitRepoChange`) accepted it. A color
 change needs no re-ordering and so has no subscription here. A header's collapse toggle calls `ToggleGroupCollapsed`
 where the header is created.
 

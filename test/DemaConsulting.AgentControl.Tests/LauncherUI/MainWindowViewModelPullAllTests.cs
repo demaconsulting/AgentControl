@@ -257,7 +257,7 @@ public sealed class MainWindowViewModelPullAllTests : IDisposable
             Assert.Equal("Pull canceled.", card.StatusMessage);
             Assert.False(card.ShowBusyBadge);
             Assert.False(card.ShowErrorBadge);
-        });        Assert.False(strip.IsActive);
+        }); Assert.False(strip.IsActive);
     }
 
     /// <summary>
@@ -389,7 +389,7 @@ public sealed class MainWindowViewModelPullAllTests : IDisposable
     private async Task<MainWindowViewModel> CreateViewModelAsync(
         Dictionary<string, string>? parents, GatedBackgroundWorkRunner? gate, params (string Path, string? Group)[] repos)
     {
-        var configDirectory = Path.Combine(Path.GetTempPath(), "agentcontrol_pullall_" + Guid.NewGuid().ToString("N")[..12]);
+        var configDirectory = Path.Combine(Path.GetTempPath(), "agentcontrol_pull_all_" + Guid.NewGuid().ToString("N")[..12]);
         Directory.CreateDirectory(configDirectory);
         _tempPaths.Add(configDirectory);
         var settings = new AppSettings

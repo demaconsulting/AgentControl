@@ -40,6 +40,8 @@ N/A - standard test environment (no window, no files and no processes are involv
   never available for *Favorites* and *Ungrouped*.
 - A header without a name (blank or `null`) is refused.
 
+- Pull all is available only for a group that has a repo, raises its request, and says how many groups it pulls.
+
 #### Test Scenarios
 
 **RepoGroupHeaderViewModel_SectionKind**: A header of each of the three kinds is created and all three section flags
@@ -157,3 +159,9 @@ groups are selected stays unselected. This scenario is tested by
 
 **RepoGroupHeaderViewModel_RequiresName**: A blank name and a `null` name are refused. This scenario is tested by
 `RepoGroupHeaderViewModel_Constructor_BlankName_Throws`, covering `AgentControl-RepoGroupHeaderViewModel-RequiresName`.
+
+**RepoGroupHeaderViewModel_PullAll**: An empty group cannot pull all; with repos it can, the command raises one request
+per execution, the tooltip says "fast-forward only" and "uncommitted changes", the menu text is "Pull all in 3 selected
+groups" with three groups selected and "Pull all" again with none
+(`RepoGroupHeaderViewModel_PullAll_RaisesRequestAndSaysCountForSelection`). This covers
+`AgentControl-RepoGroupHeaderViewModel-PullAllRequest`.

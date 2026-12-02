@@ -519,3 +519,100 @@ sections:
         tests:
           - GitClient_Clone_SetsPromptOffAndAllowedProtocols
           - GitClient_UserAskpassGcmAndSshSettings_AreLeftAlone
+
+      - id: AgentControl-GitClient-PreviewClean
+        title: >-
+          The GitClient class shall list, without removing anything, the files and folders that cleaning
+          a repo would remove - untracked and git-ignored ones, folders marked with a trailing slash - and
+          the nested repositories the clean would leave alone, in git's order and independent of git's
+          display language.
+        justification: |
+          A clean cannot be undone, so the user must be able to see exactly what would go before
+          agreeing; the list must be reliable whatever language git speaks.
+        tests:
+          - GitClient_PreviewClean_RealRepo_ListsUntrackedAndIgnoredAndChangesNothing
+          - GitClient_PreviewClean_RealRepoWithNothingToClean_ListsNothing
+          - GitClient_PreviewClean_NestedRepository_ListedAsSkippedNotAsRemoved
+          - GitClient_PreviewClean_StubOutput_SplitsRemovedAndSkippedRepositories
+
+      - id: AgentControl-GitClient-Clean
+        title: >-
+          The GitClient class shall remove a repo's untracked and git-ignored files and folders with one
+          git clean command under its own time limit of ten minutes, leaving tracked files and the
+          changes made to them, and nested repositories, untouched.
+        justification: |
+          Cleaning gives a repo back to what git tracks - build output, caches and stray files go - and
+          a huge ignored folder takes far longer than the limit of a local command.
+        tests:
+          - GitClient_Clean_RealRepo_RemovesUntrackedAndIgnoredKeepsTrackedChanges
+          - GitClient_Clean_RealRepo_NestedRepositoryUntouched
+          - GitClient_Clean_UsesCleanTimeoutNotLocalTimeout
+
+      - id: AgentControl-GitClient-CleanNeverForcesTwice
+        title: >-
+          The GitClient class shall clean with the options force, directories and ignored files exactly
+          once each, never with the second force option that removes nested repositories, and never with
+          a path to clean.
+        justification: |
+          A second force would delete other repositories that live inside the working tree, and a path
+          would point the clean somewhere other than the repo's own content.
+        tests:
+          - GitClient_Clean_RunsCleanFDXWithoutDoubleForceOrPathspec
+
+      - id: AgentControl-GitClient-CleanRepositoryRootOnly
+        title: >-
+          The GitClient class shall refuse, without starting git, to preview or run a clean in a folder
+          that is not the root folder of a repository, and in a blank path.
+        justification: |
+          Git cleans relative to the folder it runs in, so a subfolder of a repo would be cleaned as if
+          it were the whole repo, and a blank path would clean whatever the process's folder is.
+        tests:
+          - GitClient_Clean_SubfolderOfRepository_IsRefusedAndNothingStarted
+          - GitClient_Clean_BlankPath_ThrowsArgumentException
+
+      - id: AgentControl-GitClient-CleanFailureReported
+        title: >-
+          The GitClient class shall report a clean that git refuses or cannot finish as a result that
+          carries git's explanation with credentials removed, without throwing.
+        justification: |
+          A file another process holds open stops a clean part-way; that is an ordinary outcome the user
+          must be told in git's words, and git may echo an address that carries a password.
+        tests:
+          - GitClient_Clean_Failure_ReturnsRedactedGitMessage
+
+      - id: AgentControl-GitClient-PullFastForwardOnly
+        title: >-
+          The GitClient class shall fast-forward the current branch of a repo to its upstream when the
+          branch is behind it, and report that the branch is up to date when it has nothing to take,
+          also when it only has commits the upstream lacks.
+        justification: |
+          Updating many repos at once must only ever move a branch forward; it must not create merges or
+          rebase the developer's own commits.
+        tests:
+          - GitClient_PullFastForwardOnly_RealRepo_FastForwardsBehindBranch
+          - GitClient_PullFastForwardOnly_RealRepo_LevelBranchIsUpToDate
+          - GitClient_PullFastForwardOnly_RealRepo_AheadOnlyIsUpToDate
+
+      - id: AgentControl-GitClient-PullFastForwardOnlySkips
+        title: >-
+          The GitClient class shall leave a repo alone, changing nothing, and say why when its working
+          tree has uncommitted changes, its current branch has no upstream, its HEAD is detached, or its
+          history has diverged from the upstream, without relying on git's message texts.
+        justification: |
+          Each of these needs the developer's decision; the reason must be reliable in every language
+          git speaks and the repo must be exactly as it was.
+        tests:
+          - GitClient_PullFastForwardOnly_RealRepo_DirtyTreeSkipsWithoutFetchingOrMerging
+          - GitClient_PullFastForwardOnly_RealRepo_NoUpstreamSkips
+          - GitClient_PullFastForwardOnly_RealRepo_DetachedHeadSkips
+          - GitClient_PullFastForwardOnly_RealRepo_DivergedHistorySkipsNotFastForwardAndMergesNothing
+
+      - id: AgentControl-GitClient-PullFastForwardOnlyFailureReported
+        title: >-
+          The GitClient class shall report a fast-forward pull whose git command fails (for example
+          because the remote cannot be reached) as a failed outcome carrying git's explanation with
+          credentials removed, without throwing and without merging anything.
+        justification: |
+          An unreachable remote is an ordinary outcome that must be shown for that repo only.
+        tests:
+          - GitClient_PullFastForwardOnly_RealRepo_FetchFailsReturnsFailed

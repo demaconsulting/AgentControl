@@ -1840,3 +1840,49 @@ sections:
           - AgentControl-OTS-Avalonia-RenderUi
         tests:
           - windows@MainWindow_Launch_WindowVisibleWithExpectedAutomationId
+
+      - id: AgentControl-System-RepoCardStatusBadges
+        title: >-
+          The tool shall show what a repo card is doing and what went wrong as small icon badges on the
+          card - busy, failed (with the full error text) and skipped (with the reason) - and keep every
+          card exactly as tall as an idle card.
+        tags: [system]
+        justification: |
+          A long list of cards that grows and shrinks as work starts and ends is hard to read and click;
+          the status still has to reach every user, including those who rely on a screen reader.
+        children:
+          - AgentControl-LauncherUI-CardStatusBadges
+          - AgentControl-LauncherUI-CardHeightIsFixed
+        tests:
+          - windows@GroupPullAllMenuItem_PullsBehindRepoAndSkipsDirtyRepoWithReasonBadge
+
+      - id: AgentControl-System-CleanRepo
+        title: >-
+          The tool shall let the user clean one or several selected repos of their untracked and
+          git-ignored files from the card's menu, only after showing what would be removed and getting
+          the user's confirmation, and never touching tracked files or the changes made to them.
+        tags: [system]
+        justification: |
+          Cleaning is a common chore before an agent session, and the only one that cannot be undone;
+          doing it from the tool saves a trip to a terminal, as long as the user sees and approves what
+          goes.
+        children:
+          - AgentControl-GitIntegration-Clean
+          - AgentControl-LauncherUI-CleanRepo
+        tests:
+          - windows@CleanMenuItem_ConfirmationThenRemovesUntrackedAndIgnoredFilesOnly
+
+      - id: AgentControl-System-PullAllGroup
+        title: >-
+          The tool shall let the user pull every repo of a group, with its subgroups, from the group's
+          menu, moving each repo's current branch forward only where that is a fast-forward, skipping
+          and explaining the repos where it is not safe, and summarizing the result.
+        tags: [system]
+        justification: |
+          Bringing a whole group of repos up to date by hand is slow, and doing it carelessly risks
+          merges and conflicts in repos nobody is looking at.
+        children:
+          - AgentControl-GitIntegration-PullFastForwardOnly
+          - AgentControl-LauncherUI-PullAllGroup
+        tests:
+          - windows@GroupPullAllMenuItem_PullsBehindRepoAndSkipsDirtyRepoWithReasonBadge

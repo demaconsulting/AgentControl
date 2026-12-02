@@ -1814,3 +1814,87 @@ sections:
           - RepoCardViewModel_Upgrade_ApplyIoRunsInBackground
           - RepoCardViewModel_AgentsMdAccept_WritesInBackground
           - RepoCardViewModel_AgentsMdDecline_SavesPinInBackground
+
+      - id: AgentControl-RepoCardViewModel-StatusBadges
+        title: >-
+          The RepoCardViewModel class shall tell the card to show a busy badge, with the text of what runs,
+          while any operation, repo-state read or upgrade check of the card runs; an error badge, with the
+          full text of the failure (credentials removed) as its detail and accessible name, after an action
+          failed or when git did not answer in time; and a skipped badge, with the reason, when an operation
+          left the repo alone - and no badge for a success - and shall clear the error and the skip when the
+          card's next operation starts.
+        justification: |
+          The card draws no status line, so everything the user needs to know about what the card is doing
+          or what went wrong must come from these states; the full text must reach the tooltip and
+          assistive technology, a skip is not a failure, and an old problem must not outlive the next try.
+        tests:
+          - RepoCardBadge_NewCard_ShowsNoBadge
+          - RepoCardBadge_RefreshHeld_ShowsBusyBadgeWithRefreshingTextUntilItEnds
+          - RepoCardBadge_FailedPull_ShowsErrorBadgeWithFullDetailUntilNextOperation
+          - RepoCardBadge_FailedPull_ErrorDetailIsRedacted
+          - RepoCardBadge_Skipped_ShowsSkippedBadgeNotErrorUntilNextOperation
+          - RepoCardBadge_MarkSkipped_BlankReason_ThrowsArgumentException
+
+      - id: AgentControl-RepoCardViewModel-CleanRequest
+        title: >-
+          The RepoCardViewModel class shall offer a clean command that is available only once the card's
+          repo state has been read, while the repo's folder exists and while no other operation of the
+          card runs, that only raises a request for the view layer to start the clean flow, and shall say
+          in its menu text how many repos it cleans when the card is one of several selected.
+        justification: |
+          Cleaning needs a repo that exists and whose state is known, must not start beside another
+          operation on the same repo, and the confirmation is the view layer's business.
+        tests:
+          - RepoCardClean_Command_RaisesRequestOnlyOnceStateIsRead
+          - RepoCardClean_MenuText_CountsTheSelection
+          - RepoCardClean_BusyCard_DoesNotStart
+
+      - id: AgentControl-RepoCardViewModel-CleanPreview
+        title: >-
+          The RepoCardViewModel class shall ask git, on a worker thread through the shared refresh queue
+          and while the card shows its busy badge, what a clean would remove, say that there is nothing to
+          clean when there is nothing, and, when git refuses or the folder is not a repository root, mark
+          the card as failed with the reason on its error badge and show no dialog.
+        justification: |
+          The user decides on the list; reading it must not freeze the window, must not run beside other
+          git work without limit and must show the user why no list came.
+        tests:
+          - RepoCardClean_Preview_ListsEntriesAndSkippedRepositoriesWithoutBadge
+          - RepoCardClean_Preview_NothingToRemove_SaysSo
+          - RepoCardClean_Preview_GitRefuses_ShowsErrorBadgeWithGitMessage
+          - RepoCardClean_Preview_NotARepositoryRoot_IsRefusedWithErrorBadge
+          - RepoCardClean_Preview_ShowsBusyBadgeWhileHeld
+
+      - id: AgentControl-RepoCardViewModel-Clean
+        title: >-
+          The RepoCardViewModel class shall clean the repo on a worker thread through the shared refresh
+          queue while the card shows its busy badge, refresh the card in full afterwards - also when the
+          clean failed part-way - and, when git cannot finish the clean, mark the card as failed with
+          git's reason on its error badge and show no dialog, never interrupting a clean that git has
+          started.
+        justification: |
+          A clean changes what the card shows (the committed agent files, the working tree) and can fail
+          part-way; the outcome must be on the card, and a clean in progress cannot be undone, so it is
+          not interrupted.
+        tests:
+          - RepoCardClean_Clean_Succeeds_ShowsBusyBadgeWhileRunningThenNothing
+          - RepoCardClean_Clean_GitFails_ShowsErrorBadgeAndRefreshes
+
+      - id: AgentControl-RepoCardViewModel-PullFastForwardOnly
+        title: >-
+          The RepoCardViewModel class shall fast-forward its repo's current branch on a worker thread
+          through the shared refresh queue while the card shows its busy badge, refresh the card in full
+          after a pull that moved the branch, show a skipped badge with the reason - not an error - when
+          the repo was left alone, show an error badge with git's message when git failed, skip a card
+          that is busy with another operation without starting git, and give up a pull whose git has not
+          started when the caller cancels, without an error.
+        justification: |
+          This is the card's part of a group's Pull all: the outcome of each repo must be on its card, a
+          skip is a decision and not a failure, and a pull that has not started can be canceled safely.
+        tests:
+          - RepoCardPullFastForward_BehindRepo_PullsAndShowsNoBadge
+          - RepoCardPullFastForward_DirtyRepo_ShowsSkippedBadgeNotErrorUntilNextOperation
+          - RepoCardPullFastForward_FetchFails_ShowsErrorBadgeWithGitMessage
+          - RepoCardPullFastForward_BusyCard_IsSkippedWithoutStartingGit
+          - RepoCardPullFastForward_Held_ShowsBusyBadgeWhileQueuedAndRunning
+          - RepoCardPullFastForward_CanceledBeforeGitStarts_ChangesNothingAndShowsNoError

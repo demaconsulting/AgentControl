@@ -101,3 +101,15 @@ sections:
           One broken repo must not stop the refresh of the others.
         tests:
           - RepoRefreshQueue_ReadThrows_FaultsOnlyThatTask
+
+      - id: AgentControl-RepoRefreshQueue-MaintenanceJobs
+        title: >-
+          The RepoRefreshQueue class shall run the fast-forward pull, the clean's dry run and the clean
+          of a repo as jobs of their own kinds under the same limit of two at a time as the reads, and
+          remove such a job that still waits when everyone who asked for it gave up.
+        justification: |
+          A group's Pull all or a Clean of many repos starts one git job per repo; the shared limit keeps
+          the machine responsive, and a canceled Pull all must not start the jobs that had not begun.
+        tests:
+          - RepoRefreshQueue_NewKinds_ShareTheConcurrencyLimit
+          - RepoRefreshQueue_NewKinds_CanceledWaitingJobIsRemoved

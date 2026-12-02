@@ -304,7 +304,7 @@ public sealed class MainWindowViewModelCleanTests : IDisposable
     {
         var stub = GitStub.Create(extraCommands: [clean]);
         _tempPaths.Add(stub.Path);
-        var root = Path.Combine(Path.GetTempPath(), "agentcontrol_vmclean_" + Guid.NewGuid().ToString("N")[..12]);
+        var root = Path.Combine(Path.GetTempPath(), "agentcontrol_main_clean_" + Guid.NewGuid().ToString("N")[..12]);
         _tempPaths.Add(root);
         var settings = new AppSettings
         {

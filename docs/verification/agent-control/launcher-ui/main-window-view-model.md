@@ -121,6 +121,13 @@ N/A - standard test environment; `RealProcess` collection applies (see Verificat
 - A second clone into a destination that is being cloned into, in any letter case, is refused without starting git; the
   destination is free again once the clone has ended.
 
+- Clean on a selection: a plan of the repos with something to remove, empty when there is nothing, with busy and
+  unchecked repos listed; a confirmation that states what the user must know; a run that cleans every repo and isolates
+  a failure.
+- Pull all: the repos of the groups and their subgroups are pulled once each and no others; skip reasons and failures
+  are on the cards and do not stop the others; Cancel and closing give up every pull that has not started git; a summary
+  is raised.
+
 #### Test Scenarios
 
 **MainWindowViewModel_PopulateRecentRepos_ConstructorCreatesCardsAndSkipsEagerGitCheck**: The
@@ -1153,3 +1160,46 @@ between the clone and its add). This scenario is tested by
 `MainWindowViewModel_CanCloneRepository_FalseWhileCloneOrAddRuns_TrueAfter` and
 `MainWindowViewModel_CloneRepositoryAsync_WhileTheClonedFolderIsBeingAdded_RefusedToo`, covering
 `AgentControl-MainWindowViewModel-CloneOneAtATime`.
+
+**MainWindowViewModelClean_Plan**: Two selected cards over a stub git that lists two entries each give a plan of two
+items with four entries (`MainWindowViewModelClean_Prepare_SelectedCards_PlansEveryRepoWithEntries`); a stub that lists
+nothing gives an empty plan and "Nothing to clean." on each card (`..._NothingToClean_ReturnsEmptyPlanAndCardsSaySo`); a
+refusing git lists both cards as unchecked, each with an error badge
+(`..._GitRefuses_ListsCardsAsUncheckedWithErrorBadge`); a busy card is listed as busy (`..._BusyCard_IsListedAsBusy`).
+This covers `AgentControl-MainWindowViewModel-CleanPlan`.
+
+**MainWindowViewModelClean_Confirmation**: For one repo with seven entries the text names the repo and its folder, says
+"permanently removes 7 files and folders", lists five paths and "... and 2 more", and says it cannot be undone, that
+tracked files are not touched, and that the agent folders are restored from the pinned agent package at the next launch
+(`MainWindowViewModelClean_Confirmation_OneRepo_StatesIrreversibleCountPathsAndAgentFolders`); for two repos it gives
+the total and a count per repo and prefixes the paths with the repo (`..._SeveralRepos_ShowsTotalAndPerRepoCounts`);
+with `.agentcontrol.json` among the entries it warns that the pin file cannot be restored
+(`..._PinFileAmongEntries_WarnsItWillBeLost`). This covers `AgentControl-MainWindowViewModel-CleanConfirmation`.
+
+**MainWindowViewModelClean_Run**: Three planned cards over a stub git are all cleaned ("Cleaned.", no badge)
+(`MainWindowViewModelClean_Run_SelectionOfCards_CleansAll`); when the middle one is not a repository root it shows an
+error badge and the other two are still cleaned (`MainWindowViewModelClean_Run_OneRepoFails_OthersStillClean`). This
+covers `AgentControl-MainWindowViewModel-CleanRun`.
+
+**MainWindowViewModelPullAll_Scope**: With real clones in `Work`, in its subgroup `Sub` and in `Other`, Pull all of
+`Work` and `Sub` together pulls the first two once each and leaves the third alone, raises one summary and leaves no
+badge (`MainWindowViewModelPullAll_Group_PullsSubgroupsAndNothingElse`); the summary text lists at most ten problems
+(`MainWindowViewModelPullAll_SummaryText_ListsAtMostTenProblems`). This covers
+`AgentControl-MainWindowViewModel-PullAll`.
+
+**MainWindowViewModelPullAll_Outcomes**: In one group, a repo with an untracked file, one with no upstream, one with a
+detached HEAD and one with a diverged history are skipped with the reasons "Uncommitted changes.", "No upstream
+branch.", "Detached HEAD." and "Not a fast-forward...", each with a skipped badge and no error, none changed; a level
+repo is up to date; a repo that is behind is pulled
+(`MainWindowViewModelPullAll_SkipReasons_ShowSkippedBadgeWithReasonAndChangeNothing`); a repo whose remote is gone fails
+with an error badge while the other repo is pulled (`MainWindowViewModelPullAll_OneRepoFails_OthersStillPull`); a card
+busy with a held refresh is skipped with "Busy with another operation." and nothing is handed to the background
+(`MainWindowViewModelPullAll_BusyCard_IsSkippedWithReason`). This covers
+`AgentControl-MainWindowViewModel-PullAllOutcomes`.
+
+**MainWindowViewModelPullAll_Cancel**: With four clones whose pulls are held at the gate, the strip shows "Pulling 4
+repositories..." with Cancel; pressing it and releasing the gate gives up every pull (none had started git): no repo
+changed, all four canceled with "Pull canceled." and no error, never more than two handed to the background
+(`MainWindowViewModelPullAll_Cancel_GivesUpEveryPullThatHasNotStartedGit`); disposing the view model while the pulls are
+held cancels them and raises no summary (`MainWindowViewModelPullAll_Dispose_CancelsPullAndRaisesNoSummary`). This
+covers `AgentControl-MainWindowViewModel-PullAllCancel`.

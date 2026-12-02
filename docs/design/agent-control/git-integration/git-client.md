@@ -38,14 +38,21 @@ timing, stderr, native error codes) for `RunGit`, added specifically to diagnose
 intermittent exit-code `-1` flakiness documented in
 `.agent-logs/implementation-agentcontrol-v1-final-3e91c7.md`.
 
-**GitClientTimeouts** (record, same file): `LocalCommand`, `Pull` and `Stop` (`TimeSpan`, each
-positive) — how long a command on the local repository may run, how long a pull may run, and how
-long to wait for a stopped command to end. `Default` is 60 seconds (enough for a cold
-`git status` of a large tree on a network share), 10 minutes (a pull is network work and may wait
-for the credential helper's own sign-in window) and 10 seconds. Two init-only properties with defaults
-keep the three-argument form compiling: `SwitchBranch` (10 minutes: a checkout of a large tree can take far
+**GitClientTimeouts** (record, same file): `LocalCommand`, `Pull` and `Stop` (`TimeSpan`, each positive) — how long a
+command on the local repository may run, how long a pull may run, and how long to wait for a stopped command to end.
+`Default` is 60 seconds (enough for a cold `git status` of a large tree on a network share), 10 minutes (a pull is
+network work and may wait for the credential helper's own sign-in window) and 10 seconds. Two init-only properties with
+defaults keep the three-argument form compiling: `SwitchBranch` (10 minutes: a checkout of a large tree can take far
 longer than a local command) and `CloneRepository` (60 minutes: a clone downloads a whole repository; Cancel is the
-normal way out, so the limit is only a backstop). The names avoid `Switch` and `Clone`, which a record cannot declare.
+normal way out, so the limit is only a backstop) and `Clean` (10 minutes: a clean and its dry run walk and delete a
+whole working tree,\nand a huge ignored folder such as `node_modules` takes far longer than a local command). The names
+avoid `Switch`,\n`Clone` and `Clean`, which a record cannot declare.
+
+**GitCleanPreview** (record, same file): `ExitCode`, `Entries` (what a clean would remove, relative to the repo root
+with `/` separators, a folder ending in `/`), `SkippedRepositories` (nested repositories a clean leaves alone) and
+`StandardError` (redacted), plus a derived `Succeeded`. **GitPullOutcome** (record, same file): `Kind` and a short
+`Message`; **GitPullOutcomeKind** is `Pulled`, `UpToDate`, `SkippedUncommittedChanges`, `SkippedNoUpstream`,
+`SkippedDetachedHead`, `SkippedNotFastForward` or `Failed`.
 
 **GitBranchList** (record, same file): `CurrentBranch` (`string?`, `null` when `HEAD` is detached), `DetachedAt`
 (`string?`, the short commit id while detached), `Local` (sorted names) and `Remote` (sorted `GitRemoteBranch` entries:
@@ -302,6 +309,48 @@ the user's language (branch parsing uses `--format`) (`AgentControl-GitClient-En
   cancellation, unless the kill itself failed (logged), and a process git started that outlives git never holds the
   caller past the limit (plus `Stop`): an abandoned read never blocks the caller.
 
+**PreviewClean**: Lists what a clean would remove, without removing anything (`git clean -n -d -x`).
+
+- *Parameters*: `string repositoryPath` (the repo's root folder), `CancellationToken cancellationToken = default`.
+- *Returns*: `GitCleanPreview`. A dry run git refuses is a result that has not `Succeeded`, with git's redacted
+  explanation (`AgentControl-GitClient-PreviewClean`).
+- *Algorithm*: refuses a path that is not a repository root (`RequireRepositoryRoot`, see `Clean`); runs the command
+  through `RunGitCore` under the `Clean` limit with `LC_ALL=C` for this one command, because git's messages are
+  translated and the lines `Would remove <path>` and `Would skip repository <path>` are parsed; every other line is
+  ignored. `-f` is never passed twice, so a nested repository is listed as skipped and not as removed.
+- *Postconditions*: nothing in the repo changed.
+
+**Clean**: Removes the untracked and git-ignored files and folders of a repo (`git clean -f -d -x`). This cannot be
+undone.
+
+- *Parameters*: `string repositoryPath` (the repo's root folder), `CancellationToken cancellationToken = default`.
+- *Returns*: `GitCommandResult` with both streams redacted; a clean git refuses or cannot finish (a file another
+  process holds open) is a result that has not `Succeeded` (`AgentControl-GitClient-CleanFailureReported`).
+- *Algorithm*: `RequireRepositoryRoot` throws `ArgumentException` unless `IsRepositoryRoot(repositoryPath)` (git
+  cleans relative to the folder it runs in, so a subfolder would be cleaned as if it were the whole repo;
+  `AgentControl-GitClient-CleanRepositoryRootOnly`); then `RunGit` under the `Clean` limit with exactly
+  `clean -f -d -x` - `-f` once (never `-ff`, which removes nested repositories) and no pathspec
+  (`AgentControl-GitClient-CleanNeverForcesTwice`).
+- *Postconditions*: tracked files and the changes made to them are untouched, which is git's own semantics
+  (`AgentControl-GitClient-Clean`).
+
+**PullFastForwardOnly**: Moves the current branch of a repo forward to its upstream when that is a fast-forward, and
+says why not otherwise.
+
+- *Parameters*: `string repositoryPath`, `CancellationToken cancellationToken = default`.
+- *Returns*: `GitPullOutcome`; every outcome, a failed fetch included, is a result and not an exception
+  (`AgentControl-GitClient-PullFastForwardOnly`).
+- *Algorithm*: locale independent - no message of git is parsed. In this order: `status --porcelain` with output
+  gives `SkippedUncommittedChanges` (the card's own Pull gate; untracked files count); `symbolic-ref -q HEAD` exiting
+  with 1 gives `SkippedDetachedHead`; `rev-parse --abbrev-ref --symbolic-full-name @{upstream}` failing gives
+  `SkippedNoUpstream`; `fetch` (under the `Pull` limit) failing gives `Failed` with git's redacted message; then
+  `rev-list --left-right --count HEAD...@{upstream}`: nothing behind gives `UpToDate` (also when only ahead),
+  ahead and behind gives `SkippedNotFastForward`, otherwise `merge --ff-only @{upstream}` moves the branch
+  (`Pulled`, `Failed` when git refuses). The skips are `AgentControl-GitClient-PullFastForwardOnlySkips`, the
+  failures `AgentControl-GitClient-PullFastForwardOnlyFailureReported`.
+- *Postconditions*: nothing is merged or rebased; a repo that is skipped is exactly as it was. `Pull` (the card's plain
+  `git pull`) is unchanged.
+
 **IsRepositoryRoot** (static): Determines whether a folder is the top folder of a Git repository.
 
 - *Parameters*: `string folderPath` — absolute path of the folder to check.
@@ -317,24 +366,23 @@ the user's language (branch parsing uses `--format`) (`AgentControl-GitClient-En
 
 #### Error Handling
 
-Every public method throws `ArgumentException` for a null/empty/whitespace `repositoryPath`
-and `InvalidOperationException` when the git executable cannot be started or the underlying
-git subcommand exits non-zero (except `Pull`, whose non-zero exit is reported via
-`GitCommandResult.Succeeded` rather than thrown, since a failed pull is an expected outcome; `SwitchBranch` and `Clone`
-report a refusal by git the same way, as a result, and throw `ArgumentException` for a value they refuse before git
-starts: a blank or option-like branch name, a refused address or destination).
-`IsRepositoryRoot` throws `ArgumentException` for a null/empty/whitespace `folderPath` and otherwise never throws: a
-missing or unreadable folder is reported as `false`.
-A command that outlives its limit, or whose output is still held open past the limit by a process it started after it
+Every public method throws `ArgumentException` for a null/empty/whitespace `repositoryPath` and
+`InvalidOperationException` when the git executable cannot be started or the underlying git subcommand exits non-zero
+(except `Pull`, whose non-zero exit is reported via `GitCommandResult.Succeeded` rather than thrown, since a failed pull
+is an expected outcome; `SwitchBranch` and `Clone` report a refusal by git the same way, as a result, and throw
+`ArgumentException` for a value they refuse before git starts: a blank or option-like branch name, a refused address or
+destination; `PreviewClean` and `Clean` do the same for a folder that is not a repository root, and
+`PullFastForwardOnly` returns every refusal as an outcome). `IsRepositoryRoot` throws `ArgumentException` for a
+null/empty/whitespace `folderPath` and otherwise never throws: a missing or unreadable folder is reported as `false`. A
+command that outlives its limit, or whose output is still held open past the limit by a process it started after it
 exited, throws `GitCommandTimeoutException` (an `InvalidOperationException`), and a canceled one
-`OperationCanceledException`; both stop the process tree first. The constructor throws
-`ArgumentOutOfRangeException` for a limit that is not positive. On a thread guarded by `BlockingCallGuard` every method
-except `IsRepositoryRoot` throws `BlockingCallOnGuardedThreadException` without starting git (or reading `.git/HEAD`;
-`AgentControl-GitClient-CommandsRefuseGuardedThread`); callers must not catch it as an ordinary failure.
-`RunGit` logs a warning when the process takes longer than 10 seconds to exit (distinguishing
-a hung process from a fast failure) and logs a caught `Win32Exception`'s `NativeErrorCode` at
-`Error` level before wrapping it in an `InvalidOperationException` — both added specifically to
-close the diagnostic gaps identified while investigating the intermittent exit-code `-1`
+`OperationCanceledException`; both stop the process tree first. The constructor throws `ArgumentOutOfRangeException` for
+a limit that is not positive. On a thread guarded by `BlockingCallGuard` every method except `IsRepositoryRoot` throws
+`BlockingCallOnGuardedThreadException` without starting git (or reading `.git/HEAD`;
+`AgentControl-GitClient-CommandsRefuseGuardedThread`); callers must not catch it as an ordinary failure. `RunGit` logs a
+warning when the process takes longer than 10 seconds to exit (distinguishing a hung process from a fast failure) and
+logs a caught `Win32Exception`'s `NativeErrorCode` at `Error` level before wrapping it in an `InvalidOperationException`
+— both added specifically to close the diagnostic gaps identified while investigating the intermittent exit-code `-1`
 flakiness.
 
 #### Dependencies
