@@ -41,12 +41,12 @@ intermittent exit-code `-1` flakiness documented in
 **GitClientTimeouts** (record, same file): `LocalCommand`, `Pull` and `Stop` (`TimeSpan`, each positive) — how long a
 command on the local repository may run, how long a pull may run, and how long to wait for a stopped command to end.
 `Default` is 60 seconds (enough for a cold `git status` of a large tree on a network share), 10 minutes (a pull is
-network work and may wait for the credential helper's own sign-in window) and 10 seconds. Two init-only properties with
-defaults keep the three-argument form compiling: `SwitchBranch` (10 minutes: a checkout of a large tree can take far
-longer than a local command) and `CloneRepository` (60 minutes: a clone downloads a whole repository; Cancel is the
+network work and may wait for the credential helper's own sign-in window) and 10 seconds. Three init-only properties
+with defaults keep the three-argument form compiling: `SwitchBranch` (10 minutes: a checkout of a large tree can take
+far longer than a local command), `CloneRepository` (60 minutes: a clone downloads a whole repository; Cancel is the
 normal way out, so the limit is only a backstop) and `Clean` (10 minutes: a clean and its dry run walk and delete a
-whole working tree,\nand a huge ignored folder such as `node_modules` takes far longer than a local command). The names
-avoid `Switch`,\n`Clone` and `Clean`, which a record cannot declare.
+whole working tree, and a huge ignored folder such as `node_modules` takes far longer than a local command). The names
+avoid `Switch`, `Clone` and `Clean`, which a record cannot declare.
 
 **GitCleanPreview** (record, same file): `ExitCode`, `Entries` (what a clean would remove, relative to the repo root
 with `/` separators, a folder ending in `/`), `SkippedRepositories` (nested repositories a clean leaves alone) and

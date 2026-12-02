@@ -6437,10 +6437,11 @@ internal sealed class RepoCardViewModel : ViewModelBase
             return;
         }
 
-        // A new operation starts from a clean slate: the previous failure (if any) no longer
-        // describes the card once the user tries again
+        // A new operation starts from a clean slate: the previous failure (if any), including a git
+        // problem shown from an earlier read, no longer describes the card once the user tries again
         LastActionFailed = false;
         SkipReason = null;
+        ShowGitProblem(null);
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         _operationCancellation = cancellation;
         BusyMessage = busyMessage;
