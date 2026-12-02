@@ -1214,6 +1214,96 @@ public sealed class RepoGroupWindowTests : IDisposable
     }
 
     /// <summary>
+    ///     Test that the card menu's Repository group lists "Clean..." right after "Switch branch...", with
+    ///     a tooltip, and that its text says how many repos it cleans when the card is one of several
+    ///     selected.
+    /// </summary>
+    [Fact]
+    public void MainWindow_CardMenu_CleanItemAfterSwitchBranch_TextCountsTheSelection() => HeadlessTestApp.Run(() =>
+    {
+        // Arrange
+        var (window, viewModel) = CreateWindow(("a", null, false), ("b", null, false));
+
+        try
+        {
+            // Act
+            var menu = OpenCardMenu(window, "a");
+            try
+            {
+                var named = menu.Items.OfType<MenuItem>().Where(item => item.Name is not null).ToList();
+
+                // Assert: the order, the text, the tooltip and the automation id
+                Assert.Equal(
+                    ["PullButton", "SwitchBranchMenuItem", "CleanMenuItem", "RefreshMenuItem"], named.Take(4).Select(item => item.Name));
+                var item = named[2];
+                Assert.Equal("Clean...", item.Header);
+                Assert.False(string.IsNullOrWhiteSpace(ToolTip.GetTip(item)?.ToString()));
+                Assert.Equal("CleanMenuItem", AutomationProperties.GetAutomationId(item));
+                Assert.True(item.Command?.CanExecute(null));
+            }
+            finally
+            {
+                menu.Hide();
+            }
+
+            // Act: two cards selected
+            viewModel.SetSelectedCards(viewModel.RepoCards);
+            Dispatcher.UIThread.RunJobs();
+            menu = OpenCardMenu(window, "a");
+            try
+            {
+                // Assert
+                Assert.Equal("Clean 2 selected repos...", FindMenuItem(menu, "CleanMenuItem").Header);
+            }
+            finally
+            {
+                menu.Hide();
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    /// <summary>
+    ///     Test that the group header's menu lists "Pull all" after "New subgroup...", with a tooltip that
+    ///     says what it leaves alone, available for a group that has repos.
+    /// </summary>
+    [Fact]
+    public void MainWindow_GroupMenu_PullAllItemAfterNewSubgroup_HasTooltipAndIsAvailable() => HeadlessTestApp.Run(() =>
+    {
+        // Arrange
+        var (window, _) = CreateWindow(("a", "Work", false), ("b", "Work", false));
+
+        try
+        {
+            // Act
+            var menu = OpenMenu(window.GetVisualDescendantsOf<Button>("GroupHeaderMenuButton").Single(button => button.IsVisible));
+            try
+            {
+                var named = menu.Items.OfType<MenuItem>().Where(item => item.Name is not null).Select(item => item.Name).ToList();
+                var item = FindMenuItem(menu, "GroupPullAllMenuItem");
+
+                // Assert
+                Assert.Equal(named.IndexOf("GroupNewSubgroupMenuItem") + 1, named.IndexOf("GroupPullAllMenuItem"));
+                Assert.Equal("Pull all", item.Header);
+                Assert.Equal("GroupPullAllMenuItem", AutomationProperties.GetAutomationId(item));
+                Assert.Contains("fast-forward only", ToolTip.GetTip(item)?.ToString(), StringComparison.Ordinal);
+                Assert.True(item.Command?.CanExecute(null));
+            }
+            finally
+            {
+                menu.Hide();
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    /// <summary>
     ///     Opens the Work group header's menu and chooses "Add repository...".
     /// </summary>
     /// <param name="window">The main window.</param>

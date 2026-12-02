@@ -173,6 +173,52 @@ public class RepoGroupHeaderViewModelTests
     }
 
     /// <summary>
+    ///     Test that the pull-all command is available only for a group that has a repo, only raises its
+    ///     request, says in its menu text how many groups it pulls when the group is one of several
+    ///     selected, and has a tooltip that says what it leaves alone.
+    /// </summary>
+    [Fact]
+    public void RepoGroupHeaderViewModel_PullAll_RaisesRequestAndSaysCountForSelection()
+    {
+        // Arrange: an empty group
+        var header = new RepoGroupHeaderViewModel(RepoGroupKind.Group, "Work");
+        var requests = 0;
+        header.PullAllRequested += (_, _) => requests++;
+        var changed = new List<string?>();
+        header.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        var availabilityChanges = 0;
+        header.PullAllCommand.CanExecuteChanged += (_, _) => availabilityChanges++;
+
+        // Assert: nothing to pull yet
+        Assert.False(header.PullAllCommand.CanExecute(null));
+        Assert.Equal("Pull all", header.PullAllMenuText);
+
+        // Act: the group gets repos
+        header.Update(count: 3, isCollapsed: false, isToggleEnabled: true);
+        header.PullAllCommand.Execute(null);
+
+        // Assert
+        Assert.True(header.PullAllCommand.CanExecute(null));
+        Assert.True(availabilityChanges > 0);
+        Assert.Equal(1, requests);
+        Assert.Contains("fast-forward only", RepoGroupHeaderViewModel.PullAllTooltip, StringComparison.Ordinal);
+        Assert.Contains("uncommitted changes", RepoGroupHeaderViewModel.PullAllTooltip, StringComparison.Ordinal);
+
+        // Act: the group is one of three selected
+        header.UpdateSelection(3);
+
+        // Assert
+        Assert.Equal("Pull all in 3 selected groups", header.PullAllMenuText);
+        Assert.Contains(nameof(RepoGroupHeaderViewModel.PullAllMenuText), changed);
+
+        // Act
+        header.UpdateSelection(0);
+
+        // Assert
+        Assert.Equal("Pull all", header.PullAllMenuText);
+    }
+
+    /// <summary>
     ///     Test that a nested group knows its depth, parent and indent (capped so a deep group stays in
     ///     view), says which group it is inside in its accessible name, and that a count that includes
     ///     subgroups says how many repos are directly in the group.

@@ -4096,8 +4096,39 @@ internal sealed class RepoCardViewModel : ViewModelBase
     private async Task<T> RunJobThroughQueueAsync<T>(
         RepoRefreshKind kind, RepoRefreshPriority priority, Func<CancellationToken, T> job, CancellationToken cancellationToken)
     {
+        // The queue lets a requester leave a job that already runs (the job itself is not interrupted),
+        // which would throw here although git goes on and changes the repo; so a job that has started
+        // keeps its own outcome as the answer, and a job that was handed over but has not started git
+        // when its requester gives up does not start it
         using var giveUp = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _retiredToken);
-        return await _refreshQueue.EnqueueAsync(new RepoRefreshKey(RepoPath, kind), priority, job, false, giveUp.Token);
+        var giveUpToken = giveUp.Token;
+        var finished = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = 0;
+        T Run(CancellationToken queueToken)
+        {
+            giveUpToken.ThrowIfCancellationRequested();
+            Volatile.Write(ref started, 1);
+            try
+            {
+                var result = job(queueToken);
+                finished.TrySetResult(result);
+                return result;
+            }
+            catch (Exception ex)
+            {
+                finished.TrySetException(ex);
+                throw;
+            }
+        }
+
+        try
+        {
+            return await _refreshQueue.EnqueueAsync(new RepoRefreshKey(RepoPath, kind), priority, Run, false, giveUpToken);
+        }
+        catch (OperationCanceledException) when (Volatile.Read(ref started) == 1 && !_retiredToken.IsCancellationRequested)
+        {
+            return await finished.Task;
+        }
     }
     /// <summary>
     ///     Marks the card as failed with a message that the error badge shows whole; no message box.
