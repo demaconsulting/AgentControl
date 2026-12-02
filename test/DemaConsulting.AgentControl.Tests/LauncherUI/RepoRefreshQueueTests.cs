@@ -213,9 +213,12 @@ public class RepoRefreshQueueTests
         await Task.WhenAll(b, c, cAgain, d, e);
         var ended = queue.Progress;
 
-        // Act: a new counted read
-        var f = Enqueue(queue, Key("f"), RepoRefreshPriority.Background, probe.Read("f", 6), reportsProgress: true);
+        // Act: a new counted read, held by a fresh probe (the first one now lets every read through at once,
+        // so the read could finish before the progress is looked at)
+        var newWaveProbe = new ReadProbe();
+        var f = Enqueue(queue, Key("f"), RepoRefreshPriority.Background, newWaveProbe.Read("f", 6), reportsProgress: true);
         var newWave = queue.Progress;
+        newWaveProbe.Release("f");
         await f;
 
         // Assert
