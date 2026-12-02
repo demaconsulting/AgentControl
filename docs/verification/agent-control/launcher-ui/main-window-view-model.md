@@ -1174,7 +1174,12 @@ tracked files are not touched, and that the agent folders are restored from the 
 (`MainWindowViewModelClean_Confirmation_OneRepo_StatesIrreversibleCountPathsAndAgentFolders`); for two repos it gives
 the total and a count per repo and prefixes the paths with the repo (`..._SeveralRepos_ShowsTotalAndPerRepoCounts`);
 with `.agentcontrol.json` among the entries it warns that the pin file cannot be restored
-(`..._PinFileAmongEntries_WarnsItWillBeLost`). This covers `AgentControl-MainWindowViewModel-CleanConfirmation`.
+(`..._PinFileAmongEntries_WarnsItWillBeLost`); when one of three repos is busy and one could not be checked it lists
+both with their reasons ("busy with another operation", "could not check: fatal: nope") and says that only the repos
+listed above will be cleaned (`..._OmittedCards_ListsThemWithReasonsAndSaysOnlyListedAreCleaned`); when nothing can be
+cleaned but a repo was left out, the message gives the reason instead of only "Nothing to clean."
+(`MainWindowViewModelClean_NothingToCleanMessage_OmittedCards_GivesReasons`). This covers
+`AgentControl-MainWindowViewModel-CleanConfirmation`.
 
 **MainWindowViewModelClean_Run**: Three planned cards over a stub git are all cleaned ("Cleaned.", no badge)
 (`MainWindowViewModelClean_Run_SelectionOfCards_CleansAll`); when the middle one is not a repository root it shows an

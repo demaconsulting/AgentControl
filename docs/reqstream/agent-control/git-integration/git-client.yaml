@@ -595,12 +595,14 @@ sections:
 
       - id: AgentControl-GitClient-PullFastForwardOnlySkips
         title: >-
-          The GitClient class shall leave a repo alone, changing nothing, and say why when its working
-          tree has uncommitted changes, its current branch has no upstream, its HEAD is detached, or its
-          history has diverged from the upstream, without relying on git's message texts.
+          The GitClient class shall leave a repo's working tree, index and current branch unchanged, and
+          say why, when its working tree has uncommitted changes, its current branch has no upstream, its
+          HEAD is detached, or its history has diverged from the upstream, without relying on git's
+          message texts.
         justification: |
           Each of these needs the developer's decision; the reason must be reliable in every language
-          git speaks and the repo must be exactly as it was.
+          git speaks and the checked-out files and branch must be exactly as they were (only the
+          remote-tracking branches may have been updated by the fetch).
         tests:
           - GitClient_PullFastForwardOnly_RealRepo_DirtyTreeSkipsWithoutFetchingOrMerging
           - GitClient_PullFastForwardOnly_RealRepo_NoUpstreamSkips

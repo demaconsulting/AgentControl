@@ -1001,7 +1001,8 @@ that cannot be started or a folder that is not a repository root is a failed car
 
 **PullFastForwardOnlyAsync** (internal, `CancellationToken`): The card's part of a group's Pull all; returns
 `PullAllCardResult(Kind, Reason)` with `Pulled`, `UpToDate`, `Skipped`, `Failed` or `Canceled`, and never throws. A busy
-card is skipped at once with "Busy with another operation." and nothing starts. Otherwise it is an operation of the card
+card is skipped at once with "Busy with another operation." (clearing a failure it was showing, as starting an operation
+does, so the Failed and Skipped badges never show together) and nothing starts. Otherwise it is an operation of the card
 (`"Pulling..."`, cancelable, `NoFurtherStateCheck`, so the busy badge shows from the moment it starts, also while the
 pull waits in the queue), and `GitClient.PullFastForwardOnly` is a `PullFastForward` job of the queue. `Pulled` runs
 `RefreshKeepingOutcomeAsync` (the same full refresh as after a Pull); `UpToDate` sets the status; a skip calls
@@ -1017,7 +1018,7 @@ outcome as the answer (`finished`), and a job that was handed to the background 
 started does not start git (`giveUpToken.ThrowIfCancellationRequested()` first in the job). A retired card gives up its
 jobs.
 
-**CreateSwitchBranchViewModel** (internal):**CreateSwitchBranchViewModel** (internal): Builds the
+**CreateSwitchBranchViewModel** (internal): Builds the
 `SwitchBranchViewModel` of the dialog for this repo: the repo's name, a function that reads the branches with this
 card's `GitClient` (`GetBranches`, so the git executable and time limits are the card's) and the card's
 `IBackgroundWorkRunner`, so the read runs off the UI thread when the dialog loads and the window never builds a git

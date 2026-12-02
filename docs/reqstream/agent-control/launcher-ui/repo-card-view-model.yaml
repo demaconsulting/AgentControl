@@ -1896,5 +1896,6 @@ sections:
           - RepoCardPullFastForward_DirtyRepo_ShowsSkippedBadgeNotErrorUntilNextOperation
           - RepoCardPullFastForward_FetchFails_ShowsErrorBadgeWithGitMessage
           - RepoCardPullFastForward_BusyCard_IsSkippedWithoutStartingGit
+          - RepoCardPullFastForward_BusyCardWithPriorFailure_ShowsOnlySkippedBadge
           - RepoCardPullFastForward_Held_ShowsBusyBadgeWhileQueuedAndRunning
           - RepoCardPullFastForward_CanceledBeforeGitStarts_ChangesNothingAndShowsNoError

@@ -661,7 +661,10 @@ internal sealed partial class GitClient
     ///     <para>
     ///     Never merges, rebases or changes anything but a fast-forward. The fetch runs under the pull
     ///     limit (<see cref="GitClientTimeouts.Pull"/>), the other commands under the local-command
-    ///     limit. <see cref="Pull"/> (the card's plain <c>git pull</c>) is unchanged.
+    ///     limit. <see cref="Pull"/> (the card's plain <c>git pull</c>) is unchanged. A repository that is
+    ///     skipped keeps its working tree, index and current branch unchanged; when the skip is for a
+    ///     history that is not a fast-forward, the fetch has already run, so its remote-tracking branches
+    ///     may have been updated.
     ///     </para>
     /// </remarks>
     /// <exception cref="ArgumentException">Thrown when <paramref name="repositoryPath"/> is null,

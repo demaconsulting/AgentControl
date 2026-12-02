@@ -1813,5 +1813,5 @@ ignored files and keeps the tracked change). This covers `AgentControl-LauncherU
 with repos (`MainWindow_GroupMenu_PullAllItemAfterNewSubgroup_HasTooltipAndIsAvailable`). The flow behind it is verified
 by the units and, in the published application, by the system test of Pull all
 (`GroupPullAllMenuItem_PullsBehindRepoAndSkipsDirtyRepoWithReasonBadge`: the repo that is behind has the new commit, the
-repo with an untracked file is untouched and has a skipped badge named "Skipped: Uncommitted changes.", the summary says
-"Pulled 1" and "skipped 1"). This covers `AgentControl-LauncherUI-PullAllGroup`.
+repo with an untracked file is untouched (its files and branch are unchanged) and has a skipped badge named "Skipped:
+Uncommitted changes.", the summary says "Pulled 1" and "skipped 1"). This covers `AgentControl-LauncherUI-PullAllGroup`.

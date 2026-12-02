@@ -25,7 +25,8 @@ which support `AgentControl-System-SwitchBranch`) and clones a repository (`-Clo
 `-CloneRemovesOnlyWhatItCreated`, which support `AgentControl-System-CloneSafety`, the credentials one also
 `AgentControl-System-CredentialSafety`). It also cleans a repo - lists what a clean would remove, then removes the
 untracked and git-ignored files, at the repo's root only (`-Clean`, which supports `AgentControl-System-CleanRepo`) -
-and pulls a repo's current branch by fast-forward only, leaving the repo alone with a reason when that is not safe
+and pulls a repo's current branch by fast-forward only, leaving the repo's working tree, index and current branch alone
+with a reason when that is not safe
 (`-PullFastForwardOnly`, which supports `AgentControl-System-PullAllGroup`). The subsystem contains four units:
 `GitClient`, `CommittedAgentFilesCache`, `GitCredentialClient` and `GitRemoteClient`.
 

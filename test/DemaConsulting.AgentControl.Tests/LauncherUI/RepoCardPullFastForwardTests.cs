@@ -146,6 +146,38 @@ public sealed class RepoCardPullFastForwardTests
     }
 
     /// <summary>
+    ///     Test that skipping a busy card clears a failure the card was showing, so the error and skipped
+    ///     badges are never shown together.
+    /// </summary>
+    [Fact]
+    public async Task RepoCardPullFastForward_BusyCardWithPriorFailure_ShowsOnlySkippedBadge()
+    {
+        // Arrange: the card is busy and has a failure showing
+        using var fixture = GitRepositoryFixture.CreateOrSkip();
+        var clone = CloneBehind(fixture);
+        var gate = new GatedBackgroundWorkRunner();
+        gate.Release();
+        var card = await CreateRefreshedCardAsync(clone, gate);
+        gate.Close();
+        var refresh = card.RefreshAsync(TestContext.Current.CancellationToken);
+        await gate.FirstCall;
+        typeof(RepoCardViewModel).GetProperty(nameof(RepoCardViewModel.LastActionFailed))!.SetValue(card, true);
+        Assert.True(card.ShowErrorBadge);
+
+        // Act
+        var result = await card.PullFastForwardOnlyAsync(TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(PullAllCardKind.Skipped, result.Kind);
+        Assert.True(card.ShowSkippedBadge);
+        Assert.False(card.LastActionFailed);
+        Assert.False(card.ShowErrorBadge);
+
+        gate.Release();
+        await refresh;
+    }
+
+    /// <summary>
     ///     Test that the busy badge shows with the pull's text while the pull waits for its turn in the
     ///     queue, and goes when it ends.
     /// </summary>

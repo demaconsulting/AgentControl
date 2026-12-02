@@ -1237,8 +1237,10 @@ the badge "Skipped: Uncommitted changes.", no error, nothing changed, and the ne
 (`RepoCardPullFastForward_DirtyRepo_ShowsSkippedBadgeNotErrorUntilNextOperation`); a repo whose remote is gone shows the
 error badge "Pull failed: ..." (`RepoCardPullFastForward_FetchFails_ShowsErrorBadgeWithGitMessage`); a busy card is
 skipped with "Busy with another operation." and nothing is handed to the background
-(`RepoCardPullFastForward_BusyCard_IsSkippedWithoutStartingGit`); the busy badge "Pulling..." shows while the job is
-held (`RepoCardPullFastForward_Held_ShowsBusyBadgeWhileQueuedAndRunning`); a pull canceled while held does not start
-git, changes nothing and shows no error
+(`RepoCardPullFastForward_BusyCard_IsSkippedWithoutStartingGit`); a busy card that was showing a failure drops the
+failure when it is skipped, so only the skipped badge shows
+(`RepoCardPullFastForward_BusyCardWithPriorFailure_ShowsOnlySkippedBadge`); the busy badge "Pulling..." shows while the
+job is held (`RepoCardPullFastForward_Held_ShowsBusyBadgeWhileQueuedAndRunning`); a pull canceled while held does not
+start git, changes nothing and shows no error
 (`RepoCardPullFastForward_CanceledBeforeGitStarts_ChangesNothingAndShowsNoError`). This covers
 `AgentControl-RepoCardViewModel-PullFastForwardOnly`.

@@ -698,14 +698,7 @@ internal sealed partial class MainWindow : Window
         var plan = await MainWindowViewModel.PrepareCleanAsync(cards);
         if (plan.IsEmpty)
         {
-            var explanation = plan.Busy.Count + plan.Unchecked.Count > 0
-                ? $"\n\n{plan.Busy.Count + plan.Unchecked.Count} of {plan.CheckedCount} repos could not be checked " +
-                  "(busy, or Git refused; see the badge on each card)."
-                : string.Empty;
-            await new MessageBoxWindow(
-                    (plan.CheckedCount == 1 ? "Nothing to clean: the repo has no untracked or git-ignored files." : "Nothing to clean.") +
-                    explanation)
-                .ShowDialog(this);
+            await new MessageBoxWindow(MainWindowViewModel.BuildNothingToCleanMessage(plan)).ShowDialog(this);
             return;
         }
 

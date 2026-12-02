@@ -7,7 +7,7 @@ package AgentControl_GitClient {
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.AgentControl/GitIntegration/GitClient.cs");
-            testFiles = ("test/DemaConsulting.AgentControl.Tests/GitIntegration/GitClientTests.cs", "test/DemaConsulting.AgentControl.Tests/GitIntegration/GitClientRealRepositoryTests.cs", "test/DemaConsulting.AgentControl.Tests/GitIntegration/GitClientListLogger.cs", "test/DemaConsulting.AgentControl.Tests/GitIntegration/GitStub.cs", "test/DemaConsulting.AgentControl.Tests/GitIntegration/GitClientCleanTests.cs test/DemaConsulting.AgentControl.Tests/GitIntegration/GitClientPullFastForwardTests.cs");
+            testFiles = ("test/DemaConsulting.AgentControl.Tests/GitIntegration/GitClientTests.cs", "test/DemaConsulting.AgentControl.Tests/GitIntegration/GitClientRealRepositoryTests.cs", "test/DemaConsulting.AgentControl.Tests/GitIntegration/GitClientListLogger.cs", "test/DemaConsulting.AgentControl.Tests/GitIntegration/GitStub.cs", "test/DemaConsulting.AgentControl.Tests/GitIntegration/GitClientCleanTests.cs", "test/DemaConsulting.AgentControl.Tests/GitIntegration/GitClientPullFastForwardTests.cs");
             designFiles = ("docs/design/agent-control/git-integration/git-client.md");
             verificationFiles = ("docs/verification/agent-control/git-integration/git-client.md");
             requirementFiles = ("docs/reqstream/agent-control/git-integration/git-client.yaml");

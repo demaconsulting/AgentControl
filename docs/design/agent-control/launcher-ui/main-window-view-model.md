@@ -1215,8 +1215,12 @@ folders from {path}.", several "Clean {k} repos? ..." with a count per repo, the
 the repo when there are several) and "... and {m} more", then that it cannot be undone, that tracked files, their
 changes and nested repositories are left alone, that the git-ignored agent folders are removed and restored from the
 pinned package at the next launch, and a warning naming the repos whose `.agentcontrol.json` or `AGENTS.md` is among the
-entries (`AgentControl-MainWindowViewModel-CleanConfirmation`). `RunCleanAsync(plan)` runs every item's `CleanAsync` and
-waits for all; a card never throws, so one repo's failure does not stop another
+entries (`AgentControl-MainWindowViewModel-CleanConfirmation`). `DescribeCleanOmissions(plan)` adds, when cards were
+busy or unchecked, a "Not cleaned (only the repos listed above will be cleaned)" list with each card's reason ("busy
+with another operation", or "could not check: " and the card's error detail or status).
+`BuildNothingToCleanMessage(plan)` words the message for an empty plan: the plain "Nothing to clean." when no card was
+left out, otherwise "Nothing was cleaned" with the same list of reasons. `RunCleanAsync(plan)` runs every item's
+`CleanAsync` and waits for all; a card never throws, so one repo's failure does not stop another
 (`AgentControl-MainWindowViewModel-CleanRun`).
 
 **PullAllAsync** (internal, `groupNames`, `CancellationToken`): Pulls the repos of the groups and of the groups inside

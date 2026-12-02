@@ -475,12 +475,9 @@ the per-card `CommittedAgentFilesCache`, is lock-guarded (`AgentControl-GitInteg
   applied (`RepoCardViewModel.HasRepoState`), the card knows nothing git-derived, so it does not show it as a fact: its
   status is `Refreshing` (grey accent, "Refreshing" for screen readers), its branch chip shows a dimmed `...`
   (`ShowBranchChip`, `BranchChipText`, `IsBranchUnknown` with the `Chip.unknown` style), the "No agent package" chip
-  and the committed-files warning are hidden, and the working tree is "not checked yet". +
-
-+  indicator (`RepoRefreshingText`, next to "checking for updates...") is shown while any of the card's reads waits or
-  runs. A later re-read keeps the known values with the indicator next to them, so the accent does not flicker.
-  indicator (`RepoRefreshingText`, next to "checking for updates...") is shown while any of the card's reads waits or
-  runs. A later re-read keeps the known values with the indicator next to them, so the accent does not flicker.
+  and the committed-files warning are hidden, and the working tree is "not checked yet". The card's busy badge shows
+  "Refreshing..." while any of the card's reads waits or runs. A later re-read keeps the known values with the badge
+  next to them, so the accent does not flicker.
 
 - *Actions wait for the card's state* (`AgentControl-LauncherUI-ActionWaitsForCardState`): Launch, Pull, Upgrade and
   Select Package (the apply) take the card's busy badge first, then promote the card's waiting reads to the front of the
@@ -892,15 +889,17 @@ takes the cards the user means (`GetDragCards`: the selection when the card is s
 `MainWindowViewModel.PrepareCleanAsync` for a `CleanPlan`: every card runs `PreviewCleanAsync` (an operation of the
 card, busy badge "Checking what Clean would remove...", `GitClient.PreviewClean` as a `CleanPreview` job of the shared
 queue), and the repos are sorted into those with something to remove, busy ones and unchecked ones (error badge on the
-card). When nothing would be removed a message box says so and nothing else happens. Otherwise a `ConfirmationWindow`
-(default answer No, buttons *Clean* and *Cancel*) shows `BuildCleanConfirmation`: the count and repos, the first five
-paths, and the sentences that this cannot be undone, that tracked files and their changes and nested repositories are
-left alone, that the git-ignored agent folders AgentControl manages are removed and restored from the pinned package at
-the next launch, and, when `.agentcontrol.json` or `AGENTS.md` is among the entries, that it is not tracked and cannot
-be restored. On Yes, `RunCleanAsync` runs `CleanAsync` on every card (busy badge "Cleaning...", `GitClient.Clean` as a
-`Clean` job of the queue, never interrupted once git has started it, then the same full refresh as after a Pull); a
-failure is an error badge on that card with git's reason - no message box, and the other repos are still cleaned
-(`AgentControl-LauncherUI-CleanRepo`).
+card). When nothing would be removed a message box says so (`BuildNothingToCleanMessage`; when some cards were busy or
+unchecked it gives their reasons instead of only "Nothing to clean.") and nothing else happens. Otherwise a
+`ConfirmationWindow` (default answer No, buttons *Clean* and *Cancel*) shows `BuildCleanConfirmation`: the count and
+repos, the first five paths, the repos that are left out (busy, or unchecked with the reason) with the sentence that
+only the listed repos will be cleaned, and the sentences that this cannot be undone, that tracked files and their
+changes and nested repositories are left alone, that the git-ignored agent folders AgentControl manages are removed and
+restored from the pinned package at the next launch, and, when `.agentcontrol.json` or `AGENTS.md` is among the entries,
+that it is not tracked and cannot be restored. On Yes, `RunCleanAsync` runs `CleanAsync` on every card (busy badge
+"Cleaning...", `GitClient.Clean` as a `Clean` job of the queue, never interrupted once git has started it, then the same
+full refresh as after a Pull); a failure is an error badge on that card with git's reason - no message box, and the
+other repos are still cleaned (`AgentControl-LauncherUI-CleanRepo`).
 
 **Pulling all repos of a group.** *Pull all* (`GroupPullAllMenuItem`, after *New subgroup...* in the group header's
 menu, bound to `PullAllCommand`; the text says how many groups when several are selected) makes the header raise

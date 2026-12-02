@@ -1602,7 +1602,8 @@ to date in one go - the repos directly in the group and those in the groups insi
 them all, each repo once.
 
 It only ever **fast-forwards the branch that is checked out** in each repo: it never merges, never rebases and never
-touches your changes. A repo is **skipped**, and left exactly as it was, when
+touches your changes. A repo is **skipped**, and its working tree, index and checked-out branch are left exactly as they
+were, when
 
 - it has uncommitted changes (untracked files count),
 - its current branch has no upstream branch,
@@ -1629,9 +1630,11 @@ and cleans them all.
 **This cannot be undone.** Nothing is removed before you have seen what would go and agreed:
 
 1. The cards show their spinning busy badge while AgentControl asks Git what a clean would remove (a dry run that
-   changes nothing). If there is nothing to remove, a message says so and that is all.
-2. A question lists how many files and folders would be removed from which repos and the first five paths, and says that
-   the clean cannot be undone. **No** is the default answer.
+   changes nothing). If there is nothing to remove, a message says so and that is all. A repo that is busy with another
+   operation, or whose check fails, is not part of the clean: the question and the message name it with the reason.
+2. A question lists how many files and folders would be removed from which repos and the first five paths, which repos
+   are left out and why, and says that only the listed repos will be cleaned and that the clean cannot be undone. **No**
+   is the default answer.
 3. Only if you choose **Clean** is anything removed. The cards spin while it runs and are read again afterwards. A repo
    where the clean fails shows the **Failed** badge with Git's reason; the others are still cleaned.
 

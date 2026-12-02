@@ -348,7 +348,9 @@ says why not otherwise.
   ahead and behind gives `SkippedNotFastForward`, otherwise `merge --ff-only @{upstream}` moves the branch
   (`Pulled`, `Failed` when git refuses). The skips are `AgentControl-GitClient-PullFastForwardOnlySkips`, the
   failures `AgentControl-GitClient-PullFastForwardOnlyFailureReported`.
-- *Postconditions*: nothing is merged or rebased; a repo that is skipped is exactly as it was. `Pull` (the card's plain
+- *Postconditions*: nothing is merged or rebased; a repo that is skipped has its working tree, index and current branch
+  left unchanged (a skip for a history that is not a fast-forward comes after the fetch, so the repo's remote-tracking
+  branches may have been updated). `Pull` (the card's plain
   `git pull`) is unchanged.
 
 **IsRepositoryRoot** (static): Determines whether a folder is the top folder of a Git repository.

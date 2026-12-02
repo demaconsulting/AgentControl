@@ -1377,6 +1377,74 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>
+    ///     Lists the cards a clean plan leaves out, each with its reason, and says that only the repos
+    ///     listed in the confirmation will be cleaned.
+    /// </summary>
+    /// <param name="plan">The plan.</param>
+    /// <returns>The text (a blank line first, a newline last), or an empty string when no card was left
+    ///     out.</returns>
+    internal static string DescribeCleanOmissions(CleanPlan plan)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+
+        if (plan.Busy.Count + plan.Unchecked.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        var text = new System.Text.StringBuilder();
+        text.Append("\nNot cleaned (only the repos listed above will be cleaned):\n");
+        foreach (var card in plan.Busy)
+        {
+            text.Append($"  {card.RepoName}: busy with another operation\n");
+        }
+
+        foreach (var card in plan.Unchecked)
+        {
+            var reason = card.ErrorDetail ?? card.StatusMessage;
+            text.Append(string.IsNullOrWhiteSpace(reason)
+                ? $"  {card.RepoName}: could not check (see the badge on its card)\n"
+                : $"  {card.RepoName}: could not check: {reason.Trim()}\n");
+        }
+
+        return text.ToString();
+    }
+
+    /// <summary>
+    ///     Words the message shown when a clean plan has nothing to remove: that there is nothing to
+    ///     clean, and, when some cards were left out (busy, or the dry run failed), which and why.
+    /// </summary>
+    /// <param name="plan">The plan; must be empty.</param>
+    /// <returns>The text.</returns>
+    internal static string BuildNothingToCleanMessage(CleanPlan plan)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+
+        var omitted = plan.Busy.Count + plan.Unchecked.Count;
+        if (omitted == 0)
+        {
+            return plan.CheckedCount == 1
+                ? "Nothing to clean: the repo has no untracked or git-ignored files."
+                : "Nothing to clean.";
+        }
+
+        var others = plan.CheckedCount - omitted;
+        string opening;
+        if (others > 0)
+        {
+            var verb = others == 1 ? "repo has" : "repos have";
+            opening = $"Nothing was cleaned: the {others} other {verb} nothing to clean, and {omitted} could not be checked.";
+        }
+        else
+        {
+            var subject = omitted == 1 ? "the repo" : $"all {omitted} repos";
+            opening = $"Nothing was cleaned: {subject} could not be checked.";
+        }
+
+        return opening + "\n" + DescribeCleanOmissions(plan);
+    }
+
+    /// <summary>
     ///     Words the confirmation of a clean: that it cannot be undone, how many entries go from which
     ///     repos, the first few paths, and what else the user should know before saying yes.
     /// </summary>
@@ -1418,6 +1486,7 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
             text.Append($"  ... and {listed.Count - MaximumListedCleanPaths} more\n");
         }
 
+        text.Append(DescribeCleanOmissions(plan));
         text.Append("\nThis cannot be undone. Files that are not tracked by Git are removed, and so are files Git ignores. ");
         text.Append("Tracked files and your changes to them are not touched, and repositories inside the repo are left alone.\n");
         text.Append("\nThe agent folders AgentControl manages (.github/agents, .github/standards, .github/templates, .github/skills) are ");

@@ -1558,14 +1558,19 @@ sections:
           many more there are, that tracked files and their changes and nested repositories are left
           alone, that the git-ignored agent folders AgentControl manages are removed and restored from
           the pinned package at the next launch, and, when the pin file or AGENTS.md is among them, that
-          it cannot be restored.
+          it cannot be restored; and, when some selected repos were busy or could not be checked, which
+          repos were left out and why, and that only the listed repos will be cleaned (and, when nothing
+          can be cleaned for that reason, a message that gives those reasons).
         justification: |
           The user must agree to exactly what happens; a clean also removes ignored files, which surprises
-          people, and the pin file is the one agent file that nothing can restore.
+          people, and the pin file is the one agent file that nothing can restore. A repo that is left
+          out of a multi-selection must not vanish silently from the question.
         tests:
           - MainWindowViewModelClean_Confirmation_OneRepo_StatesIrreversibleCountPathsAndAgentFolders
           - MainWindowViewModelClean_Confirmation_SeveralRepos_ShowsTotalAndPerRepoCounts
           - MainWindowViewModelClean_Confirmation_PinFileAmongEntries_WarnsItWillBeLost
+          - MainWindowViewModelClean_Confirmation_OmittedCards_ListsThemWithReasonsAndSaysOnlyListedAreCleaned
+          - MainWindowViewModelClean_NothingToCleanMessage_OmittedCards_GivesReasons
 
       - id: AgentControl-MainWindowViewModel-CleanRun
         title: >-

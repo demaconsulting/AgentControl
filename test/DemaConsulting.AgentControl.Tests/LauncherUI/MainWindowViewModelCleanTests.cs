@@ -182,6 +182,57 @@ public sealed class MainWindowViewModelCleanTests : IDisposable
     }
 
     /// <summary>
+    ///     Test that when some selected repos were busy or could not be checked, the confirmation lists
+    ///     them with their reasons and says that only the listed repos will be cleaned.
+    /// </summary>
+    [Fact]
+    public async Task MainWindowViewModelClean_Confirmation_OmittedCards_ListsThemWithReasonsAndSaysOnlyListedAreCleaned()
+    {
+        // Arrange: one card whose dry run fails, one that is only claimed to be busy, one to clean
+        var viewModel = await CreateViewModelAsync(
+            new GitStub.Command("clean", "-n", Error: "fatal: nope", ExitCode: 128), "bad", "busy", "good");
+        var bad = viewModel.RepoCards[0];
+        var failed = await MainWindowViewModel.PrepareCleanAsync([bad], TestContext.Current.CancellationToken);
+        Assert.Same(bad, Assert.Single(failed.Unchecked));
+        var plan = new CleanPlan(
+            [new CleanPlanItem(viewModel.RepoCards[2], ["x.txt"], [])], [viewModel.RepoCards[1]], [bad], 3);
+
+        // Act
+        var text = MainWindowViewModel.BuildCleanConfirmation(plan);
+
+        // Assert
+        Assert.Contains("Clean good?", text, StringComparison.Ordinal);
+        Assert.Contains("only the repos listed above will be cleaned", text, StringComparison.Ordinal);
+        Assert.Contains("  busy: busy with another operation\n", text, StringComparison.Ordinal);
+        Assert.Contains("  bad: could not check: ", text, StringComparison.Ordinal);
+        Assert.Contains("fatal: nope", text, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that when nothing can be cleaned but some repos were omitted, the message gives their
+    ///     reasons instead of only saying there is nothing to clean, and that without omissions it keeps
+    ///     the plain wording.
+    /// </summary>
+    [Fact]
+    public async Task MainWindowViewModelClean_NothingToCleanMessage_OmittedCards_GivesReasons()
+    {
+        // Arrange
+        var viewModel = await CreateViewModelAsync(new GitStub.Command("clean", "-n"), "one", "two");
+        var plain = new CleanPlan([], [], [], 2);
+        var omitted = new CleanPlan([], [viewModel.RepoCards[0]], [], 2);
+
+        // Act
+        var plainText = MainWindowViewModel.BuildNothingToCleanMessage(plain);
+        var omittedText = MainWindowViewModel.BuildNothingToCleanMessage(omitted);
+
+        // Assert
+        Assert.Equal("Nothing to clean.", plainText);
+        Assert.StartsWith("Nothing was cleaned: the 1 other repo has nothing to clean", omittedText, StringComparison.Ordinal);
+        Assert.Contains("  one: busy with another operation\n", omittedText, StringComparison.Ordinal);
+        Assert.DoesNotContain("Nothing to clean.", omittedText, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Test that the confirmation warns when the pin file or AGENTS.md is among what would be removed,
     ///     because it is not tracked and so cannot be restored.
     /// </summary>

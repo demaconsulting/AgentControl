@@ -4330,6 +4330,10 @@ internal sealed class RepoCardViewModel : ViewModelBase
         if (IsBusy)
         {
             const string BusyReason = "Busy with another operation.";
+
+            // Like a started operation, a skip replaces a prior failure, so the Failed and Skipped
+            // badges never show together
+            LastActionFailed = false;
             MarkSkipped(BusyReason);
             return new PullAllCardResult(PullAllCardKind.Skipped, BusyReason);
         }

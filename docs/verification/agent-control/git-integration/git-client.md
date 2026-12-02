@@ -364,7 +364,8 @@ only has local commits are up to date (`GitClient_PullFastForwardOnly_RealRepo_L
 
 **GitClient_PullFastForwardOnlySkips**: A clone with an untracked file is skipped as having uncommitted changes without
 fetching or merging; a branch with no upstream and a detached HEAD are skipped; a clone with a local commit while the
-remote moved is skipped as not a fast-forward and nothing is merged
+remote moved is skipped as not a fast-forward and nothing is merged (its working tree, index and branch are unchanged;
+the fetch may have updated its remote-tracking branches)
 (`GitClient_PullFastForwardOnly_RealRepo_DirtyTreeSkipsWithoutFetchingOrMerging`, `..._NoUpstreamSkips`,
 `..._DetachedHeadSkips`, `..._DivergedHistorySkipsNotFastForwardAndMergesNothing`). This covers
 `AgentControl-GitClient-PullFastForwardOnlySkips`.
