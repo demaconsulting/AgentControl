@@ -310,6 +310,15 @@
                                                 <materialIcons:MaterialIcon Kind="FolderPlusOutline" />
                                             </MenuItem.Icon>
                                         </MenuItem>
+                                        <MenuItem Name="GroupPullAllMenuItem"
+                                                   AutomationProperties.AutomationId="GroupPullAllMenuItem"
+                                                   Header="{Binding PullAllMenuText}"
+                                                   ToolTip.Tip="{Binding PullAllTooltip}"
+                                                   Command="{Binding PullAllCommand}">
+                                            <MenuItem.Icon>
+                                                <materialIcons:MaterialIcon Kind="SourcePull" />
+                                            </MenuItem.Icon>
+                                        </MenuItem>
                                         <Separator />
                                         <!-- Move up / Move down: disabled (with the reason as the tooltip) at
                                              the ends of the groups and while the filter has text -->
@@ -540,6 +549,16 @@
                                                     <materialIcons:MaterialIcon Kind="SourceBranch" />
                                                 </MenuItem.Icon>
                                             </MenuItem>
+                                            <MenuItem Name="CleanMenuItem"
+                                                       AutomationProperties.AutomationId="CleanMenuItem"
+                                                       Header="{Binding CleanMenuText}"
+                                                       ToolTip.Tip="{Binding CleanMenuTooltip}"
+                                                       ToolTip.ShowOnDisabled="True"
+                                                       Command="{Binding CleanCommand}">
+                                                <MenuItem.Icon>
+                                                    <materialIcons:MaterialIcon Kind="Broom" />
+                                                </MenuItem.Icon>
+                                            </MenuItem>
                                             <MenuItem Name="RefreshMenuItem"
                                                        AutomationProperties.AutomationId="RefreshMenuItem"
                                                        Header="{Binding RefreshMenuText}"
@@ -703,7 +722,7 @@
                                  the last action's message and the progress of a running operation -->
                             <Grid Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" Margin="0,8,0,0"
                                    ColumnDefinitions="Auto,*" ColumnSpacing="12"
-                                   RowDefinitions="Auto,Auto,Auto,Auto">
+                                   RowDefinitions="Auto,Auto">
 
                             <!-- Avatar: the repo's own picture (root icon.png or logo.png) letterboxed on
                                  the tile, else its initials on the tile color (the color the user chose,
@@ -823,21 +842,6 @@
                                     </Border>
                                 </Button>
 
-                                <TextBlock Name="UpgradeCheckingText"
-                                            AutomationProperties.AutomationId="UpgradeCheckingText"
-                                            IsVisible="{Binding IsCheckingUpgrade}"
-                                            Text="checking for updates..."
-                                            FontSize="12" FontStyle="Italic" Opacity="0.7"
-                                            VerticalAlignment="Center" />
-                                <!-- The card's repo state (folder, pin file, Git state) is queued or being
-                                     read: the values shown are the previous ones, or not known yet -->
-                                <TextBlock Name="RepoRefreshingText"
-                                            AutomationProperties.AutomationId="RepoRefreshingText"
-                                            IsVisible="{Binding IsRefreshing}"
-                                            Text="refreshing..."
-                                            FontSize="12" FontStyle="Italic" Opacity="0.7"
-                                            VerticalAlignment="Center" />
-
                                 <!-- No agent package pinned: clicking selects one -->
                                 <Button Name="NoPackageChip"
                                          AutomationProperties.AutomationId="NoPackageChip"
@@ -951,64 +955,78 @@
                                 </Border>
                             </WrapPanel>
 
-                            <!-- The repo's path, shortened to fit: the folder part gives way first (end
-                                 ellipsis), the last segment - the repo's folder name, which tells similar
-                                 repos apart - is shown whole while it fits and otherwise gets a middle
-                                 ellipsis that keeps its start and its end. The control carries the full path
-                                 as its accessible name and tooltip; the text it draws is hidden from
+                            <!-- Path row: the repo's path on the left, shortened to fit - the folder part
+                                 gives way first (end ellipsis), the last segment - the repo's folder
+                                 name, which tells similar repos apart - is shown whole while it fits and
+                                 otherwise gets a middle ellipsis that keeps its start and its end - and
+                                 the status badges on the right. A card has no status line and nothing
+                                 here is taller than the path text, so the card is the same height idle,
+                                 working or failed. The path control carries the full path as its
+                                 accessible name and tooltip; the text it draws is hidden from
                                  automation so the path is not read twice. -->
-                            <vm:PathEllipsisText Grid.Row="1" Grid.Column="1"
-                                   Name="RepoPathText"
-                                   AutomationProperties.AutomationId="RepoPathText"
-                                   AutomationProperties.AccessibilityView="Content"
-                                   AutomationProperties.Name="{Binding RepoPath}"
-                                   ToolTip.Tip="{Binding RepoPath}"
-                                   ParentText="{Binding RepoPathParent}"
-                                   LeafText="{Binding RepoPathLeaf}"
-                                   HorizontalAlignment="Left"
-                                   TextElement.FontSize="12"
-                                   Opacity="0.65" Margin="0,6,0,0" />
+                            <Grid Grid.Row="1" Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                <vm:PathEllipsisText Grid.Column="0"
+                                       Name="RepoPathText"
+                                       AutomationProperties.AutomationId="RepoPathText"
+                                       AutomationProperties.AccessibilityView="Content"
+                                       AutomationProperties.Name="{Binding RepoPath}"
+                                       ToolTip.Tip="{Binding RepoPath}"
+                                       ParentText="{Binding RepoPathParent}"
+                                       LeafText="{Binding RepoPathLeaf}"
+                                       HorizontalAlignment="Left"
+                                       TextElement.FontSize="12"
+                                       Opacity="0.65" Margin="0,6,0,0" />
 
-                            <!-- The outcome of the last action (for example a failed Git Pull and
-                                 git's reason), so a button that was clicked always shows what happened -->
-                            <TextBlock Grid.Row="2" Grid.Column="1"
-                                        Name="RepoStatusMessageText"
-                                        AutomationProperties.AutomationId="RepoStatusMessageText"
-                                        IsVisible="{Binding HasStatusMessage}"
-                                        Text="{Binding StatusMessage}"
-                                        ToolTip.Tip="{Binding StatusMessage}"
-                                        TextTrimming="CharacterEllipsis" MaxLines="2" TextWrapping="Wrap"
-                                        FontSize="12" Opacity="0.9" Margin="0,8,0,0" />
-
-                            <!-- Progress of a running package operation, with a cancel button when the
-                                 operation can be stopped -->
-                            <Grid Grid.Row="3" Grid.Column="1"
-                                   ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8"
-                                   IsVisible="{Binding IsBusy}" Margin="0,8,0,0">
-                                <TextBlock Name="BusyMessageText"
-                                            AutomationProperties.AutomationId="BusyMessageText"
-                                            Grid.Column="0"
-                                            Text="{Binding BusyMessage}"
-                                            FontSize="11" VerticalAlignment="Center" />
-                                <ProgressBar Grid.Column="1"
-                                              Name="BusyProgress"
-                                              AutomationProperties.AutomationId="BusyProgress"
-                                              IsIndeterminate="True" Height="4"
-                                              VerticalAlignment="Center" />
-                                <Button Grid.Column="2"
-                                         Name="CancelOperationButton"
-                                         AutomationProperties.AutomationId="CancelOperationButton"
-                                         Command="{Binding CancelOperationCommand}"
-                                         IsVisible="{Binding CanCancelOperation}"
-                                         ToolTip.Tip="Cancel the running operation"
-                                         Padding="8,1" FontSize="11">
-                                    <StackPanel Orientation="Horizontal" Spacing="3">
-                                        <materialIcons:MaterialIcon Kind="Cancel" Width="12" Height="12" />
-                                        <TextBlock Text="Cancel" FontSize="11" />
-                                    </StackPanel>
-                                </Button>
-                            </Grid>
-                            </Grid>
+                                <!-- Status badges, small icons so none adds height: busy (a spinning icon
+                                     while any work runs on the card, with Cancel when it can be
+                                     stopped), failed (the tooltip and the accessible name hold git's or
+                                     the app's whole message) and skipped (the reason). Success shows no
+                                     badge. Each has a distinct icon, so color is never the only cue. -->
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4"
+                                             HorizontalAlignment="Right" VerticalAlignment="Center"
+                                             Margin="0,6,0,0">
+                                    <Border Name="BusyBadge"
+                                             AutomationProperties.AutomationId="BusyBadge"
+                                             AutomationProperties.AccessibilityView="Content"
+                                             AutomationProperties.Name="{Binding BusyBadgeText}"
+                                             Classes="statusBadge busyBadge"
+                                             IsVisible="{Binding ShowBusyBadge}"
+                                             ToolTip.Tip="{Binding BusyBadgeText}">
+                                        <materialIcons:MaterialIcon Classes="busySpinner" Kind="Loading"
+                                                                      Foreground="{DynamicResource ChipPackageForeground}" />
+                                    </Border>
+                                    <Button Name="CancelOperationButton"
+                                             AutomationProperties.AutomationId="CancelOperationButton"
+                                             AutomationProperties.Name="Cancel the running operation"
+                                             Classes="chipButton"
+                                             Command="{Binding CancelOperationCommand}"
+                                             IsVisible="{Binding CanCancelOperation}"
+                                             ToolTip.Tip="Cancel the running operation"
+                                             Width="16" Height="16" VerticalAlignment="Center">
+                                        <materialIcons:MaterialIcon Kind="CloseCircleOutline" Width="14" Height="14" />
+                                    </Button>
+                                    <Border Name="ErrorBadge"
+                                             AutomationProperties.AutomationId="ErrorBadge"
+                                             AutomationProperties.AccessibilityView="Content"
+                                             AutomationProperties.Name="{Binding ErrorBadgeAccessibleName}"
+                                             Classes="statusBadge"
+                                             IsVisible="{Binding ShowErrorBadge}"
+                                             ToolTip.Tip="{Binding ErrorDetail}">
+                                        <materialIcons:MaterialIcon Kind="AlertCircleOutline"
+                                                                      Foreground="{DynamicResource ChipRedForeground}" />
+                                    </Border>
+                                    <Border Name="SkippedBadge"
+                                             AutomationProperties.AutomationId="SkippedBadge"
+                                             AutomationProperties.AccessibilityView="Content"
+                                             AutomationProperties.Name="{Binding SkippedBadgeAccessibleName}"
+                                             Classes="statusBadge"
+                                             IsVisible="{Binding ShowSkippedBadge}"
+                                             ToolTip.Tip="{Binding SkippedBadgeTooltip}">
+                                        <materialIcons:MaterialIcon Kind="SkipNextCircleOutline"
+                                                                      Foreground="{DynamicResource ChipAmberForeground}" />
+                                    </Border>
+                                </StackPanel>
+                            </Grid>                            </Grid>
                             </Grid>
                         </Grid>
                         <!-- Drag and drop insertion line: shown above or below the card (in the gap

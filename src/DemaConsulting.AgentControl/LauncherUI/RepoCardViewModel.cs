@@ -73,6 +73,79 @@ internal sealed record RepoCheapFacts(
     string? GitProblem = null);
 
 /// <summary>
+///     How a card's dry run of Clean ended; see <see cref="CleanPreviewResult"/>.
+/// </summary>
+internal enum CleanPreviewKind
+{
+    /// <summary>
+    ///     The dry run worked; <see cref="CleanPreviewResult.Preview"/> says what Clean would remove.
+    /// </summary>
+    Ready,
+
+    /// <summary>
+    ///     The card was busy with another operation, so nothing was done.
+    /// </summary>
+    Busy,
+
+    /// <summary>
+    ///     The dry run failed; the card shows its error badge with the reason.
+    /// </summary>
+    Failed,
+
+    /// <summary>
+    ///     The card did not run the dry run (the folder is missing, the card was retired, or the user
+    ///     canceled); the card says why.
+    /// </summary>
+    NotRun
+}
+
+/// <summary>
+///     The result of <see cref="RepoCardViewModel.PreviewCleanAsync"/>.
+/// </summary>
+/// <param name="Kind">How the dry run ended.</param>
+/// <param name="Preview">What Clean would remove when <paramref name="Kind"/> is
+///     <see cref="CleanPreviewKind.Ready"/>; otherwise <see langword="null"/>.</param>
+internal sealed record CleanPreviewResult(CleanPreviewKind Kind, GitCleanPreview? Preview);
+
+/// <summary>
+///     How one card's part of "Pull all" ended; see <see cref="PullAllCardResult"/>.
+/// </summary>
+internal enum PullAllCardKind
+{
+    /// <summary>
+    ///     The branch was fast-forwarded.
+    /// </summary>
+    Pulled,
+
+    /// <summary>
+    ///     The branch had nothing to take from its upstream.
+    /// </summary>
+    UpToDate,
+
+    /// <summary>
+    ///     The repo was left alone for a reason (see <see cref="PullAllCardResult.Reason"/>).
+    /// </summary>
+    Skipped,
+
+    /// <summary>
+    ///     A git command failed (see <see cref="PullAllCardResult.Reason"/>).
+    /// </summary>
+    Failed,
+
+    /// <summary>
+    ///     The pull was canceled before it started.
+    /// </summary>
+    Canceled
+}
+
+/// <summary>
+///     The result of <see cref="RepoCardViewModel.PullFastForwardOnlyAsync"/>.
+/// </summary>
+/// <param name="Kind">How it ended.</param>
+/// <param name="Reason">The reason for a skip or a failure (redacted); otherwise what was done.</param>
+internal sealed record PullAllCardResult(PullAllCardKind Kind, string Reason);
+
+/// <summary>
 ///     View model for a single card in the main window's recent-repos list: describes the repo
 ///     with a row of chips (agent package and its source, available upgrade, branch, status
 ///     warnings) and exposes the Launch/Git Pull/Upgrade/Select Package actions.
@@ -341,6 +414,12 @@ internal sealed class RepoCardViewModel : ViewModelBase
     /// <summary>Backing field for <see cref="LastActionFailed"/>.</summary>
     private bool _lastActionFailed;
 
+    /// <summary>Backing field for <see cref="ErrorDetail"/>: the last error the card reported.</summary>
+    private string? _lastErrorMessage;
+
+    /// <summary>Backing field for <see cref="SkipReason"/>.</summary>
+    private string? _skipReason;
+
     /// <summary>
     ///     Decodes the repo's picture file for the avatar tile; see the constructor.
     /// </summary>
@@ -458,6 +537,9 @@ internal sealed class RepoCardViewModel : ViewModelBase
         // repository) and no other operation running
         SwitchBranchCommand = new RelayCommand(
             () => SwitchBranchRequested?.Invoke(this, EventArgs.Empty), () => !IsMissing && !IsBusy && HasRepoState);
+        // Clean likewise needs the repo's state read and no other operation running
+        CleanCommand = new RelayCommand(
+            () => CleanRequested?.Invoke(this, EventArgs.Empty), () => !IsMissing && !IsBusy && HasRepoState);
         // Refresh stays available for a repo whose folder is missing: it is the only in-app way to
         // re-check once the folder (a remounted drive, a restored clone) is back
         RefreshCommand = new AsyncRelayCommand(RefreshAsync, ReportUnexpectedFailure, () => !IsBusy);
@@ -468,7 +550,12 @@ internal sealed class RepoCardViewModel : ViewModelBase
 
         // Every error the card reports to the user also marks the card's status as a problem, so
         // the status accent needs no bookkeeping at the dozens of places that raise an error
-        ErrorOccurred += (_, _) => LastActionFailed = true;
+        ErrorOccurred += (_, message) =>
+        {
+            _lastErrorMessage = SecretRedactor.Redact(message);
+            LastActionFailed = true;
+            RaiseErrorDetailChanged();
+        };
     }
 
     /// <summary>
@@ -508,6 +595,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
                 UpgradeCommand.RaiseCanExecuteChanged();
                 SelectPackageCommand.RaiseCanExecuteChanged();
                 SwitchBranchCommand.RaiseCanExecuteChanged();
+                CleanCommand.RaiseCanExecuteChanged();
                 OnPropertyChanged(nameof(RefreshMenuText));
                 OnPropertyChanged(nameof(RefreshTooltip));
                 OnPropertyChanged(nameof(IsWorkingTreeDirty));
@@ -701,6 +789,8 @@ internal sealed class RepoCardViewModel : ViewModelBase
             {
                 OnPropertyChanged(nameof(RemoveMenuText));
                 OnPropertyChanged(nameof(RemoveMenuTooltip));
+                OnPropertyChanged(nameof(CleanMenuText));
+                OnPropertyChanged(nameof(CleanMenuTooltip));
                 OnPropertyChanged(nameof(MoveToGroupMenuText));
                 OnPropertyChanged(nameof(MoveToGroupMenuTooltip));
             }
@@ -720,6 +810,19 @@ internal sealed class RepoCardViewModel : ViewModelBase
     public string MoveToGroupMenuTooltip => _selectionSize > 1
         ? $"Put the {_selectionSize} selected repos in one of your groups, or start a new group (stored only in your AgentControl settings, never in the repository)"
         : "Put this repo in one of your groups, or start a new group (stored only in your AgentControl settings, never in the repository)";
+
+    /// <summary>
+    ///     Gets the text of the "Clean..." menu item: it says how many repos it cleans when this card is
+    ///     one of several selected, because the item then acts on all of them.
+    /// </summary>
+    public string CleanMenuText => _selectionSize > 1 ? $"Clean {_selectionSize} selected repos..." : "Clean...";
+
+    /// <summary>
+    ///     Gets the tooltip of the "Clean..." menu item.
+    /// </summary>
+    public string CleanMenuTooltip => _selectionSize > 1
+        ? $"Remove the untracked and git-ignored files of the {_selectionSize} selected repos after showing what would go (this cannot be undone; tracked files are never touched)"
+        : "Remove this repo's untracked and git-ignored files after showing what would go (this cannot be undone; tracked files are never touched)";
 
     /// <summary>
     ///     Gets the text of the "Remove from list" menu item: it says how many repos it removes when this
@@ -1086,6 +1189,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
             {
                 RaiseBranchChipChanged();
                 SwitchBranchCommand.RaiseCanExecuteChanged();
+                CleanCommand.RaiseCanExecuteChanged();
                 OnPropertyChanged(nameof(ShowNoPackageChip));
                 RaiseStatusChanged();
             }
@@ -1182,9 +1286,144 @@ internal sealed class RepoCardViewModel : ViewModelBase
         {
             if (SetField(ref _lastActionFailed, value))
             {
+                if (!value)
+                {
+                    _lastErrorMessage = null;
+                }
+
                 RaiseStatusChanged();
+                RaiseErrorDetailChanged();
             }
         }
+    }
+
+    /// <summary>
+    ///     Gets a value indicating whether the card shows its error badge: the last action failed
+    ///     (<see cref="LastActionFailed"/>), or git did not answer a check within its time limit and was
+    ///     stopped (the card's Git state is then unknown).
+    /// </summary>
+    public bool ShowErrorBadge => LastActionFailed || _shownGitProblem is not null;
+
+    /// <summary>
+    ///     Gets the full text of the failure the error badge stands for - the last error the card
+    ///     reported, else the card's <see cref="StatusMessage"/> (a failed pull and the like), else the
+    ///     problem with git - or <see langword="null"/> when there is none. Shown whole in the badge's
+    ///     tooltip and accessible name; the card itself draws no text for it.
+    /// </summary>
+    public string? ErrorDetail
+    {
+        get
+        {
+            if (!LastActionFailed)
+            {
+                return _shownGitProblem is null ? null : SecretRedactor.Redact(_shownGitProblem);
+            }
+
+            return string.IsNullOrWhiteSpace(_lastErrorMessage) ? SecretRedactor.Redact(_statusMessage) : _lastErrorMessage;
+        }
+    }
+
+    /// <summary>
+    ///     Gets the accessible name of the error badge: <c>Failed: </c> and the full
+    ///     <see cref="ErrorDetail"/>, so the reason reaches UI Automation, not only the tooltip.
+    /// </summary>
+    public string ErrorBadgeAccessibleName =>
+        string.IsNullOrWhiteSpace(ErrorDetail) ? "Failed" : $"Failed: {ErrorDetail}";
+
+    /// <summary>
+    ///     Gets why the last operation skipped this repo (for example a pull of a repo with uncommitted
+    ///     changes), or <see langword="null"/> when it did not. A skip is not an error: it does not
+    ///     mark the card as a problem. Cleared when the next operation starts, like
+    ///     <see cref="LastActionFailed"/>.
+    /// </summary>
+    public string? SkipReason
+    {
+        get => _skipReason;
+        private set
+        {
+            if (SetField(ref _skipReason, value))
+            {
+                OnPropertyChanged(nameof(ShowSkippedBadge));
+                OnPropertyChanged(nameof(SkippedBadgeTooltip));
+                OnPropertyChanged(nameof(SkippedBadgeAccessibleName));
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Gets a value indicating whether the card shows its skipped badge (<see cref="SkipReason"/> is set).
+    /// </summary>
+    public bool ShowSkippedBadge => !string.IsNullOrWhiteSpace(_skipReason);
+
+    /// <summary>
+    ///     Gets the tooltip of the skipped badge: the reason the repo was skipped.
+    /// </summary>
+    public string? SkippedBadgeTooltip => _skipReason;
+
+    /// <summary>
+    ///     Gets the accessible name of the skipped badge: <c>Skipped: </c> and the reason.
+    /// </summary>
+    public string SkippedBadgeAccessibleName =>
+        string.IsNullOrWhiteSpace(_skipReason) ? "Skipped" : $"Skipped: {_skipReason}";
+
+    /// <summary>
+    ///     Gets a value indicating whether the card shows its busy badge (a spinner with a short text):
+    ///     an operation runs, or the card's repo state or upgrade check is being read.
+    /// </summary>
+    public bool ShowBusyBadge => IsBusy || IsRefreshing || IsCheckingUpgrade;
+
+    /// <summary>
+    ///     Gets the accessible name of the busy badge: the running operation's text
+    ///     (<see cref="BusyMessage"/>), else <c>Refreshing...</c>, else <c>Checking for updates...</c>;
+    ///     <see langword="null"/> when nothing is running.
+    /// </summary>
+    public string? BusyBadgeText
+    {
+        get
+        {
+            if (!string.IsNullOrWhiteSpace(BusyMessage))
+            {
+                return BusyMessage;
+            }
+
+            if (IsRefreshing)
+            {
+                return "Refreshing...";
+            }
+
+            return IsCheckingUpgrade ? "Checking for updates..." : null;
+        }
+    }
+
+    /// <summary>
+    ///     Marks this repo as skipped by an operation that chose not to act on it, and says why in the
+    ///     status line. Not an error: the card is not marked as a problem.
+    /// </summary>
+    /// <param name="reason">The reason, a short sentence ending in a period.</param>
+    internal void MarkSkipped(string reason)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+        SkipReason = reason;
+        StatusMessage = $"Skipped: {reason}";
+    }
+
+    /// <summary>
+    ///     Raises the change notifications of the badges that show the busy state.
+    /// </summary>
+    private void RaiseBusyBadgeChanged()
+    {
+        OnPropertyChanged(nameof(ShowBusyBadge));
+        OnPropertyChanged(nameof(BusyBadgeText));
+    }
+
+    /// <summary>
+    ///     Raises the change notifications of the error badge.
+    /// </summary>
+    private void RaiseErrorDetailChanged()
+    {
+        OnPropertyChanged(nameof(ShowErrorBadge));
+        OnPropertyChanged(nameof(ErrorDetail));
+        OnPropertyChanged(nameof(ErrorBadgeAccessibleName));
     }
 
     /// <summary>
@@ -1727,7 +1966,9 @@ internal sealed class RepoCardViewModel : ViewModelBase
                 UpgradeCommand.RaiseCanExecuteChanged();
                 SelectPackageCommand.RaiseCanExecuteChanged();
                 SwitchBranchCommand.RaiseCanExecuteChanged();
+                CleanCommand.RaiseCanExecuteChanged();
                 RefreshCommand.RaiseCanExecuteChanged();
+                RaiseBusyBadgeChanged();
             }
         }
     }
@@ -1739,7 +1980,13 @@ internal sealed class RepoCardViewModel : ViewModelBase
     public string? BusyMessage
     {
         get => _busyMessage;
-        private set => SetField(ref _busyMessage, value);
+        private set
+        {
+            if (SetField(ref _busyMessage, value))
+            {
+                OnPropertyChanged(nameof(BusyBadgeText));
+            }
+        }
     }
 
     /// <summary>
@@ -1770,6 +2017,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
             if (SetField(ref _isCheckingUpgrade, value))
             {
                 RaiseStatusChanged();
+                RaiseBusyBadgeChanged();
             }
         }
     }
@@ -2067,12 +2315,16 @@ internal sealed class RepoCardViewModel : ViewModelBase
             if (SetField(ref _statusMessage, value))
             {
                 OnPropertyChanged(nameof(HasStatusMessage));
+                OnPropertyChanged(nameof(ErrorDetail));
+                OnPropertyChanged(nameof(ErrorBadgeAccessibleName));
             }
         }
     }
 
     /// <summary>
-    ///     Gets a value indicating whether there is a <see cref="StatusMessage"/> to show on the card.
+    ///     Gets a value indicating whether there is a <see cref="StatusMessage"/>. The card draws no
+    ///     text line for it (its height never changes); a failure is shown by the error badge, whose
+    ///     tooltip has the whole text.
     /// </summary>
     public bool HasStatusMessage => !string.IsNullOrWhiteSpace(_statusMessage);
 
@@ -2105,6 +2357,13 @@ internal sealed class RepoCardViewModel : ViewModelBase
     ///     card runs.
     /// </summary>
     public RelayCommand SwitchBranchCommand { get; }
+
+    /// <summary>
+    ///     Gets the command bound to the card's "Clean..." menu item: raises <see cref="CleanRequested"/>
+    ///     so the view layer can ask what to remove and confirm it. Available while the card's repo
+    ///     state has been read, its folder exists and no other operation of the card runs.
+    /// </summary>
+    public RelayCommand CleanCommand { get; }
 
     /// <summary>
     ///     Gets the command bound to the card's manual "Refresh" action, re-running the cheap
@@ -2256,6 +2515,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
         RemoveRequested = null;
         SelectPackageRequested = null;
         SwitchBranchRequested = null;
+        CleanRequested = null;
         AgentsMdTemplateOfferRequested = null;
         ContentChangeConfirmationRequested = null;
         CommittedFilesConversionRequested = null;
@@ -2284,6 +2544,13 @@ internal sealed class RepoCardViewModel : ViewModelBase
     /// </summary>
     public event EventHandler? SwitchBranchRequested;
 
+    /// <summary>
+    ///     Raised by <see cref="CleanCommand"/> to request the clean flow: the view layer asks the
+    ///     <see cref="MainWindowViewModel"/> what would be removed (for the whole selection when this
+    ///     card is one of several selected), confirms it with the user and then cleans. Does not itself
+    ///     show any dialog.
+    /// </summary>
+    public event EventHandler? CleanRequested;
     /// <summary>
     ///     Raised after a successful extraction when the repo has no root-level <c>AGENTS.md</c>
     ///     file, the just-applied package includes an <c>AGENTS.md</c> template, and the user has
@@ -2782,6 +3049,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
         if (Interlocked.Increment(ref _refreshesInFlight) == 1)
         {
             OnPropertyChanged(nameof(IsRefreshing));
+            RaiseBusyBadgeChanged();
         }
     }
 
@@ -2794,6 +3062,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
         if (Interlocked.Decrement(ref _refreshesInFlight) == 0)
         {
             OnPropertyChanged(nameof(IsRefreshing));
+            RaiseBusyBadgeChanged();
         }
     }
 
@@ -2969,6 +3238,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
         {
             _shownGitProblem = problem;
             StatusMessage = problem;
+            RaiseErrorDetailChanged();
         }
         else if (_shownGitProblem is not null)
         {
@@ -2978,6 +3248,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
             }
 
             _shownGitProblem = null;
+            RaiseErrorDetailChanged();
         }
     }
 
@@ -3751,38 +4022,9 @@ internal sealed class RepoCardViewModel : ViewModelBase
             }
 
             // What the pull changed (the pin, the branch, the committed agent files, the working tree)
-            // is picked up by the same full refresh the Refresh action runs
-            try
-            {
-                await RefreshCoreAsync(token);
-            }
-            catch (OperationCanceledException)
-            {
-                // The pull has already happened and cannot be undone, so canceling the package-source
-                // part of the refresh (the card was retired, or the caller gave up) must not turn its
-                // outcome into "The operation was canceled." The working tree is what the pull most
-                // directly affects, so it is still checked (through the queue, ahead of background
-                // reads) - except for a retired card, which checks nothing any more. The upgrade
-                // state is left as it was, as when a Refresh is cancelled.
-                if (!_isRetired)
-                {
-                    await RefreshRepoStateAsync(
-                        RepoRefreshPriority.UserAction, cheapFacts: false, workingTree: true, cancellationToken: CancellationToken.None);
-                }
-            }
-
-            // The refresh must not replace the pull's outcome. The only status text it can set is a
-            // failure to read the pin file the pull just changed; that is kept after the outcome
-            if (StatusMessage != pullMessage && !string.IsNullOrEmpty(StatusMessage))
-            {
-                StatusMessage = $"{pullMessage} {StatusMessage}";
-            }
-            else
-            {
-                StatusMessage = pullMessage;
-            }
-
-            LastActionFailed = !result.Succeeded;
+            // is picked up by the same full refresh the Refresh action runs; it must not replace the
+            // pull's outcome
+            await RefreshKeepingOutcomeAsync(pullMessage, !result.Succeeded, cheapFacts: false, token);
         }
         catch (InvalidOperationException ex)
         {
@@ -3795,6 +4037,377 @@ internal sealed class RepoCardViewModel : ViewModelBase
         }
     }
 
+    /// <summary>
+    ///     Refreshes the whole card after something that changed the repo has been done (a pull, a
+    ///     clean), then restores the operation's outcome as the card's status.
+    /// </summary>
+    /// <remarks>
+    ///     A change that was made cannot be undone, so its outcome also survives the refresh being
+    ///     cancelled (the card retired, or the caller's token signaled): the cancellation is absorbed here
+    ///     instead of reaching <see cref="RunOperationAsync"/>, which would replace the outcome with "The
+    ///     operation was canceled." The working tree is what such a change most directly affects, so it
+    ///     is still read (through the queue, ahead of background reads) - except for a retired card,
+    ///     which reads nothing any more. The refresh does not replace the outcome either: the only status
+    ///     text it can set is a failure to read the pin file, which is kept after the outcome.
+    /// </remarks>
+    /// <param name="outcome">The operation's outcome, shown as the card's status.</param>
+    /// <param name="failed">Whether the operation failed, which marks the card as a problem.</param>
+    /// <param name="cheapFacts">Whether the cheap facts (branch, pin, committed files) are also read when
+    ///     the full refresh was canceled.</param>
+    /// <param name="token">Cancels the package-source part of the refresh.</param>
+    /// <returns>A task that completes when the refresh has finished.</returns>
+    private async Task RefreshKeepingOutcomeAsync(string outcome, bool failed, bool cheapFacts, CancellationToken token)
+    {
+        StatusMessage = outcome;
+        LastActionFailed = failed;
+        try
+        {
+            await RefreshCoreAsync(token);
+        }
+        catch (OperationCanceledException)
+        {
+            if (!_isRetired)
+            {
+                await RefreshRepoStateAsync(
+                    RepoRefreshPriority.UserAction, cheapFacts, workingTree: true, cancellationToken: CancellationToken.None);
+            }
+        }
+
+        StatusMessage = StatusMessage != outcome && !string.IsNullOrEmpty(StatusMessage)
+            ? $"{outcome} {StatusMessage}"
+            : outcome;
+        LastActionFailed = failed;
+    }
+
+    /// <summary>
+    ///     Runs one git job of this card through the shared queue, so the card's jobs count against the
+    ///     same concurrency limit as every other repo read, and a job that still waits when the caller
+    ///     gives up is removed.
+    /// </summary>
+    /// <typeparam name="T">The job's result type.</typeparam>
+    /// <param name="kind">What the job is.</param>
+    /// <param name="priority">The job's priority.</param>
+    /// <param name="job">The job; runs on a worker thread, touches no view-model state, and gets a token
+    ///     signaled when the queue is shut down.</param>
+    /// <param name="cancellationToken">Gives up the job before it starts.</param>
+    /// <returns>The job's result.</returns>
+    /// <exception cref="OperationCanceledException">Thrown when the job was given up, the card was
+    ///     retired or the queue was shut down.</exception>
+    private async Task<T> RunJobThroughQueueAsync<T>(
+        RepoRefreshKind kind, RepoRefreshPriority priority, Func<CancellationToken, T> job, CancellationToken cancellationToken)
+    {
+        using var giveUp = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _retiredToken);
+        return await _refreshQueue.EnqueueAsync(new RepoRefreshKey(RepoPath, kind), priority, job, false, giveUp.Token);
+    }
+    /// <summary>
+    ///     Marks the card as failed with a message that the error badge shows whole; no message box.
+    /// </summary>
+    /// <param name="message">The failure, redacted here.</param>
+    private void FailQuietly(string message)
+    {
+        StatusMessage = SecretRedactor.Redact(message);
+        LastActionFailed = true;
+    }
+
+    /// <summary>
+    ///     Describes a git failure of one of the card's maintenance jobs (Clean, Pull all) for the card's
+    ///     error badge.
+    /// </summary>
+    /// <param name="what">What was being done, for example <c>Clean</c>.</param>
+    /// <param name="exception">The failure.</param>
+    /// <returns>The message, redacted.</returns>
+    private static string DescribeJobFailure(string what, Exception exception) => SecretRedactor.Redact(exception switch
+    {
+        GitCommandTimeoutException timeout =>
+            $"{what} did not finish within {DescribeDuration(timeout.Timeout)} and was stopped; the result is unknown.",
+        ArgumentException => $"{what} was refused: this folder is not the root of a Git repository.",
+        _ => $"{what} failed: {exception.Message}"
+    });
+
+    /// <summary>
+    ///     Asks what Clean would remove from this repo (a dry run that changes nothing), on a worker
+    ///     thread through the shared queue, while the card shows its busy badge.
+    /// </summary>
+    /// <remarks>
+    ///     A dry run git refuses or cannot finish marks the card as failed (error badge with the
+    ///     reason) and shows no dialog. A repo that has nothing to remove says so as its status.
+    /// </remarks>
+    /// <param name="cancellationToken">Signaled when the caller gives up.</param>
+    /// <returns>How the dry run ended, and what it found.</returns>
+    internal async Task<CleanPreviewResult> PreviewCleanAsync(CancellationToken cancellationToken = default)
+    {
+        if (IsBusy)
+        {
+            return new CleanPreviewResult(CleanPreviewKind.Busy, null);
+        }
+
+        var result = new CleanPreviewResult(CleanPreviewKind.NotRun, null);
+        try
+        {
+            await RunOperationAsync(
+                "Checking what Clean would remove...",
+                cancelable: true,
+                async token => result = await PreviewCleanCoreAsync(token),
+                cancellationToken,
+                NoFurtherStateCheck);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            ReportUnexpectedFailure(ex);
+            return new CleanPreviewResult(CleanPreviewKind.Failed, null);
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    ///     Performs the dry run for <see cref="PreviewCleanAsync"/>.
+    /// </summary>
+    /// <param name="token">Gives up the dry run while it waits in the queue.</param>
+    /// <returns>The result.</returns>
+    private async Task<CleanPreviewResult> PreviewCleanCoreAsync(CancellationToken token)
+    {
+        var git = CreateGitClient(_getSettings());
+        var repoPath = RepoPath;
+        try
+        {
+            var preview = await RunJobThroughQueueAsync(
+                RepoRefreshKind.CleanPreview,
+                RepoRefreshPriority.UserAction,
+                queueToken => git.PreviewClean(repoPath, queueToken),
+                token);
+            if (!preview.Succeeded)
+            {
+                FailQuietly($"Clean could not list what it would remove: {preview.StandardError.Trim()}");
+                return new CleanPreviewResult(CleanPreviewKind.Failed, null);
+            }
+
+            if (preview.Entries.Count == 0)
+            {
+                StatusMessage = "Nothing to clean.";
+            }
+
+            return new CleanPreviewResult(CleanPreviewKind.Ready, preview);
+        }
+        catch (Exception ex) when (ex is GitCommandTimeoutException or InvalidOperationException or ArgumentException)
+        {
+            if (_logger.IsEnabled(LogLevel.Error))
+            {
+                _logger.LogError(ex, "The Clean dry run of repo '{RepoName}' failed", RepoName);
+            }
+
+            FailQuietly(DescribeJobFailure("Checking what Clean would remove", ex));
+            return new CleanPreviewResult(CleanPreviewKind.Failed, null);
+        }
+    }
+
+    /// <summary>
+    ///     Removes this repo's untracked and git-ignored files (<c>git clean -f -d -x</c>) on a worker
+    ///     thread through the shared queue, then refreshes the whole card.
+    /// </summary>
+    /// <remarks>
+    ///     The caller has shown the user what would go and has their confirmation. A failure marks the
+    ///     card as failed (error badge with git's reason) and shows no dialog; success shows no badge.
+    ///     A clean that has run cannot be undone, so it is never interrupted once git has started it.
+    /// </remarks>
+    /// <param name="cancellationToken">Signaled when the caller gives up before git has started.</param>
+    /// <returns>A task that completes when the clean and the refresh have finished.</returns>
+    internal async Task CleanAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await RunOperationAsync("Cleaning...", cancelable: false, CleanCoreAsync, cancellationToken, NoFurtherStateCheck);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            ReportUnexpectedFailure(ex);
+        }
+    }
+
+    /// <summary>
+    ///     Performs the clean for <see cref="CleanAsync"/>.
+    /// </summary>
+    /// <param name="token">Gives up the clean while it waits in the queue; cancels the package-source
+    ///     part of the refresh that follows it.</param>
+    /// <returns>A task that completes when the clean and the refresh have finished.</returns>
+    private async Task CleanCoreAsync(CancellationToken token)
+    {
+        if (_logger.IsEnabled(LogLevel.Information))
+        {
+            _logger.LogInformation("Cleaning repo '{RepoName}' ('{RepoPath}')", RepoName, RepoPath);
+        }
+
+        var git = CreateGitClient(_getSettings());
+        var repoPath = RepoPath;
+        try
+        {
+            var result = await RunJobThroughQueueAsync(
+                RepoRefreshKind.Clean,
+                RepoRefreshPriority.UserAction,
+                queueToken => git.Clean(repoPath, queueToken),
+                token);
+            var outcome = result.Succeeded
+                ? "Cleaned."
+                : $"Clean failed: {FirstNonBlank(result.StandardError, result.StandardOutput, $"git reported an error (exit code {result.ExitCode}).")}";
+
+            // Even a clean that stopped part-way (a file another process holds open) has removed
+            // things, so the card is read again either way
+            await RefreshKeepingOutcomeAsync(outcome, !result.Succeeded, cheapFacts: true, token);
+        }
+        catch (Exception ex) when (ex is GitCommandTimeoutException or InvalidOperationException or ArgumentException)
+        {
+            if (_logger.IsEnabled(LogLevel.Error))
+            {
+                _logger.LogError(ex, "Cleaning repo '{RepoName}' failed", RepoName);
+            }
+
+            if (ex is GitCommandTimeoutException && !_isRetired)
+            {
+                await RefreshRepoStateAsync(
+                    RepoRefreshPriority.UserAction, cheapFacts: true, workingTree: true, cancellationToken: CancellationToken.None);
+            }
+
+            FailQuietly(DescribeJobFailure("Clean", ex));
+        }
+    }
+
+    /// <summary>
+    ///     Picks the first text that is not blank, trimmed and redacted.
+    /// </summary>
+    /// <param name="candidates">The texts, in order of preference.</param>
+    /// <returns>The first non-blank text; the last candidate when all are blank.</returns>
+    private static string FirstNonBlank(params string[] candidates)
+    {
+        var first = candidates[..^1].FirstOrDefault(candidate => !string.IsNullOrWhiteSpace(candidate));
+        return first is null ? candidates[^1] : SecretRedactor.Redact(first).Trim();
+    }
+    /// <summary>
+    ///     Fast-forwards this repo's current branch to its upstream when that is safe (a group's "Pull
+    ///     all"), on a worker thread through the shared queue, while the card shows its busy badge.
+    /// </summary>
+    /// <remarks>
+    ///     A repo that is skipped (uncommitted changes, no upstream, detached <c>HEAD</c>, not a
+    ///     fast-forward) shows the skipped badge with the reason and is not marked as failed; a git
+    ///     failure shows the error badge with git's message. Never throws: a failure is the card's own.
+    ///     A pull that git has started is not interrupted by cancel; one that still waits in the queue
+    ///     is given up.
+    /// </remarks>
+    /// <param name="cancellationToken">Signaled when the caller gives up before git has started.</param>
+    /// <returns>How it ended.</returns>
+    internal async Task<PullAllCardResult> PullFastForwardOnlyAsync(CancellationToken cancellationToken = default)
+    {
+        if (IsBusy)
+        {
+            const string BusyReason = "Busy with another operation.";
+            MarkSkipped(BusyReason);
+            return new PullAllCardResult(PullAllCardKind.Skipped, BusyReason);
+        }
+
+        PullAllCardResult? result = null;
+        try
+        {
+            await RunOperationAsync(
+                "Pulling...",
+                cancelable: true,
+                async token => result = await PullFastForwardOnlyCoreAsync(token),
+                cancellationToken,
+                NoFurtherStateCheck);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            ReportUnexpectedFailure(ex);
+            return new PullAllCardResult(PullAllCardKind.Failed, SecretRedactor.SafeMessage(ex));
+        }
+
+        if (result is not null)
+        {
+            return result;
+        }
+
+        // The operation did not run: it was canceled before it started, or the card said why not
+        // (a missing folder, a card that was removed)
+        return StatusMessage == OperationCanceledMessage
+            ? new PullAllCardResult(PullAllCardKind.Canceled, "Canceled.")
+            : MarkSkippedAndDescribe(StatusMessage ?? "Not pulled.");
+    }
+
+    /// <summary>
+    ///     Marks the card as failed and describes it as a result.
+    /// </summary>
+    /// <param name="message">What failed.</param>
+    /// <returns>The failed result.</returns>
+    private PullAllCardResult FailPull(string message)
+    {
+        FailQuietly(message);
+        return new PullAllCardResult(PullAllCardKind.Failed, SecretRedactor.Redact(message));
+    }
+
+    /// <summary>
+    ///     Marks the card as skipped and describes it as a result.
+    /// </summary>
+    /// <param name="reason">Why.</param>
+    /// <returns>The skipped result.</returns>
+    private PullAllCardResult MarkSkippedAndDescribe(string reason)
+    {
+        MarkSkipped(reason);
+        return new PullAllCardResult(PullAllCardKind.Skipped, reason);
+    }
+
+    /// <summary>
+    ///     Performs the pull for <see cref="PullFastForwardOnlyAsync"/>.
+    /// </summary>
+    /// <param name="token">Gives up the pull while it waits in the queue; cancels the package-source
+    ///     part of the refresh that follows a pull.</param>
+    /// <returns>How it ended.</returns>
+    private async Task<PullAllCardResult> PullFastForwardOnlyCoreAsync(CancellationToken token)
+    {
+        if (_logger.IsEnabled(LogLevel.Information))
+        {
+            _logger.LogInformation("Pulling repo '{RepoName}' ('{RepoPath}') fast-forward only", RepoName, RepoPath);
+        }
+
+        var git = CreateGitClient(_getSettings());
+        var repoPath = RepoPath;
+        GitPullOutcome outcome;
+        try
+        {
+            outcome = await RunJobThroughQueueAsync(
+                RepoRefreshKind.PullFastForward,
+                RepoRefreshPriority.Visible,
+                queueToken => git.PullFastForwardOnly(repoPath, queueToken),
+                token);
+        }
+        catch (OperationCanceledException)
+        {
+            StatusMessage = "Pull canceled.";
+            return new PullAllCardResult(PullAllCardKind.Canceled, "Canceled.");
+        }
+        catch (Exception ex) when (ex is GitCommandTimeoutException or InvalidOperationException or ArgumentException)
+        {
+            if (_logger.IsEnabled(LogLevel.Error))
+            {
+                _logger.LogError(ex, "Pulling repo '{RepoName}' failed", RepoName);
+            }
+
+            return FailPull(DescribeJobFailure("Pull", ex));
+        }
+
+        switch (outcome.Kind)
+        {
+            case GitPullOutcomeKind.Pulled:
+                // What the pull changed (the pin, the branch, the committed agent files, the working
+                // tree) is picked up by the same full refresh the Refresh action runs
+                await RefreshKeepingOutcomeAsync(outcome.Message, failed: false, cheapFacts: false, token);
+                return new PullAllCardResult(PullAllCardKind.Pulled, outcome.Message);
+            case GitPullOutcomeKind.UpToDate:
+                StatusMessage = outcome.Message;
+                return new PullAllCardResult(PullAllCardKind.UpToDate, outcome.Message);
+            case GitPullOutcomeKind.Failed:
+                return FailPull($"Pull failed: {SecretRedactor.Redact(outcome.Message)}");
+            default:
+                return MarkSkippedAndDescribe(outcome.Message);
+        }
+    }
     /// <summary>
     ///     Creates the view model of the "Switch branch" dialog for this repo: it lists the branches
     ///     git already knows, read through this card's git client and background work runner.
@@ -5792,6 +6405,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
         // A new operation starts from a clean slate: the previous failure (if any) no longer
         // describes the card once the user tries again
         LastActionFailed = false;
+        SkipReason = null;
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         _operationCancellation = cancellation;
         BusyMessage = busyMessage;
@@ -5816,7 +6430,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
         }
         catch (OperationCanceledException)
         {
-            StatusMessage = "The operation was canceled.";
+            StatusMessage = OperationCanceledMessage;
         }
         finally
         {
@@ -5826,6 +6440,11 @@ internal sealed class RepoCardViewModel : ViewModelBase
             BusyMessage = null;
         }
     }
+
+    /// <summary>
+    ///     The status a card shows when the user canceled the operation that was running.
+    /// </summary>
+    private const string OperationCanceledMessage = "The operation was canceled.";
 
     /// <summary>
     ///     Decides, once the card's repo state is current, whether an action can still run.

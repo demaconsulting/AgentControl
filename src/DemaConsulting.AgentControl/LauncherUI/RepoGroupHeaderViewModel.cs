@@ -128,6 +128,7 @@ internal sealed class RepoGroupHeaderViewModel : ViewModelBase
         AddRepoCommand = new RelayCommand(() => AddRepoRequested?.Invoke(this, EventArgs.Empty));
         NewSubgroupCommand = new RelayCommand(() => NewSubgroupRequested?.Invoke(this, EventArgs.Empty));
         RemoveGroupCommand = new RelayCommand(() => RemoveGroupRequested?.Invoke(this, EventArgs.Empty));
+        PullAllCommand = new RelayCommand(() => PullAllRequested?.Invoke(this, EventArgs.Empty), () => _count > 0);
         RemoveGroupWithContentsCommand = new RelayCommand(
             () => RemoveGroupWithContentsRequested?.Invoke(this, EventArgs.Empty), () => _hasContents);
         MoveUpCommand = new RelayCommand(
@@ -178,6 +179,7 @@ internal sealed class RepoGroupHeaderViewModel : ViewModelBase
             {
                 OnPropertyChanged(nameof(AccessibleName));
                 OnPropertyChanged(nameof(CountTooltip));
+                PullAllCommand.RaiseCanExecuteChanged();
             }
         }
     }
@@ -363,6 +365,12 @@ internal sealed class RepoGroupHeaderViewModel : ViewModelBase
     public RelayCommand RenameCommand { get; }
 
     /// <summary>
+    ///     Gets the command that asks to pull every repo of the group, the groups inside it included
+    ///     (and of every selected group when this one is one of several); it raises
+    ///     <see cref="PullAllRequested"/>. Available while the group has a repo.
+    /// </summary>
+    public RelayCommand PullAllCommand { get; }
+    /// <summary>
     ///     Gets the command that asks to remove the group, leaving its repos ungrouped; it raises
     ///     <see cref="RemoveGroupRequested"/>. Offered for the user's own groups only.
     /// </summary>
@@ -443,6 +451,11 @@ internal sealed class RepoGroupHeaderViewModel : ViewModelBase
     /// </summary>
     public event EventHandler? RenameRequested;
 
+    /// <summary>
+    ///     Raised when the user asks to pull all the repos of the group; the
+    ///     <see cref="MainWindowViewModel"/> pulls them.
+    /// </summary>
+    public event EventHandler? PullAllRequested;
     /// <summary>
     ///     Raised when the user asks to remove the group; the window confirms first.
     /// </summary>
@@ -624,6 +637,7 @@ internal sealed class RepoGroupHeaderViewModel : ViewModelBase
                 OnPropertyChanged(nameof(IsSelected));
                 OnPropertyChanged(nameof(MoveIntoMenuText));
                 OnPropertyChanged(nameof(MoveIntoMenuTooltip));
+                OnPropertyChanged(nameof(PullAllMenuText));
             }
         }
     }
@@ -647,6 +661,20 @@ internal sealed class RepoGroupHeaderViewModel : ViewModelBase
     public string MoveIntoMenuTooltip => _selectionSize > 1
         ? $"Put the {_selectionSize} selected groups inside another group, a new group or back at the top level, without dragging; a group selected inside another selected group moves with it"
         : "Put this group inside another group, a new group or back at the top level, without dragging";
+
+    /// <summary>
+    ///     Gets the text of the "Pull all" menu item: it says how many groups it pulls when this group is
+    ///     one of several selected, because the item then acts on all of them.
+    /// </summary>
+    public string PullAllMenuText => _selectionSize > 1 ? $"Pull all in {_selectionSize} selected groups" : "Pull all";
+
+    /// <summary>
+    ///     Gets the tooltip of the "Pull all" menu item: what it does and what it leaves alone.
+    /// </summary>
+    public static string PullAllTooltip =>
+        "Pull the current branch of every repo in the group and the groups inside it, fast-forward only. A repo with " +
+        "uncommitted changes, no upstream branch, a detached HEAD or a branch that is not a fast-forward is skipped, " +
+        "with the reason shown on its card.";
 
     /// <summary>
     ///     Records how many groups are selected together with this one.

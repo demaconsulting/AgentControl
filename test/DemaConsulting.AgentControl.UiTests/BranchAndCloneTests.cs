@@ -82,11 +82,10 @@ public sealed class BranchAndCloneTests
         // Act: choose Switch branch... and the branch that only the remote has
         ChooseBranch(context, mainWindow, "from-remote");
 
-        // Assert: the branch chip, the repository and the files are on the new branch, and the card says so
+        // Assert: the branch chip, the repository and the files are on the new branch
         Assert.True(GitSourceTests.WaitForText(mainWindow, "CurrentBranchText", "from-remote"));
         Assert.Equal("from-remote", fixture.Git(repo, "branch", "--show-current").Trim());
         Assert.Equal("remote notes\n", File.ReadAllText(notes));
-        Assert.True(GitSourceTests.WaitForText(mainWindow, "RepoStatusMessageText", "Switched to branch 'from-remote'."));
 
         // Arrange: uncommitted work that main's version of the file would overwrite
         File.WriteAllText(notes, "my uncommitted work\n");

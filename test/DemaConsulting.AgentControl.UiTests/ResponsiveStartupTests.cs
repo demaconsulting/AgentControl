@@ -43,7 +43,7 @@ public sealed class ResponsiveStartupTests
     private static readonly string[] OtherRepos = ["second", "third"];
 
     /// <summary>
-    ///     While git has not answered, the three cards are already shown, each with "refreshing..."
+    ///     While git has not answered, the three cards are already shown, each with a busy badge
     ///     and a "..." branch, and the progress strip reads "Refreshing repositories 0 of 3..." with no
     ///     Cancel button; once git answers, the strip and the indicators go and each card shows its
     ///     branch.
@@ -93,7 +93,7 @@ public sealed class ResponsiveStartupTests
 
             // Assert: every card says it is being read, and shows its branch as "..." until it is known
             Assert.True(Retry.WhileFalse(
-                () => CardRefreshWait.FindAllShown(mainWindow, "RepoRefreshingText").Count == 3,
+                () => CardRefreshWait.FindAllShown(mainWindow, "BusyBadge").Count == 3,
                 TimeSpan.FromSeconds(10),
                 TimeSpan.FromMilliseconds(200)).Result);
             var branches = CardRefreshWait.FindAllShown(mainWindow, "CurrentBranchText");
