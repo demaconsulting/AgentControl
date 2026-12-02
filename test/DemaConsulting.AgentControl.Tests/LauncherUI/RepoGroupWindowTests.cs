@@ -500,21 +500,22 @@ public sealed class RepoGroupWindowTests : IDisposable
             var menu = OpenMenu(menuButton);
             var items = menu.Items.OfType<Control>().ToList();
 
-            // Assert: Add repository..., New subgroup..., separator, Move up, Move down, Move into group,
+            // Assert: Add repository..., New subgroup..., Pull all, separator, Move up, Move down, Move into group,
             // Sort by name, Group color..., separator, Rename group..., Delete group (keep contents),
             // Delete group and its contents
-            Assert.Equal(12, items.Count);
+            Assert.Equal(13, items.Count);
             var add = Assert.IsType<MenuItem>(items[0]);
             Assert.Equal("GroupAddRepoMenuItem", AutomationProperties.GetAutomationId(add));
             Assert.Equal("Add repository...", add.Header);
             var subgroup = Assert.IsType<MenuItem>(items[1]);
             Assert.Equal("GroupNewSubgroupMenuItem", AutomationProperties.GetAutomationId(subgroup));
             Assert.Equal("New subgroup...", subgroup.Header);
-            Assert.IsType<Separator>(items[2]);
-            Assert.IsType<Separator>(items[8]);
+            Assert.IsType<Separator>(items[3]);
+            Assert.IsType<Separator>(items[9]);
             Assert.Equal(
                 [
-                    "GroupAddRepoMenuItem", "GroupNewSubgroupMenuItem", "MoveGroupUpMenuItem", "MoveGroupDownMenuItem",
+                    "GroupAddRepoMenuItem", "GroupNewSubgroupMenuItem", "GroupPullAllMenuItem", "MoveGroupUpMenuItem",
+                    "MoveGroupDownMenuItem",
                     "GroupMoveIntoMenuItem", "GroupSortByNameMenuItem", "GroupColorMenuItem", "RenameGroupMenuItem",
                     "RemoveGroupMenuItem", "RemoveGroupWithContentsMenuItem"
                 ],

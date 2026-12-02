@@ -297,8 +297,8 @@ public sealed class MainWindowTests : IDisposable
     });
 
     /// <summary>
-    ///     Test that the card menu's Repository group lists "Switch branch..." right after Git Pull and
-    ///     before Refresh.
+    ///     Test that the card menu's Repository group lists "Switch branch..." right after Git Pull, then
+    ///     Clean..., and Refresh.
     /// </summary>
     [Fact]
     public void MainWindow_CardMenu_SwitchBranchItemInRepositoryGroupAfterPull() => HeadlessTestApp.Run(() =>
@@ -321,7 +321,8 @@ public sealed class MainWindowTests : IDisposable
                 var named = menu.Items.OfType<MenuItem>().Where(item => item.Name is not null).ToList();
 
                 // Assert: the order, the text and a tooltip
-                Assert.Equal(["PullButton", "SwitchBranchMenuItem", "RefreshMenuItem"], named.Take(3).Select(item => item.Name));
+                Assert.Equal(
+                    ["PullButton", "SwitchBranchMenuItem", "CleanMenuItem", "RefreshMenuItem"], named.Take(4).Select(item => item.Name));
                 var item = named[1];
                 Assert.Equal("Switch branch...", item.Header);
                 Assert.False(string.IsNullOrWhiteSpace(ToolTip.GetTip(item)?.ToString()));

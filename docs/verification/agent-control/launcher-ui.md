@@ -1216,13 +1216,14 @@ name. The requirements are split by behavior; each is covered by the tests that 
   `GroupNameWindow_ValidatesWhileTyping_AndAccepts` and `MainWindow_NewGroupPrompt_Canceled_ChangesNothing`.
 - `AgentControl-LauncherUI-SwitchBranch` (switching a repo to another branch from the card's menu):
   `MainWindow_CardMenu_SwitchBranchItemInRepositoryGroupAfterPull` (the menu's Repository group lists **Switch
-  branch...** right after Git Pull and before Refresh, with its text, tooltip and `SwitchBranchMenuItem` automation
-  identifier) and `MainWindow_SwitchBranchMenuItem_OpensDialogAndSwitchesToChosenBranch` (a real clone of a repository
-  with a `main` and a `feature` branch: choosing the item opens the dialog owned by the main window, it lists the
-  branches git knows, choosing the remote branch and Switch closes it, the repo is on `feature` with its files, and the
-  card says `Switched to branch 'feature'.`). What the switch does to the card - the pin following the branch, a refusal
-  shown in git's words, a switch that git did not finish in time (the card reads the branch and working tree again and
-  says that the result is unknown), git off the UI thread - is verified by the `RepoCardViewModel` unit tests
+  branch...** right after Git Pull, followed by **Clean...** and Refresh, with its text, tooltip and
+  `SwitchBranchMenuItem` automation identifier) and
+  `MainWindow_SwitchBranchMenuItem_OpensDialogAndSwitchesToChosenBranch` (a real clone of a repository with a `main` and
+  a `feature` branch: choosing the item opens the dialog owned by the main window, it lists the branches git knows,
+  choosing the remote branch and Switch closes it, the repo is on `feature` with its files, and the card says
+  `Switched to branch 'feature'.`). What the switch does to the card - the pin following the branch, a refusal shown in
+  git's words, a switch that git did not finish in time (the card reads the branch and working tree again and says that
+  the result is unknown), git off the UI thread - is verified by the `RepoCardViewModel` unit tests
   (`RepoCardSwitchBranchTests.cs`), whose requirements are its children.
 - `AgentControl-LauncherUI-SwitchBranchDialog` (the dialog that chooses the branch):
   `SwitchBranchWindow_Opened_ListsBranchesAndFocusesFilterBox`,
