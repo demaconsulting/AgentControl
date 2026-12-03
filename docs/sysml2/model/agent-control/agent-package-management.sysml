@@ -10,7 +10,6 @@ package AgentControl_AgentPackageManagementSubsystem {
     public import AgentControl_GitSourceProvider::*;
     public import AgentControl_GitRepositoryAddress::*;
     public import AgentControl_GitTagPattern::*;
-    private import OtsDependencies::*;
     private import SoftwareItemMetadata::*;
 
     part def AgentPackageManagementSubsystem {
@@ -34,7 +33,6 @@ package AgentControl_AgentPackageManagementSubsystem {
         part gitSourceProvider : GitSourceProvider;
         part gitRepositoryAddress : GitRepositoryAddress;
         part gitTagPattern : GitTagPattern;
-        part nuGetCaching : NuGetCaching;
 
         // Relationships of the Git repository source (the other edges are in the design's architecture diagram):
         // the registry creates the provider; the provider uses the address, the tag pattern and the content identity

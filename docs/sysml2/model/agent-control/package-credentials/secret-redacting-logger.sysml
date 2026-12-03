@@ -12,4 +12,7 @@ package AgentControl_SecretRedactingLogger {
             requirementFiles = ("docs/reqstream/agent-control/package-credentials/secret-redacting-logger.yaml");
         }
     }
+
+    // Registers the secrets of NuGet.Caching credentials for redaction
+    dependency SecretRedactingLogger to OtsDependencies::NuGetCaching;
 }

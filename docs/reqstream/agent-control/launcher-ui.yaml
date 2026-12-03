@@ -40,6 +40,7 @@ sections:
         children:
           - AgentControl-MainWindowViewModel-PopulateRecentRepos
           - AgentControl-RepoCardViewModel-DisplayInfo
+          - AgentControl-OTS-Avalonia-RenderUi
         tests:
           - MainWindowViewModel_Constructor_SettingsHaveRecentRepos_PopulatesRepoCards
 

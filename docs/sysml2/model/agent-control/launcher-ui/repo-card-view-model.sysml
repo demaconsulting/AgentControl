@@ -16,4 +16,7 @@ package AgentControl_RepoCardViewModel {
 
     // Every lazy read of the card's state (cheap facts, working tree) goes through the shared queue, two at a time across all cards; an action promotes the card's pending reads and awaits them
     dependency RepoCardViewModel to RepoRefreshQueue;
+
+    // Holds the decoded repo picture as an Avalonia bitmap
+    dependency RepoCardViewModel to OtsDependencies::Avalonia;
 }

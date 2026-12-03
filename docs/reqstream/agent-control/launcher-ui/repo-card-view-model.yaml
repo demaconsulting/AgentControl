@@ -982,6 +982,8 @@ sections:
           A repository that ships its own icon or logo is recognizable at a glance; because the
           repository may be untrusted, which pictures are acceptable is decided by the
           RepoImageLocator unit and this unit shows only what that unit returns.
+        children:
+          - AgentControl-OTS-Avalonia-RenderUi
         tests:
           - RepoCardViewModel_RepoImage_IconPresent_LoadsOnceUntilFileChanges
 

@@ -46,6 +46,11 @@ package AgentControl {
         part startup : StartupSubsystem;
         part utilities : UtilitiesSubsystem;
 
+        // Runtime OTS shipped with the application
+        part avalonia : Avalonia;
+        part serilog : Serilog;
+        part nuGetCaching : NuGetCaching;
+
         // Git repository source: the provider runs hardened git through the remote client; the editor validates the
         // address and the tag pattern; the content identity (of the agent files) the provider reports flows through the extractor to the
         // pin the card writes

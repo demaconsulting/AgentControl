@@ -3,10 +3,8 @@
 #
 # Requirements for the FlaUI Windows UI Automation testing library functionality.
 #
-# Per user decision, FlaUI receives OTS requirements only (no SysML2 part), matching the
-# asymmetric requirements-only precedent already established for other test/build tools in
-# this repo (e.g. xUnit, Pandoc) that have OTS requirements without a corresponding
-# docs/sysml2/model entry.
+# FlaUI is an OTS tool (test-only, never shipped): a part of the Toolchain in
+# docs/sysml2/model/tools.sysml, not of the system.
 
 sections:
   - title: OTS Software Requirements

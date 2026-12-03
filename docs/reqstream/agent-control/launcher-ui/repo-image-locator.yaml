@@ -274,6 +274,8 @@ sections:
         justification: |
           The picture is shown in a small tile; decoding it at its own size would waste memory and
           time for nothing.
+        children:
+          - AgentControl-OTS-Avalonia-RenderUi
         tests:
           - RepoImageLocator_Decode_ValidLargePng_IsScaledDownToTileWidth
 

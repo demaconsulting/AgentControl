@@ -16,6 +16,8 @@ sections:
           never leaving the dialog.
         justification: |
           A keyboard user must not lose the focus into the window behind a dialog.
+        children:
+          - AgentControl-OTS-Avalonia-RenderUi
         tests:
           - DialogBehavior_Apply_TabFromLastControl_WrapsToFirst
           - DialogBehavior_Apply_ShiftTabFromFirstControl_WrapsToLast

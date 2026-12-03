@@ -1,13 +1,7 @@
 package OtsDependencies {
     private import SoftwareItemMetadata::*;
 
-    doc
-    /*
-     * Off-the-shelf (OTS) software parts for third-party libraries that ship as part of the
-     * AgentControl application itself (as opposed to build/CI/quality tooling, which is
-     * documented as OTS requirements only, without a SysML2 part - see
-     * docs/reqstream/ots/flaui.yaml and docs/reqstream/ots/wixtoolset.yaml).
-     */
+    doc /* Off-the-shelf (OTS) runtime dependencies shipped with AgentControl; the OTS tools that build, test, and document it are in tools.sysml. */
 
     part def Avalonia {
         doc /* Cross-platform UI framework rendering AgentControl's windows and controls. */

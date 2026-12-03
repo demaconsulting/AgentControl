@@ -33,6 +33,8 @@ sections:
           Per architecture.md, troubleshooting a flaky process launch by message box alone
           proved insufficient in practice; a diagnostic log file provides the detail (exit
           codes, stderr, timing) needed to root-cause such issues after the fact.
+        children:
+          - AgentControl-OTS-Serilog-WriteLogFile
         tests:
           # Direct evidence: a log entry written through the fixture-initialized pipeline is
           # found, verbatim, in the documented "logs" subfolder location.

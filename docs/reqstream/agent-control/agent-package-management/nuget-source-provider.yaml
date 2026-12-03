@@ -21,6 +21,9 @@ sections:
         justification: |
           Users pick versions from what the feed actually holds, and a version must always be
           traceable to the source that offered it.
+        children:
+          - AgentControl-OTS-NuGetCaching-FolderListing
+          - AgentControl-OTS-NuGetCaching-ServerListing
         tests:
           - NuGetSourceProvider_ListVersions_FolderFeedWithVersions_ReturnsAllVersionsStampedWithAlias
 
@@ -81,6 +84,9 @@ sections:
         justification: |
           The shared extraction sequence reads every package through one reader contract, and a
           cache private to the source keeps the unpacked content under AgentControl's control.
+        children:
+          - AgentControl-OTS-NuGetCaching-ListAndCache
+          - AgentControl-OTS-NuGetCaching-CacheLocation
         tests:
           - NuGetSourceProvider_Acquire_ExistingPackage_ReturnsReaderOverContentFolder
           - NuGetSourceProvider_Acquire_ThenExtract_WritesManagedFoldersToRepoOnly
@@ -280,6 +286,8 @@ sections:
         justification: |
           The downloaded content must come only from this source, like the content of a folder
           source, and be available to the shared extraction sequence.
+        children:
+          - AgentControl-OTS-NuGetCaching-ServerDownload
         tests:
           - NuGetSourceProvider_Acquire_AnonymousServer_DownloadsPackageAndExposesContent
 
@@ -293,6 +301,9 @@ sections:
         justification: |
           People who already keep credentials for a feed in their NuGet configuration expect them
           to be used silently, and a dialog should be the last resort.
+        children:
+          - AgentControl-OTS-NuGetCaching-ServerAccess
+          - AgentControl-OTS-NuGetCaching-ServerConfiguredCredentials
         tests:
           - NuGetSourceProvider_ListVersions_NuGetConfigHasCredentialsForTheFeed_SignsInWithoutPrompting
           - NuGetSourceProvider_ListVersions_ServerNeedsSignIn_PromptsOnceAndRemembersCredentialForTheSession
@@ -331,6 +342,8 @@ sections:
           when the library runs it is the library's behavior and is not part of this requirement;
           AgentControl supplies only the credentials of the user's NuGet configuration, of the
           session store and of its own prompt.
+        children:
+          - AgentControl-OTS-NuGetCaching-NonInteractive
         tests:
           - NuGetSourceProvider_ListVersions_ServerNeedsSignInAndNoPrompt_ThrowsAuthenticationFailedWithoutAsking
 
@@ -398,6 +411,9 @@ sections:
         justification: |
           The user must be told what to do - sign in, correct the address, try again; the messages
           end up in dialogs and logs, so they carry no secret.
+        children:
+          - AgentControl-OTS-NuGetCaching-UnauthorizedReported
+          - AgentControl-OTS-NuGetCaching-ForbiddenReported
         tests:
           - NuGetSourceProvider_ListVersions_WrongCredentials_ThrowsAuthenticationFailedAfterOnePrompt
           - NuGetSourceProvider_ListVersions_UserCancelsSignIn_ThrowsSignInCanceledAfterOnePrompt
@@ -451,6 +467,8 @@ sections:
           is not tried again.
         justification: |
           A credential that has been shown not to work must not be offered again and again.
+        children:
+          - AgentControl-OTS-NuGetCaching-RejectedCredentialNotRetried
         tests:
           - NuGetSourceProvider_ListVersions_SessionCredentialRejected_ForgetsItAndPromptsAgain
 
@@ -460,6 +478,8 @@ sections:
           two minutes and report it as a timed-out failure.
         justification: |
           An abandoned sign-in dialog must not hold an operation forever.
+        children:
+          - AgentControl-OTS-NuGetCaching-AuthenticationTimeout
         tests:
           - NuGetSourceProvider_ListVersions_SignInTakesTooLong_ThrowsTimedOut
 
@@ -505,6 +525,10 @@ sections:
         justification: |
           The requirement is a promise about every package the source supplies, and a folder
           source is as open to tampering as a server.
+        children:
+          - AgentControl-OTS-NuGetCaching-SignatureVerification
+          - AgentControl-OTS-NuGetCaching-UnsignedRejected
+          - AgentControl-OTS-NuGetCaching-InvalidSignatureRejected
         tests:
           - NuGetSourceProvider_Acquire_RequireSignedAndPackageUnsigned_IsRejectedAndNothingIsInstalled
           - NuGetSourceProvider_Acquire_ServerRequiresSignaturesAndPackageUnsigned_IsRejectedAsASignatureFailure
@@ -516,6 +540,9 @@ sections:
         justification: |
           If a package already in the private cache escaped the check, turning the requirement on
           later would leave unchecked packages in use.
+        children:
+          - AgentControl-OTS-NuGetCaching-CachedUnsignedRejected
+          - AgentControl-OTS-NuGetCaching-CachedSignerRechecked
         tests:
           - NuGetSourceProvider_Acquire_RequirementEnabledAfterPackageWasCached_RejectsTheCachedPackage
 
@@ -545,6 +572,9 @@ sections:
         justification: |
           Without a pin any validly signed package from an unrelated publisher is accepted, which
           does not answer the question an organization cares about - who published this.
+        children:
+          - AgentControl-OTS-NuGetCaching-UntrustedSignerRejected
+          - AgentControl-OTS-NuGetCaching-TrustedSignerAccepted
         tests:
           - NuGetSourceProvider_Acquire_SignedPackageAndMatchingAuthorPinned_SignatureIsAccepted
           - NuGetSourceProvider_Acquire_SignedPackageAndOtherSignerPinned_IsRejectedAndNotInstalled
@@ -604,6 +634,9 @@ sections:
           own projects; if it were honored here, anyone able to edit it could widen the set of
           publishers an agent package may come from, and a list that happened to exclude the
           pinned publisher would silently break the source.
+        children:
+          - AgentControl-OTS-NuGetCaching-OtherConfigurationCannotWidenTrust
+          - AgentControl-OTS-NuGetCaching-OtherConfigurationCannotNarrowTrust
         tests:
           - NuGetSourceProvider_Acquire_UsersConfigurationTrustsTheAuthorButOtherSignerPinned_IsStillRejected
           - NuGetSourceProvider_Acquire_UsersConfigurationTrustsOnlyAnotherSignerAndNoneIsPinned_SignatureIsAccepted
@@ -618,6 +651,8 @@ sections:
           The user must be able to tell a security refusal from a network problem and know what to
           check - whether the package is unsigned, signed by someone else or damaged - without the
           message revealing a credential.
+        children:
+          - AgentControl-OTS-NuGetCaching-SignatureFailureIdentified
         tests:
           - NuGetSourceProvider_Acquire_RequireSignedAndPackageUnsigned_IsRejectedAndNothingIsInstalled
           - NuGetSourceProvider_Acquire_ServerRequiresSignaturesAndPackageUnsigned_IsRejectedAsASignatureFailure

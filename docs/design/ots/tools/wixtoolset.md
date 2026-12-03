@@ -8,9 +8,8 @@ item.
 The WiX Toolset (`wix`, `WixToolset.Heat`, `WixToolset.UI.wixext`) packages
 `DemaConsulting.AgentControl`'s published output into `DemaConsulting.AgentControl.Msi`, the
 Windows installer distributed for v1 (per architecture.md's Technology Stack and Scope)
-(`AgentControl-OTS-WixToolset-BuildInstaller`). Per the project's established convention, WiX
-Toolset receives OTS requirements only (no SysML2 part), matching the asymmetric
-requirements-only precedent already established for other tools in this repo.
+(`AgentControl-OTS-WixToolset-BuildInstaller`). The WiX Toolset never ships: it is an OTS tool, a
+part of the `Toolchain` in `docs/sysml2/model/tools.sysml`, not of the system.
 
 > **Test-evidence disclosure**: the `package-msi` job in `build.yaml` builds the MSI on every
 > pipeline run and then runs FileAssert's `WixToolset_BuildMsiPackage` check, which asserts

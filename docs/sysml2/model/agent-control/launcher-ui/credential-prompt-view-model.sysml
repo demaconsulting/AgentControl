@@ -12,4 +12,7 @@ package AgentControl_CredentialPromptViewModel {
             requirementFiles = ("docs/reqstream/agent-control/launcher-ui/credential-prompt-view-model.yaml");
         }
     }
+
+    // Answers a NuGet.Caching credential prompt request with a NuGet credential
+    dependency CredentialPromptViewModel to OtsDependencies::NuGetCaching;
 }

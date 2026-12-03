@@ -646,11 +646,10 @@ override for hermetic testing).
   executable for a repo's status, pull and branch, and `GitRemoteClient` uses it - hardened, from a neutral folder -
   to list, fetch and read the packages of a Git repository source, whose sign-in is the user's own credential helper
   and ssh keys; it must be at least the minimum supported Git version (see *External Interfaces*).
-- **FlaUI** (`AgentControl-OTS-FlaUI-DriveUiTests`): drives the published application's UI
-  via Windows UI Automation for end-to-end test scenarios. See `docs/design/ots/flaui.md`.
-- **WiX Toolset** (`AgentControl-OTS-WixToolset-BuildInstaller`): packages the published
-  output into the Windows MSI installer distributed for v1. See
-  `docs/design/ots/wixtoolset.md`.
+
+The tools that build, test, package, and document the system (among them FlaUI for the UI tests and the WiX Toolset
+for the MSI installer) never ship; they are parts of the `Toolchain` in `docs/sysml2/model/tools.sysml` (see
+`docs/design/ots.md`).
 
 ## Risk Control Measures
 

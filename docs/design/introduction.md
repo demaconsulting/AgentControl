@@ -21,24 +21,17 @@ Local items:
 
 - **AgentControl**: system, subsystem, and unit design for all local components.
 
-OTS items:
+Runtime OTS items (shipped with the application):
 
 - **Avalonia**: integration and usage design.
-- **BuildMark**: integration and usage design.
-- **FileAssert**: integration and usage design.
-- **FlaUI**: integration and usage design.
 - **NuGetCaching**: integration and usage design.
-- **Pandoc**: integration and usage design.
-- **ReqStream**: integration and usage design.
-- **ReviewMark**: integration and usage design.
-- **SarifMark**: integration and usage design.
 - **Serilog**: integration and usage design.
-- **SonarMark**: integration and usage design.
-- **SysML2Tools**: integration and usage design.
-- **VersionMark**: integration and usage design.
-- **WeasyPrint**: integration and usage design.
-- **WiX Toolset**: integration and usage design.
-- **xUnit**: integration and usage design.
+
+OTS tools (build, test, packaging, and documentation tooling that never ships):
+
+- **BuildMark**, **CanvasNet**, **FileAssert**, **FlaUI**, **LintMark**, **Pandoc**, **ReqStream**, **ReviewMark**,
+  **SarifMark**, **SonarMark**, **SonarScanner**, **SysML2Tools**, **TextLint**, **VersionMark**, **WeasyPrint**,
+  **WiX Toolset**, **xUnit**, and **YamlLint**: integration and usage design.
 
 The following topics are out of scope:
 
@@ -49,10 +42,10 @@ The following topics are out of scope:
 
 The software structure is modeled in SysML2 under `docs/sysml2/` and rendered to the diagram below by SysML2Tools as
 part of the build pipeline. AI agents should query the SysML2 model directly (see the `sysml2tools-query` skill) rather
-than parsing this diagram or the prose elsewhere in this document. The model captures the shipped system's runtime
-composition only; the OTS items that ship inside the application (Avalonia, Serilog, and NuGetCaching) are modeled as
-OTS parts in `docs/sysml2/model/ots.sysml`, while the remaining OTS items in Scope above are build-time/pipeline
-tooling, documented separately (see `docs/design/ots.md`) without SysML2 parts. The system has eleven subsystems:
+than parsing this diagram or the prose elsewhere in this document. The runtime OTS items that ship inside the
+application (Avalonia, Serilog, and NuGetCaching) are parts of the system, defined in `docs/sysml2/model/ots.sysml`,
+and each unit that uses one declares a dependency on it; the OTS tools are parts of the separate `Toolchain` in
+`docs/sysml2/model/tools.sysml`, never of the system (see `docs/design/ots.md`). The system has eleven subsystems:
 `LauncherUI`, `AgentPackageManagement`, `PackageCredentials` (credentials for package servers), `RepoSync`,
 `RepoConfig`, `AgentToolLauncher`, `GitIntegration`, `Settings`, `Logging`, `Startup` and `Utilities`, plus the
 top-level `Program` unit. Of the units, `GitCredentialClient` (in `GitIntegration`) and `SignatureVerificationSupport`
@@ -159,11 +152,12 @@ Local software items have corresponding artifacts in parallel directory trees:
 - Source code: `src/{System}/.../{Item}.cs` (PascalCase for C#)
 - Tests: `test/{System}.Tests/.../{Item}Tests.cs` (PascalCase for C#)
 
-OTS items have integration/usage design documentation parallel to system folders:
+OTS items have integration/usage design documentation parallel to system folders; OTS tools use an extra `tools/`
+folder:
 
-- Requirements: `docs/reqstream/ots/{ots-name}.yaml`
-- Design: `docs/design/ots/{ots-name}.md`
-- Verification: `docs/verification/ots/{ots-name}.md`
+- Requirements: `docs/reqstream/ots/{ots-name}.yaml` (tools: `docs/reqstream/ots/tools/{tool-name}.yaml`)
+- Design: `docs/design/ots/{ots-name}.md` (tools: `docs/design/ots/tools/{tool-name}.md`)
+- Verification: `docs/verification/ots/{ots-name}.md` (tools: `docs/verification/ots/tools/{tool-name}.md`)
 
 Review-sets: defined in `.reviewmark.yaml`
 
