@@ -35,6 +35,7 @@ sections:
         children:
           - AgentControl-OTS-Avalonia-RenderUi
           - AgentControl-OTS-Serilog-WriteLogFile
+          - AgentControl-OTS-LoggingAbstractions-Logger
         tests:
           - Program_BuildAvaloniaApp_ReturnsConfiguredAppBuilder
 

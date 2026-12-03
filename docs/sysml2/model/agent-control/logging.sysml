@@ -24,4 +24,7 @@ package AgentControl_LoggingSubsystem {
 
     // Writes the rolling diagnostic log file through Serilog
     dependency LoggingSubsystem to OtsDependencies::Serilog;
+
+    // Logs through the Microsoft.Extensions.Logging contract
+    dependency LoggingSubsystem to OtsDependencies::LoggingAbstractions;
 }

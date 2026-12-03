@@ -24,6 +24,8 @@ Local items:
 Runtime OTS items (shipped with the application):
 
 - **Avalonia**: integration and usage design.
+- **Material.Icons.Avalonia**: integration and usage design.
+- **Microsoft.Extensions.Logging.Abstractions**: integration and usage design.
 - **NuGetCaching**: integration and usage design.
 - **Serilog**: integration and usage design.
 
@@ -43,29 +45,29 @@ The following topics are out of scope:
 The software structure is modeled in SysML2 under `docs/sysml2/` and rendered to the diagram below by SysML2Tools as
 part of the build pipeline. AI agents should query the SysML2 model directly (see the `sysml2tools-query` skill) rather
 than parsing this diagram or the prose elsewhere in this document. The runtime OTS items that ship inside the
-application (Avalonia, Serilog, and NuGetCaching) are parts of the system, defined in `docs/sysml2/model/ots.sysml`,
-and each unit that uses one declares a dependency on it; the OTS tools are parts of the separate `Toolchain` in
-`docs/sysml2/model/tools.sysml`, never of the system (see `docs/design/ots.md`). The system has eleven subsystems:
-`LauncherUI`, `AgentPackageManagement`, `PackageCredentials` (credentials for package servers), `RepoSync`,
-`RepoConfig`, `AgentToolLauncher`, `GitIntegration`, `Settings`, `Logging`, `Startup` and `Utilities`, plus the
-top-level `Program` unit. Of the units, `GitCredentialClient` (in `GitIntegration`) and `SignatureVerificationSupport`
-(in `AgentPackageManagement`) belong to the package-authenticity and saved-sign-in features, and
-`PackageContentIdentity` (in `AgentPackageManagement`) to the package-content-integrity feature. `GitSourceProvider`,
-`GitRepositoryAddress` and `GitTagPattern` (in `AgentPackageManagement`) and `GitRemoteClient` (in `GitIntegration`)
-belong to the Git repository source feature. `RepoGroupName` (in `Settings`) is the unit holding the rules for the names
-of the user's repo groups, `RepoGroupHierarchy` (in `Settings`) the unit holding the rules for how those groups nest
-(which group is inside which, the order within a level, which moves keep the tree a tree and how a stored tree is
-repaired), and `RepoImageLocator`, `RepoGroupHeaderViewModel`, `GroupNameViewModel` and `DialogBehavior` (in
-`LauncherUI`) belong to the repo-picture, repo-group and dialog features; `SwitchBranchViewModel` (in `LauncherUI`, with
-its `SwitchBranchWindow` view, a supporting type) is the view model of the dialog in which the user chooses the branch a
-repo card is switched to; `CloneRepositoryViewModel` (in `LauncherUI`, with its `CloneRepositoryWindow` view, a
-supporting type) is the view model of the dialog in which the user enters the address, folder and group of a repository
-to clone; `GlobalProgressViewModel` (in `LauncherUI`) backs the progress strip under the app bar that shows bulk work
-(adding repositories, cloning a repository, refreshing the cards at start-up and after Settings are saved);
-`RepoRefreshQueue` (in `LauncherUI`) is the one queue every lazy read of a repo's state goes through, two at a time;
-`SettingsWriter` (in `Settings`) writes the settings in the background, so the window never waits for the settings file;
-`BlockingCallGuard` (in `Utilities`) lets the tests refuse a git or disk call made on the UI thread;
-`BackgroundPackageSourceProvider` is a documented supporting type of the `PackageSourceRegistry` unit (in
+application (Avalonia, Material.Icons.Avalonia, Microsoft.Extensions.Logging.Abstractions, NuGetCaching, and Serilog)
+are parts of the system, defined in `docs/sysml2/model/ots.sysml`, and each unit that uses one declares a dependency on
+it; the OTS tools are parts of the separate `Toolchain` in `docs/sysml2/model/tools.sysml`, never of the system (see
+`docs/design/ots.md`). The system has eleven subsystems: `LauncherUI`, `AgentPackageManagement`, `PackageCredentials`
+(credentials for package servers), `RepoSync`, `RepoConfig`, `AgentToolLauncher`, `GitIntegration`, `Settings`,
+`Logging`, `Startup` and `Utilities`, plus the top-level `Program` unit. Of the units, `GitCredentialClient` (in
+`GitIntegration`) and `SignatureVerificationSupport` (in `AgentPackageManagement`) belong to the package-authenticity
+and saved-sign-in features, and `PackageContentIdentity` (in `AgentPackageManagement`) to the package-content-integrity
+feature. `GitSourceProvider`, `GitRepositoryAddress` and `GitTagPattern` (in `AgentPackageManagement`) and
+`GitRemoteClient` (in `GitIntegration`) belong to the Git repository source feature. `RepoGroupName` (in `Settings`) is
+the unit holding the rules for the names of the user's repo groups, `RepoGroupHierarchy` (in `Settings`) the unit
+holding the rules for how those groups nest (which group is inside which, the order within a level, which moves keep the
+tree a tree and how a stored tree is repaired), and `RepoImageLocator`, `RepoGroupHeaderViewModel`, `GroupNameViewModel`
+and `DialogBehavior` (in `LauncherUI`) belong to the repo-picture, repo-group and dialog features;
+`SwitchBranchViewModel` (in `LauncherUI`, with its `SwitchBranchWindow` view, a supporting type) is the view model of
+the dialog in which the user chooses the branch a repo card is switched to; `CloneRepositoryViewModel` (in `LauncherUI`,
+with its `CloneRepositoryWindow` view, a supporting type) is the view model of the dialog in which the user enters the
+address, folder and group of a repository to clone; `GlobalProgressViewModel` (in `LauncherUI`) backs the progress strip
+under the app bar that shows bulk work (adding repositories, cloning a repository, refreshing the cards at start-up and
+after Settings are saved); `RepoRefreshQueue` (in `LauncherUI`) is the one queue every lazy read of a repo's state goes
+through, two at a time; `SettingsWriter` (in `Settings`) writes the settings in the background, so the window never
+waits for the settings file; `BlockingCallGuard` (in `Utilities`) lets the tests refuse a git or disk call made on the
+UI thread; `BackgroundPackageSourceProvider` is a documented supporting type of the `PackageSourceRegistry` unit (in
 `AgentPackageManagement`), not a unit: the registry wraps every built-in package source in it so that listing and
 acquiring a package, and hashing what was delivered, run on the thread pool; `PathEllipsisText`, `ColorPalettePanel`
 (the shared content of the card and group color pop-ups), `ThemePreferenceDisplayNameConverter`, `GroupIndentConverter`

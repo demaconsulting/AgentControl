@@ -95,6 +95,7 @@ sections:
           mail client) is ever launched, and a missing browser must not crash the application.
         children:
           - AgentControl-ReleaseNotesViewerViewModel-Links
+          - AgentControl-OTS-LoggingAbstractions-Logger
         tests:
           - ReleaseNotesViewer_BuildBlockTextBlock_LinkRun_RendersFocusableLinkButtonWithAddressTooltip
           - ReleaseNotesViewer_BuildBlockTextBlock_LinkRunWithoutHandlerOrWithUnsafeAddress_RendersPlainText

@@ -1760,6 +1760,7 @@ sections:
         children:
           - AgentControl-Logging-DiagnosticFile
           - AgentControl-OTS-Serilog-WriteLogFile
+          - AgentControl-OTS-LoggingAbstractions-Logger
         tests:
           # Logging has no dedicated test file (see AgentControl-Logging-DiagnosticFile's own
           # justification for the full disclosure); this system requirement inherits the same
@@ -1838,6 +1839,7 @@ sections:
           codebase stays platform-portable even though only a Windows MSI ships for v1.
         children:
           - AgentControl-OTS-Avalonia-RenderUi
+          - AgentControl-OTS-MaterialIcons-DrawIcon
         tests:
           - windows@MainWindow_Launch_WindowVisibleWithExpectedAutomationId
 

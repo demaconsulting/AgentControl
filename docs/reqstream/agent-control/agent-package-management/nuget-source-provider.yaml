@@ -500,6 +500,8 @@ sections:
         justification: |
           The diagnostic log is a plain file users attach to reports; the NuGet client writes the
           addresses it requests and the errors it meets, which can quote a secret.
+        children:
+          - AgentControl-OTS-LoggingAbstractions-Logger
         tests:
           - NuGetSourceProvider_SignInFlows_NeverLogTheSecret
 

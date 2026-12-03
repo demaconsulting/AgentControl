@@ -16,4 +16,7 @@ package AgentControl_GitRemoteClient {
 
     // Starts git on a worker and asks the blocking-call guard first, so the tests catch a start made on the caller's (UI) thread
     dependency GitRemoteClient to BlockingCallGuard;
+
+    // Logs through the Microsoft.Extensions.Logging contract
+    dependency GitRemoteClient to OtsDependencies::LoggingAbstractions;
 }

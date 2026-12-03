@@ -272,6 +272,8 @@ sections:
           in the order the user saw; arranging it once keeps the list where it was without ever
           re-sorting an order the user made. Unless the result is written back, the next start would
           seed again from launch times that have since changed and cards could move.
+        children:
+          - AgentControl-OTS-LoggingAbstractions-Logger
         tests:
           - SettingsStore_Load_FileWithoutOrderMarker_SeedsFavoritesFirstThenMostRecentlyLaunched
           - SettingsStore_Load_FileWithoutOrderMarker_PersistsSeededOrderSoLaterLoadsDoNotReorder

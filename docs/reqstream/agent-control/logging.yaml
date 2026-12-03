@@ -35,6 +35,7 @@ sections:
           codes, stderr, timing) needed to root-cause such issues after the fact.
         children:
           - AgentControl-OTS-Serilog-WriteLogFile
+          - AgentControl-OTS-LoggingAbstractions-Logger
         tests:
           # Direct evidence: a log entry written through the fixture-initialized pipeline is
           # found, verbatim, in the documented "logs" subfolder location.

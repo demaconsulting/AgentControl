@@ -81,6 +81,8 @@ input-files:
   - docs/verification/agent-control/utilities/blocking-call-guard.md
   - docs/verification/ots.md
   - docs/verification/ots/avalonia.md
+  - docs/verification/ots/logging-abstractions.md
+  - docs/verification/ots/material-icons.md
   - docs/verification/ots/nuget-caching.md
   - docs/verification/ots/serilog.md
   - docs/verification/ots/tools/buildmark.md

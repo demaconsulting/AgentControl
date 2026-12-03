@@ -1085,6 +1085,7 @@ reviews:
       - "docs/reqstream/ots/tools/canvasnet.yaml"
       - "docs/design/ots/tools/canvasnet.md"
       - "docs/verification/ots/tools/canvasnet.md"
+
   - id: OTS-FileAssert
     title: Review of FileAssert OTS verification evidence
     paths:
@@ -1105,6 +1106,21 @@ reviews:
       - "docs/reqstream/ots/tools/lintmark.yaml"
       - "docs/design/ots/tools/lintmark.md"
       - "docs/verification/ots/tools/lintmark.md"
+
+  - id: OTS-LoggingAbstractions
+    title: Review of Microsoft.Extensions.Logging.Abstractions OTS verification evidence
+    paths:
+      - "docs/reqstream/ots/logging-abstractions.yaml"
+      - "docs/design/ots/logging-abstractions.md"
+      - "docs/verification/ots/logging-abstractions.md"
+
+  - id: OTS-MaterialIcons
+    title: Review of Material.Icons.Avalonia OTS verification evidence
+    paths:
+      - "docs/reqstream/ots/material-icons.yaml"
+      - "docs/design/ots/material-icons.md"
+      - "docs/verification/ots/material-icons.md"
+
   - id: OTS-NuGetCaching
     title: Review of NuGetCaching OTS verification evidence
     paths:
@@ -1160,6 +1176,7 @@ reviews:
       - "docs/reqstream/ots/tools/sonarscanner.yaml"
       - "docs/design/ots/tools/sonarscanner.md"
       - "docs/verification/ots/tools/sonarscanner.md"
+
   - id: OTS-SysML2Tools
     title: Review of SysML2Tools OTS verification evidence
     paths:
@@ -1173,6 +1190,7 @@ reviews:
       - "docs/reqstream/ots/tools/textlint.yaml"
       - "docs/design/ots/tools/textlint.md"
       - "docs/verification/ots/tools/textlint.md"
+
   - id: OTS-VersionMark
     title: Review of VersionMark OTS verification evidence
     paths:

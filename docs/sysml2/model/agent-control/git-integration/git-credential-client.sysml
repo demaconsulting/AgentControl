@@ -19,4 +19,7 @@ package AgentControl_GitCredentialClient {
 
     // Returns the saved sign-in as a NuGet.Caching credential
     dependency GitCredentialClient to OtsDependencies::NuGetCaching;
+
+    // Logs through the Microsoft.Extensions.Logging contract
+    dependency GitCredentialClient to OtsDependencies::LoggingAbstractions;
 }

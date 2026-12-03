@@ -22,45 +22,6 @@
       }
     },
     {
-      "label": "validate",
-      "command": "dotnet",
-      "type": "process",
-      "args": [
-        "run",
-        "--project",
-        "${workspaceFolder}/src/DemaConsulting.AgentControl",
-        "--configuration",
-        "Release",
-        "--framework",
-        "net10.0",
-        "--no-build",
-        "--",
-        "--validate"
-      ],
-      "problemMatcher": "$msCompile",
-      "group": {
-        "kind": "test",
-        "isDefault": true
-      },
-      "presentation": {
-        "reveal": "always",
-        "panel": "shared"
-      }
-    },
-    {
-      "label": "build and validate",
-      "dependsOn": [
-        "build",
-        "validate"
-      ],
-      "dependsOrder": "sequence",
-      "problemMatcher": [],
-      "presentation": {
-        "reveal": "always",
-        "panel": "shared"
-      }
-    },
-    {
       "label": "restore tools",
       "command": "dotnet",
       "type": "process",

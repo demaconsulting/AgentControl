@@ -1290,6 +1290,8 @@ sections:
           the application exit, and what is not on disk yet is logged, because nobody can be told any
           more. A save that ends after the close must not rebuild cards or start reads for a window
           that is gone.
+        children:
+          - AgentControl-OTS-LoggingAbstractions-Logger
         tests:
           - MainWindowViewModel_Dispose_OnGuardedThread_WritesPendingChangeWithoutBlockingCall
           - MainWindowViewModel_Dispose_WhileAddSavingAfterAnotherChange_WritesAddAndChange

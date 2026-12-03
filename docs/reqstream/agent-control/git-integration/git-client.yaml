@@ -476,6 +476,8 @@ sections:
           Users paste addresses of the form https://user:password@host/repo.git or with a token; the
           log is a plain file users attach to reports, and git echoes the address in its own error
           text, so a credential that is not removed on the way out would leak.
+        children:
+          - AgentControl-OTS-LoggingAbstractions-Logger
         tests:
           - GitClient_Clone_UrlWithPassword_IsNeverWrittenToLogOrExceptionText
           - GitClient_Clone_TimeoutAndCancelMessages_NeverContainTheCredentials

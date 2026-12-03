@@ -15,4 +15,7 @@ package AgentControl_PackageCredentialCallback {
 
     // Is the per-call credential callback NuGet.Caching consults when a server challenges a request
     dependency PackageCredentialCallback to OtsDependencies::NuGetCaching;
+
+    // Logs through the Microsoft.Extensions.Logging contract
+    dependency PackageCredentialCallback to OtsDependencies::LoggingAbstractions;
 }

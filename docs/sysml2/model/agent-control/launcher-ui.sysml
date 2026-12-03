@@ -87,4 +87,8 @@ package AgentControl_LauncherUISubsystem {
 
     // The windows, dialogs and controls of the subsystem (outside its units) are Avalonia views
     dependency LauncherUISubsystem to OtsDependencies::Avalonia;
+
+    // The views draw their icons with Material.Icons.Avalonia and the main window logs through the logging contract
+    dependency LauncherUISubsystem to OtsDependencies::MaterialIcons;
+    dependency LauncherUISubsystem to OtsDependencies::LoggingAbstractions;
 }

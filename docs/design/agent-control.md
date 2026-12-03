@@ -637,9 +637,12 @@ override for hermetic testing).
   library that lists the versions of, unpacks and - when a source requires signed packages - verifies the signatures
   of, packages from NuGet package folder and server sources
   for `NuGetSourceProvider`, and whose `NuGetCredential` type and credential callback `PackageCredentials`
-  uses. See `docs/design/ots/nuget-caching.md`. `PackageCredentials` also uses
-  `Microsoft.Extensions.Logging` (the logger abstraction the library takes), which ships with the
-  application's logging stack.
+  uses. See `docs/design/ots/nuget-caching.md`.
+- **Material.Icons.Avalonia** (`AgentControl-OTS-MaterialIcons-DrawIcon`): draws the Material Design icons of the
+  `LauncherUI` windows (source icons, status badges, cues). See `docs/design/ots/material-icons.md`.
+- **Microsoft.Extensions.Logging.Abstractions** (`AgentControl-OTS-LoggingAbstractions-Logger`): the `ILogger`
+  contract through which every unit logs, connected to Serilog by `Logging` and wrapped by `PackageCredentials`'
+  redacting logger. See `docs/design/ots/logging-abstractions.md`.
 - **The user's git executable and Git credential helper** (not a software item of this system): when the user
   ticks "Remember on this computer", `GitCredentialClient` asks them - through `git credential` - to keep, find and
   remove a package server's sign-in, so that AgentControl never stores a secret itself. `GitClient` uses the git

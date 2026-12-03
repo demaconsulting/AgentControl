@@ -12,4 +12,7 @@ package AgentControl_PackageZipExtractor {
             requirementFiles = ("docs/reqstream/agent-control/repo-sync/package-zip-extractor.yaml");
         }
     }
+
+    // Logs through the Microsoft.Extensions.Logging contract
+    dependency PackageZipExtractor to OtsDependencies::LoggingAbstractions;
 }

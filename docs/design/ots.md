@@ -16,6 +16,10 @@ Runtime OTS items are linked into the application and ship with it. They are par
 
 - Avalonia (*avalonia.md*) — cross-platform UI framework, used by `Program`, `LauncherUI` and its
   `DialogBehavior`, `RepoCardViewModel` and `RepoImageLocator` units
+- Material.Icons.Avalonia (*material-icons.md*) — Material Design icon library, used by the `LauncherUI` views and
+  `RepoCardViewModel`
+- Microsoft.Extensions.Logging.Abstractions (*logging-abstractions.md*) — logging contract (`ILogger`), used by
+  `Program`, `Logging` and every unit that logs (listed in its design document)
 - NuGetCaching (*nuget-caching.md*) — NuGet package listing and caching library, used by
   `NuGetSourceProvider`, `GitCredentialClient`, `CredentialPromptViewModel`, `PackageCredentialCallback`,
   `SecretRedactingLogger` and `SessionCredentialStore`

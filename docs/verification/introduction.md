@@ -52,6 +52,8 @@ This document covers the verification design for the following software items:
 **Runtime OTS items** (shipped with the application, verified by the application's tests):
 
 - **Avalonia** — cross-platform UI framework
+- **Material.Icons.Avalonia** — Material Design icon library
+- **Microsoft.Extensions.Logging.Abstractions** — logging contract
 - **NuGetCaching** — NuGet package listing and caching library
 - **Serilog** — structured-logging library
 

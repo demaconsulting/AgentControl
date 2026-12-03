@@ -24,6 +24,8 @@ sections:
         justification: |
           NuGet packages are unpacked into a cache the user does not manage; agent files must
           reach the repo identically whatever the package format.
+        children:
+          - AgentControl-OTS-LoggingAbstractions-Logger
         tests:
           - PackageContentExtractor_Extract_DirectoryPackageIntoFreshRepo_CreatesManagedFoldersOnly
           - PackageContentExtractor_Extract_ZipAndDirectoryWithSameContent_ProduceIdenticalRepoTrees

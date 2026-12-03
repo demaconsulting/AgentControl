@@ -15,4 +15,7 @@ package AgentControl_NuGetSourceProvider {
 
     // Lists, downloads, caches and verifies packages through NuGet.Caching
     dependency NuGetSourceProvider to OtsDependencies::NuGetCaching;
+
+    // Logs through the Microsoft.Extensions.Logging contract
+    dependency NuGetSourceProvider to OtsDependencies::LoggingAbstractions;
 }

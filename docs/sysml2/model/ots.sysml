@@ -32,4 +32,24 @@ package OtsDependencies {
             requirementFiles = ("docs/reqstream/ots/nuget-caching.yaml");
         }
     }
+
+    part def MaterialIcons {
+        doc /* Material.Icons.Avalonia icon library drawing the Material Design icons of AgentControl's windows. */
+
+        metadata info : SoftwareInfo {
+            designFiles = ("docs/design/ots/material-icons.md");
+            verificationFiles = ("docs/verification/ots/material-icons.md");
+            requirementFiles = ("docs/reqstream/ots/material-icons.yaml");
+        }
+    }
+
+    part def LoggingAbstractions {
+        doc /* Microsoft.Extensions.Logging.Abstractions logging contract (ILogger, ILoggerFactory) through which AgentControl's units log. */
+
+        metadata info : SoftwareInfo {
+            designFiles = ("docs/design/ots/logging-abstractions.md");
+            verificationFiles = ("docs/verification/ots/logging-abstractions.md");
+            requirementFiles = ("docs/reqstream/ots/logging-abstractions.yaml");
+        }
+    }
 }

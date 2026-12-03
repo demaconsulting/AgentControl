@@ -27,4 +27,7 @@ package AgentControl_RepoSyncSubsystem {
         part releaseNotesViewerViewModel : ReleaseNotesViewerViewModel;
         part gitIgnoreEnsurer : GitIgnoreEnsurer;
     }
+
+    // The release-notes viewer logs a link it cannot open through the logging contract
+    dependency RepoSyncSubsystem to OtsDependencies::LoggingAbstractions;
 }

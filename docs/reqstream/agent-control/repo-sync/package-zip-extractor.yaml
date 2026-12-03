@@ -23,6 +23,8 @@ sections:
           a malicious or malformed zip entry (path-traversal/zip-slip) must never write
           outside a managed folder, and must never leave a repo with its existing managed
           folders deleted but the replacement files not applied.
+        children:
+          - AgentControl-OTS-LoggingAbstractions-Logger
         tests:
           - PackageZipExtractor_Extract_FreshRepo_CreatesManagedFoldersOnly
           - PackageZipExtractor_Extract_ExistingManagedFolder_ReplacesOldContents

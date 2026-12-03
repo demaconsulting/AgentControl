@@ -17,6 +17,8 @@ Internal OTS design is out of scope; only integration and usage evidence is docu
 ## Runtime OTS Items
 
 - Avalonia (*avalonia.md*) — cross-platform UI framework
+- Material.Icons.Avalonia (*material-icons.md*) — Material Design icon library
+- Microsoft.Extensions.Logging.Abstractions (*logging-abstractions.md*) — logging contract
 - NuGetCaching (*nuget-caching.md*) — NuGet folder-feed and server listing, authentication and package caching
   library
 - Serilog (*serilog.md*) — structured-logging library

@@ -400,6 +400,8 @@ sections:
         justification: |
           Arguments and output can carry what a user typed or a server sent; only the operation
           and the outcome are safe to record.
+        children:
+          - AgentControl-OTS-LoggingAbstractions-Logger
         tests:
           - GitRemoteClient_Failure_MessageIsFixedBoundedAndLogsAreSecretFree
 

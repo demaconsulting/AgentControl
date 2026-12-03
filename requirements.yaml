@@ -71,6 +71,8 @@ includes:
   - docs/reqstream/agent-control/utilities/path-helpers.yaml
   - docs/reqstream/agent-control/utilities/blocking-call-guard.yaml
   - docs/reqstream/ots/avalonia.yaml
+  - docs/reqstream/ots/logging-abstractions.yaml
+  - docs/reqstream/ots/material-icons.yaml
   - docs/reqstream/ots/nuget-caching.yaml
   - docs/reqstream/ots/serilog.yaml
   - docs/reqstream/ots/tools/buildmark.yaml

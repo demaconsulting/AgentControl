@@ -2672,6 +2672,7 @@ sections:
           - AgentControl-RepoCardViewModel-StopWhenUntrackFails
           - AgentControl-RepoCardViewModel-RestoreTrackingWhenApplyFails
           - AgentControl-RepoCardViewModel-NoConvertWhenNotTracked
+          - AgentControl-OTS-LoggingAbstractions-Logger
         tests:
           - RepoCardViewModel_ApplySelectedPackage_TrackedAgentFoldersDeclined_ChangesNothing
           - MainWindow_ApplyingToRepoWithTrackedAgentFolders_AsksFirstAndConvertsOnlyWhenConfirmed
@@ -2816,6 +2817,7 @@ sections:
           from a folder or a server at a glance.
         children:
           - AgentControl-RepoCardViewModel-GitSourceAwareness
+          - AgentControl-OTS-MaterialIcons-DrawIcon
         tests:
           - PackageSourceIcons_GitSource_HasGitIconAndNames
           - SelectPackageWindowViewModel_Constructor_GitSource_ShowsGitIconAndTypeName
@@ -3115,6 +3117,7 @@ sections:
           meaning also reaches users who cannot see the color or the icon.
         children:
           - AgentControl-RepoCardViewModel-StatusBadges
+          - AgentControl-OTS-MaterialIcons-DrawIcon
         tests:
           - MainWindow_RepoCard_ErrorBadge_TooltipAndAutomationNameCarryFullText
           - MainWindow_RepoCard_IdleCardShowsNoBadge_SkippedBadgeCarriesReason

@@ -15,4 +15,7 @@ package AgentControl_SecretRedactingLogger {
 
     // Registers the secrets of NuGet.Caching credentials for redaction
     dependency SecretRedactingLogger to OtsDependencies::NuGetCaching;
+
+    // Logs through the Microsoft.Extensions.Logging contract
+    dependency SecretRedactingLogger to OtsDependencies::LoggingAbstractions;
 }

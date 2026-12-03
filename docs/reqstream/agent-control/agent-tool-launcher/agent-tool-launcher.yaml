@@ -20,6 +20,8 @@ sections:
           session open afterward for the developer, and the correct argument form must be
           produced per shell so the agent tool is actually launched and the terminal remains
           usable.
+        children:
+          - AgentControl-OTS-LoggingAbstractions-Logger
         tests:
           - AgentToolLauncher_BuildProcessStartInfo_PowerShellCore_ProducesNoExitCommandArguments
           - AgentToolLauncher_BuildProcessStartInfo_WindowsPowerShell_ProducesNoExitCommandArguments

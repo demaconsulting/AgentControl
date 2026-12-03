@@ -19,4 +19,8 @@ package AgentControl_RepoCardViewModel {
 
     // Holds the decoded repo picture as an Avalonia bitmap
     dependency RepoCardViewModel to OtsDependencies::Avalonia;
+
+    // Chooses the Material icon kind of the package source chip and logs its actions through the logging contract
+    dependency RepoCardViewModel to OtsDependencies::MaterialIcons;
+    dependency RepoCardViewModel to OtsDependencies::LoggingAbstractions;
 }
