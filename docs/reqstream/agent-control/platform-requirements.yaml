@@ -22,7 +22,7 @@ sections:
         tags: [system]
         justification: |
           Per architecture.md's Technology Stack, v1 is distributed as a Windows MSI installer
-          (a WinExe build) and relies on Avalonia 12's AutomationId support so FlaUI-driven
+          (a WinExe build) and relies on Avalonia's AutomationId support so FlaUI-driven
           integration tests can reliably locate UI elements. Non-Windows installers are
           explicitly deferred (Open Concerns  # 2).
         tests:

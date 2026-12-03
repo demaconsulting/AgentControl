@@ -90,8 +90,8 @@ else
 when it is a wrapper such as `plink` or the user set only `GIT_SSH` (`-SshBatchMode`); an https or local remote gets
 none.
 
-**EnsureSupportedVersionAsync / ParseVersion**: The minimum supported Git version (the `MinimumGitVersion` constant; its
-value is stated in the requirements and the user guide) is the oldest git that has `fetch --no-write-fetch-head`, the
+**EnsureSupportedVersionAsync / ParseVersion**: The minimum supported Git version (the `MinimumGitVersion` constant)
+is the oldest git that has `fetch --no-write-fetch-head`, the
 capability the single-tag fetch relies on. The method runs `git --version` through the same
 hardened path as every command (`git -c ... --literal-pathspecs --version`, in the neutral folder, 30-second limit, 4 KB
 output cap), one caller at a time per executable (a per-executable `SemaphoreSlim` gate: callers that arrive while the

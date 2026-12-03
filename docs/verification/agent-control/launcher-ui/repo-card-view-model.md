@@ -1171,7 +1171,7 @@ the installed git is older than the supported version, the card has a package so
 the message, does not say a sign-in is needed, is a problem status and offers no upgrade. This scenario is tested by
 `RepoCardViewModel_RefreshUpgradeStatus_GitTooOld_ShowsSourceProblemWithoutSignIn`, covering
 `AgentControl-RepoCardViewModel-GitTooOldProblem` and `AgentControl-RepoCardViewModel-GitTooOldNoUpgrade`. The version
-gate itself (git older than 2.29 is refused before any
+gate itself (git older than the supported minimum is refused before any
 remote command, and a git at the minimum is accepted) is verified in the `GitIntegration` and `AgentPackageManagement`
 tests, and the existing `RepoCardGitSourceTests.cs` shows the gate asked first, then `ls-remote`.
 

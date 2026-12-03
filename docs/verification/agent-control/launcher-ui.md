@@ -1392,8 +1392,8 @@ name. The requirements are split by behavior; each is covered by the tests that 
   `MainWindow_RepoList_PressOnSelectedCard_KeepsSelectionUntilReleaseWithoutDrag`: with three cards selected, a press on
   one of them leaves the selection as it is, releasing the button without moving reduces it to that card, and a plain
   click on a card that is not selected selects it alone. The behavior of the plain list that this replaces - the press
-  reduces the selection at once - was confirmed with a spike on Avalonia 12.2.0 (the same presses on a plain
-  multiple-selection list), and the Ctrl+A of the plain list was seen to select the headers too, which is why the
+  reduces the selection at once - was confirmed with a spike on the referenced Avalonia version (the same presses on a
+  plain multiple-selection list), and the Ctrl+A of the plain list was seen to select the headers too, which is why the
   window's list is its own type.
 - `AgentControl-LauncherUI-RepoMultiSelectHighlight` (the selected look and what assistive technology sees):
   `ThemeResources_SelectedCard_IsTintedAndStaysLegibleInLightAndDark` (`ThemeResourceTests.cs`): in the light and the

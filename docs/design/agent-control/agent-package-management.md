@@ -321,15 +321,15 @@ is the repo card's (see *RepoCardViewModel Design*).
 - *User-started versus background.* `GitSourceOptions.Interactive` is the `allowPrompt` switch of the card: only work
   the user started lets git show its credential UI; a missing sign-in in the background is
   `PackageSourceFailureKind.AuthenticationFailed`, which the card already shows as "sign-in needed".
-- *Git version.* The fetch needs the minimum supported Git version (the `MinimumGitVersion` constant; its value is
-  stated in the requirements and the user guide) because it relies on `fetch --no-write-fetch-head`. When the
+- *Git version.* The fetch needs the minimum supported Git version (the `MinimumGitVersion` constant) because it
+  relies on `fetch --no-write-fetch-head`. When the
   application sets `GitSourceOptions.EnforceMinimumGitVersion`
   the provider checks the git in use before the first listing or fetch and throws the client's `GitRemoteException` of
   kind `GitTooOld` unchanged, so the UI can recognize it and explain how to update git or choose another one.
 
 **Prerequisite: git.** The Git source needs a git executable of at least the minimum supported Git version on the
 machine (the configured executable of Settings, else `git` on the path; the value of the minimum is the
-`MinimumGitVersion` constant and is stated in the requirements and the user guide). The subsystem and unit tests that
+`MinimumGitVersion` constant). The subsystem and unit tests that
 depend on a real git (the Git source with a real repository fixture, and `GitRemoteClient` against real git) therefore
 have a test-environment prerequisite too: locally they are skipped when git is absent, but in continuous integration
 (the environment variable `CI` is set) they **fail** when git is missing, so the evidence a requirement needs is never

@@ -5,7 +5,7 @@ Requirements for this OTS item are defined in the Avalonia OTS Software Requirem
 
 ### Required Functionality
 
-Avalonia 12 is the cross-platform UI framework AgentControl's `LauncherUI` subsystem is built
+Avalonia is the cross-platform UI framework AgentControl's `LauncherUI` subsystem is built
 on (main window, repo cards, package-selection window, settings window, about dialog,
 release-notes viewer). Its classic desktop lifetime shows the main window on startup, and its
 `AutomationId` support lets FlaUI-driven end-to-end tests reliably locate UI elements.

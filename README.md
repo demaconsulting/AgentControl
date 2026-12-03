@@ -53,9 +53,9 @@ places them in the .github folders (normally git-ignored), and launches the agen
 2. Run the installer and follow the prompts.
 3. Launch **AgentControl** from the Start menu.
 
-The application is self-contained, so the machine needs no .NET runtime. A Git repository package source needs
-[Git](https://git-scm.com/downloads) 2.29 or newer; switching branches needs Git 2.23 or newer; Git Pull, Clean, Pull
-all and cloning use your own Git too.
+The application is self-contained, so the machine needs no .NET runtime. A Git repository package source, switching
+branches, Git Pull, Clean, Pull all and cloning use your own Git: install the latest
+[Git](https://git-scm.com/downloads); a Git repository source reports an error if Git is too old.
 
 ## Getting Started
 

@@ -109,9 +109,9 @@ day as a quick-launch utility for AI-assisted development sessions.
 ## Technology Stack
 
 - **Language/Framework**: C#, .NET 10
-- **UI Framework**: Avalonia 12 (cross-platform capable; v1 distributed as a
+- **UI Framework**: Avalonia (cross-platform capable; v1 distributed as a
   Windows MSI installer)
-- **Testing**: xUnit.v3 4.0.0, headless unit tests where possible;
+- **Testing**: xUnit.v3, headless unit tests where possible;
   FlaUI-based UI integration tests for end-to-end automation
 - **Installer**: MSI (Windows) for v1
 - **Data storage**: Per-user JSON files under the .NET special folder
@@ -120,8 +120,8 @@ day as a quick-launch utility for AI-assisted development sessions.
   at each repo's root for the version pin
 - **External services**: only the package sources the user configures — a NuGet
   server or a remote Git repository (reached through the user's own `git`,
-  at least the minimum supported Git version, stated in the requirements and the
-  user guide); the folder sources need no service
+  at least the minimum supported Git version, the `MinimumGitVersion` constant of
+  `GitRemoteClient`); the folder sources need no service
 
 ## Software Structure
 
@@ -304,7 +304,7 @@ AgentControl
   a small "arg-logger" helper executable that records its invocation
   arguments to a file, which tests assert against — giving fully
   hermetic, repeatable end-to-end automation without depending on git or a
-  real agentic CLI tool being installed on the test machine. Avalonia 12's
+  real agentic CLI tool being installed on the test machine. Avalonia's
   built-in AutomationId/UI Automation support is used for reliable FlaUI
   element lookup.
 
