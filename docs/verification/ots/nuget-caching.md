@@ -55,7 +55,9 @@ indirect: it proves the behavior AgentControl depends on, not the library's comp
 
 The library is maintained in the `demaconsulting/NuGetCaching` repository, which holds its own test project
 (`test/DemaConsulting.NuGet.Caching.Tests`) and runs it, with its own requirements trace, in its continuous
-integration. The referenced package version (`2.0.0-beta.4`, tag `2.0.0-beta.4`) comes from that repository.
+integration. The package version referenced in
+`src/DemaConsulting.AgentControl/DemaConsulting.AgentControl.csproj`, and its tag of the same name, come from that
+repository.
 AgentControl does not re-execute those tests, has not reviewed their results for this item and does not rely on
 them for any requirement: they are not accepted as evidence here. The library does not provide dotnet self-validation,
 and this repository holds no separate OTS test project for it. Every requirement of this item is therefore supported

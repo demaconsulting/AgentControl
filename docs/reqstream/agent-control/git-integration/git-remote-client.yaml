@@ -442,8 +442,8 @@ sections:
       # ---- Version ----
       - id: AgentControl-GitRemoteClient-MinimumGitVersion
         title: >-
-          The GitRemoteClient class shall refuse to work with a git older than version 2.29, as a
-          failure of its own kind.
+          The GitRemoteClient class shall refuse to work with a git older than the supported minimum
+          version (GitRemoteClient.MinimumGitVersion), as a failure of its own kind.
         justification: |
           The fetch needs options that older gits do not have and would fail with a message the
           user cannot act on.

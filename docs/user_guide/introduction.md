@@ -1123,7 +1123,7 @@ you see progress and a **Cancel test** button. The result says in words what hap
 - **Repository unreachable** — the server could not be reached (for SSH this includes a host key that is not
   trusted yet; the message says how to fix it).
 - **Timed out** — Git did not answer in time and was stopped.
-- **Git is too old** — AgentControl needs Git 2.29 or newer (see *Git on Your Computer*).
+- **Git is too old** — the installed Git is older than AgentControl supports (see *Git on Your Computer*).
 - **Connection failed** — anything else; the message says what.
 
 If you change the address, the pattern, the folder or the package name, the last result is cleared, because it
@@ -1152,9 +1152,9 @@ red **Sign-in needed** chip; sign in with Git as above, then click the chip or c
 
 A Git repository source runs the `git` program installed on your computer - the same one used for **Git Pull**,
 **Switch branch...** (see *Switching Branches*) and **Clone repository** (see *Cloning a Repository*) - and
-needs **Git 2.29 or newer**. With an older Git, **Test connection** and the other actions report **Git is too
-old** and say which version was found. Install a newer Git, or set **Git executable path override** in Settings (see
-*Settings*) to a newer `git`.
+needs a recent Git: **install the latest Git**. With a Git that is too old, **Test connection** and the other actions
+report **Git is too old** and say which version was found. Install a newer Git, or set **Git executable path
+override** in Settings (see *Settings*) to a newer `git`.
 
 ### What Git Does and Never Does
 
@@ -1703,7 +1703,7 @@ Tools section](images/settings-dark.png)
 - **Tools** — the next three settings:
 - **Git executable path override** — a specific `git` executable to use instead of resolving
   `git` from the process `PATH` (used for everything AgentControl asks Git: the repo card's state, **Git Pull**,
-  **Switch branch...**, **Clone repository** and the Git repository sources, which need Git 2.29 or newer).
+  **Switch branch...**, **Clone repository** and the Git repository sources; see *Git on Your Computer*).
 - **Agent tool selection** — which agentic CLI tool Launch starts: **GitHub Copilot CLI**,
   **Cursor**, **Claude Code**, or a **Custom command** line that you supply yourself. In a custom command
   line, quote the executable path if it contains spaces, for example
