@@ -6,10 +6,8 @@ This document describes the integration and usage design for the `FlaUI` OTS sof
 
 FlaUI.Core and FlaUI.UIA3 back the `DemaConsulting.AgentControl.UiTests` project's end-to-end
 tests, which launch the published application and interact with its windows/controls exactly
-as a developer would (`AgentControl-OTS-FlaUI-DriveUiTests`). Per the project's established
-convention, FlaUI receives OTS requirements only (no SysML2 part), matching the asymmetric
-requirements-only precedent already used for other test/build tools in this repo (e.g. xUnit,
-Pandoc) that have OTS requirements without a corresponding `docs/sysml2/model` entry.
+as a developer would (`AgentControl-OTS-FlaUI-DriveUiTests`). FlaUI never ships: it is an OTS tool,
+a part of the `Toolchain` in `docs/sysml2/model/tools.sysml`, not of the system.
 
 ### Features Used
 

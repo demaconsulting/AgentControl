@@ -12,4 +12,7 @@ package AgentControl_DialogBehavior {
             requirementFiles = ("docs/reqstream/agent-control/launcher-ui/dialog-behavior.yaml");
         }
     }
+
+    // Attaches its keyboard behavior to Avalonia windows
+    dependency DialogBehavior to OtsDependencies::Avalonia;
 }

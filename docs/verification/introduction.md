@@ -49,24 +49,34 @@ This document covers the verification design for the following software items:
   - **Utilities** subsystem
     - **PathHelpers** — safe path combination utilities
 
-**OTS items:**
+**Runtime OTS items** (shipped with the application, verified by the application's tests):
 
 - **Avalonia** — cross-platform UI framework
+- **Material.Icons.Avalonia** — Material Design icon library
+- **Microsoft.Extensions.Logging.Abstractions** — logging contract
+- **NuGetCaching** — NuGet package listing and caching library
+- **Serilog** — structured-logging library
+
+**OTS tools** (never shipped, verified by the evidence they produce in CI):
+
 - **BuildMark** — build-notes documentation tool
+- **CanvasNet** — diagram and image rendering tool
 - **FileAssert** — document assertion tool
 - **FlaUI** — Windows UI Automation testing library
-- **NuGetCaching** — NuGet package listing and caching library
+- **LintMark** — Markdown lint and auto-fix tool
 - **Pandoc** — Markdown-to-HTML conversion tool
 - **ReqStream** — requirements traceability tool
 - **ReviewMark** — file review enforcement tool
 - **SarifMark** — SARIF report conversion tool
-- **Serilog** — structured-logging library
 - **SonarMark** — SonarCloud quality report tool
+- **SonarScanner** — SonarCloud static analysis scanner
 - **SysML2Tools** — architecture model validation and diagram rendering tool
+- **TextLint** — spell-checking tool
 - **VersionMark** — tool-version documentation tool
 - **WeasyPrint** — HTML-to-PDF conversion tool
 - **WiX Toolset** — Windows MSI installer packaging tool
 - **xUnit** — unit-testing framework
+- **YamlLint** — YAML lint and auto-fix tool
 
 The following topics are out of scope:
 
@@ -106,10 +116,10 @@ In-house items have corresponding artifacts in parallel directory trees:
 - Source code: `src/{System}/.../{Item}.cs` (PascalCase for C#)
 - Tests: `test/{System}.Tests/.../{Item}Tests.cs` (PascalCase for C#)
 
-OTS items have parallel artifacts in:
+OTS items have parallel artifacts in (OTS tools use an extra `tools/` folder):
 
-- Requirements: `docs/reqstream/ots/{ots-name}.yaml` (kebab-case)
-- Verification: `docs/verification/ots/{ots-name}.md` (kebab-case)
+- Requirements: `docs/reqstream/ots/{ots-name}.yaml` or `docs/reqstream/ots/tools/{tool-name}.yaml` (kebab-case)
+- Verification: `docs/verification/ots/{ots-name}.md` or `docs/verification/ots/tools/{tool-name}.md` (kebab-case)
 
 Review-sets: defined in `.reviewmark.yaml`
 

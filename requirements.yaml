@@ -70,19 +70,26 @@ includes:
   - docs/reqstream/agent-control/utilities.yaml
   - docs/reqstream/agent-control/utilities/path-helpers.yaml
   - docs/reqstream/agent-control/utilities/blocking-call-guard.yaml
-  - docs/reqstream/ots/xunit.yaml
-  - docs/reqstream/ots/reqstream.yaml
-  - docs/reqstream/ots/buildmark.yaml
-  - docs/reqstream/ots/versionmark.yaml
-  - docs/reqstream/ots/sarifmark.yaml
-  - docs/reqstream/ots/sonarmark.yaml
-  - docs/reqstream/ots/reviewmark.yaml
-  - docs/reqstream/ots/pandoc.yaml
-  - docs/reqstream/ots/weasyprint.yaml
-  - docs/reqstream/ots/fileassert.yaml
-  - docs/reqstream/ots/sysml2tools.yaml
   - docs/reqstream/ots/avalonia.yaml
-  - docs/reqstream/ots/serilog.yaml
+  - docs/reqstream/ots/logging-abstractions.yaml
+  - docs/reqstream/ots/material-icons.yaml
   - docs/reqstream/ots/nuget-caching.yaml
-  - docs/reqstream/ots/flaui.yaml
-  - docs/reqstream/ots/wixtoolset.yaml
+  - docs/reqstream/ots/serilog.yaml
+  - docs/reqstream/ots/tools/buildmark.yaml
+  - docs/reqstream/ots/tools/canvasnet.yaml
+  - docs/reqstream/ots/tools/fileassert.yaml
+  - docs/reqstream/ots/tools/flaui.yaml
+  - docs/reqstream/ots/tools/lintmark.yaml
+  - docs/reqstream/ots/tools/pandoc.yaml
+  - docs/reqstream/ots/tools/reqstream.yaml
+  - docs/reqstream/ots/tools/reviewmark.yaml
+  - docs/reqstream/ots/tools/sarifmark.yaml
+  - docs/reqstream/ots/tools/sonarmark.yaml
+  - docs/reqstream/ots/tools/sonarscanner.yaml
+  - docs/reqstream/ots/tools/sysml2tools.yaml
+  - docs/reqstream/ots/tools/textlint.yaml
+  - docs/reqstream/ots/tools/versionmark.yaml
+  - docs/reqstream/ots/tools/weasyprint.yaml
+  - docs/reqstream/ots/tools/wixtoolset.yaml
+  - docs/reqstream/ots/tools/xunit.yaml
+  - docs/reqstream/ots/tools/yamllint.yaml

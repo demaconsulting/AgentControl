@@ -32,6 +32,10 @@ sections:
           directory, git/agent-tool overrides) must reach App.OnFrameworkInitializationCompleted
           so it can load settings from the correct (possibly overridden) configuration
           directory before showing the main window.
+        children:
+          - AgentControl-OTS-Avalonia-RenderUi
+          - AgentControl-OTS-Serilog-WriteLogFile
+          - AgentControl-OTS-LoggingAbstractions-Logger
         tests:
           - Program_BuildAvaloniaApp_ReturnsConfiguredAppBuilder
 

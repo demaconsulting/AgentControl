@@ -1,0 +1,25 @@
+---
+# Material.Icons.Avalonia OTS Software Requirements
+#
+# Requirements for the Material.Icons.Avalonia icon library functionality.
+
+sections:
+  - title: OTS Software Requirements
+    sections:
+      - title: Material.Icons.Avalonia Requirements
+        requirements:
+          - id: AgentControl-OTS-MaterialIcons-DrawIcon
+            title: >-
+              Material.Icons.Avalonia shall draw, as an Avalonia control, the Material Design icon of
+              the kind it is given.
+            justification: |
+              Material.Icons.Avalonia ships with AgentControl and draws every icon of its windows:
+              the package source icons of the repo-card chips and the Settings window, the card
+              status badges, the up-to-date cue and the toolbar and menu icons. The application
+              chooses an icon kind (for example the Git icon for a Git source); the library draws it.
+              The headless window tests find the drawn icon controls in the window's visual tree
+              and check their kind and visibility.
+            tags: [ots]
+            tests:
+              - MainWindow_GitSourceCard_ChipShowsGitIconAliasAndTag
+              - MainWindow_UpToDateCue_ShownOnlyForPinnedAndUpToDateCard

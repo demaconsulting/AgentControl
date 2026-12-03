@@ -13,7 +13,6 @@ package AgentControl_LauncherUISubsystem {
     public import AgentControl_DialogBehavior::*;
     public import AgentControl_GlobalProgressViewModel::*;
     public import AgentControl_RepoRefreshQueue::*;
-    private import OtsDependencies::*;
     private import SoftwareItemMetadata::*;
 
     part def LauncherUISubsystem {
@@ -84,6 +83,12 @@ package AgentControl_LauncherUISubsystem {
         part dialogBehavior : DialogBehavior;
         part globalProgressViewModel : GlobalProgressViewModel;
         part repoRefreshQueue : RepoRefreshQueue;
-        part avalonia : Avalonia;
     }
+
+    // The windows, dialogs and controls of the subsystem (outside its units) are Avalonia views
+    dependency LauncherUISubsystem to OtsDependencies::Avalonia;
+
+    // The views draw their icons with Material.Icons.Avalonia and the main window logs through the logging contract
+    dependency LauncherUISubsystem to OtsDependencies::MaterialIcons;
+    dependency LauncherUISubsystem to OtsDependencies::LoggingAbstractions;
 }

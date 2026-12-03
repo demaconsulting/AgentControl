@@ -35,11 +35,14 @@ sections:
           - AgentControl-OTS-VersionMark
 
       - id: Quality-StaticAnalysis
-        title: The repository shall rely on SarifMark and SonarMark to enforce static-analysis quality gates.
+        title: >-
+          The repository shall rely on SarifMark, SonarMark and SonarScanner to enforce static-analysis
+          quality gates.
         tags: [quality]
         justification: |
-          Code quality assurance depends on SarifMark's SARIF-based enforcement and
-          SonarMark's SonarCloud integration. This grouping requirement links those
+          Code quality assurance depends on SarifMark's SARIF-based enforcement,
+          SonarScanner's submission of the analysis to SonarCloud, and SonarMark's
+          SonarCloud integration. This grouping requirement links those
           OTS requirements to the quality root so they participate in orphan
           detection without being falsely reported as disconnected from tool
           functionality.
@@ -47,6 +50,7 @@ sections:
           - AgentControl-OTS-SarifMark
           - AgentControl-OTS-SarifMark-Enforcement
           - AgentControl-OTS-SonarMark
+          - AgentControl-OTS-SonarScanner-Analysis
 
       - id: Quality-PeerReview
         title: The repository shall rely on ReviewMark to enforce peer-review tracking and reporting.
@@ -63,16 +67,20 @@ sections:
           - AgentControl-OTS-ReviewMark-Lint
 
       - id: Quality-DocumentationGeneration
-        title: The repository shall rely on Pandoc and WeasyPrint to generate HTML and PDF documentation.
+        title: >-
+          The repository shall rely on Pandoc, WeasyPrint and CanvasNet to generate HTML and PDF
+          documentation.
         tags: [quality]
         justification: |
-          Documentation generation depends on Pandoc's format conversion and
-          WeasyPrint's PDF rendering. This grouping requirement links those OTS
+          Documentation generation depends on Pandoc's format conversion,
+          CanvasNet's diagram rendering, and WeasyPrint's PDF rendering. This grouping requirement links those OTS
           requirements to the quality root so they participate in orphan detection
           without being falsely reported as disconnected from tool functionality.
         children:
           - AgentControl-OTS-Pandoc
           - AgentControl-OTS-WeasyPrint
+          - AgentControl-OTS-CanvasNet-PandocFilter
+          - AgentControl-OTS-CanvasNet-Render
 
       - id: Quality-RequirementsTraceability
         title: >-
@@ -102,6 +110,21 @@ sections:
           - AgentControl-OTS-SysML2Tools-Lint
           - AgentControl-OTS-SysML2Tools-Render
 
+      - id: Quality-Linting
+        title: The repository shall lint its YAML, Markdown, and spelling on every CI run.
+        tags: [quality]
+        justification: |
+          Lint outcomes (well-formed YAML, consistent Markdown, and correct spelling) keep the
+          configuration and the compliance documents trustworthy for maintainers and reviewers.
+          CI only lints and fails on findings; repairing fixable problems is a local fix.ps1 step.
+          This grouping requirement links the OTS requirements of the lint and auto-fix tools to
+          the quality root so they participate in orphan detection.
+        children:
+          - AgentControl-OTS-YamlLint-Lint
+          - AgentControl-OTS-YamlLint-Fix
+          - AgentControl-OTS-LintMark-Lint
+          - AgentControl-OTS-LintMark-Fix
+          - AgentControl-OTS-TextLint-SpellCheck
       - id: Quality-UiTestAutomation
         title: The repository shall rely on FlaUI to drive Windows UI Automation end-to-end test scenarios.
         tags: [quality]

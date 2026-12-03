@@ -57,4 +57,9 @@ package AgentControlDesignViews {
     view UtilitiesView {
         expose UtilitiesSubsystem;
     }
+
+    view ToolchainView : InterconnectionView {
+        expose OtsTools::Toolchain;
+        filter not (@SysML::Documentation);
+    }
 }

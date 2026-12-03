@@ -1,5 +1,4 @@
 package AgentControl_LoggingSubsystem {
-    private import OtsDependencies::*;
     private import SoftwareItemMetadata::*;
 
     part def LoggingSubsystem {
@@ -21,7 +20,11 @@ package AgentControl_LoggingSubsystem {
             verificationFiles = ("docs/verification/agent-control/logging.md");
             requirementFiles = ("docs/reqstream/agent-control/logging.yaml");
         }
-
-        part serilog : Serilog;
     }
+
+    // Writes the rolling diagnostic log file through Serilog
+    dependency LoggingSubsystem to OtsDependencies::Serilog;
+
+    // Logs through the Microsoft.Extensions.Logging contract
+    dependency LoggingSubsystem to OtsDependencies::LoggingAbstractions;
 }

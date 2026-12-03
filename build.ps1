@@ -16,7 +16,10 @@
 #                                              Only the test projects affected by the named projects (full or
 #                                              short names: Puppet finds DemaConsulting.AgentControl.Puppet, Core
 #                                              is the application; -Help lists this repository's names)
-#   Add -DryRun to any scope to print the selection without building anything.
+#   pwsh ./build.ps1 -Changed -SkipUiTests -Property Version=0.0.0-run.123
+#                                              Forward MSBuild properties (-p:Name=Value) to every dotnet build and
+#                                              dotnet test, with any scope; several as -Property A=1,B=2
+#   Add -DryRun to any scope to print the selection (and the properties) without building anything.
 #   With no arguments the usage text is printed and the script exits 1 (a scope must be chosen).
 #
 #   A changed project selects every project that references it, directly or transitively, from the
@@ -60,6 +63,9 @@ param(
 
     # Build and test only the projects affected by these projects (full or short names, e.g. Core, Puppet).
     [string[]]$Project,
+
+    # MSBuild properties (Name=Value) forwarded to every dotnet build and dotnet test, e.g. Version=1.2.3.
+    [string[]]$Property,
 
     # Still build everything selected, but run only the headless test projects; skip the FlaUI UI tests
     # (DemaConsulting.AgentControl.UiTests), which launch the app and take over the real desktop. Use it
@@ -129,10 +135,10 @@ function Invoke-DotnetTest {
         # and running them at the same time causes intermittent, non-deterministic contention failures between the
         # two (confirmed via live CI runs).
         $target = @(if ($Path) { '--project'; $Path })
-        dotnet test @target --no-build --configuration Release --max-parallel-test-modules 1 --report-trx --results-directory artifacts/tests
+        dotnet test @target --no-build --configuration Release @PropertyArgs --max-parallel-test-modules 1 --report-trx --results-directory artifacts/tests
     } else {
         $target = @(if ($Path) { $Path })
-        dotnet test @target --no-build --configuration Release --logger trx --results-directory artifacts/tests
+        dotnet test @target --no-build --configuration Release @PropertyArgs --logger trx --results-directory artifacts/tests
     }
 }
 
@@ -144,17 +150,18 @@ function Show-Usage {
     Write-ScriptUsage -Script 'build.ps1' -IterateWith '-Changed -SkipUiTests (or -Project)' `
         -Purpose 'build the solution (Release) and run the unit tests.' `
         -Options ([ordered]@{
-            '-All'             = 'Full local build and all tests; cannot be combined with another scope.'
-            '-Changed'         = 'Only the test projects affected by files changed since the base, plus uncommitted files.'
-            '-Base <ref>'      = 'Base reference for -Changed (default origin/main, else main).'
-            '-Project <names>' = 'Only the test projects affected by these projects (full or short names, e.g. Puppet).'
-            '-SkipUiTests'     = 'Build everything but run only the headless tests; skip the FlaUI tests that drive the desktop.'
-            '-DryRun'          = 'Print what would be built, tested, and skipped, then exit 0 without running anything.'
-            '-Help'            = 'Print this text and exit 0.'
+            '-All'                   = 'Full local build and all tests; cannot be combined with another scope.'
+            '-Changed'               = 'Only the test projects affected by files changed since the base, plus uncommitted files.'
+            '-Base <ref>'            = 'Base reference for -Changed (default origin/main, else main).'
+            '-Project <names>'       = 'Only the test projects affected by these projects (full or short names, e.g. Puppet).'
+            '-Property <Name=Value>' = 'MSBuild property for every dotnet build and test; several as A=1,B=2.'
+            '-SkipUiTests'           = 'Build everything but run only the headless tests; skip the FlaUI tests that drive the desktop.'
+            '-DryRun'                = 'Print what would be built, tested, and skipped, then exit 0 without running anything.'
+            '-Help'                  = 'Print this text and exit 0.'
         }) `
         -ChecksLabel 'Projects and aliases (-Project names; short names such as Core or Puppet also work)' `
         -Checks @(try { Get-ProjectNameList (Get-ProjectGraph -Root $ProjectRoots) $ProjectAliases } catch { }) `
-        -Examples @('-Changed -SkipUiTests', '-Project Puppet -SkipUiTests', '-Changed -DryRun', '-All', '-All -SkipUiTests')
+        -Examples @('-Changed -SkipUiTests', '-Project Puppet -SkipUiTests', '-Changed -DryRun', '-Changed -SkipUiTests -Property Version=0.0.0-run.123', '-All', '-All -SkipUiTests')
 }
 
 if ($Help) { Show-Usage; exit 0 }
@@ -170,6 +177,11 @@ if ($scopeProblems.Count -gt 0) {
     Show-Usage
     exit 1
 }
+
+# MSBuild properties forwarded to every dotnet restore, build, and test as -p:Name=Value
+try { $PropertyArgs = ConvertTo-MSBuildPropertyArgs $Property }
+catch { Write-Host "Error: $($_.Exception.Message)"; exit 1 }
+if ($PropertyArgs.Count -gt 0) { Write-Host "MSBuild properties: $($PropertyArgs -join ' ')" }
 
 $fullDescription = if ($SkipUiTests) { 'the full build and the headless tests (-SkipUiTests)' } else { 'the full build and all tests' }
 $buildError = $false
@@ -246,7 +258,7 @@ if (-not $All) {
         $scoped = $true
         foreach ($entry in $tests + $others) {
             Write-Host "Building $($entry.Name)..."
-            dotnet build $entry.Path --configuration Release
+            dotnet build $entry.Path --configuration Release @PropertyArgs
             if ($LASTEXITCODE -ne 0) { $buildError = $true }
         }
 
@@ -272,12 +284,12 @@ if (-not $scoped) {
     # Each step runs only if the steps before it succeeded, so tests never run against stale binaries
     $failedStep = $null   # the step that failed first, so the skip message names the real cause
     Write-Host "Restoring dependencies..."
-    dotnet restore
+    dotnet restore @PropertyArgs
     if ($LASTEXITCODE -ne 0) { $buildError = $true; $failedStep = 'restore' }
 
     if (-not $buildError) {
         Write-Host "Building..."
-        dotnet build --no-restore --configuration Release
+        dotnet build --no-restore --configuration Release @PropertyArgs
         if ($LASTEXITCODE -ne 0) { $buildError = $true; $failedStep = 'build' }
     }
 

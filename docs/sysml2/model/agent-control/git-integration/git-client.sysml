@@ -16,4 +16,7 @@ package AgentControl_GitClient {
 
     // Asks the blocking-call guard before every git process, so the tests catch a git call made on the UI thread
     dependency GitClient to BlockingCallGuard;
+
+    // Logs through the Microsoft.Extensions.Logging contract
+    dependency GitClient to OtsDependencies::LoggingAbstractions;
 }

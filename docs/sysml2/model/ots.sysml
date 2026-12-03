@@ -1,13 +1,7 @@
 package OtsDependencies {
     private import SoftwareItemMetadata::*;
 
-    doc
-    /*
-     * Off-the-shelf (OTS) software parts for third-party libraries that ship as part of the
-     * AgentControl application itself (as opposed to build/CI/quality tooling, which is
-     * documented as OTS requirements only, without a SysML2 part - see
-     * docs/reqstream/ots/flaui.yaml and docs/reqstream/ots/wixtoolset.yaml).
-     */
+    doc /* Off-the-shelf (OTS) runtime dependencies shipped with AgentControl; the OTS tools that build, test, and document it are in tools.sysml. */
 
     part def Avalonia {
         doc /* Cross-platform UI framework rendering AgentControl's windows and controls. */
@@ -36,6 +30,26 @@ package OtsDependencies {
             designFiles = ("docs/design/ots/nuget-caching.md");
             verificationFiles = ("docs/verification/ots/nuget-caching.md");
             requirementFiles = ("docs/reqstream/ots/nuget-caching.yaml");
+        }
+    }
+
+    part def MaterialIcons {
+        doc /* Material.Icons.Avalonia icon library drawing the Material Design icons of AgentControl's windows. */
+
+        metadata info : SoftwareInfo {
+            designFiles = ("docs/design/ots/material-icons.md");
+            verificationFiles = ("docs/verification/ots/material-icons.md");
+            requirementFiles = ("docs/reqstream/ots/material-icons.yaml");
+        }
+    }
+
+    part def LoggingAbstractions {
+        doc /* Microsoft.Extensions.Logging.Abstractions logging contract (ILogger, ILoggerFactory) through which AgentControl's units log. */
+
+        metadata info : SoftwareInfo {
+            designFiles = ("docs/design/ots/logging-abstractions.md");
+            verificationFiles = ("docs/verification/ots/logging-abstractions.md");
+            requirementFiles = ("docs/reqstream/ots/logging-abstractions.yaml");
         }
     }
 }

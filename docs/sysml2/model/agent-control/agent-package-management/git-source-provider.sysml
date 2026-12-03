@@ -12,4 +12,7 @@ package AgentControl_GitSourceProvider {
             requirementFiles = ("docs/reqstream/agent-control/agent-package-management/git-source-provider.yaml");
         }
     }
+
+    // Logs through the Microsoft.Extensions.Logging contract
+    dependency GitSourceProvider to OtsDependencies::LoggingAbstractions;
 }

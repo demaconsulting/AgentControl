@@ -26,11 +26,10 @@
 
 namespace DemaConsulting.AgentControl.Tests;
 
-// Tests share Console state, so they must not run in parallel.
 /// <summary>
-/// Defines the Sequential test collection.
-/// Tests in this collection are disabled from running in parallel to
-/// prevent conflicts when sharing Console state.
+/// Defines the Sequential test collection of the Utilities tests, which run one at a time.
+/// Tests that touch process-wide state (the console, environment variables, the current
+/// directory) belong in the RealProcess collection instead.
 /// </summary>
 [CollectionDefinition("Sequential", DisableParallelization = true)]
 public sealed class SequentialCollection { }
@@ -40,11 +39,17 @@ public sealed class SequentialCollection { }
 // with each other: racing real OS process creation/exit between the two classes has been
 // observed to cause intermittent stub-process failures (e.g. non-zero/unexpected exit
 // codes or stale stdout/stderr reads) under xUnit's default cross-class parallelism.
+//
+// The same collection holds every test class that touches process-wide state - replaces
+// Console.Out/Console.Error, sets Environment.ExitCode, or changes environment variables or the
+// current directory (ProgramTests, the GCM_INTERACTIVE and git-environment tests, and the signed
+// NuGet package tests that set NUGET_CERT_REVOCATION_MODE) - so such tests never race each other.
 /// <summary>
 /// Defines the RealProcess test collection.
 /// Tests in this collection are disabled from running in parallel to
 /// prevent contention over OS-level process-creation resources between
-/// tests that spawn real child processes (git-stub scripts).
+/// tests that spawn real child processes (git-stub scripts), and between
+/// tests that change process-wide state (console, environment, current directory).
 /// </summary>
 [CollectionDefinition("RealProcess", DisableParallelization = true)]
 public sealed class RealProcessCollection { }

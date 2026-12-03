@@ -3,7 +3,6 @@ package AgentControl_PackageCredentialsSubsystem {
     public import AgentControl_SessionCredentialStore::*;
     public import AgentControl_PackageCredentialCallback::*;
     public import AgentControl_SecretRedactingLogger::*;
-    private import OtsDependencies::*;
     private import SoftwareItemMetadata::*;
 
     part def PackageCredentialsSubsystem {
@@ -30,6 +29,5 @@ package AgentControl_PackageCredentialsSubsystem {
         part sessionCredentialStore : SessionCredentialStore;
         part packageCredentialCallback : PackageCredentialCallback;
         part secretRedactingLogger : SecretRedactingLogger;
-        part nuGetCaching : NuGetCaching;
     }
 }

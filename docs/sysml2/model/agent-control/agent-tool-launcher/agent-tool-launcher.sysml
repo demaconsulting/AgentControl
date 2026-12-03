@@ -12,4 +12,7 @@ package AgentControl_AgentToolLauncher {
             requirementFiles = ("docs/reqstream/agent-control/agent-tool-launcher/agent-tool-launcher.yaml");
         }
     }
+
+    // Logs through the Microsoft.Extensions.Logging contract
+    dependency AgentToolLauncher to OtsDependencies::LoggingAbstractions;
 }

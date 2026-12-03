@@ -12,4 +12,7 @@ package AgentControl_SessionCredentialStore {
             requirementFiles = ("docs/reqstream/agent-control/package-credentials/session-credential-store.yaml");
         }
     }
+
+    // Holds NuGet.Caching credentials for the session
+    dependency SessionCredentialStore to OtsDependencies::NuGetCaching;
 }

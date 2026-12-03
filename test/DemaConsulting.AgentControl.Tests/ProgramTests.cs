@@ -31,7 +31,7 @@ namespace DemaConsulting.AgentControl.Tests;
 ///     is exercised directly instead, since configuring (but not starting) an
 ///     <see cref="Avalonia.AppBuilder"/> is safe to do headlessly.
 /// </remarks>
-[Collection("Sequential")]
+[Collection("RealProcess")]
 public class ProgramTests
 {
     /// <summary>

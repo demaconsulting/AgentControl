@@ -22,43 +22,14 @@
       }
     },
     {
-      "label": "validate",
+      "label": "restore tools",
       "command": "dotnet",
       "type": "process",
       "args": [
-        "run",
-        "--project",
-        "${workspaceFolder}/src/DemaConsulting.AgentControl",
-        "--configuration",
-        "Release",
-        "--framework",
-        "net10.0",
-        "--no-build",
-        "--",
-        "--validate"
+        "tool",
+        "restore"
       ],
-      "problemMatcher": "$msCompile",
-      "group": {
-        "kind": "test",
-        "isDefault": true
-      },
-      "presentation": {
-        "reveal": "always",
-        "panel": "shared"
-      }
-    },
-    {
-      "label": "build and validate",
-      "dependsOn": [
-        "build",
-        "validate"
-      ],
-      "dependsOrder": "sequence",
-      "problemMatcher": [],
-      "presentation": {
-        "reveal": "always",
-        "panel": "shared"
-      }
+      "problemMatcher": []
     },
     {
       "label": "format",
@@ -75,6 +46,7 @@
     },
     {
       "label": "lint markdown",
+      "dependsOn": "restore tools",
       "command": "dotnet",
       "type": "shell",
       "args": [
@@ -88,6 +60,7 @@
     },
     {
       "label": "spell check",
+      "dependsOn": "restore tools",
       "command": "dotnet",
       "type": "shell",
       "args": [
@@ -100,38 +73,12 @@
       }
     },
     {
-      "label": "create python venv",
-      "detail": "Creates .venv for the Python lint tools, as lint.ps1 and fix.ps1 do",
-      "type": "process",
-      "command": "python3",
-      "windows": {
-        "command": "python"
-      },
-      "args": ["-m", "venv", ".venv"],
-      "problemMatcher": []
-    },
-    {
-      "label": "setup python venv",
-      "detail": "Installs pip-requirements.txt into .venv, as lint.ps1 and fix.ps1 do",
-      "dependsOn": "create python venv",
-      "type": "process",
-      "command": "${workspaceFolder}/.venv/bin/python",
-      "windows": {
-        "command": "${workspaceFolder}\\.venv\\Scripts\\python.exe"
-      },
-      "args": ["-m", "pip", "install", "-r", "pip-requirements.txt", "--quiet", "--disable-pip-version-check"],
-      "problemMatcher": []
-    },
-    {
       "label": "lint yaml",
-      "dependsOn": "setup python venv",
-      "command": "${workspaceFolder}/.venv/bin/yamllint",
-      "windows": {
-        "command": "${workspaceFolder}\\.venv\\Scripts\\yamllint.exe"
-      },
-      "detail": "Uses the .venv that lint.ps1 and fix.ps1 create from pip-requirements.txt",
+      "dependsOn": "restore tools",
+      "command": "dotnet",
       "type": "shell",
       "args": [
+        "yamllint",
         "."
       ],
       "problemMatcher": [],
@@ -157,6 +104,7 @@
     },
     {
       "label": "verify requirements",
+      "dependsOn": "restore tools",
       "command": "dotnet",
       "type": "shell",
       "args": [

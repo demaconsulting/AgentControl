@@ -16,4 +16,7 @@ package AgentControl_PackageContentExtractor {
 
     // Asks the blocking-call guard before every extraction, so the tests catch one made on the UI thread
     dependency PackageContentExtractor to BlockingCallGuard;
+
+    // Logs through the Microsoft.Extensions.Logging contract
+    dependency PackageContentExtractor to OtsDependencies::LoggingAbstractions;
 }

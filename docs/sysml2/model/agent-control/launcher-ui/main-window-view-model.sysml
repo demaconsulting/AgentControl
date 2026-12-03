@@ -32,4 +32,7 @@ package AgentControl_MainWindowViewModel {
 
     // The group tree the list shows, the moves that keep it a tree and the order within a level are the group hierarchy's rules
     dependency MainWindowViewModel to RepoGroupHierarchy;
+
+    // Logs through the Microsoft.Extensions.Logging contract
+    dependency MainWindowViewModel to OtsDependencies::LoggingAbstractions;
 }

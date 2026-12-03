@@ -12,4 +12,10 @@ package AgentControl_NuGetSourceProvider {
             requirementFiles = ("docs/reqstream/agent-control/agent-package-management/nuget-source-provider.yaml");
         }
     }
+
+    // Lists, downloads, caches and verifies packages through NuGet.Caching
+    dependency NuGetSourceProvider to OtsDependencies::NuGetCaching;
+
+    // Logs through the Microsoft.Extensions.Logging contract
+    dependency NuGetSourceProvider to OtsDependencies::LoggingAbstractions;
 }

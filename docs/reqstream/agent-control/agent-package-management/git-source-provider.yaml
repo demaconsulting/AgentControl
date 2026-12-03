@@ -494,6 +494,8 @@ sections:
         justification: |
           git's text commonly contains the address, the host or a local path, and messages are
           shown and logged.
+        children:
+          - AgentControl-OTS-LoggingAbstractions-Logger
         tests:
           - GitSourceProvider_GitFailure_IsTranslatedToFailureKind
           - GitSourceProvider_OtherFailures_AreReportedClearly

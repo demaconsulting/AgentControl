@@ -3,8 +3,8 @@
 #
 # Requirements for the WiX Toolset MSI packaging tool functionality.
 #
-# Per user decision, WiX Toolset receives OTS requirements only (no SysML2 part), matching the
-# asymmetric requirements-only precedent already established for other tools in this repo.
+# The WiX Toolset is an OTS tool (build-time, never shipped): a part of the Toolchain in
+# docs/sysml2/model/tools.sysml, not of the system.
 
 sections:
   - title: OTS Software Requirements

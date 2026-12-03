@@ -20,4 +20,7 @@ package AgentControl_SettingsStore {
 
     // Repairs the stored group tree on load (through AppSettings), so the window never sees a damaged hierarchy
     dependency SettingsStore to RepoGroupHierarchy;
+
+    // Logs through the Microsoft.Extensions.Logging contract
+    dependency SettingsStore to OtsDependencies::LoggingAbstractions;
 }

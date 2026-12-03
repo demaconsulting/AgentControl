@@ -320,6 +320,8 @@ sections:
           Launch is the primary action of AgentControl; the launch timestamp records when the repo
           was last launched (it no longer moves the card), and a missing configuration must be
           surfaced rather than silently doing nothing.
+        children:
+          - AgentControl-OTS-LoggingAbstractions-Logger
         tests:
           - RepoCardViewModel_LaunchCommand_Succeeds_RecordsLaunchTimestampAndRaisesLaunchRecorded
           - RepoCardViewModel_LaunchCommand_NoCommandConfigured_RaisesErrorOccurred
@@ -982,6 +984,8 @@ sections:
           A repository that ships its own icon or logo is recognizable at a glance; because the
           repository may be untrusted, which pictures are acceptable is decided by the
           RepoImageLocator unit and this unit shows only what that unit returns.
+        children:
+          - AgentControl-OTS-Avalonia-RenderUi
         tests:
           - RepoCardViewModel_RepoImage_IconPresent_LoadsOnceUntilFileChanges
 
@@ -1668,6 +1672,8 @@ sections:
           the Git icon and the source's alias.
         justification: |
           A Git source is told apart from a folder or a server by its icon.
+        children:
+          - AgentControl-OTS-MaterialIcons-DrawIcon
         tests:
           - RepoCardViewModel_SuppliedByGitSource_ShowsGitIconAndAlias
 

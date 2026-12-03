@@ -12,4 +12,7 @@ package AgentControl_RepoImageLocator {
             requirementFiles = ("docs/reqstream/agent-control/launcher-ui/repo-image-locator.yaml");
         }
     }
+
+    // Decodes the repo picture to an Avalonia bitmap
+    dependency RepoImageLocator to OtsDependencies::Avalonia;
 }

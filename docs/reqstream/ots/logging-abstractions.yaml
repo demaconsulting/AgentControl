@@ -1,0 +1,26 @@
+---
+# Microsoft.Extensions.Logging.Abstractions OTS Software Requirements
+#
+# Requirements for the Microsoft.Extensions.Logging.Abstractions logging contract.
+
+sections:
+  - title: OTS Software Requirements
+    sections:
+      - title: Microsoft.Extensions.Logging.Abstractions Requirements
+        requirements:
+          - id: AgentControl-OTS-LoggingAbstractions-Logger
+            title: >-
+              Microsoft.Extensions.Logging.Abstractions shall provide the ILogger, ILogger<T> and
+              ILoggerFactory contract through which the application's units write log entries,
+              with message templates, structured properties and scopes, to the configured provider.
+            justification: |
+              Microsoft.Extensions.Logging.Abstractions ships with AgentControl. Every unit that
+              logs depends only on this contract, never on Serilog; the Logging subsystem connects
+              it to the Serilog file sink, and the PackageCredentials subsystem wraps it in the
+              secret-redacting logger. The tests write an entry through the contract and find it in
+              the log file, and forward structured properties and scopes through it.
+            tags: [ots]
+            tests:
+              - LoggingSetup_Initialize_LogEntryWritten_AppearsInLogFileUnderLogsSubfolder
+              - SecretRedactingLogger_Log_StructuredPropertyValues_AreRedactedAndStructureIsKept
+              - SecretRedactingLogger_BeginScope_TextAndStructuredState_AreRedacted

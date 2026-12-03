@@ -18,4 +18,11 @@ package AgentControl_Program {
             requirementFiles = ("docs/reqstream/agent-control/program.yaml");
         }
     }
+
+    // Runs the application on Avalonia's classic desktop lifetime and flushes the Serilog pipeline on exit
+    dependency Program to OtsDependencies::Avalonia;
+    dependency Program to OtsDependencies::Serilog;
+
+    // Logs through the Microsoft.Extensions.Logging contract
+    dependency Program to OtsDependencies::LoggingAbstractions;
 }

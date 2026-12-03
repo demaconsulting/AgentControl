@@ -637,20 +637,22 @@ override for hermetic testing).
   library that lists the versions of, unpacks and - when a source requires signed packages - verifies the signatures
   of, packages from NuGet package folder and server sources
   for `NuGetSourceProvider`, and whose `NuGetCredential` type and credential callback `PackageCredentials`
-  uses. See `docs/design/ots/nuget-caching.md`. `PackageCredentials` also uses
-  `Microsoft.Extensions.Logging` (the logger abstraction the library takes), which ships with the
-  application's logging stack.
+  uses. See `docs/design/ots/nuget-caching.md`.
+- **Material.Icons.Avalonia** (`AgentControl-OTS-MaterialIcons-DrawIcon`): draws the Material Design icons of the
+  `LauncherUI` windows (source icons, status badges, cues). See `docs/design/ots/material-icons.md`.
+- **Microsoft.Extensions.Logging.Abstractions** (`AgentControl-OTS-LoggingAbstractions-Logger`): the `ILogger`
+  contract through which every unit logs, connected to Serilog by `Logging` and wrapped by `PackageCredentials`'
+  redacting logger. See `docs/design/ots/logging-abstractions.md`.
 - **The user's git executable and Git credential helper** (not a software item of this system): when the user
   ticks "Remember on this computer", `GitCredentialClient` asks them - through `git credential` - to keep, find and
   remove a package server's sign-in, so that AgentControl never stores a secret itself. `GitClient` uses the git
   executable for a repo's status, pull and branch, and `GitRemoteClient` uses it - hardened, from a neutral folder -
   to list, fetch and read the packages of a Git repository source, whose sign-in is the user's own credential helper
   and ssh keys; it must be at least the minimum supported Git version (see *External Interfaces*).
-- **FlaUI** (`AgentControl-OTS-FlaUI-DriveUiTests`): drives the published application's UI
-  via Windows UI Automation for end-to-end test scenarios. See `docs/design/ots/flaui.md`.
-- **WiX Toolset** (`AgentControl-OTS-WixToolset-BuildInstaller`): packages the published
-  output into the Windows MSI installer distributed for v1. See
-  `docs/design/ots/wixtoolset.md`.
+
+The tools that build, test, package, and document the system (among them FlaUI for the UI tests and the WiX Toolset
+for the MSI installer) never ship; they are parts of the `Toolchain` in `docs/sysml2/model/tools.sysml` (see
+`docs/design/ots.md`).
 
 ## Risk Control Measures
 
