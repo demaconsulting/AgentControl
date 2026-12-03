@@ -25,19 +25,6 @@ using System.Security.Cryptography.X509Certificates;
 namespace DemaConsulting.AgentControl.Tests.AgentPackageManagement;
 
 /// <summary>
-///     Non-parallel collection for tests that use the real signed fixture package and so set the
-///     process-wide <c>NUGET_CERT_REVOCATION_MODE</c> environment variable.
-/// </summary>
-[CollectionDefinition(Name, DisableParallelization = true)]
-public static class SignedFixtureCollection
-{
-    /// <summary>
-    ///     The collection name.
-    /// </summary>
-    public const string Name = "SignedFixture";
-}
-
-/// <summary>
 ///     Provides a real, unmodified, signed NuGet package (Newtonsoft.Json 13.0.1, signed by its
 ///     author and countersigned by the nuget.org repository) for the signature tests, following
 ///     the precedent of the DemaConsulting.NuGet.Caching library's own signature tests.
@@ -55,7 +42,7 @@ public static class SignedFixtureCollection
 ///     <para>
 ///     While a test runs, <c>NUGET_CERT_REVOCATION_MODE</c> is <c>offline</c>, so verification never
 ///     depends on the network reachability of certificate revocation services; this is why the
-///     tests that use it share a non-parallel collection (<see cref="SignedFixtureCollection"/>).
+///     tests that use it share a non-parallel collection (the <c>RealProcess</c> collection).
 ///     </para>
 /// </remarks>
 internal static class SignedNuGetFixture

@@ -45,7 +45,7 @@ namespace DemaConsulting.AgentControl.Tests.AgentPackageManagement;
 ///     to an in-process mock NuGet V3 feed (see <see cref="MockNuGetFeed"/>) over plain HTTP on
 ///     loopback, which the sources they use explicitly allow.
 /// </remarks>
-[Collection(SignedFixtureCollection.Name)]
+[Collection("RealProcess")]
 public sealed class AgentPackageManagementSubsystemTests : IDisposable, IAsyncLifetime
 {
     /// <summary>

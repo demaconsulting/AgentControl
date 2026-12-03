@@ -40,7 +40,7 @@ namespace DemaConsulting.AgentControl.Tests.AgentPackageManagement;
 ///     non-parallel collection because they set a process-wide environment variable.
 ///     </para>
 /// </remarks>
-[Collection(SignedFixtureCollection.Name)]
+[Collection("RealProcess")]
 public sealed class NuGetSourceProviderSignedPackageTests : IDisposable
 {
     /// <summary>
