@@ -316,8 +316,8 @@ the *GitCredentialClient Design*.
 repository and the server behind it are untrusted, so every command is hardened by command-scoped configuration and
 environment (no hooks, one transport, no submodules or filters, no trace output), run asynchronously from a neutral
 folder with a time and output limit that kills the whole process tree, and reported through classified failures with
-fixed messages. A git older than the minimum supported Git version (the `MinimumGitVersion` constant) is refused up
-front with an actionable message, because the single-tag
+fixed messages. A git older than the minimum supported Git version
+(`GitRemoteClient.MinimumGitVersion`) is refused up front with an actionable message, because the single-tag
 fetch needs `fetch --no-write-fetch-head`. It shares only the git executable setting with `GitClient` and
 `GitCredentialClient`; none of their code was changed. The user's own credential helper, proxy and CA settings are
 left in force, so sign-in is whatever the user already has - and it may show its UI only when the work was started by

@@ -569,7 +569,7 @@ package source.
   and reported with fixed messages that never repeat git's own text or the repository address.
 - *Constraints*: Path is configurable via Settings; a missing/invalid executable raises a
   clear error rather than a silent no-op. A Git package source needs at least the minimum supported Git version
-  (the `MinimumGitVersion` constant of `GitRemoteClient`),
+  (`GitRemoteClient.MinimumGitVersion`),
   because it relies on `fetch --no-write-fetch-head`; an older git is refused up front with a message that says how to
   update it or choose another one.
 
@@ -913,8 +913,8 @@ an unwanted or repeated file write.
   and submodules refused (`AgentControl-System-GitSourceSafety`, `AgentControl-System-GitSourceTransport`,
   `AgentControl-System-GitSourceLayoutOnly`, `AgentControl-System-GitSourceRefusesLinks`). The files are read straight
   from the fetched commit's blobs; nothing is checked out, so no checkout filter or conversion can change them. The
-  Git source needs a git executable of at least the minimum supported version (the `MinimumGitVersion` constant) and
-  is refused with an actionable message otherwise.
+  Git source needs a git executable of at least the minimum supported version
+  (`GitRemoteClient.MinimumGitVersion`) and is refused with an actionable message otherwise.
 - Git sign-in: the sign-in is the user's own Git sign-in - their credential helper, ssh keys and ssh-agent - and
   AgentControl never stores a credential for it. Only work the user started (testing a source's connection, listing
   or choosing a version, Upgrade, Change package, a card's Refresh, and the repair at Launch) may let git show its

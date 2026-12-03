@@ -48,9 +48,9 @@ stub (a unique executable path) and the real-git version test uses the full path
   returns, NUL, a byte-order mark, no final line feed) under `autocrlf`, `eol=crlf` and identifier attributes; an answer
   that is not the blob asked for, or git's output ending early or running on, is refused; sizes over the budget are
   refused before git runs.
-- A git older than the supported minimum is refused as `GitTooOld` with a message that names the minimum, the version
-  in use and the way to get a newer one; a newer one passes and `git --version` runs once per executable, also when
-  eight callers ask at once; an unreadable version does not block.
+- A git older than the supported minimum (`GitRemoteClient.MinimumGitVersion`) is refused as `GitTooOld` with a
+  message that names the minimum, the version in use and the way to get a newer one; a newer one passes and
+  `git --version` runs once per executable, also when eight callers ask at once; an unreadable version does not block.
 - Background work cannot prompt (terminal, credential manager, askpass, ssh), even when the user's askpass variables are
   set; user-started work leaves them; trace and redirection variables never reach git; git runs in a neutral folder.
 - ssh gets batch mode and a connect timeout around the user's own OpenSSH command and is left alone for other commands.
@@ -136,8 +136,8 @@ configuration does not run is proven where the files are written, by
 **GitRemoteClient_MinimumGitVersion_OldGitRefusedNewGitCheckedOnce**: `ParseVersion` reads
 `git version 2.51.0.windows.2`, `git version 2.39.5 (Apple Git-154)`, `git version 2.29` and CRLF-terminated output and
 returns nothing for text that is not a git version. With a stub that answers `git version 2.20.1`, the check throws a
-`GitRemoteException` of kind `GitTooOld` whose message contains the minimum supported Git version (the
-`MinimumGitVersion` constant), the version in use and
+`GitRemoteException` of kind `GitTooOld` whose message contains the minimum supported Git version
+(`GitRemoteClient.MinimumGitVersion`), the version in use and
 "Settings > Git executable", after exactly one invocation of the hardened `git ... --literal-pathspecs --version` in the
 neutral folder; the refusal is not remembered (after the stub is changed to answer 2.43.0 the next check passes and
 `--version` has run twice). With a new enough git, two checks over two clients of the same executable run `--version`

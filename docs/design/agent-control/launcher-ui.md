@@ -1118,7 +1118,8 @@ live in `MainWindowViewModel` and the window only translates input and shows fee
   in no group; rows that are not shown, such as the cards of a collapsed group, are not in the range) and a plain
   click (one card); `RepoListBox` changes three things. (1) A plain left press on a row that is
   already selected, while several rows are selected, does not reduce the selection on press (the list would, which was
-  confirmed by a spike on the referenced Avalonia version, and a drag could then move only that card):
+  confirmed by a spike on the Avalonia version referenced in
+  `src/DemaConsulting.AgentControl/DemaConsulting.AgentControl.csproj`, and a drag could then move only that card):
   `ShouldTriggerSelection` puts the selection off to the release, which reduces it to that card only when the button is
   released inside the row without a drag; the window calls `CancelDeferredSelection` when the press becomes a drag.
   (2) `Ctrl+A` selects every row that is

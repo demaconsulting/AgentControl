@@ -698,7 +698,8 @@ hands out a real `GitSourceProvider` that runs the git named by the startup over
 here), asks for the git version before it lists the repository's tags (the version gate), and runs git as work the user
 started - `GCM_INTERACTIVE` is not forced to `never` and `core.askPass` is not blanked, so Git's own sign-in may appear.
 With a stub that reports an old git version (2.20.1) the provider's listing fails with a `GitRemoteException` of kind
-`GitTooOld` (naming the minimum supported Git version) and the stub saw only the version query, never `ls-remote`.
+`GitTooOld` (naming the minimum supported Git version, `GitRemoteClient.MinimumGitVersion`) and the stub saw only the
+version query, never `ls-remote`.
 This scenario is tested by `MainWindowViewModel_CreateConnectionTestProvider_GitSource_RunsTheConfiguredGitExecutable`,
 `MainWindowViewModel_CreateConnectionTestProvider_GitSource_ReturnsInteractiveGitProvider` and
 `MainWindowViewModel_CreateConnectionTestProvider_GitSource_OldGit_IsRefusedBeforeAnyTagIsListed`,

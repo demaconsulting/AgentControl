@@ -120,8 +120,7 @@ day as a quick-launch utility for AI-assisted development sessions.
   at each repo's root for the version pin
 - **External services**: only the package sources the user configures — a NuGet
   server or a remote Git repository (reached through the user's own `git`,
-  at least the minimum supported Git version, the `MinimumGitVersion` constant of
-  `GitRemoteClient`); the folder sources need no service
+  at least the minimum supported Git version, `GitRemoteClient.MinimumGitVersion`); the folder sources need no service
 
 ## Software Structure
 

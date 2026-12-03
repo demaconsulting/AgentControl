@@ -189,9 +189,9 @@ same cache is a documented residual risk (see the design), not a tested behavior
 
 **GitSourceProvider_EnforceMinimumGitVersion**: with `EnforceMinimumGitVersion` and a stub git that answers
 `git version 2.20.1`, listing, previewing and acquiring each throw the `GitRemoteException` of kind `GitTooOld` itself
-(its message names the minimum supported Git version, not the source alias) and the stub is only ever asked for its
-version; with a stub that answers `git version 2.43.0`, the version is asked once, before the first `ls-remote`, and
-not again for the second listing. This scenario is tested by
+(its message names the minimum supported Git version, `GitRemoteClient.MinimumGitVersion`, not the source alias) and
+the stub is only ever asked for its version; with a stub that answers `git version 2.43.0`, the version is asked once,
+before the first `ls-remote`, and not again for the second listing. This scenario is tested by
 `GitSourceProvider_EnforceMinimumGitVersion_OldGit_IsRefusedAsGitTooOldBeforeAnyGitWork` and
 `GitSourceProvider_EnforceMinimumGitVersion_NewGit_IsCheckedOnceBeforeTheFirstListing`, covering
 `AgentControl-GitSourceProvider-MinimumGitVersion`, `AgentControl-GitSourceProvider-GitTooOldReportedUnwrapped` and
