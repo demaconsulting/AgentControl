@@ -187,12 +187,15 @@ jobs:
           /d:sonar.scanner.scanAll=false
 
       - name: Build
+        env:
+          VERSION: ${{ inputs.version }}
+        shell: bash
         run: >
           dotnet build
           .github/DemaConsulting.AgentControl.CrossPlatform.slnx
           --no-restore
           --configuration Release
-          --property:Version=${{ inputs.version }}
+          --property:Version="$VERSION"
 
       # UiTests targets "net10.0-windows" (EnableWindowsTargeting lets it restore/build on
       # every OS, but its test host still requires the Microsoft.WindowsDesktop.App runtime to
@@ -207,14 +210,18 @@ jobs:
       # another rather than concurrently: both spawn real child processes (git subprocesses,
       # FlaUI-driven app instances), and running them at the same time causes intermittent,
       # non-deterministic contention failures between the two (confirmed via live CI runs).
+      # Stays on the default Windows shell (pwsh) so the UI tests run exactly as before.
       - name: Test
         if: matrix.os == 'windows-latest'
+        env:
+          VERSION: ${{ inputs.version }}
+        shell: pwsh
         run: >
           dotnet test
           .github/DemaConsulting.AgentControl.CrossPlatform.slnx
           --no-build
           --configuration Release
-          --property:Version=${{ inputs.version }}
+          --property:Version=$env:VERSION
           --max-parallel-test-modules 1
           --coverlet
           --coverlet-output-format opencover
@@ -224,12 +231,15 @@ jobs:
 
       - name: Test (cross-platform-safe projects only)
         if: matrix.os != 'windows-latest'
+        env:
+          VERSION: ${{ inputs.version }}
+        shell: bash
         run: >
           dotnet test
           test/DemaConsulting.AgentControl.Tests/DemaConsulting.AgentControl.Tests.csproj
           --no-build
           --configuration Release
-          --property:Version=${{ inputs.version }}
+          --property:Version="$VERSION"
           --coverlet
           --coverlet-output-format opencover
           --report-trx
@@ -332,19 +342,26 @@ jobs:
       # strips only what push builds actually add, leaving release versions unchanged.
       - name: Compute MSI-safe ProductVersion
         id: msi-version
+        env:
+          VERSION: ${{ inputs.version }}
         shell: bash
         run: |
-          MSI_VERSION="$(echo "${{ inputs.version }}" | cut -d'-' -f1)"
-          echo "Using MSI ProductVersion: ${MSI_VERSION} (from input version: ${{ inputs.version }})"
+          MSI_VERSION="$(echo "$VERSION" | cut -d'-' -f1)"
+          echo "Using MSI ProductVersion: ${MSI_VERSION} (from input version: ${VERSION})"
           echo "value=${MSI_VERSION}" >> "$GITHUB_OUTPUT"
 
+      # Stays on the default Windows shell (pwsh) so the WiX build runs exactly as before.
       - name: Build MSI
+        env:
+          MSI_VERSION: ${{ steps.msi-version.outputs.value }}
+          VERSION: ${{ inputs.version }}
+        shell: pwsh
         run: >
           dotnet build
           src/DemaConsulting.AgentControl.Msi/DemaConsulting.AgentControl.Msi.wixproj
           --configuration Release
-          --property:ProductVersion=${{ steps.msi-version.outputs.value }}
-          --property:MsiPackageVersion=${{ inputs.version }}
+          --property:ProductVersion=$env:MSI_VERSION
+          --property:MsiPackageVersion=$env:VERSION
 
       # Asserts the built MSI file exists and is a non-trivial size, producing a
       # TRX-backed test result cited by AgentControl-OTS-WixToolset-BuildInstaller
@@ -428,12 +445,15 @@ jobs:
       # Downstream projects: Add any additional analysis steps here.
 
       - name: Build
+        env:
+          VERSION: ${{ inputs.version }}
+        shell: bash
         run: >
           dotnet build
           .github/DemaConsulting.AgentControl.CrossPlatform.slnx
           --no-restore
           --configuration Release
-          --property:Version=${{ inputs.version }}
+          --property:Version="$VERSION"
 
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@v4.39.5
@@ -550,10 +570,11 @@ jobs:
       - name: Generate Build Notes with BuildMark
         shell: bash
         env:
+          VERSION: ${{ inputs.version }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: >
           dotnet buildmark
-          --build-version ${{ inputs.version }}
+          --build-version "$VERSION"
           --report docs/build_notes/generated/build_notes.md
           --depth 1
 
@@ -578,11 +599,13 @@ jobs:
           cat docs/build_notes/generated/versions.md
 
       - name: Generate Build Notes HTML with Pandoc
+        env:
+          VERSION: ${{ inputs.version }}
         shell: bash
         run: >
           dotnet pandoc
           --defaults docs/build_notes/definition.yaml
-          --metadata version="${{ inputs.version }}"
+          --metadata version="$VERSION"
           --metadata date="$(date +'%Y-%m-%d')"
           --output docs/build_notes/generated/build_notes.html
 
@@ -643,12 +666,13 @@ jobs:
       - name: Generate SonarCloud Quality Report
         shell: bash
         env:
+          BRANCH: ${{ github.ref_name }}
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         run: >
           dotnet sonarmark
           --server https://sonarcloud.io
           --project-key demaconsulting_AgentControl
-          --branch ${{ github.ref_name }}
+          --branch "$BRANCH"
           --token "$SONAR_TOKEN"
           --report docs/code_quality/generated/sonar-quality.md
           --depth 1
@@ -660,11 +684,13 @@ jobs:
           cat docs/code_quality/generated/sonar-quality.md
 
       - name: Generate Code Quality HTML with Pandoc
+        env:
+          VERSION: ${{ inputs.version }}
         shell: bash
         run: >
           dotnet pandoc
           --defaults docs/code_quality/definition.yaml
-          --metadata version="${{ inputs.version }}"
+          --metadata version="$VERSION"
           --metadata date="$(date +'%Y-%m-%d')"
           --output docs/code_quality/generated/quality.html
 
@@ -721,11 +747,13 @@ jobs:
           cat docs/code_review_report/generated/report.md
 
       - name: Generate Review Plan HTML with Pandoc
+        env:
+          VERSION: ${{ inputs.version }}
         shell: bash
         run: >
           dotnet pandoc
           --defaults docs/code_review_plan/definition.yaml
-          --metadata version="${{ inputs.version }}"
+          --metadata version="$VERSION"
           --metadata date="$(date +'%Y-%m-%d')"
           --output docs/code_review_plan/generated/plan.html
 
@@ -737,11 +765,13 @@ jobs:
           "docs/generated/AgentControl Review Plan.pdf"
 
       - name: Generate Review Report HTML with Pandoc
+        env:
+          VERSION: ${{ inputs.version }}
         shell: bash
         run: >
           dotnet pandoc
           --defaults docs/code_review_report/definition.yaml
-          --metadata version="${{ inputs.version }}"
+          --metadata version="$VERSION"
           --metadata date="$(date +'%Y-%m-%d')"
           --output docs/code_review_report/generated/report.html
 
@@ -783,11 +813,13 @@ jobs:
           'docs/sysml2/views/design-views.sysml'
 
       - name: Generate Design HTML with Pandoc
+        env:
+          VERSION: ${{ inputs.version }}
         shell: bash
         run: >
           dotnet pandoc
           --defaults docs/design/definition.yaml
-          --metadata version="${{ inputs.version }}"
+          --metadata version="$VERSION"
           --metadata date="$(date +'%Y-%m-%d')"
           --output docs/design/generated/design.html
 
@@ -814,11 +846,13 @@ jobs:
         run: mkdir -p docs/verification/generated
 
       - name: Generate Verification HTML with Pandoc
+        env:
+          VERSION: ${{ inputs.version }}
         shell: bash
         run: >
           dotnet pandoc
           --defaults docs/verification/definition.yaml
-          --metadata version="${{ inputs.version }}"
+          --metadata version="$VERSION"
           --metadata date="$(date +'%Y-%m-%d')"
           --output docs/verification/generated/verification.html
 
@@ -845,11 +879,13 @@ jobs:
         run: mkdir -p docs/user_guide/generated
 
       - name: Generate User Guide HTML with Pandoc
+        env:
+          VERSION: ${{ inputs.version }}
         shell: bash
         run: >
           dotnet pandoc
           --defaults docs/user_guide/definition.yaml
-          --metadata version="${{ inputs.version }}"
+          --metadata version="$VERSION"
           --metadata date="$(date +'%Y-%m-%d')"
           --output docs/user_guide/generated/user_guide.html
 
@@ -909,11 +945,13 @@ jobs:
           --enforce
 
       - name: Generate Requirements HTML with Pandoc
+        env:
+          VERSION: ${{ inputs.version }}
         shell: bash
         run: >
           dotnet pandoc
           --defaults docs/requirements_doc/definition.yaml
-          --metadata version="${{ inputs.version }}"
+          --metadata version="$VERSION"
           --metadata date="$(date +'%Y-%m-%d')"
           --output docs/requirements_doc/generated/requirements.html
 
@@ -925,11 +963,13 @@ jobs:
           "docs/generated/AgentControl Requirements.pdf"
 
       - name: Generate Trace Matrix HTML with Pandoc
+        env:
+          VERSION: ${{ inputs.version }}
         shell: bash
         run: >
           dotnet pandoc
           --defaults docs/requirements_report/definition.yaml
-          --metadata version="${{ inputs.version }}"
+          --metadata version="$VERSION"
           --metadata date="$(date +'%Y-%m-%d')"
           --output docs/requirements_report/generated/trace_matrix.html
 
