@@ -1626,9 +1626,12 @@ internal sealed partial class GitClient
             }
 
             var windowsError = Marshal.GetLastPInvokeError();
-            return windowsError is ErrorAlreadyExists or ErrorFileExists
-                ? false
-                : throw new IOException($"The folder '{path}' could not be created: {new Win32Exception(windowsError).Message}");
+            if (windowsError is not (ErrorAlreadyExists or ErrorFileExists))
+            {
+                throw new IOException($"The folder '{path}' could not be created: {new Win32Exception(windowsError).Message}");
+            }
+
+            return false;
         }
 
         if (MakeDirectory(path, PosixFolderMode) == 0)
@@ -1637,9 +1640,12 @@ internal sealed partial class GitClient
         }
 
         var error = Marshal.GetLastPInvokeError();
-        return error == PosixFileExists
-            ? false
-            : throw new IOException($"The folder '{path}' could not be created: {new Win32Exception(error).Message}");
+        if (error != PosixFileExists)
+        {
+            throw new IOException($"The folder '{path}' could not be created: {new Win32Exception(error).Message}");
+        }
+
+        return false;
     }
 
     /// <summary>

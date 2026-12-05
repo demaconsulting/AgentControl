@@ -317,13 +317,13 @@ public sealed class RepoCardContentIdentityTests : IDisposable
     public void RepoCardViewModel_EnsureAgentFilesSyncedBeforeLaunch_PinWithoutIdentity_SyncsSilentlyAndNeverWritesPin()
     {
         // Arrange: a v2-style pin without identity, missing managed folders, and a source zip
-        var (repo, sourceDir, card) = CreateRepoWithSource();
+        var (repo, sourceDir, _) = CreateRepoWithSource();
         CreateZip(sourceDir, "1.0.0", "v1");
         File.WriteAllText(
             PinPath(repo),
             """{ "SchemaVersion": 2, "Source": "Default", "PackageName": "contoso-agents", "Version": "1.0.0" }""");
         var pinBefore = File.ReadAllText(PinPath(repo));
-        card = CreateCard(repo, sourceDir, "contoso-agents", "1.0.0");
+        var card = CreateCard(repo, sourceDir, "contoso-agents", "1.0.0");
         var errors = new List<string>();
         card.ErrorOccurred += (_, message) => errors.Add(message);
 
