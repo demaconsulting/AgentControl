@@ -1544,7 +1544,7 @@ internal sealed partial class GitRemoteClient
     private static async Task<(string Text, bool Truncated)> ReadBoundedAsync(
         Stream stream, int cap, CancellationToken cancellationToken)
     {
-        var kept = new MemoryStream();
+        using var kept = new MemoryStream();
         var buffer = new byte[8192];
         var truncated = false;
         while (true)
