@@ -245,7 +245,8 @@ internal sealed class GitHttpsServer : IAsyncDisposable
             using var body = new MemoryStream();
             if (string.Equals(context.Request.Headers.ContentEncoding, "gzip", StringComparison.OrdinalIgnoreCase))
             {
-                // The decompressor holds native state and is released here; the request body stays the server's
+                // The decompressor holds native state and is released here; the request body stream stays open
+                // because the server owns it
                 await using var input = new GZipStream(context.Request.Body, CompressionMode.Decompress, leaveOpen: true);
                 await input.CopyToAsync(body, context.RequestAborted);
             }
