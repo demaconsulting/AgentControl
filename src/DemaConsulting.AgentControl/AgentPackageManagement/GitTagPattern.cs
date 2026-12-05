@@ -254,7 +254,7 @@ internal sealed class GitTagPattern
     public string? Format(PackageVersion version)
     {
         ArgumentNullException.ThrowIfNull(version);
-        var tag = _prefix + version.ToString() + _suffix;
+        var tag = $"{_prefix}{version}{_suffix}";
 
         // A tag that is not a legal name (too long, for example), or that this pattern would not
         // read back as this version, is never offered: it could not be listed or fetched anyway

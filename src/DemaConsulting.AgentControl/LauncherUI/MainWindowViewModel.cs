@@ -3245,13 +3245,12 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
         // Refuse a credential-bearing source before anything is saved or adopted, so the rejected
         // values never reach the file or the live in-memory settings
-        foreach (var source in updated.GetEffectiveSources())
+        var problem = updated.GetEffectiveSources()
+            .Select(source => source.GetCredentialProblem())
+            .FirstOrDefault(found => found is not null);
+        if (problem is not null)
         {
-            var problem = source.GetCredentialProblem();
-            if (problem is not null)
-            {
-                throw new InvalidOperationException($"Settings were not applied. {problem}");
-            }
+            throw new InvalidOperationException($"Settings were not applied. {problem}");
         }
 
         // The candidate: the new settings with the user's repos and organizing choices as they are

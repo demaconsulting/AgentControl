@@ -267,13 +267,12 @@ internal static class SettingsStore
     {
         // Refuse before anything is written: a source location that embeds a credential must
         // never reach the settings file
-        foreach (var source in settings.GetEffectiveSources())
+        var problem = settings.GetEffectiveSources()
+            .Select(source => source.GetCredentialProblem())
+            .FirstOrDefault(found => found is not null);
+        if (problem is not null)
         {
-            var problem = source.GetCredentialProblem();
-            if (problem is not null)
-            {
-                throw new InvalidOperationException($"Settings were not saved. {problem}");
-            }
+            throw new InvalidOperationException($"Settings were not saved. {problem}");
         }
 
         var directory = configDirectory ?? GetDefaultConfigDirectory();

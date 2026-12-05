@@ -1817,13 +1817,7 @@ internal sealed partial class MainWindow : Window
         var dimmed = new List<Control> { container };
         var others = viewModel?.DisplayedItems.OfType<RepoGroupHeaderViewModel>()
             .Where(shown => !ReferenceEquals(shown, header) && groups.Contains(shown.Name, RepoGroupName.Comparer)) ?? [];
-        foreach (var other in others)
-        {
-            if (list?.ContainerFromItem(other) is Control row)
-            {
-                dimmed.Add(row);
-            }
-        }
+        dimmed.AddRange(others.Select(other => list?.ContainerFromItem(other)).OfType<Control>());
 
         foreach (var row in dimmed)
         {

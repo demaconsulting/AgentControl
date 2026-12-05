@@ -243,13 +243,16 @@ internal sealed class GitHttpsServer : IAsyncDisposable
         if (HttpMethods.IsPost(context.Request.Method) && path.EndsWith("/git-upload-pack", StringComparison.Ordinal))
         {
             using var body = new MemoryStream();
-            Stream input = context.Request.Body;
             if (string.Equals(context.Request.Headers.ContentEncoding, "gzip", StringComparison.OrdinalIgnoreCase))
             {
-                input = new GZipStream(input, CompressionMode.Decompress);
+                // The decompressor holds native state and is released here; the request body stays the server's
+                await using var input = new GZipStream(context.Request.Body, CompressionMode.Decompress, leaveOpen: true);
+                await input.CopyToAsync(body, context.RequestAborted);
             }
-
-            await input.CopyToAsync(body, context.RequestAborted);
+            else
+            {
+                await context.Request.Body.CopyToAsync(body, context.RequestAborted);
+            }
             var result = await RunUploadPackAsync(["--stateless-rpc", _bareRepository], body.ToArray(), context.RequestAborted);
             context.Response.ContentType = "application/x-git-upload-pack-result";
             await context.Response.Body.WriteAsync(result, context.RequestAborted);
@@ -289,7 +292,7 @@ internal sealed class GitHttpsServer : IAsyncDisposable
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(requestAborted);
         limit.CancelAfter(UploadPackTimeout);
         using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("git did not start.");
-        var output = new MemoryStream();
+        using var output = new MemoryStream();
         Task? copy = null;
         Task<string>? error = null;
         try

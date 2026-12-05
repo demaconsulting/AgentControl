@@ -965,12 +965,10 @@ internal sealed class GitSourceProvider : IPackageSourceProvider, IGitTagPreview
     {
         try
         {
-            foreach (var folder in Directory.EnumerateDirectories(_repositoryFolder, ".tmp-*"))
+            foreach (var folder in Directory.EnumerateDirectories(_repositoryFolder, ".tmp-*")
+                         .Where(folder => DateTime.UtcNow - Directory.GetLastWriteTimeUtc(folder) > StaleTemporaryAge))
             {
-                if (DateTime.UtcNow - Directory.GetLastWriteTimeUtc(folder) > StaleTemporaryAge)
-                {
-                    DeleteDirectory(folder);
-                }
+                DeleteDirectory(folder);
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

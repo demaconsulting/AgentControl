@@ -98,7 +98,7 @@ internal sealed partial class GitRepositoryAddress
         Kind = kind;
         Value = value;
         CacheKey = Convert.ToHexStringLower(
-            SHA256.HashData(Encoding.UTF8.GetBytes(kind.ToString() + "|" + normalized)))[..CacheKeyLength];
+            SHA256.HashData(Encoding.UTF8.GetBytes($"{kind}|{normalized}")))[..CacheKeyLength];
     }
 
     /// <summary>

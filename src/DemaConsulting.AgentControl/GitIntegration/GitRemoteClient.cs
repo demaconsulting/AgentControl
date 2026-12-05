@@ -914,9 +914,8 @@ internal sealed partial class GitRemoteClient
         const string Prefix = "refs/tags/";
         var objects = new Dictionary<string, string>(StringComparer.Ordinal);
         var peeled = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var rawLine in output.Split('\n'))
+        foreach (var line in output.Split('\n').Select(rawLine => rawLine.TrimEnd('\r')))
         {
-            var line = rawLine.TrimEnd('\r');
             var tab = line.IndexOf('\t', StringComparison.Ordinal);
             if (tab <= 0)
             {
@@ -1544,7 +1543,7 @@ internal sealed partial class GitRemoteClient
     private static async Task<(string Text, bool Truncated)> ReadBoundedAsync(
         Stream stream, int cap, CancellationToken cancellationToken)
     {
-        var kept = new MemoryStream();
+        using var kept = new MemoryStream();
         var buffer = new byte[8192];
         var truncated = false;
         while (true)
