@@ -301,9 +301,8 @@ internal sealed class GitCredentialClient : IRememberedCredentialStore
     {
         string? userName = null;
         string? password = null;
-        foreach (var rawLine in output.Split('\n'))
+        foreach (var line in output.Split('\n').Select(rawLine => rawLine.TrimEnd('\r')))
         {
-            var line = rawLine.TrimEnd('\r');
             var separator = line.IndexOf('=', StringComparison.Ordinal);
             if (separator <= 0)
             {

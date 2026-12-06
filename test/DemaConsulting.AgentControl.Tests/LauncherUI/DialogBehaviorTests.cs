@@ -125,7 +125,7 @@ public sealed class DialogBehaviorTests
         try
         {
             Assert.Same(inTabOrder[0], window.FocusManager.GetFocusedElement());
-            Assert.Equal("Third", ((Control)inTabOrder[0]).Name);
+            Assert.Equal("Third", inTabOrder[0].Name);
         }
         finally
         {
@@ -147,11 +147,11 @@ public sealed class DialogBehaviorTests
         var (window, inTabOrder) = CreateTabOrderDialog(true);
         if (disable)
         {
-            ((Control)inTabOrder[0]).IsEnabled = false;
+            inTabOrder[0].IsEnabled = false;
         }
         else
         {
-            ((Control)inTabOrder[0]).IsVisible = false;
+            inTabOrder[0].IsVisible = false;
         }
 
         DialogBehavior.Apply(window);
