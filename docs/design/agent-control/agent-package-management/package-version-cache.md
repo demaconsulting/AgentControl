@@ -115,7 +115,7 @@ using the cached descending list; the highest entry is the latest
   `GetVersionsDescendingAsync` call, so a source that failed earlier in the round or check is skipped - and reported to
   `onSourceFailure` - without being read again).
 - *Returns*: `Task<IReadOnlyList<DiscoveredPackage>>` - the offers source by source in the order of
-  `registry.Definitions` (the order the user configured), each source's versions highest first.
+  `registry.GetDefinitions()` (the order the user configured), each source's versions highest first.
 - *Algorithm*: For each definition other than `excludeAlias` (which is never contacted), calls
   `GetVersionsDescendingAsync`, so every source is read through - and cached for at most five minutes in - its own
   entry. The repo card passes no `excludeAlias`: a pin names no source, so every configured source is asked.

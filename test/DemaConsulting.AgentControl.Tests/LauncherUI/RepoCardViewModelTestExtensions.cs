@@ -123,11 +123,12 @@ internal static class RepoCardViewModelTestExtensions
     private static string ChooseDefaultAlias(RepoCardViewModel card)
     {
         var registry = card.CreateSourceRegistry();
-        if (registry.Definitions.Count == 0 || registry.Contains(PackageSourceDefinition.DefaultAlias))
+        var definitions = registry.GetDefinitions();
+        if (definitions.Count == 0 || registry.Contains(PackageSourceDefinition.DefaultAlias))
         {
             return PackageSourceDefinition.DefaultAlias;
         }
 
-        return registry.Definitions[0].Alias;
+        return definitions[0].Alias;
     }
 }

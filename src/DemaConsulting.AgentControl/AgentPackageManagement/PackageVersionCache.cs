@@ -479,7 +479,7 @@ internal sealed class PackageVersionCache
         Exception? firstAccessDenied = null;
         var consulted = 0;
         var succeeded = 0;
-        foreach (var alias in registry.Definitions
+        foreach (var alias in registry.GetDefinitions()
                      .Select(definition => definition.Alias)
                      .Where(alias => !string.Equals(alias, excludeAlias, StringComparison.OrdinalIgnoreCase)))
         {
