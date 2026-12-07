@@ -51,7 +51,7 @@ public class PackageSourceRegistryTests
         Assert.Same(a, resolvedA);
         Assert.Same(b, resolvedBLower);
         Assert.True(registry.Contains("a"));
-        Assert.Equal(["A", "B"], registry.Definitions.Select(d => d.Alias));
+        Assert.Equal(["A", "B"], registry.GetDefinitions().Select(d => d.Alias));
     }
 
     /// <summary>
@@ -188,7 +188,7 @@ public class PackageSourceRegistryTests
         // Act / Assert
         Assert.IsType<ZipFolderSourceProvider>(Unwrap(registry.Resolve("Zips")));
         Assert.IsType<NuGetSourceProvider>(Unwrap(registry.Resolve("Feed")));
-        Assert.Empty(PackageSourceRegistry.Create([]).Definitions);
+        Assert.Empty(PackageSourceRegistry.Create([]).GetDefinitions());
     }
 
     /// <summary>
@@ -346,7 +346,7 @@ public class PackageSourceRegistryTests
         Assert.True(registry.Contains("A"));
         Assert.False(registry.Contains("Z"));
         Assert.False(registry.Contains("B"));
-        Assert.Single(registry.Definitions);
+        Assert.Single(registry.GetDefinitions());
     }
 
     /// <summary>
@@ -367,14 +367,14 @@ public class PackageSourceRegistryTests
             });
 
         // Act: the caller changes what it was handed
-        var handedOut = registry.Definitions;
+        var handedOut = registry.GetDefinitions();
         handedOut[0].Location = "hacked";
         handedOut[0].PackageIds.Add("injected");
 
-        // Assert: every access is a new copy, and the registry's own data is untouched
-        Assert.NotSame(handedOut[0], registry.Definitions[0]);
-        Assert.Equal("first", registry.Definitions[0].Location);
-        Assert.Empty(registry.Definitions[0].PackageIds);
+        // Assert: every call is a new copy, and the registry's own data is untouched
+        Assert.NotSame(handedOut[0], registry.GetDefinitions()[0]);
+        Assert.Equal("first", registry.GetDefinitions()[0].Location);
+        Assert.Empty(registry.GetDefinitions()[0].PackageIds);
         registry.Resolve("A");
         Assert.Equal("first", seen!.Location);
     }

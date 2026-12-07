@@ -3843,7 +3843,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
         try
         {
             var registry = CreateSourceRegistry();
-            if (registry.Definitions.Count == 0)
+            if (registry.GetDefinitions().Count == 0)
             {
                 return new RestoreResult(
                     false, "No package source is configured for this repo.", "Launching without syncing agent files.");
@@ -4707,7 +4707,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
         }
 
         var packageName = PinnedPackageName;
-        if (registry.Definitions.Count == 0 || string.IsNullOrWhiteSpace(packageName))
+        if (registry.GetDefinitions().Count == 0 || string.IsNullOrWhiteSpace(packageName))
         {
             ErrorOccurred?.Invoke(this, "No package source or pinned package name is configured for this repo.");
             return;
@@ -4726,7 +4726,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
         {
             // The user started the upgrade, so the sources are listed afresh: a version published
             // since the last (cached) background check must be the one that is applied
-            foreach (var definition in registry.Definitions)
+            foreach (var definition in registry.GetDefinitions())
             {
                 _packageVersionCache.Invalidate(definition.Alias);
             }
@@ -4840,7 +4840,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
             return;
         }
 
-        if (registry.Definitions.Count == 0)
+        if (registry.GetDefinitions().Count == 0)
         {
             ErrorOccurred?.Invoke(this, "No package source is configured. Add one in Settings.");
             return;
@@ -5973,7 +5973,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
             return;
         }
 
-        if (registry.Definitions.Count == 0)
+        if (registry.GetDefinitions().Count == 0)
         {
             ErrorOccurred?.Invoke(this, "No package source is configured. Add one in Settings.");
             return;
@@ -6188,7 +6188,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
             // for one cannot put its older answer back.
             if (relistSources)
             {
-                foreach (var definition in registry.Definitions)
+                foreach (var definition in registry.GetDefinitions())
                 {
                     _packageVersionCache.Invalidate(definition.Alias);
                 }
@@ -6342,7 +6342,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
                 SupplyingSource = null;
             }
 
-            if (registry.Definitions.Count == 0)
+            if (registry.GetDefinitions().Count == 0)
             {
                 SupplyingSource = null;
                 SetSourceProblem(DescribeNoSourceOffers(PinnedPackageName, PinnedPackageVersion), needsSignIn: false);

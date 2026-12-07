@@ -27,7 +27,7 @@ N/A - standard test environment.
   built, the latter with an error saying a configured source entry is missing.
 - A plain-`http` server source without the insecure-HTTP opt-in is refused when resolved.
 - Changing a definition, or the list it was built from, after construction - or changing a definition
-  obtained from `Definitions` - does not change which source an alias resolves to.
+  obtained from `GetDefinitions()` - does not change which source an alias resolves to.
 - With the same package ID at two sources, resolving the chosen source contacts only that source.
 - The built-in sources of a registry made by `Create` are called on a worker thread: a listing and an acquire
   started on a thread guarded against blocking calls refuse nothing there, a source that blocks before its first
@@ -73,8 +73,8 @@ allow insecure HTTP, fails when resolved. This scenario is tested by
 `AgentControl-PackageSourceRegistry-PlainHttpServerSourceRefused`.
 
 **PackageSourceRegistry_Definitions_AreASnapshot**: After a registry is built, mutating a definition (or
-the list it was built from) does not change which source an alias resolves to; mutating what `Definitions`
-returns leaves the registry unaffected, because every access returns a fresh immutable list of clones.
+the list it was built from) does not change which source an alias resolves to; mutating what `GetDefinitions()`
+returns leaves the registry unaffected, because every call returns a fresh immutable list of clones.
 This scenario is tested by
 `PackageSourceRegistry_Constructor_DefinitionsMutatedAfterwards_RegistryIsASnapshot` and
 `PackageSourceRegistry_Definitions_CallerMutatesReturnedDefinitions_RegistryIsUnaffected`, covering

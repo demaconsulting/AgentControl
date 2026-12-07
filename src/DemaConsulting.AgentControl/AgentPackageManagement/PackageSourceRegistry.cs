@@ -178,10 +178,12 @@ internal sealed class PackageSourceRegistry
     ///     Gets the configured source definitions in configuration order.
     /// </summary>
     /// <remarks>
-    ///     Every access returns a new list of new copies, so neither the list nor any definition in
+    ///     Every call returns a new list of new copies, so neither the list nor any definition in
     ///     it is shared with the registry: changing them cannot change what the registry resolves.
     /// </remarks>
-    public IReadOnlyList<PackageSourceDefinition> Definitions => [.. _ordered.Select(definition => definition.Clone())];
+    /// <returns>A new list holding a copy of each configured definition.</returns>
+    public IReadOnlyList<PackageSourceDefinition> GetDefinitions() =>
+        [.. _ordered.Select(definition => definition.Clone())];
 
     /// <summary>
     ///     Determines whether a source with the given alias is configured.

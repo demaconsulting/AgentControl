@@ -172,7 +172,7 @@ internal sealed class SelectPackageWindowViewModel : ViewModelBase
         _preferredPackageName = preferredPackageName;
         _preferredSourceAlias = preferredSourceAlias;
         _preferredVersion = preferredVersion;
-        Sources = [.. registry.Definitions.Select(definition => new SelectPackageSourceViewModel(definition))];
+        Sources = [.. registry.GetDefinitions().Select(definition => new SelectPackageSourceViewModel(definition))];
         _isLoading = Sources.Count > 0;
         _selectedSource = Sources.FirstOrDefault(
                               source => string.Equals(source.Alias, preferredSourceAlias, StringComparison.OrdinalIgnoreCase))

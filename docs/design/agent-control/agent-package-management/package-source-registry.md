@@ -95,9 +95,9 @@ then run on the pool, which has no synchronization context), and the zip provide
   insecure HTTP) propagates as the factory's `InvalidOperationException`
   (`AgentControl-PackageSourceRegistry-PlainHttpServerSourceRefused`).
 
-**Contains / Definitions**: Report whether an alias is configured (case-insensitively; a blank
-alias never is) and list the configured definitions in order. `Definitions` returns a fresh
-immutable list of clones on every access, so a caller that changes what it gets back — or the list
+**Contains / GetDefinitions**: Report whether an alias is configured (case-insensitively; a blank
+alias never is) and list the configured definitions in order. `GetDefinitions` returns a fresh
+immutable list of clones on every call, so a caller that changes what it gets back — or the list
 itself — cannot affect the registry (`AgentControl-PackageSourceRegistry-DefinitionsAreASnapshot`).
 
 **Git sources**: `Create` takes an optional `GitSourceOptions` (the git executable, the cache root, and whether the
