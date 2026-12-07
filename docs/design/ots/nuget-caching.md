@@ -19,8 +19,8 @@ requirements: for folder feeds and the cache `AgentControl-OTS-NuGetCaching-Fold
 `-OtherConfigurationCannotNarrowTrust` and `-SignatureFailureIdentified`. Like Serilog, it ships as part of
 the AgentControl application itself, so it also has a corresponding SysML2 part
 (`docs/sysml2/model/ots.sysml`).
-It is a prerelease library, so it is isolated behind the `IPackageSourceProvider` contract and its
-version is pinned exactly in the project file. The `NuGetCredential` type it defines is also used by the
+It is isolated behind the `IPackageSourceProvider` contract so the rest of AgentControl does not
+depend on it directly. The `NuGetCredential` type it defines is also used by the
 `PackageCredentials` subsystem, which therefore depends on this item too.
 
 ### Features Used
