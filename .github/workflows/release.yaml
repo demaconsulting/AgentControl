@@ -63,3 +63,4 @@ jobs:
           artifacts: artifacts/*,msi/*.msi
           bodyFile: artifacts/build_notes.md
           generateReleaseNotes: false
+          prerelease: ${{ contains(inputs.version, '-') }}
