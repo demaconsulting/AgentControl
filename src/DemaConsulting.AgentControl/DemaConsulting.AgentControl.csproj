@@ -116,7 +116,7 @@
        local/network folder feeds, and later servers) into a per-source cache that AgentControl
        owns; see docs/design/ots/nuget-caching.md. -->
   <ItemGroup>
-    <PackageReference Include="DemaConsulting.NuGet.Caching" Version="2.0.1" />
+    <PackageReference Include="DemaConsulting.NuGet.Caching" Version="2.0.3" />
   </ItemGroup>
 
   <!-- Avalonia UI Dependencies -->
@@ -125,9 +125,9 @@
        drop-in replacement published to nuget.org; its Debug-only dev-tools role is therefore
        intentionally omitted here rather than pinned to an incompatible 11.x version. -->
   <ItemGroup>
-    <PackageReference Include="Avalonia" Version="12.2.1" />
-    <PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
-    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.1" />
+    <PackageReference Include="Avalonia" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
     <PackageReference Include="Material.Icons.Avalonia" Version="3.0.2" />
   </ItemGroup>
 
