@@ -261,13 +261,15 @@ public sealed class RepoGroupSelectionTests : IDisposable
 
         // Act: the filter shows only the matches and their groups
         viewModel.SetSelectedGroups(["Alpha", "Home"]);
-        viewModel.FilterText = "h1";
+        // (the card's full path, because the filter also matches paths and the temp root may contain "h1")
+        viewModel.FilterText = Card(viewModel, "h1").RepoPath;
 
         // Assert: Home is still shown
         Assert.Equal(["Home"], viewModel.SelectedGroups);
 
         // Act: no match for the selected group
-        viewModel.FilterText = "l1";
+        // (the card's full path, because the filter also matches paths and the temp root may contain "l1")
+        viewModel.FilterText = Card(viewModel, "l1").RepoPath;
 
         // Assert
         Assert.Empty(viewModel.SelectedGroups);
