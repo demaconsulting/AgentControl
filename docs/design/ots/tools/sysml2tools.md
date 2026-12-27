@@ -42,11 +42,11 @@ It is used in two places in the pipeline:
   --strict-unresolved 'docs/sysml2/**/*.sysml'` fails the build if the model contains syntax errors
   or unresolved references.
 - **Render** (`build.yaml`, build-docs job): `dotnet sysml2tools render` renders each declared view
-  to an SVG file in `docs/design/generated/`, immediately before Pandoc compiles the Design
-  document. The rendered SVGs sit alongside the compiled `design.html`, so the design Markdown
-  sources embed bare filenames (for example `![Software Structure](SoftwareStructureView.svg)`)
-  that Pandoc and the browser resolve relative to that directory. A missing SVG does not fail the
-  Pandoc/WeasyPrint build - the compiled document simply omits the diagram - so FileAssert asserts
+  to an SVG file in `docs/design/generated/`, immediately before PrintMark compiles the Design
+  document. The rendered SVGs sit in that folder, which the design `printmark.yaml` lists as a
+  `resource-path`, so the design Markdown sources embed bare filenames (for example
+  `![Software Structure](SoftwareStructureView.svg)`) that PrintMark resolves and draws into the PDF.
+  FileAssert additionally asserts
   each expected SVG file exists and is well-formed XML immediately after the render step, providing
   the actual pipeline evidence that render succeeded (see `docs/design/ots/tools/fileassert.md`).
 

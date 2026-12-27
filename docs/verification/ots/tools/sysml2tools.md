@@ -27,11 +27,10 @@ assertions on its actual pipeline output:
   A build failure here is direct evidence that lint did not pass against the real model; a
   successful build is direct evidence that it did.
 - **Render pipeline evidence**: The build-docs job runs `dotnet sysml2tools render` to produce one
-  SVG file per declared view under `docs/design/generated/`, immediately before Pandoc compiles
-  `docs/design/*.md` (which embed those SVG files by filename) and WeasyPrint renders the result to
-  PDF. A missing SVG does **not** fail the Pandoc/WeasyPrint build - the compiled HTML/PDF simply
-  omits the diagram silently - so a successful Pandoc/WeasyPrint build is not sufficient evidence
-  that render succeeded. Instead, `SysML2Tools_DesignDiagramsSvg` is a FileAssert test that runs
+  SVG file per declared view under `docs/design/generated/`, immediately before PrintMark compiles
+  `docs/design/*.md` (which embed those SVG files by filename and are drawn into the PDF). A missing SVG
+  fails the PrintMark build under `--strict`, but a successful build is not sufficient evidence
+  that render produced every diagram. Instead, `SysML2Tools_DesignDiagramsSvg` is a FileAssert test that runs
   immediately after the render step and directly asserts that each expected SVG file
   (`SoftwareStructureView.svg`, `AgentControlView.svg`, `LauncherUIView.svg`,
   `AgentPackageManagementView.svg`, `RepoSyncView.svg`, `RepoConfigView.svg`,

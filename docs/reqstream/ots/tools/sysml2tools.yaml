@@ -21,9 +21,8 @@ sections:
             title: SysML2Tools shall render the declared views to SVG diagrams.
             justification: |
               The rendered diagrams are embedded in the design documentation. Self-validation
-              proves the render command works against known fixtures, but a compiled PDF with a
-              missing image reference does not fail the WeasyPrint build - it simply omits the
-              diagram silently. FileAssert therefore asserts, after the real render step, that
+              proves the render command works against known fixtures, but a successful PDF
+              build does not prove that every view was rendered. FileAssert therefore asserts, after the real render step, that
               each declared view's SVG file actually exists in docs/design/generated and is
               well-formed XML, which is the only evidence that render succeeded against this
               project's actual model.
