@@ -55,12 +55,14 @@ jobs:
           name: msi-installer
           path: msi
 
+      # The installer and its SBOMs written by SbomMark (AgentControl-<version>-win-x64.cdx.json and .spdx.json)
+      # all become release assets.
       - name: Create GitHub Release
         if: inputs.publish == 'release'
         uses: ncipollo/release-action@v1
         with:
           tag: ${{ inputs.version }}
-          artifacts: artifacts/*,msi/*.msi
+          artifacts: artifacts/*,msi/*.msi,msi/*.cdx.json,msi/*.spdx.json
           bodyFile: artifacts/build_notes.md
           generateReleaseNotes: false
           prerelease: ${{ contains(inputs.version, '-') }}

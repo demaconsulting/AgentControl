@@ -946,7 +946,7 @@ cards show it as soon as you close Settings. When you save, every card is checke
 
 ## Troubleshooting a Server Source
 
-- **"Signed in, but '<server>' refused access: ..."** (headline *Access denied*) — the server knows who
+- **"Signed in, but '`<server>`' refused access: ..."** (headline *Access denied*) — the server knows who
   you are (for example your Windows account on an on-premises Azure DevOps Server) but your account may
   not read this feed. AgentControl does not ask you to sign in again, and does not forget a saved sign-in,
   because neither can help. The message repeats the reason the server gave. Ask the feed's administrator
@@ -1873,8 +1873,6 @@ upgrade. Links in the notes (`[text](https://...)`, `<https://...>` and bare `ht
 and open in your default web browser - only for `http` and `https` addresses; any other kind of link is shown as
 plain text and never opened. A package with no `release-notes.md` entry is still extracted successfully — the
 release-notes display is simply skipped.
-
-<a id="agentsmd-template-offer"></a>
 
 ## AGENTS.md Template Offer
 

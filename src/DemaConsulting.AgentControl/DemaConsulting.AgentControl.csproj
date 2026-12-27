@@ -53,12 +53,6 @@
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <EnableNETAnalyzers>true</EnableNETAnalyzers>
     <AnalysisLevel>latest</AnalysisLevel>
-
-    <!-- SBOM Configuration -->
-    <GenerateSBOM>true</GenerateSBOM>
-    <SBOMPackageName>$(AssemblyName)</SBOMPackageName>
-    <SBOMPackageVersion>$(Version)</SBOMPackageVersion>
-    <SBOMPackageSupplier>Organization: $(Company)</SBOMPackageSupplier>
   </PropertyGroup>
 
   <!-- Self-Contained Single-File Publish Configuration -->
@@ -93,7 +87,6 @@
 
   <!-- Build Tool Dependencies -->
   <ItemGroup>
-    <PackageReference Include="Microsoft.Sbom.Targets" Version="4.1.13" PrivateAssets="All" />
     <PackageReference Include="Microsoft.SourceLink.GitHub" Version="11.0.101" PrivateAssets="All" />
     <PackageReference Include="Polyfill" Version="12.0.0" PrivateAssets="All" />
   </ItemGroup>
@@ -116,7 +109,7 @@
        local/network folder feeds, and later servers) into a per-source cache that AgentControl
        owns; see docs/design/ots/nuget-caching.md. -->
   <ItemGroup>
-    <PackageReference Include="DemaConsulting.NuGet.Caching" Version="2.0.1" />
+    <PackageReference Include="DemaConsulting.NuGet.Caching" Version="2.0.3" />
   </ItemGroup>
 
   <!-- Avalonia UI Dependencies -->

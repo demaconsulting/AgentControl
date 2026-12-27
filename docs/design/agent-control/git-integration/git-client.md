@@ -181,7 +181,7 @@ accepts only `KnownAgentFolders` (same argument checks as `UntrackAgentFolders`)
 - *Returns*: `GitCommandResult` with credentials removed from both output streams; a clone git refuses is a result
   with `Succeeded == false` and git's explanation, not an exception (`AgentControl-GitClient-Clone`,
   `-CloneFailureReported`). So are a working folder that cannot be created ("Could not create a working folder in
-  '<parent>': ...", exit code 1) and a clone that cannot be moved into place.
+  '`<parent>`': ...", exit code 1) and a clone that cannot be moved into place.
 - *Algorithm*: (1) ask the blocking-call guard; (2) `CheckCloneUrl` and `CheckCloneDestination`, each refusal an
   `ArgumentException` whose message is a reason the user can read, before git starts; (3) create the working folder
   `.agentcontrol-clone-<guid>` in the destination's parent folder (`CreateCloneWorkFolder`: the name is claimed with
@@ -215,11 +215,11 @@ accepts only `KnownAgentFolders` (same argument checks as `UntrackAgentFolders`)
   meantime. When the platform has no such call (`ENOSYS`, `EINVAL` or `ENOTSUP`/`EOPNOTSUPP` from an old kernel or a
   volume, or a C library without the function) the clone is **not** completed and there is no fall back to a replacing
   rename: the working folder is removed and a failed result (exit code 1) says "This computer cannot rename a folder
-  without the risk of replacing one that appeared meanwhile, so the clone was not moved to '<destination>'." When the
+  without the risk of replacing one that appeared meanwhile, so the clone was not moved to '`<destination>`'." When the
   destination appeared meanwhile - even as an empty folder - the working folder is removed and a failed result (exit
-  code 1) says "The folder '<destination>' was created while the repository was being cloned, so the clone was not moved
-  there. Nothing in that folder was changed."; any other `IOException` or `UnauthorizedAccessException` is reported as
-  "The clone could not be moved to '<destination>': ..." with the same cleanup
+  code 1) says "The folder '`<destination>`' was created while the repository was being cloned, so the clone was not
+  moved there. Nothing in that folder was changed."; any other `IOException` or `UnauthorizedAccessException` is
+  reported as "The clone could not be moved to '`<destination>`': ..." with the same cleanup
   (`AgentControl-GitClient-CloneIntoFreshFolder`, `-CloneCleansUpOnlyItsOwnFolder`,
   `-CloneDestinationAppearedMeanwhile`, `-CloneCancelStopsGit`). The two native calls are P/Invoked with `LibraryImport`
   (source generated); the working-folder name source, the rename and the single deletion attempt are `internal` seams

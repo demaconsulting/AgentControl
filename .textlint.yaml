@@ -59,6 +59,7 @@ words:
   - axaml
   - cacheinfo
   - Cancellable
+  - cyclonedx
   - conhost
   - contoso
   - Contoso
@@ -74,6 +75,7 @@ words:
   - favoriting
   - Favoriting
   - fileserver
+  - fileshare
   - flaui
   - flyouts
   - FDCWD
@@ -91,6 +93,7 @@ words:
   - lsfiles
   - LTRB
   - mklink
+  - msiexec
   - MOVEFILE
   - Mvvm
   - MVVM
@@ -98,12 +101,16 @@ words:
   - ncipollo
   - nestings
   - netstandard
+  - newpage
   - Newtonsoft
   - NOSYSTEM
+  - nullglob
   - NOREPLACE
   - ntlm
   - NTLM
   - osxkeychain
+  - pdfa
+  - printmark
   - pathspec
   - pathspecs
   - PATHSPECS
@@ -122,6 +129,8 @@ words:
   - serilog
   - Serilog
   - Serilog's
+  - sbommark
+  - sboms
   - Sensmetry
   - Setext
   - shopt
@@ -144,6 +153,7 @@ words:
   - unticking
   - urlmatch
   - venv
+  - Visio
   - wixext
   - wixproj
   - wixproj's

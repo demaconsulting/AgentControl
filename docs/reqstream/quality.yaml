@@ -68,19 +68,32 @@ sections:
 
       - id: Quality-DocumentationGeneration
         title: >-
-          The repository shall rely on Pandoc, WeasyPrint and CanvasNet to generate HTML and PDF
-          documentation.
+          The repository shall rely on PrintMark and CanvasNet to generate its PDF documentation and its
+          README hero image.
         tags: [quality]
         justification: |
-          Documentation generation depends on Pandoc's format conversion,
-          CanvasNet's diagram rendering, and WeasyPrint's PDF rendering. This grouping requirement links those OTS
+          Documentation generation depends on PrintMark's compilation of Markdown to PDF and
+          CanvasNet's rendering of the README hero image. This grouping requirement links those OTS
           requirements to the quality root so they participate in orphan detection
           without being falsely reported as disconnected from tool functionality.
         children:
-          - AgentControl-OTS-Pandoc
-          - AgentControl-OTS-WeasyPrint
-          - AgentControl-OTS-CanvasNet-PandocFilter
+          - AgentControl-OTS-PrintMark
           - AgentControl-OTS-CanvasNet-Render
+
+      - id: Quality-PackageSbom
+        title: >-
+          The MSI installer shall ship with accurate CycloneDX and SPDX SBOMs that meet the NTIA minimum
+          elements.
+        tags: [quality]
+        justification: |
+          Consumers inventory the components of a release from its SBOMs, so the SBOMs must describe
+          every component that the installer installs. SbomMark writes the SBOMs after the WiX build
+          and checks and reports them in CI. The SBOMs are consumed by release reviewers, not by users of
+          the application. This grouping requirement links the SbomMark OTS requirement to the quality
+          root so it participates in orphan detection without being falsely reported as disconnected
+          from tool functionality.
+        children:
+          - AgentControl-OTS-SbomMark
 
       - id: Quality-RequirementsTraceability
         title: >-

@@ -10,7 +10,7 @@ sections:
         requirements:
           - id: AgentControl-OTS-LoggingAbstractions-Logger
             title: >-
-              Microsoft.Extensions.Logging.Abstractions shall provide the ILogger, ILogger<T> and
+              Microsoft.Extensions.Logging.Abstractions shall provide the ILogger, `ILogger<T>` and
               ILoggerFactory contract through which the application's units write log entries,
               with message templates, structured properties and scopes, to the configured provider.
             justification: |

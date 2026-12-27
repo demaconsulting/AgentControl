@@ -68,6 +68,9 @@
     <!-- The HarvestDirectory build task (a heat.exe-equivalent) that turns the published
          output into WiX authoring at build time ships as a separate package. -->
     <PackageReference Include="WixToolset.Heat" Version="5.0.2" />
+    <!-- SbomMark writes the CycloneDX 1.6 and SPDX 2.3 SBOMs of the installer next to the .msi (see the SBOM
+         Configuration below); it is a build-time package, so it is never part of the installer. -->
+    <PackageReference Include="DemaConsulting.SbomMark.MSBuild" Version="0.2.0" PrivateAssets="all" />
   </ItemGroup>
 
   <PropertyGroup>
@@ -78,6 +81,25 @@
     <AgentControlIsolatedObj>$(MSBuildProjectDirectory)\obj\wixpublish\obj\</AgentControlIsolatedObj>
     <AgentControlIsolatedBin>$(MSBuildProjectDirectory)\obj\wixpublish\bin\</AgentControlIsolatedBin>
     <AgentControlPublishDir>$(MSBuildProjectDirectory)\obj\wixpublish\publish\</AgentControlPublishDir>
+
+    <!-- SBOM Configuration: SbomMark describes the installer (a WiX project of OutputType Package) after the build. It
+         hashes the files from the administrative image of the .msi, which is what the installer installs; the restore
+         graph of the isolated publish adds the licenses, suppliers and dependencies of the packages that the app
+         bundles; and the published folder is the fallback payload on a system that cannot make the image.
+         The SBOMs are written next to the .msi, named after it (AgentControl-{version}-win-x64.cdx.json and .spdx.json).
+         The NTIA 2021 profile is the gate that CI applies with 'sbommark check'; CI reports the BSI TR-03183-2 status
+         separately, for information only. The SBOM identity (SPDX documentNamespace and CycloneDX serialNumber) is
+         random for every build, under a namespace base that this project owns. -->
+    <SbomMarkConformance>ntia-2021</SbomMarkConformance>
+    <SbomMarkRandomIdentity>true</SbomMarkRandomIdentity>
+    <SbomMarkNamespaceBaseUri>https://github.com/demaconsulting/AgentControl/sbom</SbomMarkNamespaceBaseUri>
+    <SbomMarkSupplier>Organization: DEMA Consulting</SbomMarkSupplier>
+    <SbomMarkMsiName>DemaConsulting.AgentControl</SbomMarkMsiName>
+    <SbomMarkMsiVersion>$(MsiPackageVersion)</SbomMarkMsiVersion>
+    <SbomMarkMsiPayloadDirectory>$(AgentControlPublishDir)</SbomMarkMsiPayloadDirectory>
+    <SbomMarkMsiAssetsFile>$(AgentControlIsolatedObj)project.assets.json</SbomMarkMsiAssetsFile>
+    <SbomMarkMsiAssetsRuntimeIdentifier>win-x64</SbomMarkMsiAssetsRuntimeIdentifier>
+    <SbomMarkDecorationFile>$(MSBuildProjectDirectory)\sbom-decoration.yaml</SbomMarkDecorationFile>
   </PropertyGroup>
 
   <Target Name="PublishAgentControlForHarvest" BeforeTargets="GetHarvestDirectoryContent">

@@ -37,16 +37,16 @@ OTS tools build, test, package, and document the application but never ship. The
 - FileAssert (*fileassert.md*) — document assertion tool
 - FlaUI (*flaui.md*) — Windows UI Automation testing library
 - LintMark (*lintmark.md*) — Markdown lint and auto-fix tool
-- Pandoc (*pandoc.md*) — Markdown-to-HTML conversion tool
+- PrintMark (*printmark.md*) — Markdown-to-PDF document compilation tool
 - ReqStream (*reqstream.md*) — requirements traceability tool
 - ReviewMark (*reviewmark.md*) — file review enforcement tool
 - SarifMark (*sarifmark.md*) — SARIF report conversion tool
+- SbomMark (*sbommark.md*) — software bill of materials (SBOM) tool for the installer
 - SonarMark (*sonarmark.md*) — SonarCloud quality report tool
 - SonarScanner (*sonarscanner.md*) — SonarCloud static analysis scanner
 - SysML2Tools (*sysml2tools.md*) — architecture model validation and diagram rendering tool
 - TextLint (*textlint.md*) — spell-checking tool
 - VersionMark (*versionmark.md*) — tool-version documentation tool
-- WeasyPrint (*weasyprint.md*) — HTML-to-PDF conversion tool
 - WiX Toolset (*wixtoolset.md*) — Windows MSI installer packaging tool
 - xUnit (*xunit.md*) — unit-testing framework
 - YamlLint (*yamllint.md*) — YAML lint and auto-fix tool

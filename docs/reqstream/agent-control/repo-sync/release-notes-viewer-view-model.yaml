@@ -56,10 +56,10 @@ sections:
 
       - id: AgentControl-ReleaseNotesViewerViewModel-Links
         title: >-
-          The ReleaseNotesViewerViewModel class shall parse a Markdown link - [text](url), a
-          <url> autolink or a bare address - into a link run carrying the link text and the
+          The ReleaseNotesViewerViewModel class shall parse a Markdown link - `[text](url)`, a
+          `<url>` autolink or a bare address - into a link run carrying the link text and the
           address only when the address is an absolute http or https URL, shall show a
-          [text](url) link with any other scheme or a relative address as plain text with its
+          `[text](url)` link with any other scheme or a relative address as plain text with its
           target visible and no address, and shall leave malformed link syntax as literal text.
         justification: |
           Release notes point readers to issues, changelogs and migration guides, so links must be

@@ -340,7 +340,7 @@ sections:
           The GitClient class shall refuse, before git starts and with a reason the user can read, an
           address to clone that is blank, spans several lines, starts with a dash (which git would
           read as an option), contains :: before its first / outside a bracketed IPv6 literal (which
-          covers git's remote-helper syntax <name>::, such as ext:: or fd::), or is an ssh address
+          covers git's remote-helper syntax `<name>::`, such as ext:: or fd::), or is an ssh address
           whose host starts with a dash (which ssh would read as an option).
         justification: |
           The address comes from a text box or a clipboard; an address that git reads as an option

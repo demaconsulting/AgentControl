@@ -31,8 +31,8 @@ Runtime OTS items (shipped with the application):
 
 OTS tools (build, test, packaging, and documentation tooling that never ships):
 
-- **BuildMark**, **CanvasNet**, **FileAssert**, **FlaUI**, **LintMark**, **Pandoc**, **ReqStream**, **ReviewMark**,
-  **SarifMark**, **SonarMark**, **SonarScanner**, **SysML2Tools**, **TextLint**, **VersionMark**, **WeasyPrint**,
+- **BuildMark**, **CanvasNet**, **FileAssert**, **FlaUI**, **LintMark**, **PrintMark**, **ReqStream**, **ReviewMark**,
+  **SarifMark**, **SbomMark**, **SonarMark**, **SonarScanner**, **SysML2Tools**, **TextLint**, **VersionMark**,
   **WiX Toolset**, **xUnit**, and **YamlLint**: integration and usage design.
 
 The following topics are out of scope:
