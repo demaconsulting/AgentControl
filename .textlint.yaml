@@ -93,6 +93,7 @@ words:
   - lsfiles
   - LTRB
   - mklink
+  - msiexec
   - MOVEFILE
   - Mvvm
   - MVVM

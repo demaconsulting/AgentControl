@@ -1,0 +1,8 @@
+---
+# SbomMark decoration of the AgentControl installer SBOMs (applied by SbomMarkDecorationFile in the project file).
+# The installer project declares no license of its own, so the SBOMs would leave the license of the product
+# undeclared. The application is MIT licensed (see the LICENSE file at the repository root).
+schema: sbommark-decoration/1
+overrides:
+  - match: {name: DemaConsulting.AgentControl}
+    license: MIT

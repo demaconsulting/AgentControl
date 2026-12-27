@@ -1128,12 +1128,12 @@ reviews:
       - "docs/design/ots/nuget-caching.md"
       - "docs/verification/ots/nuget-caching.md"
 
-  - id: OTS-Pandoc
-    title: Review of Pandoc OTS verification evidence
+  - id: OTS-PrintMark
+    title: Review of PrintMark OTS verification evidence
     paths:
-      - "docs/reqstream/ots/tools/pandoc.yaml"
-      - "docs/design/ots/tools/pandoc.md"
-      - "docs/verification/ots/tools/pandoc.md"
+      - "docs/reqstream/ots/tools/printmark.yaml"
+      - "docs/design/ots/tools/printmark.md"
+      - "docs/verification/ots/tools/printmark.md"
 
   - id: OTS-ReqStream
     title: Review of ReqStream OTS verification evidence
@@ -1155,6 +1155,13 @@ reviews:
       - "docs/reqstream/ots/tools/sarifmark.yaml"
       - "docs/design/ots/tools/sarifmark.md"
       - "docs/verification/ots/tools/sarifmark.md"
+
+  - id: OTS-SbomMark
+    title: Review of SbomMark OTS verification evidence
+    paths:
+      - "docs/reqstream/ots/tools/sbommark.yaml"
+      - "docs/design/ots/tools/sbommark.md"
+      - "docs/verification/ots/tools/sbommark.md"
 
   - id: OTS-Serilog
     title: Review of Serilog OTS verification evidence
@@ -1197,13 +1204,6 @@ reviews:
       - "docs/reqstream/ots/tools/versionmark.yaml"
       - "docs/design/ots/tools/versionmark.md"
       - "docs/verification/ots/tools/versionmark.md"
-
-  - id: OTS-WeasyPrint
-    title: Review of WeasyPrint OTS verification evidence
-    paths:
-      - "docs/reqstream/ots/tools/weasyprint.yaml"
-      - "docs/design/ots/tools/weasyprint.md"
-      - "docs/verification/ots/tools/weasyprint.md"
 
   - id: OTS-WixToolset
     title: Review of WixToolset OTS verification evidence

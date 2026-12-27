@@ -64,16 +64,16 @@ This document covers the verification design for the following software items:
 - **FileAssert** — document assertion tool
 - **FlaUI** — Windows UI Automation testing library
 - **LintMark** — Markdown lint and auto-fix tool
-- **Pandoc** — Markdown-to-HTML conversion tool
+- **PrintMark** — Markdown-to-PDF document compilation tool
 - **ReqStream** — requirements traceability tool
 - **ReviewMark** — file review enforcement tool
 - **SarifMark** — SARIF report conversion tool
+- **SbomMark** — software bill of materials (SBOM) tool for the installer
 - **SonarMark** — SonarCloud quality report tool
 - **SonarScanner** — SonarCloud static analysis scanner
 - **SysML2Tools** — architecture model validation and diagram rendering tool
 - **TextLint** — spell-checking tool
 - **VersionMark** — tool-version documentation tool
-- **WeasyPrint** — HTML-to-PDF conversion tool
 - **WiX Toolset** — Windows MSI installer packaging tool
 - **xUnit** — unit-testing framework
 - **YamlLint** — YAML lint and auto-fix tool
