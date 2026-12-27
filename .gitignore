@@ -103,3 +103,8 @@ versionmark-*.json
 # Agent report files
 AGENT_REPORT_*.md
 .agent-logs/
+
+# Solution user options and OS files
+*.slnx.user
+.DS_Store
+Thumbs.db
