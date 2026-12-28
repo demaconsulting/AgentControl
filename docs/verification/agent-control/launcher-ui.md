@@ -237,6 +237,11 @@ refresh queue, which spawn real subprocesses via `GitStub` or the system git exe
   subgroup..., with a tooltip, available for a group with repos.
 - The group menu lists Refresh right after Pull all, with a tooltip that says it reads each source once for the whole
   group and skips a busy repo, available for a group with repos.
+- The group menu lists Switch branch... right after Refresh, with a tooltip that says repos with uncommitted changes are
+  skipped and nothing is forced, available for a group with repos; the group branch dialog lists the branch names with
+  their coverage, the ones in every repo first, names the repos with uncommitted changes, focuses its filter box, reads
+  again with a fetch when Fetch first is checked, asks before a branch some repos lack and returns it once confirmed,
+  and returns no branch for Escape and Cancel.
 
 ### Test Scenarios
 
@@ -698,8 +703,9 @@ minimum scrolls its form and keeps the Save button inside the window. This scena
 dialog tests, which pass unchanged.
 
 **LauncherUI_GroupAddRepository_HeaderMenuAddsRepoToGroup**: The "..." menu of a user group's header has
-"Add repository..." (`GroupAddRepoMenuItem`, with a tooltip) as its first item, then New subgroup..., Pull all and
-Refresh, then a separator, the Move up, Move down, Move into group, Sort by name and Group color items, another
+"Add repository..." (`GroupAddRepoMenuItem`, with a tooltip) as its first item, then New subgroup..., Pull all,
+Refresh and Switch branch..., then a separator, the Move up, Move down, Move into group, Sort by name and Group color
+items, another
 separator and then the rename and
 remove items, each identified and explained; choosing it with the folder picker answered by a path adds a new card in
 that group; a cancelled
@@ -1830,3 +1836,28 @@ out - is verified by the units (`RepoGroupHeaderViewModel`, `RepoCardViewModel`,
 `RepoRefreshQueue`) and, in the published application, by the system test of Refresh
 (`GroupRefreshMenuItem_VersionPublishedAfterLaunch_ShowsUpgradeChip`: a version published after the launch-time check
 is offered on the card at once, and no summary opens). This covers `AgentControl-LauncherUI-RefreshAllGroup`.
+
+**LauncherUI_SwitchBranchGroupMenu**: Opening a group header's menu lists `GroupSwitchBranchMenuItem` right after
+`GroupRefreshMenuItem`, "Switch branch...", its tooltip names "uncommitted changes" and says nothing is "forced", and
+its command is available for a group with repos
+(`MainWindow_GroupMenu_SwitchBranchItemAfterRefresh_HasTooltipAndIsAvailable`). The flow behind it - the request of the
+header, each card's live decision and switch through the queue, the skip reasons, the refusal on an error badge, the
+cards following the new pin with one listing per source, the progress with Cancel and the summary only when something
+was left out - is verified by the units (`RepoGroupHeaderViewModel`, `RepoCardViewModel`, `MainWindowViewModel`,
+`GroupBranchCoverage`, `RepoRefreshQueue`) and, in the published application, by the system test of Switch branch
+(`GroupSwitchBranchMenuItem_BranchOnlySomeReposHave_AsksThenSwitchesThemAndSkipsTheRest`). This covers
+`AgentControl-LauncherUI-SwitchBranchGroup`.
+
+**LauncherUI_GroupSwitchBranchDialog**: Headless window tests over three canned repos (A and C with `feature`, B
+without; C with uncommitted changes). The dialog opens with the rows `main` "in all 3" and `feature` "in 2 of 3", the
+scope "3 repositories in Work, subgroups included", a note naming C as skipped for uncommitted changes, the progress
+hidden, Fetch first unchecked, the focus in the filter box and Switch disabled; selecting `feature` enables Switch and
+the hint says "Switches 1 repository, skips 2."
+(`GroupSwitchBranchWindow_Opened_ListsBranchesWithCoverageAndFocusesFilterBox`); Switch on `feature` opens a question
+"Switch 1 repository to 'feature' and skip 2?" naming B while the dialog stays open, and the question's confirming
+button closes the dialog with `feature`
+(`GroupSwitchBranchWindow_BranchInSomeReposSwitchClicked_AsksThenReturnsTheBranch`); checking Fetch first reads the
+three repos again with a fetch and lists the branch the fetch revealed
+(`GroupSwitchBranchWindow_FetchFirstChecked_ReadsAgainWithFetch`); Escape and the Cancel button each return no branch
+(`GroupSwitchBranchWindow_EscapeAndCancel_ReturnNull`). This covers `AgentControl-LauncherUI-GroupSwitchBranchDialog`;
+its rules are verified by the `GroupSwitchBranchViewModel` and `GroupBranchCoverage` units.

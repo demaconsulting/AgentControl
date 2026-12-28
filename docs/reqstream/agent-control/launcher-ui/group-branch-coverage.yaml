@@ -1,0 +1,68 @@
+---
+# Software Unit Requirements for the GroupBranchCoverage Class
+#
+# GroupBranchCoverage holds the rules of a group's "Switch branch": it merges the branches of the group's
+# repositories into one row per branch name with how many repositories have it and are on it, decides
+# what the switch does with one repository, and words what a switch to one branch would do. It is pure
+# (no git, no I/O, no user interface). Reading the repositories is the RepoCardViewModel unit's; the
+# dialog is the GroupSwitchBranchViewModel unit's.
+
+sections:
+  - title: GroupBranchCoverage Unit Requirements
+    requirements:
+      - id: AgentControl-GroupBranchCoverage-MergesLocalAndRemote
+        title: >-
+          The GroupBranchCoverage class shall treat a local branch and a remote-tracking branch of the same
+          name as one branch, so a repository that knows the branch only on its remote counts as having it.
+        justification: |
+          Switching to either ends on a local branch of that name, so to the user they are the same branch;
+          a repository cloned without the branch checked out still has it to switch to.
+        tests:
+          - GroupBranchCoverage_Aggregate_LocalAndRemoteSameName_CountsAsOneBranch
+
+      - id: AgentControl-GroupBranchCoverage-CoverageTiers
+        title: >-
+          The GroupBranchCoverage class shall list one row per branch name, the branches in every repository
+          that was read first ("in all 12"), then the others by how many repositories have them ("in 7 of
+          12") and by name ignoring letter case, each row with how many repositories are on it and the
+          repositories that lack it (at most ten by name), leaving a repository that could not be read out of
+          every count.
+        justification: |
+          The branch a whole group shares is what the user most often wants; a partial branch must say who
+          lacks it so the user knows which repositories would stay behind.
+        tests:
+          - GroupBranchCoverage_Aggregate_OrdersBranchesInAllReposFirstThenByCoverageAndName
+          - GroupBranchCoverage_Aggregate_CountsReposOnTheBranchAndNamesReposWithout
+          - GroupBranchCoverage_Aggregate_UnreadableRepo_IsLeftOutOfTheCount
+
+      - id: AgentControl-GroupBranchCoverage-SwitchDecision
+        title: >-
+          The GroupBranchCoverage class shall decide for one repository, in this order: on the branch already
+          does nothing; uncommitted changes are skipped; a local branch of the name is switched to; a remote
+          branch of the name on exactly one remote is switched to with tracking; on several remotes is skipped
+          as ambiguous; otherwise the branch is missing and skipped - never creating a branch from scratch,
+          forcing, merging or stashing.
+        justification: |
+          A group switch must move only the repositories where the switch is safe and unambiguous; anything
+          else is left for the user to decide on the repository's own card.
+        tests:
+          - GroupBranchCoverage_PlanSwitch_AlreadyOnBranch_IsNoOp
+          - GroupBranchCoverage_PlanSwitch_UncommittedChanges_Skips
+          - GroupBranchCoverage_PlanSwitch_LocalBranch_SwitchesLocal
+          - GroupBranchCoverage_PlanSwitch_RemoteOnOneRemote_SwitchesWithTracking
+          - GroupBranchCoverage_PlanSwitch_RemoteOnSeveralRemotes_SkipsAsAmbiguous
+          - GroupBranchCoverage_PlanSwitch_BranchMissing_Skips
+          - GroupBranchCoverage_PlanSwitch_DetachedHead_Switches
+
+      - id: AgentControl-GroupBranchCoverage-Confirmation
+        title: >-
+          The GroupBranchCoverage class shall work out what a group switch to one branch would do - how many
+          repositories it switches, how many are on the branch already, and which it skips and why - ask for
+          confirmation only when a repository that was read lacks the branch, and word the question as
+          "Switch 7 repositories to 'x' and skip 5?" followed by the reasons with the repositories named.
+        justification: |
+          Choosing a branch only part of the group has leaves the rest on another branch; the user must agree
+          to that knowing which repositories are left out.
+        tests:
+          - GroupBranchCoverage_Preview_BranchInSomeRepos_CountsAndAsksToSkipTheRest
+          - GroupBranchCoverage_Preview_BranchInEveryRepo_AsksNothing

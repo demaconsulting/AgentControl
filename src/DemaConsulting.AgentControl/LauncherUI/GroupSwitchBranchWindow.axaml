@@ -1,0 +1,143 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:vm="using:DemaConsulting.AgentControl.LauncherUI"
+        xmlns:materialIcons="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+        mc:Ignorable="d"
+        d:DesignWidth="560" d:DesignHeight="520"
+        x:Class="DemaConsulting.AgentControl.LauncherUI.GroupSwitchBranchWindow"
+        x:DataType="vm:GroupSwitchBranchViewModel"
+        Name="GroupSwitchBranchRoot"
+        Title="{Binding Title}"
+        Width="560" Height="520"
+        MinWidth="420" MinHeight="380"
+        WindowStartupLocation="CenterOwner">
+    <!-- Choose the branch to switch every repo of a group to: the branch names the repos know (read live
+         when the dialog opens, optionally after a fetch), the ones in every repo first, each with how many
+         repos have it and are on it. Enter or a double-click on a branch switches to it, Escape cancels.
+         The switch itself is made by the group's cards after the dialog closes. -->
+    <Grid Margin="16" RowDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto" RowSpacing="8">
+
+        <TextBlock Grid.Row="0"
+                    Name="GroupSwitchBranchScopeText"
+                    AutomationProperties.AutomationId="GroupSwitchBranchScopeText"
+                    Text="{Binding ScopeText}"
+                    FontWeight="SemiBold"
+                    TextWrapping="Wrap" />
+
+        <TextBox Grid.Row="1"
+                  Name="GroupSwitchBranchFilterTextBox"
+                  AutomationProperties.AutomationId="GroupSwitchBranchFilterTextBox"
+                  AutomationProperties.Name="Filter branches"
+                  ToolTip.Tip="Type to list only the branches whose name contains the text"
+                  PlaceholderText="Filter branches"
+                  Text="{Binding FilterText, Mode=TwoWay}">
+            <TextBox.KeyBindings>
+                <KeyBinding Gesture="Enter" Command="{Binding SwitchCommand}" />
+            </TextBox.KeyBindings>
+        </TextBox>
+
+        <CheckBox Grid.Row="2"
+                   Name="GroupSwitchBranchFetchFirstCheckBox"
+                   AutomationProperties.AutomationId="GroupSwitchBranchFetchFirstCheckBox"
+                   Content="Fetch first"
+                   IsChecked="{Binding FetchFirst}"
+                   ToolTip.Tip="Fetch every remote of every repository, then read the branches again, so branches pushed since the last fetch are listed. Changes no working tree or local branch." />
+
+        <!-- How many repos have been read; the window stays usable meanwhile -->
+        <StackPanel Grid.Row="3" Spacing="4" IsVisible="{Binding IsLoading}">
+            <ProgressBar Name="GroupSwitchBranchProgress"
+                          AutomationProperties.AutomationId="GroupSwitchBranchProgress"
+                          AutomationProperties.Name="Reading the branches"
+                          Minimum="0"
+                          Maximum="{Binding TotalCount}"
+                          Value="{Binding LoadedCount}"
+                          Height="4" />
+            <TextBlock Name="GroupSwitchBranchProgressText"
+                        AutomationProperties.AutomationId="GroupSwitchBranchProgressText"
+                        Text="{Binding ProgressText}"
+                        FontSize="12" Opacity="0.8" />
+        </StackPanel>
+
+        <Grid Grid.Row="4">
+            <ListBox Name="GroupSwitchBranchList"
+                      AutomationProperties.AutomationId="GroupSwitchBranchList"
+                      AutomationProperties.Name="Branches"
+                      ItemsSource="{Binding Items}"
+                      SelectedItem="{Binding SelectedItem, Mode=TwoWay}"
+                      DoubleTapped="BranchList_DoubleTapped">
+                <ListBox.KeyBindings>
+                    <KeyBinding Gesture="Enter" Command="{Binding SwitchCommand}" />
+                </ListBox.KeyBindings>
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:GroupBranchItemViewModel">
+                        <Grid ColumnDefinitions="Auto,*,Auto,Auto"
+                               AutomationProperties.Name="{Binding AccessibleText}"
+                               ToolTip.Tip="{Binding ToolTip}">
+                            <materialIcons:MaterialIcon Grid.Column="0"
+                                                          Kind="SourceBranch"
+                                                          Width="18" Height="18"
+                                                          Margin="0,0,8,0"
+                                                          VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1"
+                                        Text="{Binding Name}"
+                                        TextTrimming="CharacterEllipsis"
+                                        VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="2"
+                                        Text="{Binding OnBranchText}"
+                                        IsVisible="{Binding HasOnBranchText}"
+                                        FontSize="11" Opacity="0.65"
+                                        Margin="8,0,0,0"
+                                        VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="3"
+                                        Text="{Binding CoverageText}"
+                                        FontSize="11" Opacity="0.65"
+                                        Margin="8,0,0,0"
+                                        VerticalAlignment="Center" />
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+            <TextBlock Name="GroupSwitchBranchEmptyText"
+                        AutomationProperties.AutomationId="GroupSwitchBranchEmptyText"
+                        IsVisible="{Binding HasEmptyText}"
+                        Text="{Binding EmptyText}"
+                        Opacity="0.65" TextWrapping="Wrap" Margin="8"
+                        VerticalAlignment="Top" />
+        </Grid>
+
+        <!-- Repos the switch will skip for uncommitted changes, and repos that could not be read -->
+        <ScrollViewer Grid.Row="5" MaxHeight="96" IsVisible="{Binding HasNotes}">
+            <TextBlock Name="GroupSwitchBranchNotesText"
+                        AutomationProperties.AutomationId="GroupSwitchBranchNotesText"
+                        Text="{Binding NotesText}"
+                        FontSize="12"
+                        TextWrapping="Wrap" />
+        </ScrollViewer>
+
+        <Grid Grid.Row="6" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <TextBlock Grid.Column="0"
+                        Name="GroupSwitchBranchHintText"
+                        AutomationProperties.AutomationId="GroupSwitchBranchHintText"
+                        Text="{Binding HintText}"
+                        FontSize="12" Opacity="0.8"
+                        TextWrapping="Wrap"
+                        VerticalAlignment="Center" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                <Button Name="GroupSwitchBranchCancelButton"
+                         AutomationProperties.AutomationId="GroupSwitchBranchCancelButton"
+                         ToolTip.Tip="Close without switching branches"
+                         Content="Cancel"
+                         Command="{Binding CancelCommand}" />
+                <Button Name="GroupSwitchBranchAcceptButton"
+                         AutomationProperties.AutomationId="GroupSwitchBranchAcceptButton"
+                         ToolTip.Tip="Switch the repositories to the selected branch (choose a branch that at least one repository can switch to first)"
+                         ToolTip.ShowOnDisabled="True"
+                         Classes="accent"
+                         Content="Switch"
+                         Command="{Binding SwitchCommand}" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Window>

@@ -140,6 +140,14 @@ on, and the tests that reach no launch assert that the starter was not called.
   badge "Refreshing...", cards of one round read a source once between them, a busy card is skipped without reading,
   git that does not answer in time is a failure with an error badge, and a refresh canceled before its read ran is
   canceled without an error and reads no source.
+- The card's read for a group's Switch branch dialog: the branches, the current branch and a dirty working tree are
+  reported through the queue; a fetch first lists a branch pushed meanwhile, a failed fetch is reported with the
+  branches still read, and a read given up while it waits starts no git.
+- The card's part of a group's Switch branch: a remote-only branch is switched to with tracking and the card follows the
+  new pin, a local branch is switched to, a repo on the branch is left as it is, uncommitted changes, a missing branch
+  and a branch on several remotes are skipped with the reason and nothing created, a refusal by git is an error badge
+  without a message, a busy card is skipped without git, and a switch given up before git started is canceled without
+  an error.
 
 #### Test Scenarios
 
@@ -1265,3 +1273,37 @@ read is held at the gate is reported canceled with "The operation was canceled."
 package's source is never read
 (`RepoCardViewModel_RefreshAsPartOfGroup_CanceledBeforeReadStarts_ReportsCanceledWithoutError`). This covers
 `AgentControl-RepoCardViewModel-RefreshAsPartOfGroup`.
+
+The group Switch branch tests of the card (`RepoCardSwitchBranchTests.cs`) use a real clone of a local bare remote with
+`main` (pin 1.0.0) and `feature` (pin 2.0.0) where git's behavior matters, a `GitStub` with an argument log where the
+test must see which git commands ran, and a `GatedBackgroundWorkRunner` where a job must be held in the queue.
+
+**RepoCardViewModel_ReadBranchesForGroup**: On a clone with an untracked file and its background work held at the
+gate, the read does not complete while held and, once released, reports `main` as current, `main` as the only local
+branch, `origin/feature` as remote and the working tree as not clean, without holding the card busy
+(`RepoCardViewModel_ReadBranchesForGroup_ReadsBranchesAndWorkingTreeThroughTheQueue`); after a branch is pushed to the
+remote, a read without a fetch does not list it and a read with a fetch does, still on `main` and clean
+(`RepoCardViewModel_ReadBranchesForGroup_FetchFirst_SeesBranchPushedMeanwhile`); with the remote's address gone, a read
+with a fetch reports "Fetch failed: ..." and still the branches the clone knows
+(`RepoCardViewModel_ReadBranchesForGroup_FetchFails_ReportsProblemAndStillReads`); a read given up while its fetch is
+held at the gate throws a cancellation and the stub logged no further git call
+(`RepoCardViewModel_ReadBranchesForGroup_CanceledWhileWaiting_StartsNoGit`). This covers
+`AgentControl-RepoCardViewModel-ReadBranchesForGroup`.
+
+**RepoCardViewModel_SwitchBranchAsPartOfGroup**: A switch to `feature`, known only as `origin/feature`, is `Switched`,
+creates a local branch tracking `origin`, and the card shows `feature` and pin 2.0.0 with no badge and no error message
+(`RepoCardViewModel_SwitchBranchAsPartOfGroup_RemoteOnlyBranch_SwitchesWithTrackingAndFollowsPin`); with a local
+`feature`, the switch is made to it (`..._LocalBranch_SwitchesAndShowsNewBranch`); a switch to `main` is `AlreadyOn`
+with the status "Already on 'main'." and no badge (`..._AlreadyOnBranch_ChangesNothingAndCountsAlreadyOn`); with an
+untracked file it is skipped with "Uncommitted changes." on the skipped badge, the clone stays on `main`, no `feature`
+branch exists and the file is intact (`..._UncommittedChanges_SkipsWithReasonAndChangesNothing`); a branch the clone
+does not know is skipped with "No branch 'nope' in this repository." and nothing is created
+(`..._BranchMissing_SkipsWithReason`); with a second remote that has the same branches, `feature` is skipped as on
+"several remotes (fork, origin)" and nothing is created (`..._SeveralRemotes_SkipsAsAmbiguous`); a stub git that lists
+`other` and refuses the switch gives `Failed` with "Could not switch to 'other': ... Nothing was changed." as the error
+badge's text and no `ErrorOccurred` (`..._GitRefuses_ShowsErrorBadgeWithoutMessageBox`); a card busy with its own switch
+is skipped with "Busy with another operation." and the stub logged one switch and no branch listing
+(`..._BusyCard_IsSkippedWithoutGit`); a switch given up while its job is held at the gate is `Canceled` with "Switch
+canceled.", no error badge, and the stub logged neither a branch listing nor a switch
+(`..._CanceledBeforeGitStarts_ReportsCanceledWithoutError`); each name is prefixed
+`RepoCardViewModel_SwitchBranchAsPartOfGroup`. This covers `AgentControl-RepoCardViewModel-SwitchBranchAsPartOfGroup`.

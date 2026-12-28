@@ -433,22 +433,25 @@ public class RepoRefreshQueueTests
     }
 
     /// <summary>
-    ///     Test that the pull and clean job kinds obey the same concurrency limit as the reads, and that
-    ///     jobs of different kinds for one repo are separate jobs (they are not coalesced).
+    ///     Test that the pull, clean, fetch, branch-switch and branch-listing job kinds obey the same
+    ///     concurrency limit as the reads, and that jobs of different kinds for one repo are separate jobs
+    ///     (they are not coalesced).
     /// </summary>
     [Fact]
     public async Task RepoRefreshQueue_NewKinds_ShareTheConcurrencyLimit()
     {
-        // Arrange: six jobs of the three new kinds (two per kind), all blocked on gates; the same repo
+        // Arrange: twelve jobs of the six new kinds (two per kind), all blocked on gates; the same repo
         // is used for every kind
         using var queue = CreateQueue();
         var probe = new ReadProbe();
         var kinds = new[]
         {
             RepoRefreshKind.PullFastForward, RepoRefreshKind.CleanPreview, RepoRefreshKind.Clean,
-            RepoRefreshKind.PullFastForward, RepoRefreshKind.CleanPreview, RepoRefreshKind.Clean
+            RepoRefreshKind.BranchListing, RepoRefreshKind.Fetch, RepoRefreshKind.SwitchBranch,
+            RepoRefreshKind.PullFastForward, RepoRefreshKind.CleanPreview, RepoRefreshKind.Clean,
+            RepoRefreshKind.BranchListing, RepoRefreshKind.Fetch, RepoRefreshKind.SwitchBranch
         };
-        var repos = new[] { "same", "same", "same", "other", "other", "other" };
+        var repos = new[] { "same", "same", "same", "same", "same", "same", "other", "other", "other", "other", "other", "other" };
 
         // Act: request them all, then wait until the queue has started as many as it will
         var jobs = kinds
@@ -465,9 +468,9 @@ public class RepoRefreshQueueTests
 
         // Assert: two ran at a time, no job was coalesced into another, every job delivered its result
         Assert.Equal(RepoRefreshQueue.DefaultMaxConcurrentReads, runningWhileHeld);
-        Assert.Equal(6, probe.Starts.Count);
+        Assert.Equal(12, probe.Starts.Count);
         Assert.Equal(2, probe.MaxRunning);
-        Assert.Equal(Enumerable.Range(0, 6), results);
+        Assert.Equal(Enumerable.Range(0, 12), results);
     }
 
     /// <summary>

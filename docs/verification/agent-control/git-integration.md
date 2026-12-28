@@ -64,6 +64,8 @@ the test's isolated git configuration.
 
 - A clean and a fast-forward pull on real repositories follow their contracts: the dry run and the clean agree on what
   is removed, tracked changes survive, and a pull is refused while the tree is dirty and works once it is clean.
+- A fetch makes a branch pushed after the clone known as a remote-tracking branch that can be switched to, without
+  changing the current branch or the working tree.
 
 ### Test Scenarios
 
@@ -243,3 +245,10 @@ while the tracked file is intact
 `GitClient_Clean_RealRepo_RemovesUntrackedAndIgnoredKeepsTrackedChanges`, a diverged history is skipped without merging
 by `GitClient_PullFastForwardOnly_RealRepo_DivergedHistorySkipsNotFastForwardAndMergesNothing`). This covers
 `AgentControl-GitIntegration-Clean` and `AgentControl-GitIntegration-PullFastForwardOnly`.
+
+**GitIntegration_FetchRemotes**: A real clone of a local bare repository does not know a branch pushed after it was
+made; after `Fetch` it lists that branch as `origin/later`, is still on `main` with the file of `main`, and a switch to
+`origin/later` then brings the branch's file
+(`GitIntegrationSubsystem_FetchThenListBranches_OnRealRepository_SeesBranchPushedMeanwhile`). This covers
+`AgentControl-GitIntegration-FetchRemotes` (children `AgentControl-GitClient-Fetch` and
+`AgentControl-GitClient-EnvironmentPolicy`).

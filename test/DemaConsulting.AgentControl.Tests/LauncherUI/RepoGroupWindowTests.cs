@@ -500,22 +500,22 @@ public sealed class RepoGroupWindowTests : IDisposable
             var menu = OpenMenu(menuButton);
             var items = menu.Items.OfType<Control>().ToList();
 
-            // Assert: Add repository..., New subgroup..., Pull all, Refresh, separator, Move up, Move down,
-            // Move into group, Sort by name, Group color..., separator, Rename group..., Delete group (keep
+            // Assert: Add repository..., New subgroup..., Pull all, Refresh, Switch branch..., separator, Move up,
+            // Move down, Move into group, Sort by name, Group color..., separator, Rename group..., Delete group (keep
             // contents), Delete group and its contents
-            Assert.Equal(14, items.Count);
+            Assert.Equal(15, items.Count);
             var add = Assert.IsType<MenuItem>(items[0]);
             Assert.Equal("GroupAddRepoMenuItem", AutomationProperties.GetAutomationId(add));
             Assert.Equal("Add repository...", add.Header);
             var subgroup = Assert.IsType<MenuItem>(items[1]);
             Assert.Equal("GroupNewSubgroupMenuItem", AutomationProperties.GetAutomationId(subgroup));
             Assert.Equal("New subgroup...", subgroup.Header);
-            Assert.IsType<Separator>(items[4]);
-            Assert.IsType<Separator>(items[10]);
+            Assert.IsType<Separator>(items[5]);
+            Assert.IsType<Separator>(items[11]);
             Assert.Equal(
                 [
                     "GroupAddRepoMenuItem", "GroupNewSubgroupMenuItem", "GroupPullAllMenuItem", "GroupRefreshMenuItem",
-                    "MoveGroupUpMenuItem", "MoveGroupDownMenuItem",
+                    "GroupSwitchBranchMenuItem", "MoveGroupUpMenuItem", "MoveGroupDownMenuItem",
                     "GroupMoveIntoMenuItem", "GroupSortByNameMenuItem", "GroupColorMenuItem", "RenameGroupMenuItem",
                     "RemoveGroupMenuItem", "RemoveGroupWithContentsMenuItem"
                 ],
@@ -1330,6 +1330,46 @@ public sealed class RepoGroupWindowTests : IDisposable
                 var tip = ToolTip.GetTip(item)?.ToString();
                 Assert.Contains("once for the whole group", tip, StringComparison.Ordinal);
                 Assert.Contains("busy", tip, StringComparison.Ordinal);
+                Assert.True(item.Command?.CanExecute(null));
+            }
+            finally
+            {
+                menu.Hide();
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    /// <summary>
+    ///     Test that the group header's menu lists "Switch branch..." right after "Refresh", with a tooltip
+    ///     that says repos with uncommitted changes are skipped and nothing is forced, available for a group
+    ///     that has repos.
+    /// </summary>
+    [Fact]
+    public void MainWindow_GroupMenu_SwitchBranchItemAfterRefresh_HasTooltipAndIsAvailable() => HeadlessTestApp.Run(() =>
+    {
+        // Arrange
+        var (window, _) = CreateWindow(("a", "Work", false), ("b", "Work", false));
+
+        try
+        {
+            // Act
+            var menu = OpenMenu(window.GetVisualDescendantsOf<Button>("GroupHeaderMenuButton").Single(button => button.IsVisible));
+            try
+            {
+                var named = menu.Items.OfType<MenuItem>().Where(item => item.Name is not null).Select(item => item.Name).ToList();
+                var item = FindMenuItem(menu, "GroupSwitchBranchMenuItem");
+
+                // Assert
+                Assert.Equal(named.IndexOf("GroupRefreshMenuItem") + 1, named.IndexOf("GroupSwitchBranchMenuItem"));
+                Assert.Equal("Switch branch...", item.Header);
+                Assert.Equal("GroupSwitchBranchMenuItem", AutomationProperties.GetAutomationId(item));
+                var tip = ToolTip.GetTip(item)?.ToString();
+                Assert.Contains("uncommitted changes", tip, StringComparison.Ordinal);
+                Assert.Contains("forced", tip, StringComparison.Ordinal);
                 Assert.True(item.Command?.CanExecute(null));
             }
             finally

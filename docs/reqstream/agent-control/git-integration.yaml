@@ -451,3 +451,17 @@ sections:
         tests:
           - GitIntegrationSubsystem_CleanAndFastForwardPull_OnRealRepositories_FollowTheContract
           - GitClient_PullFastForwardOnly_RealRepo_DivergedHistorySkipsNotFastForwardAndMergesNothing
+
+      - id: AgentControl-GitIntegration-FetchRemotes
+        title: >-
+          The GitIntegration subsystem shall, on request, update what a repo knows of the branches of all
+          its remotes without changing its working tree, its index or any local branch, and report a fetch
+          that failed with git's explanation instead of throwing.
+        justification: |
+          A group's Switch branch dialog lists the branches the repos already know; a branch pushed since
+          the last fetch is only known after a fetch, which must never touch the developer's work.
+        children:
+          - AgentControl-GitClient-Fetch
+          - AgentControl-GitClient-EnvironmentPolicy
+        tests:
+          - GitIntegrationSubsystem_FetchThenListBranches_OnRealRepository_SeesBranchPushedMeanwhile

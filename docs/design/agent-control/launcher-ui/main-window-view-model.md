@@ -1286,7 +1286,41 @@ give up every repo read that has not started; those cards report `Canceled` and 
 read in progress receives the canceled token and stops; a git read of a repo's state that has started finishes
 (`AgentControl-MainWindowViewModel-RefreshAllCancel`). A group's header menu reaches it through
 `StartRefreshAllAsync(header.Name)` (`header.RefreshAllRequested`), which passes `GetActionGroups(name)` and logs an
-unexpected failure.
+unexpected failure. The counting, the registered memo, the one invalidation and the round are set up by
+`RunWithSharedSourceReadsAsync`, which `SwitchBranchAllAsync` shares; the refresh's behavior is unchanged by that
+extraction.
+
+**RunWithSharedSourceReadsAsync** (private, generic over the summary): The part a group's Refresh and a group's Switch
+branch share for their package-source reads. Before its first await it increments `_launchChecksInFlight` and registers
+one `SourceFailureMemo` (`RegisterFailureMemo`); it creates one `RefreshAllRound` over that memo, gets the cards
+(`GetGroupCards`), invalidates the `PackageVersionCache` once when there is at least one card, and awaits the action's
+`run(cards, round)`; in `finally` it disposes the round, unregisters the memo and decrements the count.
+
+**CreateGroupSwitchBranchViewModel** (internal, `groupNames`): Builds the group branch dialog's
+`GroupSwitchBranchViewModel` over the cards `GetGroupCards` returns - one `GroupBranchRepo(card.RepoName,
+card.ReadBranchesForGroupAsync)` each, in list order - titled with the group's name, or "{n} groups" for several
+(`AgentControl-MainWindowViewModel-SwitchBranchAllDialog`). The dialog therefore reads exactly the repos the switch acts
+on, through the cards' git clients and the shared queue, and never builds a git client of its own. The header's
+`SwitchBranchAllRequested` is forwarded as the public `GroupSwitchBranchRequested` event (with the group's name); the
+window resolves the groups with `GetActionGroups`, shows the dialog and calls `StartSwitchBranchAllAsync`.
+
+**SwitchBranchAllAsync** (internal, `groupNames`, `branchName`, `CancellationToken`): Switches the repos `GetGroupCards`
+returns to `branchName` inside `RunWithSharedSourceReadsAsync`, running every card's
+`SwitchBranchAsPartOfGroupAsync(branchName, round)` through `RunOnCardsAsync` with the verb "Switching" and the Cancel
+description "Cancel switching repositories" (`SwitchBranchAllCancelDescription`); an exception that escapes a card is
+that card's `Failed` result. Each card decides on a live read (see `RepoCardViewModel`), so the summary reports what
+happened rather than what the dialog previewed. After a switch the card's refresh takes its upgrade check in the round,
+so the package sources are listed once for the whole switch
+(`AgentControl-MainWindowViewModel-SwitchBranchAllRelistsOnce`). The result is a `SwitchBranchAllSummary` (`BranchName`,
+counts of `Switched`, `AlreadyOn`, `Skipped`, `Failed`, `Canceled`, the `SwitchBranchAllProblem` list of the skipped,
+failed and canceled repos in list order, `Total`, `HasProblems`; `ToText` words "Switched s to 'x', already on a,
+skipped k, failed f" (", canceled c" when there are any) and the first ten problems through
+`GroupActionSummaryText.AppendProblems`), raised as `SwitchBranchAllCompleted` only when `HasProblems` and the view
+model was not disposed (`AgentControl-MainWindowViewModel-SwitchBranchAll`, `-SwitchBranchAllOutcomes`). Cancel and
+`Dispose` give up every switch whose git has not started; those cards report `Canceled` and keep their branch; a switch
+git has started finishes (`AgentControl-MainWindowViewModel-SwitchBranchAllCancel`).
+`StartSwitchBranchAllAsync(groupNames, branchName)` (internal, called by the window after the dialog) awaits it and logs
+an unexpected failure instead of faulting.
 
 **AttachCardEvents**
 (private): Subscribes to each card's `FavoriteChanged` and `GroupChanged` events so the displayed list is refreshed. It
@@ -1366,7 +1400,7 @@ canceled (the window closed) ends quietly.
   order.
 - **PackageVersionCache** (`AgentPackageManagement` subsystem) — shared across all cards; invalidated per source by
   `ApplySettingsAsync` when a package source was edited or removed, and entirely at the start of each periodic re-check
-  round and of each group Refresh.
+  round and of each group Refresh and group Switch branch.
 - **TimeProvider** (.NET) — the timer and the clock of the periodic re-check and of the cache's expiry.
 - **PackageCredentialContext** (`PackageCredentials` subsystem) — the session credentials and sign-in
   prompt it holds and passes on; **NuGetSourceProvider**, **GitSourceProvider**, **GitSourceOptions**

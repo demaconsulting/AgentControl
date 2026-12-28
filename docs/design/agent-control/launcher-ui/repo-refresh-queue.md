@@ -21,7 +21,10 @@ and `-FailureIsolated` (each prefixed `AgentControl-RepoRefreshQueue`), and toge
 `PullFastForward`, `CleanPreview` or `Clean` (per-repo git jobs of a group's Pull all and of Clean: not reads, they use
 the queue only for its concurrency limit and its cancel-while-waiting behavior, so a Pull all of many repos never runs
 more than two git processes at once, and a canceled one never starts the pulls that had not begun;
-`AgentControl-RepoRefreshQueue-MaintenanceJobs`).
+`AgentControl-RepoRefreshQueue-MaintenanceJobs`), and `BranchListing`, `Fetch` and `SwitchBranch` (the jobs of a
+group's Switch branch: the dialog's read of a repo's branches and working tree, the fetch its **Fetch first** option
+asks for, and a card's re-read and switch; they follow the same limit, so a whole group's reads, fetches or switches
+never run more than two git processes at once, and a canceled switch never starts the ones that had not begun).
 
 **RepoRefreshPriority** (enum, ordered): `Background` (0, work nobody looks at yet), `Visible` (1, a card on screen
 or a folder being added), `UserAction` (2, a read a user action waits for).

@@ -1904,3 +1904,23 @@ sections:
           - AgentControl-LauncherUI-RefreshAllGroup
         tests:
           - windows@GroupRefreshMenuItem_VersionPublishedAfterLaunch_ShowsUpgradeChip
+
+      - id: AgentControl-System-SwitchBranchGroup
+        title: >-
+          The tool shall let the user switch every repo of a group, with its subgroups, to a branch they
+          share from the group's menu, showing how many repos have each branch (optionally after fetching),
+          switching only the repos where that is safe - never touching uncommitted work, forcing or creating
+          a branch from scratch - asking first when the branch is not in every repo, and explaining the repos
+          it left where they were.
+        tags: [system]
+        justification: |
+          Related repos often move to the same release or feature branch together; doing that one repo at a
+          time is slow, while a bulk switch must never put a developer's uncommitted work at risk.
+        children:
+          - AgentControl-GitIntegration-ListBranches
+          - AgentControl-GitIntegration-SwitchBranch
+          - AgentControl-GitIntegration-FetchRemotes
+          - AgentControl-LauncherUI-SwitchBranchGroup
+          - AgentControl-LauncherUI-GroupSwitchBranchDialog
+        tests:
+          - windows@GroupSwitchBranchMenuItem_BranchOnlySomeReposHave_AsksThenSwitchesThemAndSkipsTheRest

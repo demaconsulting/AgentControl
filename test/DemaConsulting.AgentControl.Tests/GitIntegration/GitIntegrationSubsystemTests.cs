@@ -677,6 +677,44 @@ public class GitIntegrationSubsystemTests
     }
 
     /// <summary>
+    ///     Test, with the real git and a local bare repository (no network), that a branch pushed after a
+    ///     clone is unknown to the clone until a fetch, and then listed as a remote-tracking branch that
+    ///     can be switched to; the fetch alone changes neither the current branch nor the working tree.
+    /// </summary>
+    [Fact]
+    public void GitIntegrationSubsystem_FetchThenListBranches_OnRealRepository_SeesBranchPushedMeanwhile()
+    {
+        // Arrange: a clone of main; then a branch is pushed to the remote from elsewhere
+        using var fixture = AgentPackageManagement.GitRepositoryFixture.CreateOrSkip();
+        fixture.Commit(new Dictionary<string, string> { ["branch.txt"] = "main" }, "Initial");
+        fixture.Git(fixture.WorkPath, "push", "-q", fixture.RemotePath, "main");
+        fixture.Git(fixture.RemotePath, "symbolic-ref", "HEAD", "refs/heads/main");
+        var client = new GitClient("git", extraEnvironment: fixture.IsolationEnvironment);
+        var clone = Path.Combine(fixture.Root, "clone");
+        Assert.True(client.Clone(fixture.RemotePath, clone, TestContext.Current.CancellationToken).Succeeded);
+        fixture.Git(fixture.WorkPath, "switch", "-q", "-c", "later");
+        fixture.Commit(new Dictionary<string, string> { ["branch.txt"] = "later" }, "Later");
+        fixture.Git(fixture.WorkPath, "push", "-q", fixture.RemotePath, "later");
+
+        // Act
+        var before = client.GetBranches(clone, TestContext.Current.CancellationToken);
+        var fetched = client.Fetch(clone, TestContext.Current.CancellationToken);
+        var after = client.GetBranches(clone, TestContext.Current.CancellationToken);
+        var contentAfterFetch = File.ReadAllText(Path.Combine(clone, "branch.txt"));
+        var switched = client.SwitchBranch(clone, "origin/later", createTrackingFromRemote: true, TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Multiple(
+            () => Assert.Empty(before.Remote),
+            () => Assert.True(fetched.Succeeded, fetched.StandardError),
+            () => Assert.Equal(["origin/later"], after.Remote.Select(branch => branch.FullName)),
+            () => Assert.Equal("main", after.CurrentBranch),
+            () => Assert.Equal("main", contentAfterFetch),
+            () => Assert.True(switched.Succeeded, switched.StandardError),
+            () => Assert.Equal("later", File.ReadAllText(Path.Combine(clone, "branch.txt"))));
+    }
+
+    /// <summary>
     ///     Test, with a stub standing in for git, that a clone URL carrying a password never leaves the
     ///     subsystem in clear text: not in the log, the result or the failure text.
     /// </summary>

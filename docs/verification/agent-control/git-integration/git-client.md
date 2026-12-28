@@ -52,6 +52,9 @@ Approach).
 - A fast-forward pull moves a branch that is behind, reports a level or only-ahead branch as up to date, skips -
   changing nothing - a repo with uncommitted changes, no upstream, a detached HEAD or a diverged history, and reports a
   failed fetch as a failure.
+- A fetch is exactly `fetch --all` under the pull limit, returns a failure with git's message and credentials removed
+  instead of throwing, and on a real clone adds a branch pushed meanwhile while the current branch, its commit and an
+  uncommitted edit stay.
 
 #### Test Scenarios
 
@@ -373,3 +376,14 @@ the fetch may have updated its remote-tracking branches)
 **GitClient_PullFastForwardOnlyFailure**: A clone whose remote address no longer exists fails on the fetch and returns a
 `Failed` outcome with git's message (`GitClient_PullFastForwardOnly_RealRepo_FetchFailsReturnsFailed`). This covers
 `AgentControl-GitClient-PullFastForwardOnlyFailureReported`.
+
+**GitClient_Fetch**: With a stub git whose fetch takes two seconds, a one-second local limit and a one-minute pull
+limit, the fetch runs to its end and the stub logged exactly `fetch --all`
+(`GitClient_Fetch_RunsFetchAllUnderThePullLimit`); a fetch the stub fails with exit code 128 and a URL carrying a
+password is returned, not thrown, with git's message and without the password
+(`GitClient_Fetch_Fails_ReturnsRedactedResultWithoutThrowing`); on a real clone with an uncommitted edit, after a new
+branch and a new commit on `main` are pushed, the fetch lists `origin/pushed-later`, while the clone is still on `main`
+at the same commit, without the new file and with the edit
+(`GitClient_Fetch_RealRepo_UpdatesRemoteTrackingBranchesOnly`); on a guarded thread the fetch is refused like the other
+branch commands (`GitClient_BranchAndCloneCommands_OnGuardedThread_ThrowBlockingCallOnGuardedThread`). This covers
+`AgentControl-GitClient-Fetch`.

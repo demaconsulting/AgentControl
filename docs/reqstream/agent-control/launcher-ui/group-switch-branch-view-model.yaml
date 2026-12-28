@@ -1,0 +1,110 @@
+---
+# Software Unit Requirements for the GroupSwitchBranchViewModel Class
+#
+# GroupSwitchBranchViewModel backs a repo group's "Switch branch" dialog: it reads every repository of the
+# group live (optionally after a fetch) through the repositories' cards, lists the branch names they share
+# with their coverage, names the repositories with uncommitted changes and those that could not be read,
+# lets the user filter and choose a branch, asks before a branch only some repositories have, and completes
+# with the choice. The rules are the GroupBranchCoverage unit's; making the switch is the
+# MainWindowViewModel and RepoCardViewModel units'.
+
+sections:
+  - title: GroupSwitchBranchViewModel Unit Requirements
+    requirements:
+      - id: AgentControl-GroupSwitchBranchViewModel-LoadsEveryRepo
+        title: >-
+          The GroupSwitchBranchViewModel class shall read every repository of the group when loaded, all
+          started at once and without a fetch unless asked, show that it is loading with how many of them
+          have been read, and allow no switch until every read has ended.
+        justification: |
+          The dialog shows what is true now, never a cached answer; reading a large group takes a moment, so
+          the user sees the progress.
+        tests:
+          - GroupSwitchBranchViewModel_Load_ReadsEveryRepoAndReportsProgress
+
+      - id: AgentControl-GroupSwitchBranchViewModel-ReadFailureShown
+        title: >-
+          The GroupSwitchBranchViewModel class shall list the branches of the repositories that could be read
+          when another one's read fails, and name each repository that could not be read with the reason,
+          credentials removed.
+        justification: |
+          One broken repository must not keep the user from switching the rest of the group, and the user
+          must learn which one was left out and why.
+        tests:
+          - GroupSwitchBranchViewModel_Load_OneRepoFails_ListsTheOthersAndNamesIt
+
+      - id: AgentControl-GroupSwitchBranchViewModel-ListsCoverage
+        title: >-
+          The GroupSwitchBranchViewModel class shall list the branch names with the ones in every repository
+          first, each row captioned with its coverage ("in all 12", "in 7 of 12") and how many repositories
+          are on it, and with a tooltip naming the repositories that lack a partial branch.
+        justification: |
+          The user chooses a branch for a whole group and must see at a glance which branches the group
+          shares, how far each reaches and which repositories would stay behind.
+        tests:
+          - GroupSwitchBranchViewModel_Load_ListsBranchesInAllFirstWithCoverageAndOnBranchTexts
+
+      - id: AgentControl-GroupSwitchBranchViewModel-UncommittedListed
+        title: >-
+          The GroupSwitchBranchViewModel class shall name the repositories with uncommitted changes as repos
+          the switch will skip, and say for the selected branch how many repositories it switches, are on it
+          already and are skipped.
+        justification: |
+          The user must know before choosing which repositories the switch leaves alone because of their
+          uncommitted work.
+        tests:
+          - GroupSwitchBranchViewModel_Load_DirtyRepos_AreNamedAsSkipped
+
+      - id: AgentControl-GroupSwitchBranchViewModel-Filter
+        title: >-
+          The GroupSwitchBranchViewModel class shall list only the branches whose name contains the filter
+          text, ignoring letter case, say when none matches, drop a selection that was filtered out and
+          select the only branch left that would switch a repository.
+        justification: |
+          A group's repositories have many branches; typing a few letters and pressing Enter must be enough
+          to choose one.
+        tests:
+          - GroupSwitchBranchViewModel_Filter_MatchesCaseInsensitiveAndSelectsTheOnlyChoice
+
+      - id: AgentControl-GroupSwitchBranchViewModel-FetchFirst
+        title: >-
+          The GroupSwitchBranchViewModel class shall offer a Fetch first option, off by default, that reads
+          every repository again after fetching its remotes, keeping the selected branch, and name a
+          repository whose fetch failed while still listing the branches it already knew.
+        justification: |
+          A branch pushed since the last fetch is unknown to the repositories; a fetch talks to the remotes and
+          may ask for a sign-in, so it is the user's choice, and an unreachable remote must not hide the rest.
+        tests:
+          - GroupSwitchBranchViewModel_FetchFirst_OffByDefaultThenCheckedReadsAgainWithFetch
+          - GroupSwitchBranchViewModel_FetchFirst_FetchFails_ShowsProblemAndStillLists
+
+      - id: AgentControl-GroupSwitchBranchViewModel-ConfirmPartial
+        title: >-
+          The GroupSwitchBranchViewModel class shall, when the chosen branch is not in every repository that
+          was read, ask a question naming how many repositories it switches and skips before completing, and
+          complete with the branch only once the user agrees; a branch every repository has completes at once.
+        justification: |
+          Leaving part of a group on another branch must be a decision the user takes knowingly; a branch the
+          whole group shares needs no question.
+        tests:
+          - GroupSwitchBranchViewModel_Switch_BranchInSomeRepos_AsksBeforeCompleting
+          - GroupSwitchBranchViewModel_Switch_BranchInEveryRepo_CompletesWithoutAsking
+
+      - id: AgentControl-GroupSwitchBranchViewModel-NothingToSwitch
+        title: >-
+          The GroupSwitchBranchViewModel class shall not allow choosing a branch that would switch no
+          repository - every repository on it already or skipped - and say so.
+        justification: |
+          Starting a switch that changes nothing would only produce a summary of skips.
+        tests:
+          - GroupSwitchBranchViewModel_BranchEveryRepoIsOn_CannotSwitch
+
+      - id: AgentControl-GroupSwitchBranchViewModel-CancelCompletesWithNone
+        title: >-
+          The GroupSwitchBranchViewModel class shall complete with no branch, once, when the dialog is canceled
+          or closed, stop the reads that are still running, and not complete again afterwards.
+        justification: |
+          Canceling must leave every repository alone and must not leave git processes running unseen; the
+          window closes by several routes that must not each report an answer.
+        tests:
+          - GroupSwitchBranchViewModel_Cancel_CompletesWithNoneAndStopsTheReads

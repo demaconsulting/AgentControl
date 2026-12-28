@@ -123,7 +123,8 @@ raises the change notification of `SortByNameTooltip` and the command's `CanExec
 
 **UpdateSelection(size)**: Records how many groups are selected together with this one (0 when it is not selected;
 always 0 for *Favorites* and *Ungrouped*); raises the change notifications of `SelectionSize`, `IsSelected`,
-`MoveIntoMenuText`, `MoveIntoMenuTooltip`, `PullAllMenuText` and `RefreshAllMenuText` when it changes. `IsSelected`
+`MoveIntoMenuText`, `MoveIntoMenuTooltip`, `PullAllMenuText`, `RefreshAllMenuText` and `SwitchBranchAllMenuText` when
+it changes. `IsSelected`
 shows the header's check mark, and `MoveIntoMenuText` / `MoveIntoMenuTooltip` say "Move {n} selected groups into group"
 and what it does when `size` is greater than 1 (`AgentControl-RepoGroupHeaderViewModel-GroupSelection`).
 
@@ -146,7 +147,17 @@ recorded more than one selected group, "Refresh {n} selected groups" (notified w
 `RefreshAllTooltip` says it reads the branch, pin and working tree of every repo of the group and the groups inside it
 again and checks the package sources again for newer versions, reading each source once for the whole group, and that
 a repo busy with another operation is skipped with the reason on its card
-(`AgentControl-RepoGroupHeaderViewModel-RefreshAllRequest`). **ToString()**: Returns `AccessibleName`.
+(`AgentControl-RepoGroupHeaderViewModel-RefreshAllRequest`).
+
+**SwitchBranchAllCommand** (a `RelayCommand`, available while `Count > 0`, the same rule as `PullAllCommand`;
+`CanExecuteChanged` is raised when `Count` changes): raises `SwitchBranchAllRequested` for the `MainWindowViewModel` to
+have the group branch dialog shown, and does nothing else. `SwitchBranchAllMenuText` says "Switch branch..." or, when
+`UpdateSelection` recorded more than one selected group, "Switch branch in {n} selected groups..." (notified with the
+selection); the static `SwitchBranchAllTooltip` says it switches every repo of the group and the groups inside it to a
+branch they share, that the dialog reads each repo's branches now and shows how many repos have each, that a repo with
+uncommitted changes, without the branch or busy is skipped with the reason on its card, and that branches are never
+created from scratch, forced or stashed (`AgentControl-RepoGroupHeaderViewModel-SwitchBranchAllRequest`).
+**ToString()**: Returns `AccessibleName`.
 
 #### Error Handling
 

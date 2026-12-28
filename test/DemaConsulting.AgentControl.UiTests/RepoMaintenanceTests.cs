@@ -24,12 +24,12 @@ using FlaUI.Core.Tools;
 namespace DemaConsulting.AgentControl.UiTests;
 
 /// <summary>
-///     End-to-end tests of the repo maintenance actions - a card's Clean and a group's Pull all and Refresh -
-///     in the published application. Clean and Pull all run the real <c>git</c> against local repositories (see
-///     <see cref="GitFixtureRepository"/>; skipped when git is not installed, failed when the environment
-///     variable <c>CI</c> is set); Refresh reads a local zip package folder. Nothing touches a network, the
-///     user's git configuration or a credential store. What is checked is on disk and on the cards; no log
-///     file is read.
+///     End-to-end tests of the repo maintenance actions - a card's Clean and a group's Pull all, Refresh and
+///     Switch branch - in the published application. Clean, Pull all and Switch branch run the real <c>git</c>
+///     against local repositories (see <see cref="GitFixtureRepository"/>; skipped when git is not installed,
+///     failed when the environment variable <c>CI</c> is set); Refresh reads a local zip package folder.
+///     Nothing touches a network, the user's git configuration or a credential store. What is checked is on
+///     disk and on the cards; no log file is read.
 /// </summary>
 public sealed class RepoMaintenanceTests
 {
@@ -236,5 +236,101 @@ public sealed class RepoMaintenanceTests
                 // Best-effort cleanup only.
             }
         }
+    }
+
+    /// <summary>
+    ///     Switch branch... in a group header's menu lists the branch two of the group's three repos know,
+    ///     asks before switching to a branch only some repos have, switches those two (creating the local
+    ///     branch from the remote one) and leaves the third on its branch with a skipped badge whose
+    ///     accessible name holds the reason, then shows a summary of what happened.
+    /// </summary>
+    [Fact]
+    public void GroupSwitchBranchMenuItem_BranchOnlySomeReposHave_AsksThenSwitchesThemAndSkipsTheRest()
+    {
+        if (!System.OperatingSystem.IsWindows())
+        {
+            Assert.Skip("FlaUI end-to-end tests require Windows UI Automation.");
+            return;
+        }
+
+        // Arrange: three clones in the group "Work"; the third is cloned before "feature" is pushed, so it
+        // does not know the branch
+        using var fixture = GitFixtureRepository.CreateOrSkip();
+        string? secondPath = null;
+        string? thirdPath = null;
+        using var context = new AgentControlTestContext(
+            useRealGit: true,
+            customizeSettings: (settings, self) =>
+            {
+                secondPath = Path.Combine(self.RootDirectory, "second");
+                thirdPath = Path.Combine(self.RootDirectory, "third");
+                settings["RecentRepos"] = new object[]
+                {
+                    new { Path = self.RepoPath, GroupName = "Work" },
+                    new { Path = secondPath, GroupName = "Work" },
+                    new { Path = thirdPath, GroupName = "Work" }
+                };
+            })
+        {
+            LaunchEnvironment = fixture.IsolationEnvironment
+        };
+        var first = context.RepoPath;
+        var second = secondPath!;
+        var third = thirdPath!;
+        fixture.Git(fixture.Root, "clone", "-q", fixture.BarePath, third);
+        var pusher = Path.Combine(fixture.Root, "pusher");
+        fixture.Git(fixture.Root, "clone", "-q", fixture.BarePath, pusher);
+        fixture.Git(pusher, "switch", "-q", "-c", "feature");
+        File.WriteAllText(Path.Combine(pusher, "feature.txt"), "feature\n");
+        fixture.Git(pusher, "add", "feature.txt");
+        fixture.Git(pusher, "commit", "-q", "-m", "Feature");
+        fixture.Git(pusher, "push", "-q", "origin", "feature");
+        fixture.Git(fixture.Root, "clone", "-q", fixture.BarePath, first);
+        fixture.Git(fixture.Root, "clone", "-q", fixture.BarePath, second);
+        var mainWindow = context.Launch();
+        Assert.True(CardRefreshWait.WaitUntilCardsAreRead(mainWindow, TimeSpan.FromSeconds(30)));
+
+        // Act: ... on the Work header > Switch branch..., then type the branch and choose Switch
+        GitSourceTests.Find(mainWindow, "GroupHeaderMenuButton").AsButton().Invoke();
+        GitSourceTests.Find(mainWindow, "GroupSwitchBranchMenuItem").AsMenuItem().Invoke();
+        var dialog = context.WaitForDialog("GroupSwitchBranchFilterTextBox", TimeSpan.FromSeconds(30));
+        Assert.NotNull(dialog);
+        GitSourceTests.Find(dialog, "GroupSwitchBranchFilterTextBox").AsTextBox().Text = "feature";
+        var switchButton = GitSourceTests.Find(dialog, "GroupSwitchBranchAcceptButton").AsButton();
+        Assert.True(Retry.WhileFalse(
+            () => switchButton.IsEnabled, TimeSpan.FromSeconds(30), TimeSpan.FromMilliseconds(200)).Result);
+        switchButton.Invoke();
+
+        // Assert: the question says how many repos are switched and which one is skipped; agree
+        var question = context.WaitForWindowWithDescendant("ConfirmationYesButton", TimeSpan.FromSeconds(30));
+        Assert.NotNull(question);
+        var questionText = GitSourceTests.Find(question, "ConfirmationMessageText").Name;
+        Assert.Contains("Switch 2 repositories to 'feature' and skip 1?", questionText, StringComparison.Ordinal);
+        Assert.Contains("third", questionText, StringComparison.Ordinal);
+        GitSourceTests.Find(question, "ConfirmationYesButton").AsButton().Invoke();
+
+        // Assert: the summary says what happened
+        var summary = context.WaitForWindowWithDescendant("MessageText", TimeSpan.FromSeconds(60));
+        Assert.NotNull(summary);
+        var text = GitSourceTests.Find(summary, "MessageText").Name;
+        Assert.Contains("Switched 2 to 'feature'", text, StringComparison.Ordinal);
+        Assert.Contains("skipped 1", text, StringComparison.Ordinal);
+        Assert.Contains("No branch 'feature' in this repository.", text, StringComparison.Ordinal);
+        GitSourceTests.Find(summary, "MessageBoxOkButton").AsButton().Invoke();
+
+        // Assert: the two repos that know the branch are on it, the third is still on main
+        Assert.Equal("feature", fixture.Git(first, "branch", "--show-current").Trim());
+        Assert.Equal("feature", fixture.Git(second, "branch", "--show-current").Trim());
+        Assert.Equal("main", fixture.Git(third, "branch", "--show-current").Trim());
+        Assert.True(File.Exists(Path.Combine(first, "feature.txt")));
+
+        // Assert: exactly one card shows a skipped badge, with the reason as its accessible name
+        Assert.True(Retry.WhileFalse(
+            () => mainWindow.FindAllDescendants(cf => cf.ByAutomationId("SkippedBadge"))
+                .Select(badge => badge.Name)
+                .SequenceEqual(["Skipped: No branch 'feature' in this repository."]),
+            TimeSpan.FromSeconds(15),
+            TimeSpan.FromMilliseconds(200)).Result);
+        Assert.Empty(mainWindow.FindAllDescendants(cf => cf.ByAutomationId("ErrorBadge")));
     }
 }

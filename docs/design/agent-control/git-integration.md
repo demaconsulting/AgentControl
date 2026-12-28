@@ -27,7 +27,9 @@ which support `AgentControl-System-SwitchBranch`) and clones a repository (`-Clo
 untracked and git-ignored files, at the repo's root only (`-Clean`, which supports `AgentControl-System-CleanRepo`) -
 and pulls a repo's current branch by fast-forward only, leaving the repo's working tree, index and current branch alone
 with a reason when that is not safe
-(`-PullFastForwardOnly`, which supports `AgentControl-System-PullAllGroup`). The subsystem contains four units:
+(`-PullFastForwardOnly`, which supports `AgentControl-System-PullAllGroup`), and fetches every remote of a repo on
+request without touching its working tree, index or branches (`-FetchRemotes`, which together with `-ListBranches` and
+`-SwitchBranch` supports `AgentControl-System-SwitchBranchGroup`). The subsystem contains four units:
 `GitClient`, `CommittedAgentFilesCache`, `GitCredentialClient` and `GitRemoteClient`.
 
 ### Interfaces
@@ -162,6 +164,17 @@ them.
   (`AgentControl-GitClient-CleanRepositoryRootOnly`); `-f` is passed once and no path is passed, so nested repositories
   and everything outside the repo are left alone (`AgentControl-GitClient-CleanNeverForcesTwice`); both run under their
   own ten-minute limit (`GitClientTimeouts.Clean`).
+
+**GitClient.Fetch**: Updates what a repo knows of the branches of all its remotes.
+
+- *Type*: In-process .NET instance method.
+- *Role*: Provider. Its consumer is the card's read for a group's "Switch branch" dialog when **Fetch first** is checked
+  (`RepoCardViewModel.ReadBranchesForGroupAsync`) in `LauncherUI`.
+- *Contract*: runs `git fetch --all` (no `--prune`, no `--force`) under the pull limit and returns the command result
+  with both streams redacted; a fetch git cannot finish is a result with git's explanation, not an exception
+  (`AgentControl-GitIntegration-FetchRemotes`, `AgentControl-GitClient-Fetch`).
+- *Constraints*: only remote-tracking refs (and tags) change: the working tree, the index and every local branch are
+  left alone; a canceled or timed-out fetch is killed like any command.
 
 **GitClient.PullFastForwardOnly**: Fast-forwards a repo's current branch to its upstream when that is safe.
 

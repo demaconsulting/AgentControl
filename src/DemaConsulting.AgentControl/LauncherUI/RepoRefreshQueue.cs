@@ -58,7 +58,27 @@ internal enum RepoRefreshKind
     ///     The <c>git clean</c> that removes the untracked and ignored files of the repo. Not a read:
     ///     it shares the queue only for its concurrency limit and its cancel-while-waiting behavior.
     /// </summary>
-    Clean
+    Clean,
+
+    /// <summary>
+    ///     The branches the repo knows and whether its working tree has uncommitted changes, read for a
+    ///     group's "Switch branch" dialog.
+    /// </summary>
+    BranchListing,
+
+    /// <summary>
+    ///     A <c>git fetch</c> of every remote of the repo, for the "Fetch first" option of a group's
+    ///     "Switch branch" dialog. Not a read: it shares the queue only for its concurrency limit and its
+    ///     cancel-while-waiting behavior.
+    /// </summary>
+    Fetch,
+
+    /// <summary>
+    ///     A repo's part of a group's "Switch branch": its branches and working tree read again, then the
+    ///     switch when it is safe. Not a read: it shares the queue only for its concurrency limit and its
+    ///     cancel-while-waiting behavior.
+    /// </summary>
+    SwitchBranch
 }
 
 /// <summary>
@@ -166,10 +186,12 @@ internal readonly record struct RepoRefreshProgress(int Completed, int Total, bo
 ///     </para>
 ///     <para>
 ///     <b>Per-repo git jobs.</b> The queue is also the concurrency limit of the per-repo git jobs that
-///     are not reads (<see cref="RepoRefreshKind.PullFastForward"/>, <see cref="RepoRefreshKind.CleanPreview"/>
-///     and <see cref="RepoRefreshKind.Clean"/>): they follow the same limit, coalescing, priority and
-///     cancellation rules. Two slow pulls can therefore occupy both slots; a read a user action waits
-///     for still jumps ahead of the <i>waiting</i> jobs.
+///     are not reads (<see cref="RepoRefreshKind.PullFastForward"/>, <see cref="RepoRefreshKind.CleanPreview"/>,
+///     <see cref="RepoRefreshKind.Clean"/>, <see cref="RepoRefreshKind.Fetch"/> and
+///     <see cref="RepoRefreshKind.SwitchBranch"/>) and of the branch listing a group's "Switch branch"
+///     dialog reads (<see cref="RepoRefreshKind.BranchListing"/>): they follow the same limit,
+///     coalescing, priority and cancellation rules. Two slow pulls or fetches can therefore occupy
+///     both slots; a read a user action waits for still jumps ahead of the <i>waiting</i> jobs.
 ///     </para>
 ///     <para>
 ///     <b>Threads.</b> Every member is safe to call from any thread. The bookkeeping runs under one

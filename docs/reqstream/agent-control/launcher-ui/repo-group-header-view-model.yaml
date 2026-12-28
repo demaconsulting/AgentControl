@@ -239,3 +239,16 @@ sections:
           the user what the refresh does.
         tests:
           - RepoGroupHeaderViewModel_RefreshAll_RaisesRequestAndSaysCountForSelection
+
+      - id: AgentControl-RepoGroupHeaderViewModel-SwitchBranchAllRequest
+        title: >-
+          The RepoGroupHeaderViewModel class shall request the group's Switch branch dialog when the user
+          chooses Switch branch, offer it only while the group has a repo, and say in the text of the menu
+          item how many groups it switches when several are selected, with a tooltip that says what it offers
+          and that repos with uncommitted changes, without the branch or busy are skipped and nothing is
+          forced.
+        justification: |
+          The dialog and the switch are the owner's work; the header only reports what the user asked for and
+          tells the user what the switch does and spares.
+        tests:
+          - RepoGroupHeaderViewModel_SwitchBranchAll_RaisesRequestAndSaysCountForSelection

@@ -227,6 +227,9 @@ test's temporary folder as its last location for `AgentControl.exe`.
   levels.
 - A group header's Refresh reads the package source again for the group's repos, so a version published after the
   launch-time check is offered on the card at once, and a refresh where every repo was refreshed shows no summary.
+- A group header's Switch branch, for a branch two of three repos know, asks before skipping the third, switches the
+  two (creating the local branch from the remote one), leaves the third on its branch with a skipped badge naming the
+  reason, and shows a summary.
 
 ## Test Scenarios
 
@@ -1183,3 +1186,14 @@ no error badge, and no summary dialog opens because every repo was refreshed. Th
 `windows@GroupRefreshMenuItem_VersionPublishedAfterLaunch_ShowsUpgradeChip`, covering
 `AgentControl-System-RefreshAllGroup`. That each source is read once for the whole group, the skipped, failed and
 canceled repos and the summary are verified at the `LauncherUI` subsystem and unit levels.
+
+**AgentControl_SwitchBranchGroup_SwitchesTheReposThatHaveTheBranch**: In the published application with the real git,
+three clones of a local bare repository are in the group "Work"; the third is cloned before a branch `feature` is
+pushed, so only the first two know it (as `origin/feature`). Choosing the group header's menu > Switch branch..., typing
+`feature` in the dialog's filter and Switch asks "Switch 2 repositories to 'feature' and skip 1?" naming the third;
+after Switch in that question the summary says "Switched 2 to 'feature'", "skipped 1" and "No branch 'feature' in this
+repository."; git then reports the first two clones on `feature` (with its file) and the third on `main`, exactly one
+card shows a skipped badge named "Skipped: No branch 'feature' in this repository.", and no card shows an error. This
+scenario is tested by `windows@GroupSwitchBranchMenuItem_BranchOnlySomeReposHave_AsksThenSwitchesThemAndSkipsTheRest`,
+covering `AgentControl-System-SwitchBranchGroup`. The fetch, the other skip reasons, Cancel and the single reading of
+the package sources are verified at the `GitIntegration` and `LauncherUI` subsystem and unit levels.

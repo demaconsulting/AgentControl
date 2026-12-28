@@ -328,6 +328,15 @@
                                                 <materialIcons:MaterialIcon Kind="Refresh" />
                                             </MenuItem.Icon>
                                         </MenuItem>
+                                        <MenuItem Name="GroupSwitchBranchMenuItem"
+                                                   AutomationProperties.AutomationId="GroupSwitchBranchMenuItem"
+                                                   Header="{Binding SwitchBranchAllMenuText}"
+                                                   ToolTip.Tip="{Binding SwitchBranchAllTooltip}"
+                                                   Command="{Binding SwitchBranchAllCommand}">
+                                            <MenuItem.Icon>
+                                                <materialIcons:MaterialIcon Kind="SourceBranch" />
+                                            </MenuItem.Icon>
+                                        </MenuItem>
                                         <Separator />
                                         <!-- Move up / Move down: disabled (with the reason as the tooltip) at
                                              the ends of the groups and while the filter has text -->

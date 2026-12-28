@@ -3203,3 +3203,67 @@ sections:
           - AgentControl-RepoRefreshQueue-Priority
         tests:
           - MainWindow_GroupMenu_RefreshItemAfterPullAll_HasTooltipAndIsAvailable
+
+      - id: AgentControl-LauncherUI-SwitchBranchGroup
+        title: >-
+          The LauncherUI subsystem shall let the user switch all the repos of a group, the groups inside it
+          and every selected group to a branch from the group header's menu, right after Refresh, available
+          while the group has a repo: after the user chooses a branch in the group branch dialog, each repo is
+          judged on a live read through the shared queue - a repo on the branch already left as it is, a repo
+          with uncommitted changes, without the branch, with the branch on several remotes or busy with
+          another operation skipped with the reason on its card, the others switched to their local branch or
+          the one remote branch with tracking, never forcing, merging, stashing or creating a branch from
+          scratch - a refused switch shown on an error badge without a message box, each switched card
+          following its new branch and pin with the package sources read once for the whole switch, progress
+          with Cancel in the global strip and a summary at the end only when a repo was skipped, failed or
+          canceled.
+        justification: |
+          A developer moving a set of related repos onto a release or feature branch wants one action rather
+          than one dialog per repo, without ever risking uncommitted work, and needs to see which repos stayed
+          behind and why.
+        children:
+          - AgentControl-RepoGroupHeaderViewModel-SwitchBranchAllRequest
+          - AgentControl-RepoCardViewModel-ReadBranchesForGroup
+          - AgentControl-RepoCardViewModel-SwitchBranchAsPartOfGroup
+          - AgentControl-MainWindowViewModel-SwitchBranchAllDialog
+          - AgentControl-MainWindowViewModel-SwitchBranchAll
+          - AgentControl-MainWindowViewModel-SwitchBranchAllOutcomes
+          - AgentControl-MainWindowViewModel-SwitchBranchAllCancel
+          - AgentControl-MainWindowViewModel-SwitchBranchAllRelistsOnce
+          - AgentControl-GroupBranchCoverage-SwitchDecision
+          - AgentControl-RepoRefreshQueue-MaintenanceJobs
+        tests:
+          - MainWindow_GroupMenu_SwitchBranchItemAfterRefresh_HasTooltipAndIsAvailable
+
+      - id: AgentControl-LauncherUI-GroupSwitchBranchDialog
+        title: >-
+          The LauncherUI subsystem shall show a modal group branch dialog that reads every repo of the group
+          live without blocking the window, with its progress, optionally after a fetch (Fetch first, off by
+          default); lists the branch names the repos know - a local branch and its remote-tracking branch as
+          one - the ones in every repo first, each with its coverage, how many repos are on it and, for a
+          partial branch, the repos that lack it; names the repos with uncommitted changes and those that
+          could not be read; lets the user filter the list and choose a branch by button, Enter or
+          double-click; asks before a branch only some repos have; and closes without a branch on Cancel or
+          Escape.
+        justification: |
+          Choosing a branch for many repos needs to show how far each branch reaches and what will be left
+          out; the repos are read live because a cached answer could be wrong, and a slow or broken repo must
+          neither freeze the dialog nor hide the others.
+        children:
+          - AgentControl-GroupSwitchBranchViewModel-LoadsEveryRepo
+          - AgentControl-GroupSwitchBranchViewModel-ReadFailureShown
+          - AgentControl-GroupSwitchBranchViewModel-ListsCoverage
+          - AgentControl-GroupSwitchBranchViewModel-UncommittedListed
+          - AgentControl-GroupSwitchBranchViewModel-Filter
+          - AgentControl-GroupSwitchBranchViewModel-FetchFirst
+          - AgentControl-GroupSwitchBranchViewModel-ConfirmPartial
+          - AgentControl-GroupSwitchBranchViewModel-NothingToSwitch
+          - AgentControl-GroupSwitchBranchViewModel-CancelCompletesWithNone
+          - AgentControl-GroupBranchCoverage-MergesLocalAndRemote
+          - AgentControl-GroupBranchCoverage-CoverageTiers
+          - AgentControl-GroupBranchCoverage-Confirmation
+        tests:
+          - GroupSwitchBranchWindow_Opened_ListsBranchesWithCoverageAndFocusesFilterBox
+          - GroupSwitchBranchWindow_BranchInSomeReposSwitchClicked_AsksThenReturnsTheBranch
+          - GroupSwitchBranchWindow_FetchFirstChecked_ReadsAgainWithFetch
+          - GroupSwitchBranchWindow_EscapeAndCancel_ReturnNull

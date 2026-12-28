@@ -1657,6 +1657,57 @@ refreshed, nothing more is shown: the cards are the result. Only when a
 repo was skipped, failed or canceled does a message give the counts - refreshed, skipped, failed (and canceled) - and
 list the first ten of those repos with their reasons.
 
+## Switching the Branch of a Group
+
+**Switch branch...**, in the "..." menu of a group's header (right after **Refresh**), moves every repo of the group -
+the repos directly in the group and those in the groups inside it - onto one branch in one go. It is offered whenever
+the group or a group inside it has a repo. When several groups are selected (see *Selecting Several Repos*) and you use
+the menu of one of them, it says "Switch branch in 3 selected groups..." and acts on them all, each repo once.
+
+A dialog opens first and **reads every repo's branches now** - nothing is remembered from earlier - with a bar that
+shows how many repos have been read ("Reading branches... (5 of 12)"). It lists **one row per branch name**: a local
+`main` and a remote `origin/main` are the same branch, because switching to either ends on a local `main`. The branches
+that **every** repo has come first, captioned "in all 12"; then the others by how many repos have them, captioned "in 7
+of 12" - hover such a row to see which repos do not have it. A row also says how many repos are on that branch already
+("2 on it", "all on it"). Type in the filter box to narrow the list; when only one branch that would switch a repo is
+left it is selected, so typing a few letters and pressing **Enter** is enough.
+
+- **Fetch first.** The list is what each repo already knows. To see branches pushed recently, check **Fetch first**:
+  every repo fetches all its remotes (`git fetch --all`, which changes no working tree and no local branch) and is read
+  again. It is off by default because it talks to the remotes and may ask you to sign in. A repo whose fetch fails is
+  named under the list, and the branches it already knew are still listed.
+- **Repos with uncommitted changes** (untracked files count) are named under the list: the switch skips them, so your
+  work never moves to another branch. A repo that could not be read is named there too, with the reason.
+- **What the switch would do.** With a branch selected, the line under the list says, for example, "Switches 7
+  repositories, 2 already on it, skips 3." A branch every repo is on already, or that only skipped repos have, cannot be
+  chosen.
+- **A branch only some repos have.** Choosing it asks first, for example "Switch 7 repositories to 'release/2.0' and
+  skip 5?", followed by which repos do not have the branch, which have uncommitted changes and so on. Choose **Switch**
+  to go ahead, or **Cancel** to choose again.
+
+**Enter** or a double-click on a branch, or **Switch**, starts the switch; **Cancel** or **Esc** closes the dialog and
+changes nothing. When the switch starts, each repo is checked again, just before it is switched:
+
+- a repo that is **already on the branch** is left as it is;
+- a repo with **uncommitted changes**, a repo **without the branch**, and a repo that has the branch on **more than one
+  remote** but not as a local branch (which remote to track is your choice: switch that repo from its own card) are
+  **skipped** - the card shows the **Skipped** badge; hover it for the reason;
+- a repo that is **busy** with another operation is skipped with "Busy with another operation.";
+- every other repo is switched with `git switch`: to its local branch or, for a branch it knows only on its one
+  remote, to a new local branch that tracks it, as **Switch branch...** on a card does. Nothing is ever forced,
+  stashed, merged or created from scratch. If Git refuses, the card shows the **Failed** badge with Git's reason and
+  nothing in that repo is changed; there is no message per repo.
+
+After a repo is switched its card refreshes completely, as after a card's own switch: the **branch chip** shows the new
+branch and, because each branch has its own `.agentcontrol.json`, the package chips are those of the new branch, and
+the next **Launch** uses that pin. Your package sources are read **once for the whole switch**, not once per repo.
+
+While it runs, the progress strip shows "Switching 12 repositories... (5 of 12)" with a **Cancel** button (no more than
+two repos are worked on at once). **Cancel** stops the switches that have not started - those repos stay on their
+branch and are reported as canceled; a switch that has started finishes. When every repo ended on the branch, nothing
+more is shown. Only when a repo was skipped, failed or canceled does a message give the counts - switched, already on,
+skipped, failed (and canceled) - and list the first ten of those repos with their reasons.
+
 # Cleaning a Repo
 
 **Clean...**, in the "..." menu of a repo card (under **Repository**, right after **Switch branch...**), removes the
@@ -1687,7 +1738,9 @@ them, they cannot be restored.
 
 **Switch branch...**, in the "..." menu of a repo card (under **Repository**, right after **Git Pull**), opens a
 dialog in which you choose the branch the repo's working directory should be on. It is unavailable while the card is
-still being read, while the repo's folder is missing and while another operation runs on the card.
+still being read, while the repo's folder is missing and while another operation runs on the card. To move every repo
+of a group onto one branch at once, use **Switch branch...** in the group header's menu instead (see *Switching the
+Branch of a Group*).
 
 The dialog says where the repo is now ("Currently on main", or "Detached HEAD at 1a2b3c4" when no branch is checked out)
 and lists the branches Git already knows: the **local** branches first, then the **remote** branches (each with its

@@ -132,6 +132,12 @@ N/A - standard test environment; `RealProcess` collection applies (see Verificat
   meanwhile; a busy repo is skipped with the reason and not read, a failure is on its card and does not stop the
   others; Cancel and closing give up every read that has not started and read no source for those repos; a summary is
   raised only when a repo was skipped, failed or canceled.
+- Switch branch of a group: the dialog's view model reads every repo of the groups and their subgroups and no other;
+  the repos of the groups and their subgroups are switched once each and no others; a repo on the branch already is
+  left as it is, a repo without the branch, with uncommitted changes or busy is skipped with the reason and unchanged,
+  the others end on the branch; the package source is read once for the whole switch and every switched card follows
+  the pin of its new branch; Cancel and closing give up every switch that has not started git, leaving those repos on
+  their branch; a summary is raised only when a repo was skipped, failed or canceled.
 
 #### Test Scenarios
 
@@ -1272,3 +1278,50 @@ repo whose package-source read is held open, Cancel in the strip ends the refres
 repo is reported canceled with "The operation was canceled." and no error badge
 (`MainWindowViewModel_RefreshAll_CancelWhileSourceIsRead_StopsTheRead`). This
 covers `AgentControl-MainWindowViewModel-RefreshAllCancel`.
+
+The group Switch branch tests (`MainWindowViewModelSwitchBranchAllTests.cs`) run over real clones of a local bare
+remote with `main` and `feature` (real git, skipped when git is not installed); a clone made before `feature` was pushed
+does not know it. Where a test holds the switches, the cards' background work goes through a
+`GatedBackgroundWorkRunner`; the relist test adds one in-memory package source whose listings are counted
+(`FakePackageSourceProvider`).
+
+**MainWindowViewModelSwitchBranchAll_Dialog**: With clones in `Work`, in its subgroup `Sub` and in `Other`, the dialog's
+view model for `Work` is titled "Switch branch - Work", reads two repos and lists `feature` and `main` "in all 2", with
+`main` "all on it"; for `Work` and `Other` together it is titled "Switch branch - 2 groups" and covers three repos
+(`MainWindowViewModel_CreateGroupSwitchBranchViewModel_ReadsEveryRepoOfTheGroupsAndSubgroups`). This covers
+`AgentControl-MainWindowViewModel-SwitchBranchAllDialog`.
+
+**MainWindowViewModelSwitchBranchAll_Scope**: Switch branch of `Work` and `Sub` together to `feature` switches the first
+two clones once each (git and the cards say `feature`) and leaves the third on `main`; the summary text is "Switched 2
+to 'feature', already on 0, skipped 0, failed 0." and no summary is raised
+(`MainWindowViewModel_SwitchBranchAll_Group_SwitchesSubgroupsAndNothingElse`); the summary text gives the branch and
+every count, lists at most ten problems and says how many more, and adds the canceled count only when there are some
+(`MainWindowViewModel_SwitchBranchAll_SummaryText_ListsCountsAndAtMostTenProblems`). This covers
+`AgentControl-MainWindowViewModel-SwitchBranchAll`.
+
+**MainWindowViewModelSwitchBranchAll_Outcomes**: In one group, a clone without `feature`, one that knows it only on
+`origin`, one with a local `feature`, one on `feature` already and one with an untracked file: the switch reports
+switched 2, already on 1, skipped 2, failed 0 and raises the summary once, naming "early: No branch 'feature' in this
+repository." and "dirty: Uncommitted changes."; the two safe clones and the one already on it are on `feature`, the
+others on `main` with the file intact; the skipped cards show the reason on a skipped badge, the card already on it says
+"Already on 'feature'.", and no card shows an error
+(`MainWindowViewModel_SwitchBranchAll_MixedRepos_SwitchesSafeOnesAndSkipsOthersWithReasons`); a card busy with its own
+held Refresh is skipped with "Busy with another operation.", nothing is handed to the background and the clone stays on
+`main` (`MainWindowViewModel_SwitchBranchAll_BusyCard_IsSkippedWithReason`); a switch where one repo is switched and the
+other is on the branch already raises no summary
+(`MainWindowViewModel_SwitchBranchAll_EveryRepoSwitched_RaisesNoSummary`). This covers
+`AgentControl-MainWindowViewModel-SwitchBranchAllOutcomes`.
+
+**MainWindowViewModelSwitchBranchAll_Cancel**: With four clones whose switches are held at the gate, the strip shows
+"Switching 4 repositories..." with a Cancel button; Cancel, then releasing the gate, ends with no repo switched, all
+four canceled with "Switch canceled." and no error, never more than two handed over at once, and the strip gone
+(`MainWindowViewModel_SwitchBranchAll_Cancel_GivesUpSwitchesThatHaveNotStarted`); disposing the view model while the
+switches are held cancels them and raises no summary
+(`MainWindowViewModel_SwitchBranchAll_Dispose_CancelsAndRaisesNoSummary`). This covers
+`AgentControl-MainWindowViewModel-SwitchBranchAllCancel`.
+
+**MainWindowViewModelSwitchBranchAll_RelistsOnce**: Three clones on `main` (no pin) are switched to `feature`, whose pin
+names `contoso-agents` 1.0.0, after 1.1.0 was published to the source: the source is listed exactly once more for the
+whole switch and every card shows the pin of `feature` and offers 1.1.0
+(`MainWindowViewModel_SwitchBranchAll_SeveralCardsSamePackage_ReadsTheSourceOnce`). This covers
+`AgentControl-MainWindowViewModel-SwitchBranchAllRelistsOnce`.

@@ -1926,3 +1926,47 @@ sections:
           - RepoCardViewModel_RefreshAsPartOfGroup_BusyCard_IsSkippedWithoutReading
           - RepoCardViewModel_RefreshAsPartOfGroup_GitDoesNotAnswer_ReportsFailedWithErrorBadge
           - RepoCardViewModel_RefreshAsPartOfGroup_CanceledBeforeReadStarts_ReportsCanceledWithoutError
+
+      - id: AgentControl-RepoCardViewModel-ReadBranchesForGroup
+        title: >-
+          The RepoCardViewModel class shall, for a group's Switch branch dialog, read its repo's local and
+          remote-tracking branches and whether its working tree has uncommitted changes through the shared
+          refresh queue at the priority of a user action, without holding the card busy and without caching
+          anything; when asked to fetch first, fetch every remote of the repo through the same queue before
+          the read and report a fetch that failed with the branches rather than as a failure of the read;
+          and start no git for a read that was given up while it waited in the queue.
+        justification: |
+          The group dialog must read many repos live without building its own git client, bounded like
+          every other git job, and a remote that cannot be reached must not hide the branches the repo
+          already knows.
+        tests:
+          - RepoCardViewModel_ReadBranchesForGroup_ReadsBranchesAndWorkingTreeThroughTheQueue
+          - RepoCardViewModel_ReadBranchesForGroup_FetchFirst_SeesBranchPushedMeanwhile
+          - RepoCardViewModel_ReadBranchesForGroup_FetchFails_ReportsProblemAndStillReads
+          - RepoCardViewModel_ReadBranchesForGroup_CanceledWhileWaiting_StartsNoGit
+
+      - id: AgentControl-RepoCardViewModel-SwitchBranchAsPartOfGroup
+        title: >-
+          The RepoCardViewModel class shall, as its part of a group's Switch branch, decide on a live read in
+          the same shared-queue job as the switch: change nothing for a repo on the branch already; skip with
+          the reason on a skipped badge a repo with uncommitted changes, without the branch, or with the
+          branch on several remotes and no local branch; otherwise switch to the local branch, or to the one
+          remote branch with tracking, never forcing, merging, stashing or creating a branch from scratch;
+          then refresh the card like after its own switch, reading the package sources in the group's round;
+          show a switch git refuses on an error badge without a message box; skip a card busy with another
+          operation without git; and report a switch given up before git started as canceled, without an
+          error.
+        justification: |
+          This is the card's part of a group's Switch branch: each repo must be judged on what is true when
+          it is switched, a developer's uncommitted work must never move, and each repo's outcome must be on
+          its card while the group's summary reports the problems.
+        tests:
+          - RepoCardViewModel_SwitchBranchAsPartOfGroup_RemoteOnlyBranch_SwitchesWithTrackingAndFollowsPin
+          - RepoCardViewModel_SwitchBranchAsPartOfGroup_LocalBranch_SwitchesAndShowsNewBranch
+          - RepoCardViewModel_SwitchBranchAsPartOfGroup_AlreadyOnBranch_ChangesNothingAndCountsAlreadyOn
+          - RepoCardViewModel_SwitchBranchAsPartOfGroup_UncommittedChanges_SkipsWithReasonAndChangesNothing
+          - RepoCardViewModel_SwitchBranchAsPartOfGroup_BranchMissing_SkipsWithReason
+          - RepoCardViewModel_SwitchBranchAsPartOfGroup_SeveralRemotes_SkipsAsAmbiguous
+          - RepoCardViewModel_SwitchBranchAsPartOfGroup_GitRefuses_ShowsErrorBadgeWithoutMessageBox
+          - RepoCardViewModel_SwitchBranchAsPartOfGroup_BusyCard_IsSkippedWithoutGit
+          - RepoCardViewModel_SwitchBranchAsPartOfGroup_CanceledBeforeGitStarts_ReportsCanceledWithoutError

@@ -1692,3 +1692,69 @@ sections:
           - MainWindowViewModel_RefreshAll_Cancel_GivesUpReadsThatHaveNotStarted
           - MainWindowViewModel_RefreshAll_CancelWhileSourceIsRead_StopsTheRead
           - MainWindowViewModel_RefreshAll_Dispose_CancelsAndRaisesNoSummary
+
+      - id: AgentControl-MainWindowViewModel-SwitchBranchAllDialog
+        title: >-
+          The MainWindowViewModel class shall create the view model of a group's Switch branch dialog over
+          every repo of the groups it is given and of the groups inside them - each repo once, in list order,
+          and no repo of any other group - reading each repo through its card, titled with the group's name
+          or the number of groups.
+        justification: |
+          The dialog must show the branches of exactly the repos the switch will act on, and must never build
+          a git client of its own.
+        tests:
+          - MainWindowViewModel_CreateGroupSwitchBranchViewModel_ReadsEveryRepoOfTheGroupsAndSubgroups
+
+      - id: AgentControl-MainWindowViewModel-SwitchBranchAll
+        title: >-
+          The MainWindowViewModel class shall switch every repo of the groups it is given and of the groups
+          inside them to a branch - each repo once and no repo of any other group - show the progress in the
+          global strip with a Cancel button, and, when the switch has ended, report how many repos were
+          switched, already on the branch, skipped, failed and canceled, with the reasons of the first ten that
+          were skipped, failed or canceled.
+        justification: |
+          Moving a whole group, with its subgroups, onto one branch is the point of the action; the user needs
+          to see that it is working and which repos it left where they were.
+        tests:
+          - MainWindowViewModel_SwitchBranchAll_Group_SwitchesSubgroupsAndNothingElse
+          - MainWindowViewModel_SwitchBranchAll_SummaryText_ListsCountsAndAtMostTenProblems
+
+      - id: AgentControl-MainWindowViewModel-SwitchBranchAllOutcomes
+        title: >-
+          The MainWindowViewModel class shall, in a group's Switch branch, switch the repos where that is safe
+          and leave the others as they are - a repo on the branch already unchanged, a repo without the
+          branch, with uncommitted changes or busy with another operation skipped with the reason on its
+          skipped badge - never let one repo's outcome stop another, and show the summary only when a repo was
+          skipped, failed or canceled.
+        justification: |
+          A group switch must never touch uncommitted work or interfere with work the user started on a card,
+          one repo must not stop the rest, and a switch where every repo ended on the branch needs no dialog.
+        tests:
+          - MainWindowViewModel_SwitchBranchAll_MixedRepos_SwitchesSafeOnesAndSkipsOthersWithReasons
+          - MainWindowViewModel_SwitchBranchAll_BusyCard_IsSkippedWithReason
+          - MainWindowViewModel_SwitchBranchAll_EveryRepoSwitched_RaisesNoSummary
+
+      - id: AgentControl-MainWindowViewModel-SwitchBranchAllCancel
+        title: >-
+          The MainWindowViewModel class shall, when the user cancels a group's Switch branch in the strip or
+          the window is closed, give up every switch whose git has not started, report those repos as
+          canceled without an error and with their branch unchanged, and, when the window was closed, report
+          nothing.
+        justification: |
+          A switch of dozens of repos may take long; the user must be able to stop it, a switch git has
+          started must finish rather than be left half-done, and a window that is gone must not be told
+          about it.
+        tests:
+          - MainWindowViewModel_SwitchBranchAll_Cancel_GivesUpSwitchesThatHaveNotStarted
+          - MainWindowViewModel_SwitchBranchAll_Dispose_CancelsAndRaisesNoSummary
+
+      - id: AgentControl-MainWindowViewModel-SwitchBranchAllRelistsOnce
+        title: >-
+          The MainWindowViewModel class shall, after the repos of a group's Switch branch are switched, read
+          every configured package source again once for the whole switch - not once per repo of the same
+          package - so every switched repo shows the pin of its new branch and the versions offered now.
+        justification: |
+          Each branch can pin another package version; the cards must follow, while a group of many repos
+          must not cost one listing, or one sign-in prompt, per repo.
+        tests:
+          - MainWindowViewModel_SwitchBranchAll_SeveralCardsSamePackage_ReadsTheSourceOnce
