@@ -88,7 +88,7 @@
   <!-- Build Tool Dependencies -->
   <ItemGroup>
     <PackageReference Include="Microsoft.SourceLink.GitHub" Version="11.0.101" PrivateAssets="All" />
-    <PackageReference Include="Polyfill" Version="12.0.0" PrivateAssets="All" />
+    <PackageReference Include="Polyfill" Version="12.2.0" PrivateAssets="All" />
   </ItemGroup>
 
   <!-- Logging Dependencies -->
@@ -118,9 +118,9 @@
        drop-in replacement published to nuget.org; its Debug-only dev-tools role is therefore
        intentionally omitted here rather than pinned to an incompatible 11.x version. -->
   <ItemGroup>
-    <PackageReference Include="Avalonia" Version="12.2.1" />
-    <PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
-    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.1" />
+    <PackageReference Include="Avalonia" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
     <PackageReference Include="Material.Icons.Avalonia" Version="3.0.2" />
   </ItemGroup>
 
