@@ -235,6 +235,8 @@ refresh queue, which spawn real subprocesses via `GitStub` or the system git exe
   least 3:1 contrast against the card in every state in both themes.
 - The card menu lists Clean... after Switch branch... and counts the selection; the group menu lists Pull all after New
   subgroup..., with a tooltip, available for a group with repos.
+- The group menu lists Refresh right after Pull all, with a tooltip that says it reads each source once for the whole
+  group and skips a busy repo, available for a group with repos.
 
 ### Test Scenarios
 
@@ -696,8 +698,9 @@ minimum scrolls its form and keeps the Save button inside the window. This scena
 dialog tests, which pass unchanged.
 
 **LauncherUI_GroupAddRepository_HeaderMenuAddsRepoToGroup**: The "..." menu of a user group's header has
-"Add repository..." (`GroupAddRepoMenuItem`, with a tooltip) as its first item, then a separator, the Move up, Move
-down and Group color items, another separator and then the rename and
+"Add repository..." (`GroupAddRepoMenuItem`, with a tooltip) as its first item, then New subgroup..., Pull all and
+Refresh, then a separator, the Move up, Move down, Move into group, Sort by name and Group color items, another
+separator and then the rename and
 remove items, each identified and explained; choosing it with the folder picker answered by a path adds a new card in
 that group; a cancelled
 picker changes nothing and shows no message; an already listed repo is moved into the group and a message says it was
@@ -1816,3 +1819,14 @@ by the units and, in the published application, by the system test of Pull all
 (`GroupPullAllMenuItem_PullsBehindRepoAndSkipsDirtyRepoWithReasonBadge`: the repo that is behind has the new commit, the
 repo with an untracked file is untouched (its files and branch are unchanged) and has a skipped badge named "Skipped:
 Uncommitted changes.", the summary says "Pulled 1" and "skipped 1"). This covers `AgentControl-LauncherUI-PullAllGroup`.
+
+**LauncherUI_RefreshAllMenu**: Opening a group header's menu lists `GroupRefreshMenuItem` right after
+`GroupPullAllMenuItem`, "Refresh", its tooltip says it reads each source "once for the whole group" and that a "busy"
+repo is skipped, and its command is available for a group with repos
+(`MainWindow_GroupMenu_RefreshItemAfterPullAll_HasTooltipAndIsAvailable`). The flow behind it - the request of the
+header, each card's refresh through the queue at user-action priority, the single listing per source for the whole
+refresh, the skipped, failed and canceled repos, the progress with Cancel and the summary only when something was left
+out - is verified by the units (`RepoGroupHeaderViewModel`, `RepoCardViewModel`, `MainWindowViewModel`,
+`RepoRefreshQueue`) and, in the published application, by the system test of Refresh
+(`GroupRefreshMenuItem_VersionPublishedAfterLaunch_ShowsUpgradeChip`: a version published after the launch-time check
+is offered on the card at once, and no summary opens). This covers `AgentControl-LauncherUI-RefreshAllGroup`.

@@ -127,6 +127,11 @@ N/A - standard test environment; `RealProcess` collection applies (see Verificat
 - Pull all: the repos of the groups and their subgroups are pulled once each and no others; skip reasons and failures
   are on the cards and do not stop the others; Cancel and closing give up every pull that has not started git; a summary
   is raised.
+- Refresh of a group: the repos of the groups and their subgroups are refreshed once each and no others; each package
+  source is read once for the whole refresh, also when it fails or needs a sign-in, and no periodic round starts
+  meanwhile; a busy repo is skipped with the reason and not read, a failure is on its card and does not stop the
+  others; Cancel and closing give up every read that has not started and read no source for those repos; a summary is
+  raised only when a repo was skipped, failed or canceled.
 
 #### Test Scenarios
 
@@ -1209,3 +1214,61 @@ changed, all four canceled with "Pull canceled." and no error, never more than t
 (`MainWindowViewModelPullAll_Cancel_GivesUpEveryPullThatHasNotStartedGit`); disposing the view model while the pulls are
 held cancels them and raises no summary (`MainWindowViewModelPullAll_Dispose_CancelsPullAndRaisesNoSummary`). This
 covers `AgentControl-MainWindowViewModel-PullAllCancel`.
+
+The group Refresh tests (`MainWindowViewModelRecheckTests.cs`) run over pinned temporary folders in groups (the
+repo-state reads start git on folders that are not repositories, as the other tests of that file do), in-memory
+package sources whose listings are counted (`FakePackageSourceProvider`, and a test-local provider whose listing of
+one package throws an exception no source read is expected to throw), the fake clock, and, where a test holds the repo
+reads, a `GatedBackgroundWorkRunner`.
+
+**MainWindowViewModelRefreshAll_Scope**: With pinned repos in `Work`, in its subgroup `Sub` and in `Other`, all checked
+once, and a newer version published since, Refresh of `Work` and `Sub` together refreshes the first two once each (both
+offer the upgrade) and leaves the third alone; the summary text is "Refreshed 2, skipped 0, failed 0."
+(`MainWindowViewModel_RefreshAll_Group_RefreshesSubgroupsAndNothingElse`); the summary text lists at most ten problems
+and says how many more (`MainWindowViewModel_RefreshAll_SummaryText_ListsAtMostTenProblems`); with one repo in each of
+`Alpha`, `Beta` and `Gamma`, all checked once, a newer version published since and `Alpha` and `Beta` selected, the
+Refresh command of `Alpha`'s header starts "Refreshing 2 repositories..." in the strip, both selected groups' repos
+offer the upgrade after one read of the source, and `Gamma`'s repo is left alone
+(`MainWindowViewModel_RefreshAll_HeaderOfSeveralSelectedGroups_RefreshesEverySelectedGroup`). This covers
+`AgentControl-MainWindowViewModel-RefreshAll`.
+
+**MainWindowViewModelRefreshAll_RelistsOnce**: Five repos pinned to the same package, checked once, then a newer
+version is published: Refresh reads the source exactly once more and every card offers the new version
+(`MainWindowViewModel_RefreshAll_SeveralCardsSamePackage_ReadsTheSourceOnceAndOffersNewVersion`); a source that
+answers that it needs a sign-in is read once and every one of five cards shows "Sign-in needed" with the reason
+(`MainWindowViewModel_RefreshAll_SourceNeedsSignIn_ReadsOnceAndEveryCardReportsIt`); with four repos pinning two
+different packages of one source whose sign-in is canceled (each read of the in-memory source standing for one sign-in
+prompt), the source is read - the user asked - once for both packages, and every one of the four cards shows "Sign-in
+needed" (`MainWindowViewModel_RefreshAll_SignInCanceledTwoPackagesOneSource_AsksOnceAndEveryCardReportsIt`); with two
+repos pinning two different packages of one source whose sign-in is canceled, the shared queue's repo reads released
+one at a time so that the first repo meets the canceled sign-in (one read) while the second is still held at its repo
+reads, the source then answering and Settings saved (`ApplySettingsAsync`) and closed (`RecheckAfterSettingsClosed`
+with `true`) before the second repo's reads run, the second repo reads the source again and offers its upgrade, and
+does not show "Sign-in needed", when its part of the refresh ends
+(`MainWindowViewModel_RefreshAll_SettingsSavedAfterSignInCanceled_LaterCardReadsTheSourceAgain`; it fails when the save
+does not clear the round's memo, and when the round's per-source replay records with the memo's current generation
+rather than the one the failure was found in); a periodic tick that comes while the refresh's reads are held starts no
+round, and the refresh still reads the source once
+(`MainWindowViewModel_RefreshAll_PeriodicTickWhileRunning_StartsNoRound`). This covers
+`AgentControl-MainWindowViewModel-RefreshAllRelistsOnce`.
+
+**MainWindowViewModelRefreshAll_Outcomes**: A card busy with its own Refresh, held at its source read, is skipped with
+"Busy with another operation." on a skipped badge (no error badge) and its source is not read for the group, while
+the other card is refreshed and offers the new version; one summary naming the skipped repo is raised
+(`MainWindowViewModel_RefreshAll_BusyCard_IsSkippedWithReason`); a repo whose package listing throws shows an error
+badge "Refresh failed: ..." while the other repo is still refreshed, and the summary names it
+(`MainWindowViewModel_RefreshAll_OneCardFails_OthersStillRefreshed`); a refresh where every repo was refreshed raises
+no summary, showed "Refreshing 2 repositories... (0 of 2)" in the strip and removes the strip's operation at the end
+(`MainWindowViewModel_RefreshAll_EveryCardRefreshed_RaisesNoSummary`). This covers
+`AgentControl-MainWindowViewModel-RefreshAllOutcomes`.
+
+**MainWindowViewModelRefreshAll_Cancel**: With four repos whose reads are held at the gate, the strip shows "Refreshing
+4 repositories..." with Cancel; pressing it and releasing the gate reports all four canceled with "The operation was
+canceled." and no error or busy badge, reads no source, removes the strip's operation and raises the summary
+"Refreshed 0, skipped 0, failed 0, canceled 4."
+(`MainWindowViewModel_RefreshAll_Cancel_GivesUpReadsThatHaveNotStarted`); disposing the view model while the reads are
+held cancels them and raises no summary (`MainWindowViewModel_RefreshAll_Dispose_CancelsAndRaisesNoSummary`); with one
+repo whose package-source read is held open, Cancel in the strip ends the refresh without the source answering, and the
+repo is reported canceled with "The operation was canceled." and no error badge
+(`MainWindowViewModel_RefreshAll_CancelWhileSourceIsRead_StopsTheRead`). This
+covers `AgentControl-MainWindowViewModel-RefreshAllCancel`.

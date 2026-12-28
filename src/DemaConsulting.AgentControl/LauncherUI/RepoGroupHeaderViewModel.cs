@@ -129,6 +129,7 @@ internal sealed class RepoGroupHeaderViewModel : ViewModelBase
         NewSubgroupCommand = new RelayCommand(() => NewSubgroupRequested?.Invoke(this, EventArgs.Empty));
         RemoveGroupCommand = new RelayCommand(() => RemoveGroupRequested?.Invoke(this, EventArgs.Empty));
         PullAllCommand = new RelayCommand(() => PullAllRequested?.Invoke(this, EventArgs.Empty), () => _count > 0);
+        RefreshAllCommand = new RelayCommand(() => RefreshAllRequested?.Invoke(this, EventArgs.Empty), () => _count > 0);
         RemoveGroupWithContentsCommand = new RelayCommand(
             () => RemoveGroupWithContentsRequested?.Invoke(this, EventArgs.Empty), () => _hasContents);
         MoveUpCommand = new RelayCommand(
@@ -180,6 +181,7 @@ internal sealed class RepoGroupHeaderViewModel : ViewModelBase
                 OnPropertyChanged(nameof(AccessibleName));
                 OnPropertyChanged(nameof(CountTooltip));
                 PullAllCommand.RaiseCanExecuteChanged();
+                RefreshAllCommand.RaiseCanExecuteChanged();
             }
         }
     }
@@ -370,6 +372,15 @@ internal sealed class RepoGroupHeaderViewModel : ViewModelBase
     ///     <see cref="PullAllRequested"/>. Available while the group has a repo.
     /// </summary>
     public RelayCommand PullAllCommand { get; }
+
+    /// <summary>
+    ///     Gets the command that asks to refresh every repo of the group, the groups inside it included
+    ///     (and of every selected group when this one is one of several), the same way each card's own
+    ///     Refresh does; it raises <see cref="RefreshAllRequested"/>. Available while the group has a repo,
+    ///     the same rule as <see cref="PullAllCommand"/>, because there is nothing to refresh otherwise.
+    /// </summary>
+    public RelayCommand RefreshAllCommand { get; }
+
     /// <summary>
     ///     Gets the command that asks to remove the group, leaving its repos ungrouped; it raises
     ///     <see cref="RemoveGroupRequested"/>. Offered for the user's own groups only.
@@ -456,6 +467,13 @@ internal sealed class RepoGroupHeaderViewModel : ViewModelBase
     ///     <see cref="MainWindowViewModel"/> pulls them.
     /// </summary>
     public event EventHandler? PullAllRequested;
+
+    /// <summary>
+    ///     Raised when the user asks to refresh all the repos of the group; the
+    ///     <see cref="MainWindowViewModel"/> refreshes them.
+    /// </summary>
+    public event EventHandler? RefreshAllRequested;
+
     /// <summary>
     ///     Raised when the user asks to remove the group; the window confirms first.
     /// </summary>
@@ -638,6 +656,7 @@ internal sealed class RepoGroupHeaderViewModel : ViewModelBase
                 OnPropertyChanged(nameof(MoveIntoMenuText));
                 OnPropertyChanged(nameof(MoveIntoMenuTooltip));
                 OnPropertyChanged(nameof(PullAllMenuText));
+                OnPropertyChanged(nameof(RefreshAllMenuText));
             }
         }
     }
@@ -675,6 +694,20 @@ internal sealed class RepoGroupHeaderViewModel : ViewModelBase
         "Pull the current branch of every repo in the group and the groups inside it, fast-forward only. A repo with " +
         "uncommitted changes, no upstream branch, a detached HEAD or a branch that is not a fast-forward is skipped, " +
         "with the reason shown on its card.";
+
+    /// <summary>
+    ///     Gets the text of the "Refresh" menu item: it says how many groups it refreshes when this group is
+    ///     one of several selected, because the item then acts on all of them.
+    /// </summary>
+    public string RefreshAllMenuText => _selectionSize > 1 ? $"Refresh {_selectionSize} selected groups" : "Refresh";
+
+    /// <summary>
+    ///     Gets the tooltip of the "Refresh" menu item: what it reads again and what it leaves alone.
+    /// </summary>
+    public static string RefreshAllTooltip =>
+        "Refresh every repo in the group and the groups inside it: read each repo's branch, pin and working tree " +
+        "again and check the package sources again for newer versions, reading each source once for the whole " +
+        "group. A repo that is busy with another operation is skipped, with the reason shown on its card.";
 
     /// <summary>
     ///     Records how many groups are selected together with this one.

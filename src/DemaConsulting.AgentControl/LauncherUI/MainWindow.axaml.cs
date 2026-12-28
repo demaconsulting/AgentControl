@@ -290,6 +290,7 @@ internal sealed partial class MainWindow : Window
         viewModel.GroupNewSubgroupRequested += OnGroupNewSubgroupRequested;
         viewModel.AddSaveFailed += OnAddSaveFailed;
         viewModel.PullAllCompleted += OnPullAllCompleted;
+        viewModel.RefreshAllCompleted += OnRefreshAllCompleted;
 
         // The upgrade check reads package sources, which may be slow or unreachable, so it starts
         // in the background now that the window has its data rather than delaying the window
@@ -324,6 +325,7 @@ internal sealed partial class MainWindow : Window
         viewModel.GroupNewSubgroupRequested -= OnGroupNewSubgroupRequested;
         viewModel.AddSaveFailed -= OnAddSaveFailed;
         viewModel.PullAllCompleted -= OnPullAllCompleted;
+        viewModel.RefreshAllCompleted -= OnRefreshAllCompleted;
         DetachCardHandlers([.. _cardHandlerRemovers.Keys]);
     }
 
@@ -717,6 +719,16 @@ internal sealed partial class MainWindow : Window
     /// <param name="summary">What happened.</param>
     private void OnPullAllCompleted(object? sender, PullAllSummary summary) =>
         _ = new MessageBoxWindow(summary.ToText()).ShowDialog(this);
+
+    /// <summary>
+    ///     Tells the user how a group's "Refresh" ended when a repo was skipped, failed or canceled (the
+    ///     view model raises nothing for a refresh that went well), without waiting for the answer.
+    /// </summary>
+    /// <param name="sender">The view model (unused).</param>
+    /// <param name="summary">What happened.</param>
+    private void OnRefreshAllCompleted(object? sender, RefreshAllSummary summary) =>
+        _ = new MessageBoxWindow(summary.ToText()).ShowDialog(this);
+
     /// <summary>
     ///     Handles a card's request to be removed: when the card is one of several selected cards the
     ///     request is for all of them (the menu item says how many), otherwise for the card alone. The

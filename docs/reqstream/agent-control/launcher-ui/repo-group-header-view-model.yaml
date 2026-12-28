@@ -227,3 +227,15 @@ sections:
           the user which repos it spares.
         tests:
           - RepoGroupHeaderViewModel_PullAll_RaisesRequestAndSaysCountForSelection
+
+      - id: AgentControl-RepoGroupHeaderViewModel-RefreshAllRequest
+        title: >-
+          The RepoGroupHeaderViewModel class shall request that all the repos of its group be refreshed when
+          the user chooses Refresh, offer it only while the group has a repo, and say in the text of the
+          menu item how many groups it refreshes when several are selected, with a tooltip that says what it
+          reads again and that a busy repo is skipped.
+        justification: |
+          The refresh itself is the owner's work; the header only reports what the user asked for and tells
+          the user what the refresh does.
+        tests:
+          - RepoGroupHeaderViewModel_RefreshAll_RaisesRequestAndSaysCountForSelection

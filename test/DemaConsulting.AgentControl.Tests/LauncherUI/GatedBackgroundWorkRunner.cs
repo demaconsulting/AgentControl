@@ -245,6 +245,19 @@ internal sealed class SteppedBackgroundWorkRunner : IBackgroundWorkRunner
         }
     }
 
+    /// <summary>
+    ///     Holds the pieces of work handed over from now on again, after <see cref="ReleaseAll"/>, so a
+    ///     test can let one phase run (for example the window's startup reads) and step through the
+    ///     next one. Work released earlier is not affected.
+    /// </summary>
+    public void Hold()
+    {
+        lock (_lock)
+        {
+            _allReleased = false;
+        }
+    }
+
     /// <inheritdoc />
     public async Task<T> RunAsync<T>(Func<T> work, CancellationToken cancellationToken)
     {

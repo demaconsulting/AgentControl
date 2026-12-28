@@ -24,11 +24,12 @@ using FlaUI.Core.Tools;
 namespace DemaConsulting.AgentControl.UiTests;
 
 /// <summary>
-///     End-to-end tests of the repo maintenance actions - a card's Clean and a group's Pull all - in the
-///     published application with the real <c>git</c> against local repositories (see
+///     End-to-end tests of the repo maintenance actions - a card's Clean and a group's Pull all and Refresh -
+///     in the published application. Clean and Pull all run the real <c>git</c> against local repositories (see
 ///     <see cref="GitFixtureRepository"/>; skipped when git is not installed, failed when the environment
-///     variable <c>CI</c> is set). Nothing touches a network, the user's git configuration or a credential
-///     store. What is checked is on disk and on the cards; no log file is read.
+///     variable <c>CI</c> is set); Refresh reads a local zip package folder. Nothing touches a network, the
+///     user's git configuration or a credential store. What is checked is on disk and on the cards; no log
+///     file is read.
 /// </summary>
 public sealed class RepoMaintenanceTests
 {
@@ -172,5 +173,68 @@ public sealed class RepoMaintenanceTests
             TimeSpan.FromSeconds(15),
             TimeSpan.FromMilliseconds(200)).Result);
         Assert.Empty(mainWindow.FindAllDescendants(cf => cf.ByAutomationId("ErrorBadge")));
+    }
+
+    /// <summary>
+    ///     Refresh in a group header's menu reads the package source again for the repos of the group, so a
+    ///     version published after the launch-time check (whose listing would otherwise be reused for five
+    ///     minutes) is offered on the repo's card at once, and a refresh where every repo was refreshed ends
+    ///     without a summary dialog.
+    /// </summary>
+    [Fact]
+    public void GroupRefreshMenuItem_VersionPublishedAfterLaunch_ShowsUpgradeChip()
+    {
+        if (!System.OperatingSystem.IsWindows())
+        {
+            Assert.Skip("FlaUI end-to-end tests require Windows UI Automation.");
+            return;
+        }
+
+        const string packageName = "contoso-agents";
+        var sourceDirectory = Path.Combine(Path.GetTempPath(), "AgentControlUiTests-source-" + Guid.NewGuid());
+
+        try
+        {
+            // Arrange: a repo in the group "Work" pinned to 1.0.0, the only version the source has at launch
+            FixturePackageBuilder.Create(sourceDirectory, packageName, "1.0.0", "# v1.0.0\n");
+            using var context = new AgentControlTestContext(
+                packageSourcePath: sourceDirectory,
+                pinnedPackageName: packageName,
+                pinnedPackageVersion: "1.0.0",
+                customizeSettings: (settings, self) =>
+                    settings["RecentRepos"] = new object[]
+                    {
+                        new
+                        {
+                            Path = self.RepoPath,
+                            GroupName = "Work",
+                            PinnedPackageName = packageName,
+                            PinnedPackageVersion = "1.0.0"
+                        }
+                    });
+            var mainWindow = context.Launch();
+            Assert.True(CardRefreshWait.WaitUntilCardsAreRead(mainWindow, TimeSpan.FromSeconds(30)));
+
+            // Act: a newer version is published, then ... on the Work header > Refresh
+            FixturePackageBuilder.Create(sourceDirectory, packageName, "1.1.0", "# v1.1.0\n");
+            GitSourceTests.Find(mainWindow, "GroupHeaderMenuButton").AsButton().Invoke();
+            GitSourceTests.Find(mainWindow, "GroupRefreshMenuItem").AsMenuItem().Invoke();
+
+            // Assert: the card offers the new version, shows no error, and no summary was shown
+            Assert.True(GitSourceTests.WaitForText(mainWindow, "UpgradeChipText", "1.1.0"));
+            Assert.Empty(mainWindow.FindAllDescendants(cf => cf.ByAutomationId("ErrorBadge")));
+            Assert.Null(context.WaitForDialog("MessageBoxOkButton", TimeSpan.FromSeconds(2)));
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(sourceDirectory, recursive: true);
+            }
+            catch (IOException)
+            {
+                // Best-effort cleanup only.
+            }
+        }
     }
 }

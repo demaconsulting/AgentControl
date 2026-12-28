@@ -481,10 +481,10 @@ public sealed class RepoGroupWindowTests : IDisposable
 
     /// <summary>
     ///     Test that the header's "..." menu starts with "Add repository..." and "New subgroup..." (each with
-    ///     an AutomationId and a tooltip), followed by a separator, the Move up, Move down, Move into group, Sort by
-    ///     name and Group color items, another separator and then the rename and the two delete items - each item
-    ///     identified and explained, the item that deletes the group with its contents only for a group that has
-    ///     contents.
+    ///     an AutomationId and a tooltip), then "Pull all" and "Refresh", followed by a separator, the Move up,
+    ///     Move down, Move into group, Sort by name and Group color items, another separator and then the rename
+    ///     and the two delete items - each item identified and explained, the item that deletes the group with
+    ///     its contents only for a group that has contents.
     /// </summary>
     [Fact]
     public void MainWindow_HeaderMenu_AddRepositoryIsFirstItemBeforeSeparator() => HeadlessTestApp.Run(() =>
@@ -500,22 +500,22 @@ public sealed class RepoGroupWindowTests : IDisposable
             var menu = OpenMenu(menuButton);
             var items = menu.Items.OfType<Control>().ToList();
 
-            // Assert: Add repository..., New subgroup..., Pull all, separator, Move up, Move down, Move into group,
-            // Sort by name, Group color..., separator, Rename group..., Delete group (keep contents),
-            // Delete group and its contents
-            Assert.Equal(13, items.Count);
+            // Assert: Add repository..., New subgroup..., Pull all, Refresh, separator, Move up, Move down,
+            // Move into group, Sort by name, Group color..., separator, Rename group..., Delete group (keep
+            // contents), Delete group and its contents
+            Assert.Equal(14, items.Count);
             var add = Assert.IsType<MenuItem>(items[0]);
             Assert.Equal("GroupAddRepoMenuItem", AutomationProperties.GetAutomationId(add));
             Assert.Equal("Add repository...", add.Header);
             var subgroup = Assert.IsType<MenuItem>(items[1]);
             Assert.Equal("GroupNewSubgroupMenuItem", AutomationProperties.GetAutomationId(subgroup));
             Assert.Equal("New subgroup...", subgroup.Header);
-            Assert.IsType<Separator>(items[3]);
-            Assert.IsType<Separator>(items[9]);
+            Assert.IsType<Separator>(items[4]);
+            Assert.IsType<Separator>(items[10]);
             Assert.Equal(
                 [
-                    "GroupAddRepoMenuItem", "GroupNewSubgroupMenuItem", "GroupPullAllMenuItem", "MoveGroupUpMenuItem",
-                    "MoveGroupDownMenuItem",
+                    "GroupAddRepoMenuItem", "GroupNewSubgroupMenuItem", "GroupPullAllMenuItem", "GroupRefreshMenuItem",
+                    "MoveGroupUpMenuItem", "MoveGroupDownMenuItem",
                     "GroupMoveIntoMenuItem", "GroupSortByNameMenuItem", "GroupColorMenuItem", "RenameGroupMenuItem",
                     "RemoveGroupMenuItem", "RemoveGroupWithContentsMenuItem"
                 ],
@@ -1291,6 +1291,45 @@ public sealed class RepoGroupWindowTests : IDisposable
                 Assert.Equal("Pull all", item.Header);
                 Assert.Equal("GroupPullAllMenuItem", AutomationProperties.GetAutomationId(item));
                 Assert.Contains("fast-forward only", ToolTip.GetTip(item)?.ToString(), StringComparison.Ordinal);
+                Assert.True(item.Command?.CanExecute(null));
+            }
+            finally
+            {
+                menu.Hide();
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    /// <summary>
+    ///     Test that the group header's menu lists "Refresh" right after "Pull all", with a tooltip that says
+    ///     what it reads again and that a busy repo is skipped, available for a group that has repos.
+    /// </summary>
+    [Fact]
+    public void MainWindow_GroupMenu_RefreshItemAfterPullAll_HasTooltipAndIsAvailable() => HeadlessTestApp.Run(() =>
+    {
+        // Arrange
+        var (window, _) = CreateWindow(("a", "Work", false), ("b", "Work", false));
+
+        try
+        {
+            // Act
+            var menu = OpenMenu(window.GetVisualDescendantsOf<Button>("GroupHeaderMenuButton").Single(button => button.IsVisible));
+            try
+            {
+                var named = menu.Items.OfType<MenuItem>().Where(item => item.Name is not null).Select(item => item.Name).ToList();
+                var item = FindMenuItem(menu, "GroupRefreshMenuItem");
+
+                // Assert
+                Assert.Equal(named.IndexOf("GroupPullAllMenuItem") + 1, named.IndexOf("GroupRefreshMenuItem"));
+                Assert.Equal("Refresh", item.Header);
+                Assert.Equal("GroupRefreshMenuItem", AutomationProperties.GetAutomationId(item));
+                var tip = ToolTip.GetTip(item)?.ToString();
+                Assert.Contains("once for the whole group", tip, StringComparison.Ordinal);
+                Assert.Contains("busy", tip, StringComparison.Ordinal);
                 Assert.True(item.Command?.CanExecute(null));
             }
             finally

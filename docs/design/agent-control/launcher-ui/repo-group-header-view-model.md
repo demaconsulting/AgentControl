@@ -123,9 +123,9 @@ raises the change notification of `SortByNameTooltip` and the command's `CanExec
 
 **UpdateSelection(size)**: Records how many groups are selected together with this one (0 when it is not selected;
 always 0 for *Favorites* and *Ungrouped*); raises the change notifications of `SelectionSize`, `IsSelected`,
-`MoveIntoMenuText` and `MoveIntoMenuTooltip` when it changes. `IsSelected` shows the header's check mark, and
-`MoveIntoMenuText` / `MoveIntoMenuTooltip` say "Move {n} selected groups into group" and what it does when `size` is
-greater than 1 (`AgentControl-RepoGroupHeaderViewModel-GroupSelection`).
+`MoveIntoMenuText`, `MoveIntoMenuTooltip`, `PullAllMenuText` and `RefreshAllMenuText` when it changes. `IsSelected`
+shows the header's check mark, and `MoveIntoMenuText` / `MoveIntoMenuTooltip` say "Move {n} selected groups into group"
+and what it does when `size` is greater than 1 (`AgentControl-RepoGroupHeaderViewModel-GroupSelection`).
 
 **UpdateContents(hasContents)**: Records whether the group has contents; raises the change notifications of
 `HasContents`, `RemoveGroupText` and `RemoveGroupTooltip` and the command's `CanExecuteChanged` when it changes; ignored
@@ -137,7 +137,16 @@ raises `PullAllRequested` for the `MainWindowViewModel` to pull the group's repo
 selected groups" (notified with the selection); the static `PullAllTooltip` says it pulls the current branch of every
 repo of the group and the groups inside it, fast-forward only, and that repos with uncommitted changes, no upstream, a
 detached HEAD or a branch that is not a fast-forward are skipped with the reason on their card
-(`AgentControl-RepoGroupHeaderViewModel-PullAllRequest`). **ToString()**: Returns `AccessibleName`.
+(`AgentControl-RepoGroupHeaderViewModel-PullAllRequest`).
+
+**RefreshAllCommand** (a `RelayCommand`, available while `Count > 0`, the same rule as `PullAllCommand`;
+`CanExecuteChanged` is raised when `Count` changes): raises `RefreshAllRequested` for the `MainWindowViewModel` to
+refresh the group's repos and does nothing else. `RefreshAllMenuText` says "Refresh" or, when `UpdateSelection`
+recorded more than one selected group, "Refresh {n} selected groups" (notified with the selection); the static
+`RefreshAllTooltip` says it reads the branch, pin and working tree of every repo of the group and the groups inside it
+again and checks the package sources again for newer versions, reading each source once for the whole group, and that
+a repo busy with another operation is skipped with the reason on its card
+(`AgentControl-RepoGroupHeaderViewModel-RefreshAllRequest`). **ToString()**: Returns `AccessibleName`.
 
 #### Error Handling
 

@@ -1009,7 +1009,44 @@ pull waits in the queue), and `GitClient.PullFastForwardOnly` is a `PullFastForw
 `MarkSkipped` (skipped badge with the reason, not an error); a failed outcome, a timeout or git that cannot be started
 is `FailPull` (error badge). An operation that did not run is reported from the card's status: "The operation was
 canceled." is `Canceled`, anything else (a missing folder, a removed card) a skip with that text
-(`AgentControl-RepoCardViewModel-PullFastForwardOnly`).
+(`AgentControl-RepoCardViewModel-PullFastForwardOnly`). The busy skip is shared with `RefreshAsPartOfGroupAsync`
+through `SkipBecauseBusy` (the `BusyReason` constant).
+
+**RefreshAsPartOfGroupAsync** (internal, `RefreshAllRound`, `CancellationToken`): The card's part of a group's Refresh;
+returns `RefreshAllCardResult(Kind, Reason)` with `Refreshed`, `Skipped`, `Failed` or `Canceled`, and never throws (a
+null round is an `ArgumentNullException`, a programming error). A busy card is skipped at once through `SkipBecauseBusy`
+and reads nothing. Otherwise it is an operation of the card (`"Refreshing..."`, cancelable, no state check - the same as
+`RefreshAsync`) running `RefreshCoreAsync(token, round)`: the same repo-state read as the card's own Refresh
+(`RefreshRepoStateForUserAsync`, through the queue at `UserAction` priority), then, instead of
+`RefreshUpgradeStatusAsync(relistSources: true)`, the check
+`RefreshUpgradeStatusAsync(allowPrompt: true, failureMemo: round.Failures)` inside `round.RunInSourceTurnAsync`, so the
+round's cards read the package sources one after the other and are answered from the listing the first card of the
+package read (the round's owner invalidated the cache once), and a sign-in failure an earlier card met on a source is
+given to this card's package too. A flag set when the operation's body ran to its end tells the outcome: not set is
+`Canceled` (the operation turned the `OperationCanceledException` into the status "The operation was canceled."; the
+source was not read when the cancel came before the check); set with `ShowErrorBadge` (git did not answer in time) is
+`Failed` with `ErrorDetail`; otherwise `Refreshed`. Source problems stay on the source-problem chip, as after the card's
+own Refresh, and are not failures. An exception that escapes the operation is logged and becomes
+`FailQuietly("Refresh failed: ...")` - the error badge, no message box, since the group's summary reports it - and a
+`Failed` result (`AgentControl-RepoCardViewModel-RefreshAsPartOfGroup`). `RefreshCoreAsync(token)` is
+`RefreshCoreAsync(token, null)`, so `RefreshAsync` and the refresh after a pull are unchanged.
+
+**RefreshAllRound** (internal sealed class in the same file, `IDisposable`): What the cards of one group Refresh share:
+`Failures` (the `SourceFailureMemo` the owner registered), a `SemaphoreSlim(1, 1)` source-turn gate and, per source
+alias (case-insensitive), the first sign-in failure of the refresh with the memo `Generation` it was found in.
+`RunInSourceTurnAsync(packageId, getSourceAliases, read, token)` waits for the gate (an `OperationCanceledException`
+when canceled while waiting; `read` then does not run), records each kept sign-in failure in `Failures` for
+`packageId` on its source (`Record` with the kept generation, so one from before a `Clear` is dropped), runs `read`,
+then keeps every `AuthenticationFailed` or `SignInCanceled` failure the memo holds for `packageId` on one of the
+`getSourceAliases()` sources (the configured sources, read after `read`) and releases the gate; a card with no package
+only runs `read`. The card passes its `PinnedPackageName` and the aliases of `GetEffectiveSources()`. Keeping the
+sign-in failures per source is what makes "asked once" hold across packages: the memo is keyed by source and package
+and each card builds its own credential callback, whose "no" lasts one operation, so without it a canceled sign-in
+would be asked for again by the first card of every other package of that source. The per-source failures are only
+touched inside a turn, so they need no lock. One turn at a time is what makes the reads "once": two
+concurrent cache misses for one package would both read, and two concurrent reads of a protected server would each
+ask for a sign-in. Disposing releases the gate; the owner disposes it after every card has finished.
+`RefreshAllCardKind` / `RefreshAllCardResult` are the result types, next to `PullAllCardKind` / `PullAllCardResult`.
 
 **RunJobThroughQueueAsync** (private): Runs one git job of the card through the shared `RepoRefreshQueue` without
 `IsRefreshing` (these jobs show the operation's own busy text instead). The queue lets a requester leave a job that
@@ -1197,7 +1234,9 @@ by returning `false` and changing nothing, and stored values that are missing, b
 the automatic color (`GroupName` is sanitized on every read). A change the owner could not save is not an exception
 either: the owner reports it to the user, the callback returns `false`, and the card stays as it was (`MoveToGroup` and
 `SetCardColor` return `false` for it, as for a refused name). The picture refresh never faults the background task, and
-a retired card raises nothing.
+a retired card raises nothing. `RefreshAsPartOfGroupAsync` never throws for a failure of the refresh: an unexpected
+exception is logged and shown as the card's error badge (`FailQuietly`, no `ErrorOccurred`, since the group's summary
+reports it) and returned as a `Failed` result; a cancellation is returned as `Canceled`.
 
 #### Dependencies
 

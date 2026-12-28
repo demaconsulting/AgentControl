@@ -3179,3 +3179,27 @@ sections:
           - AgentControl-RepoRefreshQueue-MaintenanceJobs
         tests:
           - MainWindow_GroupMenu_PullAllItemAfterNewSubgroup_HasTooltipAndIsAvailable
+
+      - id: AgentControl-LauncherUI-RefreshAllGroup
+        title: >-
+          The LauncherUI subsystem shall let the user refresh all the repos of a group, the groups inside it
+          and every selected group from the group header's menu, right after Pull all, each repo the same way
+          as its card's own Refresh through the shared queue at the priority of a user action, reading every
+          configured package source again once for the whole refresh, skipping with a reason on the card a
+          repo that is busy with another operation, isolating failures with an error badge, showing progress
+          with Cancel in the global strip and a summary at the end only when a repo was skipped, failed or
+          canceled.
+        justification: |
+          A developer wants a whole group's cards to be current - for example to see a version published
+          minutes ago - without opening every card, and without one sign-in prompt or one listing of the
+          same source per repo.
+        children:
+          - AgentControl-RepoGroupHeaderViewModel-RefreshAllRequest
+          - AgentControl-RepoCardViewModel-RefreshAsPartOfGroup
+          - AgentControl-MainWindowViewModel-RefreshAll
+          - AgentControl-MainWindowViewModel-RefreshAllRelistsOnce
+          - AgentControl-MainWindowViewModel-RefreshAllOutcomes
+          - AgentControl-MainWindowViewModel-RefreshAllCancel
+          - AgentControl-RepoRefreshQueue-Priority
+        tests:
+          - MainWindow_GroupMenu_RefreshItemAfterPullAll_HasTooltipAndIsAvailable

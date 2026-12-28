@@ -4075,6 +4075,175 @@ public sealed class RepoCardViewModelTests : IDisposable
     }
 
     /// <summary>
+    ///     Test that a card's part of a group's Refresh reads the card's repo state through the shared queue
+    ///     at the priority of a user action - ahead of a background read that was waiting before it - and
+    ///     shows the busy badge with the refresh's text until it is done.
+    /// </summary>
+    [Fact]
+    public async Task RepoCardViewModel_RefreshAsPartOfGroup_EnqueuedAtUserActionAndShowsBusyBadge()
+    {
+        // Arrange: three cards sharing a one-slot queue; the first card's background read holds the slot
+        // and the second card's background read waits behind it
+        var stub = GitStub.Create();
+        _tempPaths.Add(stub.Path);
+        var settings = new AppSettings { GitExecutablePath = stub.Path };
+        var runner = new SteppedBackgroundWorkRunner();
+        using var queue = new RepoRefreshQueue(runner, maxConcurrentReads: 1);
+        using var round = new RefreshAllRound(new SourceFailureMemo());
+        var running = CreateQueuedCard(CreateTempDirectory(), settings, queue);
+        var waiting = CreateQueuedCard(CreateTempDirectory(), settings, queue);
+        var refreshed = CreateQueuedCard(CreateTempDirectory(), settings, queue);
+        _ = running.RefreshCheapInBackgroundAsync(TestContext.Current.CancellationToken);
+        var waitingRead = waiting.RefreshCheapInBackgroundAsync(TestContext.Current.CancellationToken);
+        await runner.WaitForCallsAsync(1);
+
+        // Act: the group's Refresh reaches the third card
+        var refresh = refreshed.RefreshAsPartOfGroupAsync(round, TestContext.Current.CancellationToken);
+        var refreshedRead = refreshed.CheapRefreshTask;
+
+        // Assert: the card is busy and shows the refresh on its busy badge
+        Assert.True(refreshed.IsBusy);
+        Assert.True(refreshed.ShowBusyBadge);
+        Assert.Equal("Refreshing...", refreshed.BusyBadgeText);
+
+        // Act: the slot frees and the queue starts its next read, which is let run
+        runner.ReleaseNext();
+        await runner.WaitForCallsAsync(2);
+        runner.ReleaseNext();
+        var firstApplied = await Task.WhenAny(refreshedRead, waitingRead);
+
+        // Assert: the refreshed card's read went ahead of the background read that waited before it
+        Assert.Same(refreshedRead, firstApplied);
+        Assert.False(waiting.HasRepoState);
+
+        // Act: let everything finish
+        runner.ReleaseAll();
+        var result = await refresh;
+        await waitingRead;
+
+        // Assert: the whole state was read, the card says it was refreshed and is no longer busy
+        Assert.Equal(RefreshAllCardKind.Refreshed, result.Kind);
+        Assert.False(refreshed.ShowBusyBadge);
+        Assert.False(refreshed.ShowErrorBadge);
+        Assert.Equal("main", refreshed.CurrentBranch);
+        Assert.True(refreshed.GitStatusChecked);
+    }
+
+    /// <summary>
+    ///     Test that a card that is busy with another operation is skipped by a group's Refresh, with the
+    ///     busy reason on its skipped badge (and no error badge), and reads nothing.
+    /// </summary>
+    [Fact]
+    public async Task RepoCardViewModel_RefreshAsPartOfGroup_BusyCard_IsSkippedWithoutReading()
+    {
+        // Arrange: a card whose own refresh is held at the gate, so the card is busy
+        var stub = GitStub.Create();
+        _tempPaths.Add(stub.Path);
+        var settings = new AppSettings { GitExecutablePath = stub.Path };
+        var gate = new GatedBackgroundWorkRunner();
+        gate.Release();
+        var card = new RepoCardViewModel(
+            new RecentRepo { Path = CreateTempDirectory() }, () => settings, new PackageVersionCache(), backgroundWork: gate);
+        await card.RefreshAsync(TestContext.Current.CancellationToken);
+        gate.Close();
+        var refresh = card.RefreshAsync(TestContext.Current.CancellationToken);
+        await gate.FirstCall;
+        var calls = gate.Calls;
+        using var round = new RefreshAllRound(new SourceFailureMemo());
+
+        // Act
+        var result = await card.RefreshAsPartOfGroupAsync(round, TestContext.Current.CancellationToken);
+
+        // Assert: skipped with the reason, shown as skipped and not as an error, and nothing was read
+        Assert.Equal(RefreshAllCardKind.Skipped, result.Kind);
+        Assert.Equal("Busy with another operation.", result.Reason);
+        Assert.Equal("Busy with another operation.", card.SkipReason);
+        Assert.True(card.ShowSkippedBadge);
+        Assert.False(card.ShowErrorBadge);
+        Assert.Equal(calls, gate.Calls);
+
+        gate.Release();
+        await refresh;
+    }
+
+    /// <summary>
+    ///     Test that when git does not answer within its time limit while a card is refreshed as part of a
+    ///     group's Refresh, the card shows its error badge with the reason and reports the refresh as
+    ///     failed with that reason.
+    /// </summary>
+    [Fact]
+    public async Task RepoCardViewModel_RefreshAsPartOfGroup_GitDoesNotAnswer_ReportsFailedWithErrorBadge()
+    {
+        // Arrange: a repo (no .git folder, so the branch is asked of git) whose git hangs on HEAD, and a
+        // card with a one-second git limit
+        var repo = CreateTempDirectory();
+        var hung = GitStub.Create(revParseHeadSleepSeconds: GitStub.HangSeconds);
+        _tempPaths.Add(hung.Path);
+        _tempPaths.Add(hung.FinishedMarkerPath);
+        var settings = new AppSettings { GitExecutablePath = hung.Path };
+        var card = new RepoCardViewModel(
+            new RecentRepo { Path = repo },
+            () => settings,
+            new PackageVersionCache(),
+            gitTimeouts: new GitClientTimeouts(TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(10)));
+        using var round = new RefreshAllRound(new SourceFailureMemo());
+
+        // Act
+        var result = await card.RefreshAsPartOfGroupAsync(round, TestContext.Current.CancellationToken);
+
+        // Assert: failed, with git's time limit as the reason on the result and on the error badge
+        Assert.Equal(RefreshAllCardKind.Failed, result.Kind);
+        Assert.Contains("did not answer within 1 seconds", result.Reason, StringComparison.Ordinal);
+        Assert.True(card.ShowErrorBadge);
+        Assert.Equal(result.Reason, card.ErrorDetail);
+        Assert.False(card.ShowBusyBadge);
+    }
+
+    /// <summary>
+    ///     Test that a card's part of a group's Refresh that is canceled while its repo read waits is
+    ///     reported as canceled, without an error badge, and that the card's package source is then not
+    ///     read.
+    /// </summary>
+    [Fact]
+    public async Task RepoCardViewModel_RefreshAsPartOfGroup_CanceledBeforeReadStarts_ReportsCanceledWithoutError()
+    {
+        // Arrange: a pinned card whose source is a counted fake and whose repo reads are held at a gate
+        var stub = GitStub.Create();
+        _tempPaths.Add(stub.Path);
+        var repo = CreateTempDirectory();
+        RepoPinStore.Save(repo, new RepoPin { PackageName = "contoso-agents", Version = "1.0.0" });
+        var provider = new FakePackageSourceProvider("Default", ("contoso-agents", "1.0.0"));
+        var settings = new AppSettings
+        {
+            GitExecutablePath = stub.Path,
+            Sources = [ZipSource("Default", CreateTempDirectory())]
+        };
+        var gate = new GatedBackgroundWorkRunner();
+        var card = new RepoCardViewModel(
+            new RecentRepo { Path = repo },
+            () => settings,
+            new PackageVersionCache(),
+            registryFactory: _ => new PackageSourceRegistry(settings.Sources, _ => provider),
+            backgroundWork: gate);
+        using var round = new RefreshAllRound(new SourceFailureMemo());
+        using var cancellation = new CancellationTokenSource();
+        var refresh = card.RefreshAsPartOfGroupAsync(round, cancellation.Token);
+        await gate.FirstCall;
+
+        // Act: the group's Refresh is canceled, then the held read is let go
+        await cancellation.CancelAsync();
+        gate.Release();
+        var result = await refresh;
+
+        // Assert: canceled without an error, not busy, and the source was never read
+        Assert.Equal(RefreshAllCardKind.Canceled, result.Kind);
+        Assert.False(card.ShowErrorBadge);
+        Assert.False(card.ShowBusyBadge);
+        Assert.Equal("The operation was canceled.", card.StatusMessage);
+        Assert.Equal(0, provider.ListVersionsCalls);
+    }
+
+    /// <summary>
     ///     Test that the part of Refresh that runs on the caller's (UI) thread makes no git call: with
     ///     that thread guarded, the refresh records no blocking call and still reads the repo's state.
     /// </summary>

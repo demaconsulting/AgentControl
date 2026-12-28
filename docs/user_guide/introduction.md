@@ -82,10 +82,12 @@ none, a short message says so instead.
 While AgentControl works on many repos at once - reading the cards when it starts, adding repositories, or refreshing
 every card after you save Settings - a thin **progress strip** appears directly under the app bar: a progress bar and a
 short line that counts the work, such as "Adding 7 of 20 repositories..." or "Refreshing repositories 12 of 50...", with
-a **Cancel** button while repositories are being added (reading and refreshing the cards cannot be canceled, and need
-not be: they only read). The window stays usable meanwhile. The strip disappears, taking no space, as soon as the work
-is done. Work on a single card - its **Refresh**, a **Git Pull**, a launch - shows on that card instead, as a small
-spinning icon (see *Reading the Badges*).
+a **Cancel** button while repositories are being added (reading the cards at start-up and refreshing them after you save
+Settings cannot be canceled, and need not be: they only read). A group's **Pull all** and **Refresh** show their
+progress there too, with a **Cancel** button (see *Pulling All Repos of a Group* and *Refreshing All Repos of a
+Group*). The window stays usable meanwhile. The strip disappears, taking no space, as soon as the work is done. Work on
+a single card - its **Refresh**, a **Git Pull**, a launch - shows on that card instead, as a small spinning icon (see
+*Reading the Badges*).
 
 **When AgentControl starts**, the window and every card appear at once, built from what AgentControl remembered, and
 each card is then filled in in the background: its pin file, Git branch and committed agent folders are read, the
@@ -341,7 +343,9 @@ sections you collapsed. A group's header also has a "..." menu. Its first item, 
 folder picker as the **Add repository** button in the app bar, where you can choose one or more folders, and puts
 the repos you choose straight into that group (a repo that is already in the list is moved into the group and a
 message tells you so; if you cancel the picker, nothing changes). **New subgroup...** creates a group inside this one
-(see *Nested Groups*). After a separator come **Move up** and **Move down** (see *Ordering Your Repos*), **Move into
+(see *Nested Groups*). **Pull all** and **Refresh** pull or read again every repo of the group and the groups inside
+it (see *Pulling All Repos of a Group* and *Refreshing All Repos of a Group*). After a separator come **Move up** and
+**Move down** (see *Ordering Your Repos*), **Move into
 group** (see *Nested Groups*),
 **Sort by name** (see *Sorting a Group*) and **Group color...** (see *Choosing a Group Color*), and after another
 separator **Rename group...** (the same prompt; another group's name is refused) and the two ways to delete a group,
@@ -680,8 +684,9 @@ room):
 - **Failed** (a circle with an exclamation mark, red) - the last action on the card failed, or Git did not answer in
   time. Hover it for the complete message - for example the reason a **Git Pull** failed; a screen reader reads it as
   "Failed:" and the message. It goes away when you start the next action on the card, and when that action works.
-- **Skipped** (a circle with a forward arrow, amber) - **Pull all** left the repo alone; hover it for the reason (see
-  *Pulling All Repos of a Group*). It goes away when you start the next action on the card.
+- **Skipped** (a circle with a forward arrow, amber) - **Pull all** or a group's **Refresh** left the repo alone; hover
+  it for the reason (see *Pulling All Repos of a Group* and *Refreshing All Repos of a Group*). It goes away when you
+  start the next action on the card.
 
 A success shows no badge. The three icons differ in shape as well as color, and their colors have enough contrast
 against the card in the light and the dark theme.
@@ -1374,9 +1379,10 @@ AgentControl is meant to stay open all day, and new package versions are publish
 folder of zips or as a Git tag). What a source offers is therefore never trusted for long:
 
 - **Every action you start reads the sources again.** Opening **Select Package...** or **Change package...**
-  (and **Retry** in it), the card's **Refresh** (and the refresh after a **Git Pull**) and **Upgrade** all ask the
-  sources what they offer *now*, so a version published a minute ago is in the list. Within the one open Select
-  Package dialog, switching between sources and packages does not read them again.
+  (and **Retry** in it), the card's **Refresh** (and the refresh after a **Git Pull**), a group's **Refresh** and
+  **Upgrade** all ask the sources what they offer *now*, so a version published a minute ago is in the list. Within the
+  one open Select Package dialog, switching between sources and packages does not read them again; a group's
+  **Refresh** reads each source once for the whole group, not once per repo.
 - **Automatic checks use a list that is at most five minutes old.** The upgrade badges, and finding the source that
   supplies a repo's package before a launch, never rely on a list older than five minutes.
 - **Upgrade badges follow without you doing anything.** While AgentControl is open it checks every card's package
@@ -1618,6 +1624,38 @@ While it runs, the progress strip shows "Pulling 12 repositories... (5 of 12)" w
 spins while its repo waits for its turn (no more than two repos are pulled at once) and while it is pulled. **Cancel**
 stops the pulls that have not started; a pull that has started finishes. At the end a message gives the counts - pulled,
 up to date, skipped, failed - and lists the first ten repos that were skipped or failed with their reasons.
+
+## Refreshing All Repos of a Group
+
+**Refresh**, in the "..." menu of a group's header (right after **Pull all**), reads every repo of the group again in
+one go - the repos directly in the group and those in the groups inside it - exactly as each card's own **Refresh**
+would: its pin file, Git branch, working tree and committed agent folders, then whether a newer version of its package
+is available. It is offered whenever the group or a group inside it has a repo. When several groups are selected (see
+*Selecting Several Repos*) and you use the menu of one of them, it says "Refresh 3 selected groups" and refreshes them
+all, each repo once.
+
+Like a card's own **Refresh**, it asks your package sources what they offer *now*, so a version published a minute ago
+shows as an upgrade chip - but it reads **each source once for the whole group**, not once per repo: 20 repos that use
+the same package cost one listing. A source that needs a sign-in asks for it at most once for the whole refresh, even
+when the repos use different packages from it; if you cancel the sign-in (or the server rejects it), every repo that
+uses that source shows the same **Sign-in needed** chip without asking again. If, while the refresh runs, you sign in
+from **Settings** (Test connection) or save a change to the source there, the repos it has not reached yet read the
+source again once Settings is saved or closed. A server that is down is likewise read
+once per package, and every repo that uses the package shows the same source problem chip. Such a source problem is
+shown on the cards as after a card's own **Refresh**; it does not count as a failure of the refresh.
+
+A repo that is busy with another operation (for example a **Git Pull** or a launch still running) is **skipped**: its
+card shows the **Skipped** badge with "Busy with another operation." and nothing of it is read. A repo whose refresh
+fails, or whose Git does not answer in time, shows the **Failed** badge with the reason, and the other repos are
+refreshed all the same.
+
+While it runs, the progress strip shows "Refreshing 12 repositories... (5 of 12)" with a **Cancel** button, and each
+card spins while it waits for its turn (two repos are read at a time) and while it is read. **Cancel** stops the reads
+that have not started - those repos are reported as canceled, without an error, and their sources are not read - and
+stops a package source that is being read; a Git read of a repo that has started finishes. When every repo was
+refreshed, nothing more is shown: the cards are the result. Only when a
+repo was skipped, failed or canceled does a message give the counts - refreshed, skipped, failed (and canceled) - and
+list the first ten of those repos with their reasons.
 
 # Cleaning a Repo
 

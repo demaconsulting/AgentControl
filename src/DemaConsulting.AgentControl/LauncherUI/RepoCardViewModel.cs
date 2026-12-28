@@ -146,6 +146,197 @@ internal enum PullAllCardKind
 internal sealed record PullAllCardResult(PullAllCardKind Kind, string Reason);
 
 /// <summary>
+///     How one card's part of a group's "Refresh" ended; see <see cref="RefreshAllCardResult"/>.
+/// </summary>
+internal enum RefreshAllCardKind
+{
+    /// <summary>
+    ///     The card's repo state and upgrade status were read again.
+    /// </summary>
+    Refreshed,
+
+    /// <summary>
+    ///     The card was left alone because it was busy with another operation (see
+    ///     <see cref="RefreshAllCardResult.Reason"/>).
+    /// </summary>
+    Skipped,
+
+    /// <summary>
+    ///     The refresh failed, or git did not answer in time (see <see cref="RefreshAllCardResult.Reason"/>).
+    /// </summary>
+    Failed,
+
+    /// <summary>
+    ///     The refresh was canceled before it finished.
+    /// </summary>
+    Canceled
+}
+
+/// <summary>
+///     The result of <see cref="RepoCardViewModel.RefreshAsPartOfGroupAsync"/>.
+/// </summary>
+/// <param name="Kind">How it ended.</param>
+/// <param name="Reason">The reason for a skip, a failure or a cancel (redacted); empty for a card that
+///     was refreshed.</param>
+internal sealed record RefreshAllCardResult(RefreshAllCardKind Kind, string Reason);
+
+/// <summary>
+///     What the cards of one group "Refresh" share so that each package source is read once for the
+///     whole refresh rather than once per card.
+/// </summary>
+/// <remarks>
+///     <para>
+///     The owner drops what the shared <see cref="PackageVersionCache"/> holds once before the cards
+///     start; each card then checks its upgrade status without relisting, inside its turn
+///     (<see cref="RunInSourceTurnAsync"/>). The turns are taken one card at a time, so the first card
+///     of each package reads the sources and fills the cache, and every later card is answered from
+///     what it read. Concurrent checks could both miss the cache and read the same source twice, and a
+///     server that needs a sign-in would ask once per concurrent read, which is why the turns are not
+///     taken side by side.
+///     </para>
+///     <para>
+///     A source that could not be read - unreachable, or a sign-in the user canceled or the server
+///     rejected - is not cached; <see cref="Failures"/> remembers it for the length of the refresh, so
+///     the cards that follow end in the same state without reading the source or asking again. The
+///     memo is kept per source and package, so on its own a canceled sign-in would be asked for again
+///     by the first card of every other package of the same source. A sign-in is asked for the source,
+///     not for one package, so the round also remembers a sign-in failure per source and gives it to
+///     the cards of every package of that source before they read (see
+///     <see cref="RunInSourceTurnAsync"/>): the user is asked at most once per source for the whole
+///     refresh.
+///     </para>
+///     <para>
+///     Safe for concurrent use: the turn gate is a <see cref="SemaphoreSlim"/>, the memo is
+///     thread-safe, and the per-source sign-in failures are only touched inside a turn. Disposed by
+///     its owner once every card has finished.
+///     </para>
+/// </remarks>
+internal sealed class RefreshAllRound : IDisposable
+{
+    /// <summary>
+    ///     Lets one card at a time read the package sources (see the class remarks).
+    /// </summary>
+    private readonly SemaphoreSlim _sourceTurn = new(1, 1);
+
+    /// <summary>
+    ///     The first sign-in failure of each source in this refresh (by alias, case-insensitive), with
+    ///     the <see cref="SourceFailureMemo.Generation"/> of <see cref="Failures"/> it was found in, so a
+    ///     failure from before the memo was cleared is not given to later cards. Only touched inside a
+    ///     turn (see <see cref="RunInSourceTurnAsync"/>), so one card at a time.
+    /// </summary>
+    private readonly Dictionary<string, (Exception Failure, long Generation)> _signInFailures =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    ///     Initializes a new round.
+    /// </summary>
+    /// <param name="failures">The memo of the source failures of this refresh; the owner registers it
+    ///     so that a Settings save, or closing Settings without saving, makes it forget (and with it
+    ///     the per-source sign-in failures, which are tied to its generation). Must not be
+    ///     <see langword="null"/>.</param>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="failures"/> is
+    ///     <see langword="null"/>.</exception>
+    public RefreshAllRound(SourceFailureMemo failures)
+    {
+        ArgumentNullException.ThrowIfNull(failures);
+        Failures = failures;
+    }
+
+    /// <summary>
+    ///     Gets the source failures recorded during this refresh, replayed to the cards that follow.
+    /// </summary>
+    public SourceFailureMemo Failures { get; }
+
+    /// <summary>
+    ///     Runs a card's reading of the package sources in its turn: waits until no other card of the
+    ///     round is reading, gives the card the sign-in failures earlier cards met on any source, runs
+    ///     <paramref name="read"/>, remembers the sign-in failures it met per source, then lets the next
+    ///     card go.
+    /// </summary>
+    /// <remarks>
+    ///     A source that asked for a sign-in the user canceled, or whose sign-in the server rejected,
+    ///     still needs one for every package it serves: the failure is recorded in <see cref="Failures"/>
+    ///     for <paramref name="packageId"/> on that source before <paramref name="read"/> runs, so the
+    ///     card ends in the same "Sign-in needed" state without reading the source or asking again. A
+    ///     failure found before the memo was cleared (the user signed in meanwhile) is not given.
+    /// </remarks>
+    /// <param name="packageId">The package the card checks, or <see langword="null"/> when it has
+    ///     none (nothing is given or remembered then).</param>
+    /// <param name="getSourceAliases">Gets the aliases of the configured sources, asked after
+    ///     <paramref name="read"/> for the sign-in failures it met. Must not be
+    ///     <see langword="null"/>.</param>
+    /// <param name="read">The card's upgrade check. Must not be <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Gives up the wait for the turn.</param>
+    /// <returns>A task that completes when <paramref name="read"/> has finished.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="getSourceAliases"/> or
+    ///     <paramref name="read"/> is <see langword="null"/>.</exception>
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is
+    ///     canceled while the card waits for its turn; <paramref name="read"/> then does not run.</exception>
+    public async Task RunInSourceTurnAsync(
+        string? packageId,
+        Func<IEnumerable<string>> getSourceAliases,
+        Func<Task> read,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(getSourceAliases);
+        ArgumentNullException.ThrowIfNull(read);
+
+        await _sourceTurn.WaitAsync(cancellationToken);
+        try
+        {
+            if (string.IsNullOrWhiteSpace(packageId))
+            {
+                await read();
+                return;
+            }
+
+            // A sign-in an earlier card's package met on a source is the answer for this package too
+            foreach (var (alias, known) in _signInFailures)
+            {
+                Failures.Record(alias, packageId, known.Failure, known.Generation);
+            }
+
+            await read();
+            RememberSignInFailures(packageId, getSourceAliases());
+        }
+        finally
+        {
+            _sourceTurn.Release();
+        }
+    }
+
+    /// <summary>
+    ///     Releases the turn gate.
+    /// </summary>
+    public void Dispose() => _sourceTurn.Dispose();
+
+    /// <summary>
+    ///     Remembers, per source, a sign-in failure that a card's read of a package met (or was given),
+    ///     for the cards of the other packages that follow.
+    /// </summary>
+    /// <param name="packageId">The package the card checked.</param>
+    /// <param name="sourceAliases">The aliases of the configured sources.</param>
+    private void RememberSignInFailures(string packageId, IEnumerable<string> sourceAliases)
+    {
+        // The generation is taken before the memo is read: a failure read before a clear that happens
+        // afterwards then carries the old generation, and Record drops it
+        var generation = Failures.Generation;
+        foreach (var alias in sourceAliases)
+        {
+            if (Failures.TryGetFailure(alias, packageId, out var failure)
+                && failure is PackageSourceAccessException
+                {
+                    Kind: PackageSourceFailureKind.AuthenticationFailed or PackageSourceFailureKind.SignInCanceled
+                }
+                && (!_signInFailures.TryGetValue(alias, out var known) || known.Generation != generation))
+            {
+                _signInFailures[alias] = (failure, generation);
+            }
+        }
+    }
+}
+
+/// <summary>
 ///     View model for a single card in the main window's recent-repos list: describes the repo
 ///     with a row of chips (agent package and its source, available upgrade, branch, status
 ///     warnings) and exposes the Launch/Git Pull/Upgrade/Select Package actions.
@@ -251,6 +442,11 @@ internal sealed class RepoCardViewModel : ViewModelBase
     ///     "Launch".
     /// </summary>
     private const int MaxLaunchToolNameLength = 10;
+
+    /// <summary>
+    ///     Why a group action (Pull all, Refresh) left a card alone that was busy with another operation.
+    /// </summary>
+    private const string BusyReason = "Busy with another operation.";
 
     /// <summary>
     ///     The <c>files-sha256:</c> content identity the pin recorded for the pinned version, read
@@ -2657,7 +2853,30 @@ internal sealed class RepoCardViewModel : ViewModelBase
     /// <returns>A task that completes when every property is current.</returns>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="token"/> is
     ///     cancelled; the card keeps whatever was already applied.</exception>
-    private async Task RefreshCoreAsync(CancellationToken token)
+    private Task RefreshCoreAsync(CancellationToken token) => RefreshCoreAsync(token, round: null);
+
+    /// <summary>
+    ///     Performs the full refresh for <see cref="RefreshCoreAsync(CancellationToken)"/> and, given the
+    ///     group refresh's round, for <see cref="RefreshAsPartOfGroupAsync"/>: the same repo-state read,
+    ///     then the upgrade check either on its own or as one of the round's cards.
+    /// </summary>
+    /// <remarks>
+    ///     On its own the check reads every configured source again (<c>relistSources</c>). As part of a
+    ///     group's refresh the round's owner has already dropped the cached listings once for the whole
+    ///     refresh, so the check takes its turn with the round's other cards and is answered from the
+    ///     listing the first card of its package read, with the round's memo replaying a source that
+    ///     failed for that package, and a sign-in failure of a source for every package of that source
+    ///     (see <see cref="RefreshAllRound"/>). Either way a server that needs a sign-in may ask
+    ///     for it, because the user asked for the refresh.
+    /// </remarks>
+    /// <param name="token">Cancels the refresh (see <see cref="RefreshAsync"/>).</param>
+    /// <param name="round">The group refresh this card's refresh is part of, or
+    ///     <see langword="null"/> for a refresh of this card alone.</param>
+    /// <returns>A task that completes when every property is current.</returns>
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="token"/> is
+    ///     cancelled (also while the card waits for its turn); the card keeps whatever was already
+    ///     applied.</exception>
+    private async Task RefreshCoreAsync(CancellationToken token, RefreshAllRound? round)
     {
         // The repo state is read through the queue, ahead of the background reads; the upgrade check
         // that follows needs the pin it reads
@@ -2670,7 +2889,20 @@ internal sealed class RepoCardViewModel : ViewModelBase
 
         // The user asked for this refresh (or for the action that triggered it), so a server that
         // needs a sign-in may ask for it
-        await RefreshUpgradeStatusAsync(token, allowPrompt: true, relistSources: true);
+        if (round is null)
+        {
+            await RefreshUpgradeStatusAsync(token, allowPrompt: true, relistSources: true);
+            return;
+        }
+
+        // Part of a group's refresh: the listings were dropped once for the whole refresh, so this
+        // card reads them in its turn and the next cards of the same package are answered from them;
+        // a sign-in an earlier card met on a source is given to this card's package too
+        await round.RunInSourceTurnAsync(
+            PinnedPackageName,
+            () => _getSettings().GetEffectiveSources().Select(source => source.Alias),
+            () => RefreshUpgradeStatusAsync(token, allowPrompt: true, failureMemo: round.Failures),
+            token);
     }
 
     /// <summary>
@@ -4329,13 +4561,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
     {
         if (IsBusy)
         {
-            const string BusyReason = "Busy with another operation.";
-
-            // Like a started operation, a skip replaces a prior failure, so the Failed and Skipped
-            // badges never show together
-            LastActionFailed = false;
-            MarkSkipped(BusyReason);
-            return new PullAllCardResult(PullAllCardKind.Skipped, BusyReason);
+            return new PullAllCardResult(PullAllCardKind.Skipped, SkipBecauseBusy());
         }
 
         PullAllCardResult? result = null;
@@ -4386,6 +4612,102 @@ internal sealed class RepoCardViewModel : ViewModelBase
     {
         MarkSkipped(reason);
         return new PullAllCardResult(PullAllCardKind.Skipped, reason);
+    }
+
+    /// <summary>
+    ///     Marks this card as skipped by a group action because it is busy with another operation, so
+    ///     the group action never runs beside (or waits for) what the card is already doing.
+    /// </summary>
+    /// <remarks>
+    ///     Like a started operation, a skip replaces a prior failure, so the Failed and Skipped badges
+    ///     never show together.
+    /// </remarks>
+    /// <returns>The reason, for the group action's summary.</returns>
+    private string SkipBecauseBusy()
+    {
+        LastActionFailed = false;
+        MarkSkipped(BusyReason);
+        return BusyReason;
+    }
+
+    /// <summary>
+    ///     Refreshes this card as its part of a group's "Refresh": the same refresh as the card's own
+    ///     Refresh (<see cref="RefreshAsync"/>), except that the package sources are read once for the
+    ///     whole group rather than once per card.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///     The repo state is read through the shared queue at the priority of a user action while the
+    ///     card shows its busy badge; then the upgrade check runs, which may ask for a sign-in, in the
+    ///     card's turn with the other cards of <paramref name="round"/> and answered from the listing the
+    ///     first card of its package read (see <see cref="RefreshAllRound"/>). Source problems show on
+    ///     the card's source-problem chip exactly as after its own Refresh and are not a failure of the
+    ///     refresh.
+    ///     </para>
+    ///     <para>
+    ///     A card that is busy with another operation is not refreshed and reads nothing: it shows the
+    ///     skipped badge with the reason. An unexpected failure shows the error badge with the reason
+    ///     (no message box; the group's summary reports it), as does git not answering a read in time.
+    ///     A refresh canceled before it finished is reported as canceled, without an error. Never
+    ///     throws: a failure is the card's own.
+    ///     </para>
+    /// </remarks>
+    /// <param name="round">The group refresh this card belongs to. Must not be
+    ///     <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Gives up the repo-state reads that have not started and the
+    ///     wait for the card's turn, and cancels a package-source read in progress; a git read of the
+    ///     repo state that has started finishes.</param>
+    /// <returns>How it ended.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="round"/> is
+    ///     <see langword="null"/>.</exception>
+    internal async Task<RefreshAllCardResult> RefreshAsPartOfGroupAsync(
+        RefreshAllRound round, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(round);
+
+        // A card that is busy is left alone: a group action never runs beside the card's own operation
+        if (IsBusy)
+        {
+            return new RefreshAllCardResult(RefreshAllCardKind.Skipped, SkipBecauseBusy());
+        }
+
+        // Run the same refresh as the card's own Refresh, in the round; completed is only set when the
+        // refresh ran to its end, so a refresh that was canceled part-way is told apart
+        var completed = false;
+        try
+        {
+            await RunOperationAsync(
+                "Refreshing...",
+                cancelable: true,
+                async token =>
+                {
+                    await RefreshCoreAsync(token, round);
+                    completed = true;
+                },
+                cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            if (_logger.IsEnabled(LogLevel.Error))
+            {
+                _logger.LogError(ex, "Refreshing repo '{RepoName}' as part of its group failed", RepoName);
+            }
+
+            var reason = $"Refresh failed: {SecretRedactor.SafeMessage(ex)}";
+            FailQuietly(reason);
+            return new RefreshAllCardResult(RefreshAllCardKind.Failed, SecretRedactor.Redact(reason));
+        }
+
+        // Classify the outcome: canceled before the end (the operation says so in the status line), a
+        // git read that did not answer in time (the error badge), or refreshed
+        if (!completed)
+        {
+            return new RefreshAllCardResult(RefreshAllCardKind.Canceled, "Canceled.");
+        }
+
+        return ShowErrorBadge
+            ? new RefreshAllCardResult(RefreshAllCardKind.Failed, ErrorDetail ?? "Refresh failed.")
+            : new RefreshAllCardResult(RefreshAllCardKind.Refreshed, string.Empty);
     }
 
     /// <summary>

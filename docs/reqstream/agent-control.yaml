@@ -1888,3 +1888,19 @@ sections:
           - AgentControl-LauncherUI-PullAllGroup
         tests:
           - windows@GroupPullAllMenuItem_PullsBehindRepoAndSkipsDirtyRepoWithReasonBadge
+
+      - id: AgentControl-System-RefreshAllGroup
+        title: >-
+          The tool shall let the user refresh every repo of a group, with its subgroups, from the group's
+          menu, so that what each repo card shows - its branch, pin, working tree and available upgrades -
+          is current, reading each package source once for the whole group rather than once per repo, and
+          explaining the repos it could not refresh.
+        tags: [system]
+        justification: |
+          After pulling, switching branches or publishing a package, a developer wants a whole group of
+          repos to show what is true now; refreshing each card by hand is slow, and reading a package
+          source (and asking for a sign-in) once per repo would be slower still and noisy.
+        children:
+          - AgentControl-LauncherUI-RefreshAllGroup
+        tests:
+          - windows@GroupRefreshMenuItem_VersionPublishedAfterLaunch_ShowsUpgradeChip

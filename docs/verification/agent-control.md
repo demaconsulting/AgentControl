@@ -225,6 +225,8 @@ test's temporary folder as its last location for `AgentControl.exe`.
 - A source that requires signed packages is refused an unsigned package end to end and the repo is left unchanged;
   a valid signature, the publisher pin and the platform fail-closed behavior are proven at the subsystem and unit
   levels.
+- A group header's Refresh reads the package source again for the group's repos, so a version published after the
+  launch-time check is offered on the card at once, and a refresh where every repo was refreshed shows no summary.
 
 ## Test Scenarios
 
@@ -1172,3 +1174,12 @@ a manual check on a machine with a private https repository.
   hands the same user-started options to every one of them). This part is tested by
   `windows@RepoCard_PrivateGitRepositoryNeedingSignIn_RefreshMayPromptAndThenSignsIn` and
   `windows@SettingsWindow_TestConnectionToPrivateGitRepository_MaySignInAndListsTheTags`.
+
+**AgentControl_RefreshAllGroup_VersionPublishedAfterLaunchIsOffered**: In the published application, a repo in the group
+"Work" is pinned to version 1.0.0 of a package from a local zip folder, the only version there at launch; once the
+cards were read, version 1.1.0 is published to the folder, and the group header's menu > Refresh is chosen. The card's
+upgrade chip then shows "1.1.0" - the listing cached at launch (kept for five minutes) was not reused - the card shows
+no error badge, and no summary dialog opens because every repo was refreshed. This scenario is tested by
+`windows@GroupRefreshMenuItem_VersionPublishedAfterLaunch_ShowsUpgradeChip`, covering
+`AgentControl-System-RefreshAllGroup`. That each source is read once for the whole group, the skipped, failed and
+canceled repos and the summary are verified at the `LauncherUI` subsystem and unit levels.

@@ -22,6 +22,7 @@ using DemaConsulting.AgentControl.AgentPackageManagement;
 using DemaConsulting.AgentControl.LauncherUI;
 using DemaConsulting.AgentControl.PackageCredentials;
 using DemaConsulting.AgentControl.RepoConfig;
+using DemaConsulting.AgentControl.RepoSync;
 using DemaConsulting.AgentControl.Settings;
 using DemaConsulting.AgentControl.Startup;
 using DemaConsulting.AgentControl.Tests.AgentPackageManagement;
@@ -34,7 +35,8 @@ namespace DemaConsulting.AgentControl.Tests.LauncherUI;
 /// <summary>
 ///     Tests of the periodic background upgrade re-check of <see cref="MainWindowViewModel"/>: every
 ///     five minutes the cards' upgrade availability is checked again, so a package published while the
-///     application stays open shows up.
+///     application stays open shows up; and of a group's "Refresh", which refreshes the repos of a group
+///     reading each package source once for the whole group.
 /// </summary>
 /// <remarks>
 ///     The view model runs on a <see cref="FakeTimeProvider"/>, so a test moves the clock by hand
@@ -48,6 +50,12 @@ public sealed class MainWindowViewModelRecheckTests : IDisposable
     ///     The folders to delete after a test.
     /// </summary>
     private readonly List<string> _tempPaths = [];
+
+    /// <summary>
+    ///     The view models a test created through <see cref="CreateGroupedViewModelCore"/>, disposed when
+    ///     the test ends.
+    /// </summary>
+    private readonly List<MainWindowViewModel> _viewModels = [];
 
     /// <summary>
     ///     Test that the default interval of the periodic re-check is the five minutes a cached listing
@@ -1216,6 +1224,540 @@ public sealed class MainWindowViewModelRecheckTests : IDisposable
     }
 
     /// <summary>
+    ///     Test that a group's Refresh refreshes the repos of the group and of the groups inside it, each
+    ///     once (also when the subgroup is given too), shows the version published since the last listing on
+    ///     each of them, and leaves the repos of other groups alone.
+    /// </summary>
+    [Fact]
+    public async Task MainWindowViewModel_RefreshAll_Group_RefreshesSubgroupsAndNothingElse()
+    {
+        // Arrange: a repo in Work, one in Work's subgroup Sub and one in Other, all checked once
+        var clock = new FakeTimeProvider();
+        var feed = new FakePackageSourceProvider("Feed", ("contoso-agents", "1.0.0"));
+        var (viewModel, paths) = CreateGroupedViewModel(
+            clock,
+            [feed],
+            new Dictionary<string, string>(RepoGroupName.Comparer) { ["Sub"] = "Work" },
+            null,
+            ("Work", "contoso-agents"),
+            ("Sub", "contoso-agents"),
+            ("Other", "contoso-agents"));
+        await viewModel.BeginUpgradeRefresh();
+        feed.Publish("contoso-agents", "1.1.0");
+
+        // Act: Work and its subgroup together
+        var summary = await viewModel.RefreshAllAsync(["Work", "Sub"], TestContext.Current.CancellationToken);
+
+        // Assert: the two repos of Work were refreshed once each and show the upgrade; Other's was not
+        Assert.Equal(2, summary.Refreshed);
+        Assert.Equal(2, summary.Total);
+        Assert.True(CardAt(viewModel, paths[0]).IsUpgradeAvailable);
+        Assert.True(CardAt(viewModel, paths[1]).IsUpgradeAvailable);
+        Assert.False(CardAt(viewModel, paths[2]).IsUpgradeAvailable);
+        Assert.Equal("Refreshed 2, skipped 0, failed 0.", summary.ToText());
+    }
+
+    /// <summary>
+    ///     Test that a group's Refresh where every repo was refreshed raises no summary (its result shows on
+    ///     the cards), shows its progress in the strip while it runs and removes it at the end.
+    /// </summary>
+    [Fact]
+    public async Task MainWindowViewModel_RefreshAll_EveryCardRefreshed_RaisesNoSummary()
+    {
+        // Arrange: two repos in one group
+        var clock = new FakeTimeProvider();
+        var feed = new FakePackageSourceProvider("Feed", ("contoso-agents", "1.0.0"));
+        var (viewModel, _) = CreateGroupedViewModel(
+            clock, [feed], null, null, ("G", "contoso-agents"), ("G", "contoso-agents"));
+        var raised = false;
+        viewModel.RefreshAllCompleted += (_, _) => raised = true;
+        var texts = new System.Collections.Concurrent.ConcurrentQueue<string?>();
+        viewModel.GlobalProgress.PropertyChanged += (_, _) => texts.Enqueue(viewModel.GlobalProgress.Text);
+
+        // Act
+        var summary = await viewModel.RefreshAllAsync(["G"], TestContext.Current.CancellationToken);
+
+        // Assert: refreshed, no summary, and the strip said what ran and is gone
+        Assert.Equal(2, summary.Refreshed);
+        Assert.False(summary.HasProblems);
+        Assert.False(raised);
+        Assert.Contains("Refreshing 2 repositories... (0 of 2)", texts);
+        Assert.False(viewModel.GlobalProgress.IsActive);
+    }
+
+    /// <summary>
+    ///     Test that a group's Refresh reads the source again once for the whole group, not once per repo
+    ///     and not answered from the listing cached before, so every repo of the package offers the version
+    ///     published since.
+    /// </summary>
+    [Fact]
+    public async Task MainWindowViewModel_RefreshAll_SeveralCardsSamePackage_ReadsTheSourceOnceAndOffersNewVersion()
+    {
+        // Arrange: five repos pinned to the same package, all already checked once
+        var clock = new FakeTimeProvider();
+        var feed = new FakePackageSourceProvider("Feed", ("contoso-agents", "1.0.0"));
+        var (viewModel, _) = CreateGroupedViewModel(
+            clock, [feed], null, null, [.. Enumerable.Repeat(("G", "contoso-agents"), 5)]);
+        await viewModel.BeginUpgradeRefresh();
+        feed.Publish("contoso-agents", "1.1.0");
+        var readsBefore = feed.ListVersionsCalls;
+
+        // Act
+        var summary = await viewModel.RefreshAllAsync(["G"], TestContext.Current.CancellationToken);
+
+        // Assert: one read for the whole refresh, and every card shows the upgrade
+        Assert.Equal(1, feed.ListVersionsCalls - readsBefore);
+        Assert.Equal(5, summary.Refreshed);
+        Assert.All(viewModel.RepoCards, card =>
+        {
+            Assert.True(card.IsUpgradeAvailable);
+            Assert.Equal("1.1.0", card.LatestAvailableVersion);
+        });
+    }
+
+    /// <summary>
+    ///     Test that a source that needs a sign-in is read once for a group's whole Refresh, and that every
+    ///     repo of the package then reports the sign-in on its card (without the source being read, or the
+    ///     user asked, again); a source problem is not a failure of the refresh.
+    /// </summary>
+    [Fact]
+    public async Task MainWindowViewModel_RefreshAll_SourceNeedsSignIn_ReadsOnceAndEveryCardReportsIt()
+    {
+        // Arrange: five repos, a source that answers that it needs a sign-in
+        var clock = new FakeTimeProvider();
+        var feed = new FakePackageSourceProvider("Feed", ("contoso-agents", "1.0.0"))
+        {
+            ListVersionsException = new PackageSourceAccessException(
+                PackageSourceFailureKind.AuthenticationFailed, "Source 'Feed' needs a sign-in.")
+        };
+        var (viewModel, _) = CreateGroupedViewModel(
+            clock, [feed], null, null, [.. Enumerable.Repeat(("G", "contoso-agents"), 5)]);
+        var readsBefore = feed.ListVersionsCalls;
+
+        // Act
+        var summary = await viewModel.RefreshAllAsync(["G"], TestContext.Current.CancellationToken);
+
+        // Assert: read once, and every card says the source needs a sign-in
+        Assert.Equal(1, feed.ListVersionsCalls - readsBefore);
+        Assert.Equal(5, summary.Refreshed);
+        Assert.All(viewModel.RepoCards, card =>
+        {
+            Assert.True(card.SourceNeedsSignIn);
+            Assert.Contains("needs a sign-in", card.SourceProblem, StringComparison.Ordinal);
+        });
+    }
+
+    /// <summary>
+    ///     Test that a source whose sign-in the user cancels is asked for it once for a group's whole Refresh
+    ///     even when the group's repos pin different packages from it, and that every repo of either package
+    ///     then reports that the source needs a sign-in.
+    /// </summary>
+    /// <remarks>
+    ///     Each read of the fake source stands for one read that asked for the sign-in and was canceled, so
+    ///     the number of reads is the number of times the user was asked.
+    /// </remarks>
+    [Fact]
+    public async Task MainWindowViewModel_RefreshAll_SignInCanceledTwoPackagesOneSource_AsksOnceAndEveryCardReportsIt()
+    {
+        // Arrange: four repos pinning two different packages of one source whose sign-in is canceled
+        var clock = new FakeTimeProvider();
+        var feed = new FakePackageSourceProvider("Feed", ("alpha-agents", "1.0.0"), ("beta-agents", "1.0.0"))
+        {
+            ListVersionsException = new PackageSourceAccessException(
+                PackageSourceFailureKind.SignInCanceled,
+                "Sign-in to source 'Feed' was canceled.",
+                signInNeededMessage: "Source 'Feed' needs a sign-in.")
+        };
+        var (viewModel, _) = CreateGroupedViewModel(
+            clock,
+            [feed],
+            null,
+            null,
+            ("G", "alpha-agents"),
+            ("G", "beta-agents"),
+            ("G", "alpha-agents"),
+            ("G", "beta-agents"));
+        var readsBefore = feed.ListVersionsCalls;
+
+        // Act
+        var summary = await viewModel.RefreshAllAsync(["G"], TestContext.Current.CancellationToken);
+
+        // Assert: asked once for both packages, and every card says the source needs a sign-in
+        Assert.Equal(1, feed.ListVersionsCalls - readsBefore);
+        Assert.Equal(4, summary.Refreshed);
+        Assert.All(viewModel.RepoCards, card =>
+        {
+            Assert.True(card.SourceNeedsSignIn);
+            Assert.Contains("needs a sign-in", card.SourceProblem, StringComparison.Ordinal);
+        });
+    }
+
+    /// <summary>
+    ///     Test that a Settings save while a group's Refresh runs makes the refresh forget a sign-in the user
+    ///     canceled on a source before the save: a later repo of another package of that source reads the
+    ///     source again and shows what it offers, rather than being given the old "Sign-in needed".
+    /// </summary>
+    /// <remarks>
+    ///     The user canceled the sign-in for the first repo, then signed in with Test connection and saved.
+    ///     The save does not cancel the group's Refresh; the second repo is held at its repo reads until the
+    ///     save and the close of Settings have run. Its outcome is taken when its part of the refresh ends,
+    ///     before the save's own upgrade check could check it again.
+    /// </remarks>
+    [Fact]
+    public async Task MainWindowViewModel_RefreshAll_SettingsSavedAfterSignInCanceled_LaterCardReadsTheSourceAgain()
+    {
+        // Arrange: two repos pinning different packages of one source whose sign-in is canceled; the
+        // shared queue's repo reads are released one at a time once the view model has been created
+        var clock = new FakeTimeProvider();
+        var feed = new FakePackageSourceProvider(
+            "Feed", ("alpha-agents", "1.0.0"), ("alpha-agents", "1.1.0"), ("beta-agents", "1.0.0"), ("beta-agents", "1.1.0"))
+        {
+            ListVersionsException = new PackageSourceAccessException(
+                PackageSourceFailureKind.SignInCanceled,
+                "Sign-in to source 'Feed' was canceled.",
+                signInNeededMessage: "Source 'Feed' needs a sign-in.")
+        };
+        var runner = new SteppedBackgroundWorkRunner();
+        runner.ReleaseAll();
+        using var queue = new RepoRefreshQueue(runner);
+        var (viewModel, _) = CreateGroupedViewModelWithQueue(clock, [feed], queue, ("G", "alpha-agents"), ("G", "beta-agents"));
+        runner.Hold();
+        var callsBefore = runner.Calls;
+        var readsBefore = feed.ListVersionsCalls;
+
+        // Each card's outcome when its part of the refresh ends (it stops being busy)
+        var outcomes = new System.Collections.Concurrent.ConcurrentDictionary<RepoCardViewModel, (bool NeedsSignIn, bool UpgradeAvailable)>();
+        foreach (var card in viewModel.RepoCards)
+        {
+            card.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(RepoCardViewModel.IsBusy) && !card.IsBusy)
+                {
+                    outcomes.TryAdd(card, (card.SourceNeedsSignIn, card.IsUpgradeAvailable));
+                }
+            };
+        }
+
+        // Start the refresh and let the repo reads run one at a time until one card has all of its own:
+        // that card takes its turn, meets the canceled sign-in and ends; the other stays held at its reads
+        var refresh = viewModel.RefreshAllAsync(["G"], TestContext.Current.CancellationToken);
+        var reads = viewModel.RepoCards.ToDictionary(card => card, card => (card.CheapRefreshTask, card.GitStatusRefreshTask));
+        var released = 0;
+        while (!reads.Values.Any(read => read.CheapRefreshTask.IsCompleted && read.GitStatusRefreshTask.IsCompleted))
+        {
+            await runner.WaitForCallsAsync(callsBefore + released + 1).WaitAsync(TestContext.Current.CancellationToken);
+            runner.ReleaseNext();
+            released++;
+            await WaitUntilAsync(() =>
+                reads.Values.Sum(read => (read.CheapRefreshTask.IsCompleted ? 1 : 0) + (read.GitStatusRefreshTask.IsCompleted ? 1 : 0))
+                >= released);
+        }
+
+        var first = reads.Single(read => read.Value.CheapRefreshTask.IsCompleted && read.Value.GitStatusRefreshTask.IsCompleted).Key;
+        var second = viewModel.RepoCards.Single(card => !ReferenceEquals(card, first));
+        await WaitUntilAsync(() => outcomes.ContainsKey(first));
+        var readsOfTheFirst = feed.ListVersionsCalls - readsBefore;
+
+        // Act: the user signs in with Test connection, saves and Settings closes, while the second card is
+        // still held; then the held reads run
+        feed.ListVersionsException = null;
+        await viewModel.ApplySettingsAsync(viewModel.Settings);
+        var settingsClosed = viewModel.RecheckAfterSettingsClosed(settingsSaved: true);
+        runner.ReleaseAll();
+        await refresh;
+        await settingsClosed;
+
+        // Assert: the first card met the canceled sign-in with one read; the second read the source again
+        // and shows its upgrade, not "Sign-in needed"
+        Assert.Equal(1, readsOfTheFirst);
+        Assert.True(outcomes[first].NeedsSignIn);
+        Assert.False(outcomes[second].NeedsSignIn);
+        Assert.True(outcomes[second].UpgradeAvailable);
+    }
+
+    /// <summary>
+    ///     Test that no periodic round starts while a group's Refresh runs, so the listings the refresh reads
+    ///     are not dropped and read again half-way.
+    /// </summary>
+    [Fact]
+    public async Task MainWindowViewModel_RefreshAll_PeriodicTickWhileRunning_StartsNoRound()
+    {
+        // Arrange: a running group Refresh whose repo reads are held
+        var clock = new FakeTimeProvider();
+        var feed = new FakePackageSourceProvider("Feed", ("contoso-agents", "1.0.0"));
+        var gate = new GatedBackgroundWorkRunner();
+        var (viewModel, _) = CreateGroupedViewModel(
+            clock, [feed], null, gate, ("G", "contoso-agents"), ("G", "contoso-agents"));
+        viewModel.StartPeriodicUpgradeRecheck();
+        var roundBefore = viewModel.PendingPeriodicRecheck;
+        var readsBefore = feed.ListVersionsCalls;
+        gate.Close();
+        var refresh = viewModel.RefreshAllAsync(["G"], TestContext.Current.CancellationToken);
+        await gate.FirstCall;
+
+        // Act: the interval passes while the refresh runs
+        clock.Advance(MainWindowViewModel.DefaultUpgradeRecheckInterval);
+        var roundDuringRefresh = viewModel.PendingPeriodicRecheck;
+        gate.Release();
+        var summary = await refresh;
+
+        // Assert: no round was started, and the refresh read the source once
+        Assert.Same(roundBefore, roundDuringRefresh);
+        Assert.Equal(2, summary.Refreshed);
+        Assert.Equal(1, feed.ListVersionsCalls - readsBefore);
+    }
+
+    /// <summary>
+    ///     Test that a repo busy with another operation is skipped by a group's Refresh with the busy reason
+    ///     on its skipped badge and without being read, that the others are still refreshed, and that the
+    ///     summary that names the skipped repo is raised.
+    /// </summary>
+    [Fact]
+    public async Task MainWindowViewModel_RefreshAll_BusyCard_IsSkippedWithReason()
+    {
+        // Arrange: two repos in a group; the first is busy with its own Refresh, held at its source read
+        var clock = new FakeTimeProvider();
+        var feed = new FakePackageSourceProvider("Feed", ("contoso-agents", "1.0.0"));
+        var (viewModel, paths) = CreateGroupedViewModel(
+            clock, [feed], null, null, ("G", "contoso-agents"), ("G", "contoso-agents"));
+        var busy = CardAt(viewModel, paths[0]);
+        var other = CardAt(viewModel, paths[1]);
+        var summaries = new List<RefreshAllSummary>();
+        viewModel.RefreshAllCompleted += (_, summary) => summaries.Add(summary);
+        var gate = new TaskCompletionSource();
+        feed.ListVersionsGate = gate.Task;
+        var readsBefore = feed.ListVersionsCalls;
+        var ownRefresh = busy.RefreshAsync(TestContext.Current.CancellationToken);
+        await feed.WaitForListVersionsCallsAsync(readsBefore + 1).WaitAsync(TestContext.Current.CancellationToken);
+        feed.ListVersionsGate = null;
+        feed.Publish("contoso-agents", "1.1.0");
+
+        // Act
+        var summary = await viewModel.RefreshAllAsync(["G"], TestContext.Current.CancellationToken);
+
+        // Assert: the busy repo was skipped with the reason and not read; the other one was refreshed
+        Assert.Equal(1, summary.Skipped);
+        Assert.Equal(1, summary.Refreshed);
+        Assert.Equal("Busy with another operation.", busy.SkipReason);
+        Assert.True(busy.ShowSkippedBadge);
+        Assert.False(busy.ShowErrorBadge);
+        Assert.Equal(readsBefore + 2, feed.ListVersionsCalls);
+        Assert.True(other.IsUpgradeAvailable);
+        Assert.Same(summary, Assert.Single(summaries));
+        Assert.Contains($"{busy.RepoName}: Busy with another operation.", summary.ToText(), StringComparison.Ordinal);
+
+        gate.SetResult();
+        await ownRefresh;
+    }
+
+    /// <summary>
+    ///     Test that a repo whose refresh fails shows its error badge with the reason, that the failure does
+    ///     not stop the other repos of the group, and that the summary names the failed repo.
+    /// </summary>
+    [Fact]
+    public async Task MainWindowViewModel_RefreshAll_OneCardFails_OthersStillRefreshed()
+    {
+        // Arrange: one repo whose package cannot be listed at all (an unexpected failure), and one whose
+        // package has a newer version
+        var clock = new FakeTimeProvider();
+        var feed = new FakePackageSourceProvider("Feed", ("broken-agents", "1.0.0"), ("contoso-agents", "1.0.0"));
+        var failing = new FailingPackageProvider(feed, "broken-agents");
+        var (viewModel, paths) = CreateGroupedViewModel(
+            clock, [failing], null, null, ("G", "broken-agents"), ("G", "contoso-agents"));
+        var summaries = new List<RefreshAllSummary>();
+        viewModel.RefreshAllCompleted += (_, summary) => summaries.Add(summary);
+        feed.Publish("contoso-agents", "1.1.0");
+
+        // Act
+        var summary = await viewModel.RefreshAllAsync(["G"], TestContext.Current.CancellationToken);
+
+        // Assert: one failure with its reason on the error badge, and the other repo was still refreshed
+        Assert.Equal(1, summary.Failed);
+        Assert.Equal(1, summary.Refreshed);
+        var broken = CardAt(viewModel, paths[0]);
+        Assert.True(broken.ShowErrorBadge);
+        Assert.StartsWith("Refresh failed:", broken.ErrorDetail, StringComparison.Ordinal);
+        Assert.False(broken.ShowBusyBadge);
+        Assert.True(CardAt(viewModel, paths[1]).IsUpgradeAvailable);
+        Assert.Same(summary, Assert.Single(summaries));
+        Assert.Contains($"{broken.RepoName}: Refresh failed:", summary.ToText(), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that a group's Refresh shows its progress with a Cancel button in the strip, and that Cancel
+    ///     gives up every repo read that has not started, so no repo's source is read and every repo is
+    ///     reported canceled without an error.
+    /// </summary>
+    [Fact]
+    public async Task MainWindowViewModel_RefreshAll_Cancel_GivesUpReadsThatHaveNotStarted()
+    {
+        // Arrange: four repos in a group whose repo reads are held at the gate
+        var clock = new FakeTimeProvider();
+        var feed = new FakePackageSourceProvider("Feed", ("contoso-agents", "1.0.0"));
+        var gate = new GatedBackgroundWorkRunner();
+        var (viewModel, _) = CreateGroupedViewModel(
+            clock, [feed], null, gate, [.. Enumerable.Repeat(("G", "contoso-agents"), 4)]);
+        var summaries = new List<RefreshAllSummary>();
+        viewModel.RefreshAllCompleted += (_, summary) => summaries.Add(summary);
+        gate.Close();
+        var readsBefore = feed.ListVersionsCalls;
+
+        // Act: start, and wait until the first read reaches the gate
+        var refresh = viewModel.RefreshAllAsync(["G"], TestContext.Current.CancellationToken);
+        await gate.FirstCall;
+
+        // Assert: the strip shows the progress and offers Cancel
+        var strip = viewModel.GlobalProgress;
+        Assert.True(strip.IsActive);
+        Assert.True(strip.CanCancel);
+        Assert.StartsWith("Refreshing 4 repositories...", strip.Text, StringComparison.Ordinal);
+
+        // Act: Cancel in the strip, then let the held reads run
+        strip.CancelCommand.Execute(null);
+        gate.Release();
+        var summary = await refresh;
+
+        // Assert: every repo was canceled without an error, no source was read, and the strip is gone
+        Assert.Equal(4, summary.Canceled);
+        Assert.Equal(0, summary.Refreshed);
+        Assert.Equal(readsBefore, feed.ListVersionsCalls);
+        Assert.All(viewModel.RepoCards, card =>
+        {
+            Assert.Equal("The operation was canceled.", card.StatusMessage);
+            Assert.False(card.ShowBusyBadge);
+            Assert.False(card.ShowErrorBadge);
+        });
+        Assert.False(strip.IsActive);
+        Assert.Same(summary, Assert.Single(summaries));
+        Assert.StartsWith("Refreshed 0, skipped 0, failed 0, canceled 4.", summary.ToText(), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that Cancel in the strip stops a package-source read that is in progress for a group's
+    ///     Refresh, without waiting for the source to answer, and that the repo is reported canceled without
+    ///     an error.
+    /// </summary>
+    [Fact]
+    public async Task MainWindowViewModel_RefreshAll_CancelWhileSourceIsRead_StopsTheRead()
+    {
+        // Arrange: one repo whose source read is held open
+        var clock = new FakeTimeProvider();
+        var feed = new FakePackageSourceProvider("Feed", ("contoso-agents", "1.0.0"));
+        var (viewModel, paths) = CreateGroupedViewModel(clock, [feed], null, null, ("G", "contoso-agents"));
+        var sourceAnswer = new TaskCompletionSource();
+        feed.ListVersionsGate = sourceAnswer.Task;
+        var readsBefore = feed.ListVersionsCalls;
+        var refresh = viewModel.RefreshAllAsync(["G"], TestContext.Current.CancellationToken);
+        await feed.WaitForListVersionsCallsAsync(readsBefore + 1).WaitAsync(TestContext.Current.CancellationToken);
+
+        // Act: Cancel in the strip while the source is being read
+        viewModel.GlobalProgress.CancelCommand.Execute(null);
+        var summary = await refresh.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+
+        // Assert: the refresh ended although the source never answered, and the repo was canceled cleanly
+        Assert.False(sourceAnswer.Task.IsCompleted);
+        Assert.Equal(1, summary.Canceled);
+        Assert.Equal(0, summary.Refreshed);
+        var card = CardAt(viewModel, paths[0]);
+        Assert.Equal("The operation was canceled.", card.StatusMessage);
+        Assert.False(card.ShowErrorBadge);
+        Assert.False(viewModel.GlobalProgress.IsActive);
+    }
+
+    /// <summary>
+    ///     Test that a group header's Refresh, used on one of several selected groups, refreshes the repos of
+    ///     every selected group and leaves the repos of a group that is not selected alone.
+    /// </summary>
+    [Fact]
+    public async Task MainWindowViewModel_RefreshAll_HeaderOfSeveralSelectedGroups_RefreshesEverySelectedGroup()
+    {
+        // Arrange: one repo in each of three groups, all checked once; Alpha and Beta are selected
+        var clock = new FakeTimeProvider();
+        var feed = new FakePackageSourceProvider("Feed", ("contoso-agents", "1.0.0"));
+        var (viewModel, paths) = CreateGroupedViewModel(
+            clock,
+            [feed],
+            null,
+            null,
+            ("Alpha", "contoso-agents"),
+            ("Beta", "contoso-agents"),
+            ("Gamma", "contoso-agents"));
+        await viewModel.BeginUpgradeRefresh();
+        feed.Publish("contoso-agents", "1.1.0");
+        viewModel.SelectGroup("Alpha", GroupSelectionMode.Toggle);
+        viewModel.SelectGroup("Beta", GroupSelectionMode.Toggle);
+        var alpha = viewModel.DisplayedItems.OfType<RepoGroupHeaderViewModel>().Single(header => header.Name == "Alpha");
+        var readsBefore = feed.ListVersionsCalls;
+
+        // Act: Refresh in Alpha's header menu, then wait until the refresh has ended
+        alpha.RefreshAllCommand.Execute(null);
+        var startText = viewModel.GlobalProgress.Text;
+        await WaitUntilAsync(() => !viewModel.GlobalProgress.IsActive);
+
+        // Assert: both selected groups' repos were refreshed with one read; Gamma's was not refreshed
+        Assert.StartsWith("Refreshing 2 repositories...", startText, StringComparison.Ordinal);
+        Assert.True(CardAt(viewModel, paths[0]).IsUpgradeAvailable);
+        Assert.True(CardAt(viewModel, paths[1]).IsUpgradeAvailable);
+        Assert.False(CardAt(viewModel, paths[2]).IsUpgradeAvailable);
+        Assert.Equal(1, feed.ListVersionsCalls - readsBefore);
+    }
+
+    /// <summary>
+    ///     Test that closing the window while a group's Refresh runs gives up the reads that have not
+    ///     started, and that no summary is raised for a window that is gone.
+    /// </summary>
+    [Fact]
+    public async Task MainWindowViewModel_RefreshAll_Dispose_CancelsAndRaisesNoSummary()
+    {
+        // Arrange: three repos whose repo reads are held at the gate
+        var clock = new FakeTimeProvider();
+        var feed = new FakePackageSourceProvider("Feed", ("contoso-agents", "1.0.0"));
+        var gate = new GatedBackgroundWorkRunner();
+        var (viewModel, _) = CreateGroupedViewModel(
+            clock, [feed], null, gate, [.. Enumerable.Repeat(("G", "contoso-agents"), 3)]);
+        var raised = false;
+        viewModel.RefreshAllCompleted += (_, _) => raised = true;
+        gate.Close();
+        var refresh = viewModel.RefreshAllAsync(["G"], TestContext.Current.CancellationToken);
+        await gate.FirstCall;
+
+        // Act
+        viewModel.Dispose();
+        gate.Release();
+        var summary = await refresh;
+
+        // Assert
+        Assert.Equal(3, summary.Total);
+        Assert.Equal(0, summary.Refreshed);
+        Assert.False(raised);
+    }
+
+    /// <summary>
+    ///     Test that the summary of a group's Refresh lists at most ten skipped, failed or canceled repos with
+    ///     their reasons, and says how many more there are.
+    /// </summary>
+    [Fact]
+    public void MainWindowViewModel_RefreshAll_SummaryText_ListsAtMostTenProblems()
+    {
+        // Arrange
+        var problems = Enumerable.Range(1, 12)
+            .Select(i => new RefreshAllProblem($"repo{i}", RefreshAllCardKind.Skipped, "Busy with another operation."))
+            .ToList();
+        var summary = new RefreshAllSummary(3, 12, 0, 0, problems);
+
+        // Act
+        var text = summary.ToText();
+
+        // Assert
+        Assert.True(summary.HasProblems);
+        Assert.Equal(15, summary.Total);
+        Assert.StartsWith("Refreshed 3, skipped 12, failed 0.", text, StringComparison.Ordinal);
+        Assert.Contains("- repo10: Busy with another operation.", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("repo11", text, StringComparison.Ordinal);
+        Assert.EndsWith("... and 2 more.", text, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Creates a view model over one pinned repo whose only source is an in-memory feed.
     /// </summary>
     /// <param name="clock">The fake clock.</param>
@@ -1298,6 +1840,163 @@ public sealed class MainWindowViewModelRecheckTests : IDisposable
     }
 
     /// <summary>
+    ///     Creates a view model over repos in groups, each pinned to version <c>1.0.0</c> of its own
+    ///     package, whose sources are the given providers, and waits until the cards' repo state was read.
+    /// </summary>
+    /// <param name="clock">The fake clock.</param>
+    /// <param name="providers">The providers that serve the sources, one source per provider (named by
+    ///     its alias), in Settings order.</param>
+    /// <param name="parents">The stored group hierarchy (child to parent), or <see langword="null"/> for
+    ///     top-level groups only.</param>
+    /// <param name="gate">Runs the cards' background work, or <see langword="null"/> for the thread pool;
+    ///     opened here while the view model is created, so the test closes it to hold later reads.</param>
+    /// <param name="repos">Each repo's group and pinned package, in list order.</param>
+    /// <returns>The view model and the repos' folders, in the order of <paramref name="repos"/>.</returns>
+    private (MainWindowViewModel ViewModel, List<string> Paths) CreateGroupedViewModel(
+        FakeTimeProvider clock,
+        IPackageSourceProvider[] providers,
+        Dictionary<string, string>? parents,
+        GatedBackgroundWorkRunner? gate,
+        params (string Group, string Package)[] repos)
+    {
+        // The cards' repo state is read in the background at construction; the tests start once it settled
+        gate?.Release();
+        return CreateGroupedViewModelCore(clock, providers, parents, gate, null, repos);
+    }
+
+    /// <summary>
+    ///     Creates a view model over top-level groups of repos, each pinned to version <c>1.0.0</c> of its
+    ///     own package, whose sources are the given providers and whose repo reads run through the given
+    ///     shared queue, and waits until the cards' repo state was read.
+    /// </summary>
+    /// <param name="clock">The fake clock.</param>
+    /// <param name="providers">The providers that serve the sources, one source per provider (named by
+    ///     its alias), in Settings order.</param>
+    /// <param name="refreshQueue">The shared refresh queue the repo reads run through; the test owns
+    ///     it, and its reads must be let run while the view model is created.</param>
+    /// <param name="repos">Each repo's group and pinned package, in list order.</param>
+    /// <returns>The view model and the repos' folders, in the order of <paramref name="repos"/>.</returns>
+    private (MainWindowViewModel ViewModel, List<string> Paths) CreateGroupedViewModelWithQueue(
+        FakeTimeProvider clock,
+        IPackageSourceProvider[] providers,
+        RepoRefreshQueue refreshQueue,
+        params (string Group, string Package)[] repos) =>
+        CreateGroupedViewModelCore(clock, providers, null, null, refreshQueue, repos);
+
+    /// <summary>
+    ///     Creates a view model over repos in groups (for <see cref="CreateGroupedViewModel"/> and
+    ///     <see cref="CreateGroupedViewModelWithQueue"/>), and waits until the cards' repo state was read.
+    /// </summary>
+    /// <param name="clock">The fake clock.</param>
+    /// <param name="providers">The providers that serve the sources, one source per provider (named by
+    ///     its alias), in Settings order.</param>
+    /// <param name="parents">The stored group hierarchy (child to parent), or <see langword="null"/> for
+    ///     top-level groups only.</param>
+    /// <param name="backgroundWork">Runs the cards' background work, or <see langword="null"/> for the
+    ///     thread pool; must let the work run while the view model is created.</param>
+    /// <param name="refreshQueue">The shared refresh queue, or <see langword="null"/> for one of the view
+    ///     model's own.</param>
+    /// <param name="repos">Each repo's group and pinned package, in list order.</param>
+    /// <returns>The view model and the repos' folders, in the order of <paramref name="repos"/>.</returns>
+    private (MainWindowViewModel ViewModel, List<string> Paths) CreateGroupedViewModelCore(
+        FakeTimeProvider clock,
+        IPackageSourceProvider[] providers,
+        Dictionary<string, string>? parents,
+        IBackgroundWorkRunner? backgroundWork,
+        RepoRefreshQueue? refreshQueue,
+        (string Group, string Package)[] repos)
+    {
+        // One pinned folder per repo, in its group
+        var paths = new List<string>();
+        foreach (var repo in repos)
+        {
+            var path = CreateTempDirectory();
+            RepoPinStore.Save(path, new RepoPin { PackageName = repo.Package, Version = "1.0.0" });
+            paths.Add(path);
+        }
+
+        var settings = new AppSettings
+        {
+            HasUserRepoOrder = true,
+            Sources =
+            [
+                .. providers.Select(provider => new PackageSourceDefinition
+                {
+                    Alias = provider.Alias, Type = PackageSourceType.Zip, Location = "unused"
+                })
+            ],
+            RecentRepos = [.. paths.Select((path, index) => new RecentRepo { Path = path, GroupName = repos[index].Group })],
+            GroupParents = new Dictionary<string, string>(parents ?? new Dictionary<string, string>(), RepoGroupName.Comparer)
+        };
+        settings.RepairGroupSettings();
+
+        // The cards' repo state is read in the background at construction; the tests start once it settled
+        var viewModel = new MainWindowViewModel(
+            settings,
+            configDirectory: CreateTempDirectory(),
+            timeProvider: clock,
+            registryFactory: _ => new PackageSourceRegistry(
+                settings.Sources, definition => providers.Single(provider => provider.Alias == definition.Alias)),
+            backgroundWork: backgroundWork,
+            refreshQueue: refreshQueue);
+        _viewModels.Add(viewModel);
+        Task.Run(viewModel.WhenRepoStateSettledAsync).GetAwaiter().GetResult();
+        return (viewModel, paths);
+    }
+
+    /// <summary>
+    ///     Finds the card of a repo folder.
+    /// </summary>
+    /// <param name="viewModel">The view model.</param>
+    /// <param name="path">The repo's folder.</param>
+    /// <returns>The card.</returns>
+    private static RepoCardViewModel CardAt(MainWindowViewModel viewModel, string path) =>
+        viewModel.RepoCards.Single(card => string.Equals(card.RepoPath, path, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    ///     Waits until a condition holds, for an action that runs without the test awaiting it.
+    /// </summary>
+    /// <param name="condition">The condition.</param>
+    /// <returns>A task that completes once the condition holds.</returns>
+    /// <exception cref="OperationCanceledException">Thrown when the condition does not hold within 30
+    ///     seconds, or the test is canceled.</exception>
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        while (!condition())
+        {
+            await Task.Delay(10, timeout.Token);
+        }
+    }
+
+    /// <summary>
+    ///     A source that serves what another provider serves, except that listing one package fails with
+    ///     an exception no source read is expected to throw, so a card's refresh fails as a whole.
+    /// </summary>
+    /// <param name="inner">The provider that serves everything else.</param>
+    /// <param name="brokenPackageId">The package whose listing fails.</param>
+    private sealed class FailingPackageProvider(FakePackageSourceProvider inner, string brokenPackageId) : IPackageSourceProvider
+    {
+        /// <inheritdoc />
+        public string Alias => inner.Alias;
+
+        /// <inheritdoc />
+        public Task<IReadOnlyList<string>> ListPackageIdsAsync(CancellationToken cancellationToken) =>
+            inner.ListPackageIdsAsync(cancellationToken);
+
+        /// <inheritdoc />
+        public Task<IReadOnlyList<DiscoveredPackage>> ListVersionsAsync(string packageId, CancellationToken cancellationToken) =>
+            string.Equals(packageId, brokenPackageId, StringComparison.Ordinal)
+                ? throw new NotSupportedException($"Listing '{packageId}' is not supported.")
+                : inner.ListVersionsAsync(packageId, cancellationToken);
+
+        /// <inheritdoc />
+        public Task<IPackageContentReader> AcquireAsync(DiscoveredPackage package, CancellationToken cancellationToken) =>
+            inner.AcquireAsync(package, cancellationToken);
+    }
+
+    /// <summary>
     ///     Creates settings with one source, <c>Feed</c>, and the given repos.
     /// </summary>
     /// <param name="repos">The repo folders.</param>
@@ -1323,6 +2022,11 @@ public sealed class MainWindowViewModelRecheckTests : IDisposable
     /// <inheritdoc />
     public void Dispose()
     {
+        foreach (var viewModel in _viewModels)
+        {
+            viewModel.Dispose();
+        }
+
         foreach (var path in _tempPaths.Where(Directory.Exists))
         {
             try

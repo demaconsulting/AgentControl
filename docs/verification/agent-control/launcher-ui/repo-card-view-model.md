@@ -136,6 +136,10 @@ on, and the tests that reach no launch assert that the starter was not called.
   badge, refreshes the card and shows git's reason on failure.
 - The card's fast-forward pull: a pulled repo shows no badge, a dirty repo a skipped badge, a failed fetch an error
   badge, a busy card is skipped without git, a pull that has not started is canceled without an error.
+- The card's part of a group's Refresh: the repo read goes through the queue at user-action priority with the busy
+  badge "Refreshing...", cards of one round read a source once between them, a busy card is skipped without reading,
+  git that does not answer in time is a failure with an error badge, and a refresh canceled before its read ran is
+  canceled without an error and reads no source.
 
 #### Test Scenarios
 
@@ -1244,3 +1248,20 @@ job is held (`RepoCardPullFastForward_Held_ShowsBusyBadgeWhileQueuedAndRunning`)
 start git, changes nothing and shows no error
 (`RepoCardPullFastForward_CanceledBeforeGitStarts_ChangesNothingAndShowsNoError`). This covers
 `AgentControl-RepoCardViewModel-PullFastForwardOnly`.
+
+**RepoCardViewModel_RefreshAsPartOfGroup**: With three cards on a one-slot queue whose first card's background read
+holds the slot and whose second card's background read waits, the third card's part of a group's Refresh shows the busy
+badge "Refreshing..." and its read goes ahead of the waiting background read; at the end the card is refreshed, not busy
+and without an error (`RepoCardViewModel_RefreshAsPartOfGroup_EnqueuedAtUserActionAndShowsBusyBadge`). Two cards that
+pin the same package and share one cache, whose listing was dropped once, refreshed in one round read the source once
+between them and both offer the version published since
+(`RepoCardViewModel_RefreshAsPartOfGroup_TwoCardsShareRound_SourceListedOnce`, `RepoCardGitAwarenessTests.cs`). A card
+busy with its own held Refresh is skipped with "Busy with another operation." on a skipped badge, no error badge and
+nothing handed to the background (`RepoCardViewModel_RefreshAsPartOfGroup_BusyCard_IsSkippedWithoutReading`). With a git
+stub that hangs on `HEAD` and a one-second limit, the result is a failure whose reason ("did not answer within 1
+seconds") is the error badge's text
+(`RepoCardViewModel_RefreshAsPartOfGroup_GitDoesNotAnswer_ReportsFailedWithErrorBadge`). A refresh canceled while its
+read is held at the gate is reported canceled with "The operation was canceled.", no error or busy badge, and the pinned
+package's source is never read
+(`RepoCardViewModel_RefreshAsPartOfGroup_CanceledBeforeReadStarts_ReportsCanceledWithoutError`). This covers
+`AgentControl-RepoCardViewModel-RefreshAsPartOfGroup`.

@@ -219,6 +219,58 @@ public class RepoGroupHeaderViewModelTests
     }
 
     /// <summary>
+    ///     Test that the refresh command is available only for a group that has a repo, only raises its
+    ///     request, says in its menu text how many groups it refreshes when the group is one of several
+    ///     selected, and has a tooltip that says what it reads and what it leaves alone.
+    /// </summary>
+    [Fact]
+    public void RepoGroupHeaderViewModel_RefreshAll_RaisesRequestAndSaysCountForSelection()
+    {
+        // Arrange: an empty group
+        var header = new RepoGroupHeaderViewModel(RepoGroupKind.Group, "Work");
+        var requests = 0;
+        var pullRequests = 0;
+        header.RefreshAllRequested += (_, _) => requests++;
+        header.PullAllRequested += (_, _) => pullRequests++;
+        var changed = new List<string?>();
+        header.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        var availabilityChanges = 0;
+        header.RefreshAllCommand.CanExecuteChanged += (_, _) => availabilityChanges++;
+
+        // Assert: nothing to refresh yet
+        Assert.False(header.RefreshAllCommand.CanExecute(null));
+        Assert.Equal("Refresh", header.RefreshAllMenuText);
+
+        // Act: the group gets repos, and the user chooses Refresh
+        header.Update(count: 3, isCollapsed: false, isToggleEnabled: true);
+        header.RefreshAllCommand.Execute(null);
+
+        // Assert: available, one request and no other; the tooltip says what is read and what is skipped
+        Assert.True(header.RefreshAllCommand.CanExecute(null));
+        Assert.True(availabilityChanges > 0);
+        Assert.Equal(1, requests);
+        Assert.Equal(0, pullRequests);
+        Assert.Contains("groups inside it", RepoGroupHeaderViewModel.RefreshAllTooltip, StringComparison.Ordinal);
+        Assert.Contains("once for the whole group", RepoGroupHeaderViewModel.RefreshAllTooltip, StringComparison.Ordinal);
+        Assert.Contains("busy with another operation is skipped", RepoGroupHeaderViewModel.RefreshAllTooltip, StringComparison.Ordinal);
+
+        // Act: the group is one of three selected
+        header.UpdateSelection(3);
+
+        // Assert
+        Assert.Equal("Refresh 3 selected groups", header.RefreshAllMenuText);
+        Assert.Contains(nameof(RepoGroupHeaderViewModel.RefreshAllMenuText), changed);
+
+        // Act: the group is no longer selected, then loses its repos
+        header.UpdateSelection(0);
+        header.Update(count: 0, isCollapsed: false, isToggleEnabled: true);
+
+        // Assert
+        Assert.Equal("Refresh", header.RefreshAllMenuText);
+        Assert.False(header.RefreshAllCommand.CanExecute(null));
+    }
+
+    /// <summary>
     ///     Test that a nested group knows its depth, parent and indent (capped so a deep group stays in
     ///     view), says which group it is inside in its accessible name, and that a count that includes
     ///     subgroups says how many repos are directly in the group.

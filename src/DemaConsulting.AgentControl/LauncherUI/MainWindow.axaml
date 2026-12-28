@@ -319,6 +319,15 @@
                                                 <materialIcons:MaterialIcon Kind="SourcePull" />
                                             </MenuItem.Icon>
                                         </MenuItem>
+                                        <MenuItem Name="GroupRefreshMenuItem"
+                                                   AutomationProperties.AutomationId="GroupRefreshMenuItem"
+                                                   Header="{Binding RefreshAllMenuText}"
+                                                   ToolTip.Tip="{Binding RefreshAllTooltip}"
+                                                   Command="{Binding RefreshAllCommand}">
+                                            <MenuItem.Icon>
+                                                <materialIcons:MaterialIcon Kind="Refresh" />
+                                            </MenuItem.Icon>
+                                        </MenuItem>
                                         <Separator />
                                         <!-- Move up / Move down: disabled (with the reason as the tooltip) at
                                              the ends of the groups and while the filter has text -->

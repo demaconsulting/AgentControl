@@ -1905,3 +1905,24 @@ sections:
           - RepoCardPullFastForward_BusyCardWithPriorFailure_ShowsOnlySkippedBadge
           - RepoCardPullFastForward_Held_ShowsBusyBadgeWhileQueuedAndRunning
           - RepoCardPullFastForward_CanceledBeforeGitStarts_ChangesNothingAndShowsNoError
+
+      - id: AgentControl-RepoCardViewModel-RefreshAsPartOfGroup
+        title: >-
+          The RepoCardViewModel class shall, as its part of a group's Refresh, refresh the card the same way
+          as its own Refresh - the repo state through the shared refresh queue at the priority of a user
+          action while the card shows its busy badge, then the upgrade check, which may ask for a sign-in -
+          but answered from the listing the group's refresh read, taking turns with the group's other cards
+          to read a package source; skip a card that is busy with another operation with a skipped badge and
+          the reason, reading nothing; show an error badge with the reason when the refresh failed or git
+          did not answer in time; and report a refresh canceled before it finished as canceled, without an
+          error and without reading the package source.
+        justification: |
+          This is the card's part of a group's Refresh: each card must end in the same state as after its
+          own Refresh, while the cards of the group share one reading of each source, and the outcome of
+          each repo must be on its card.
+        tests:
+          - RepoCardViewModel_RefreshAsPartOfGroup_TwoCardsShareRound_SourceListedOnce
+          - RepoCardViewModel_RefreshAsPartOfGroup_EnqueuedAtUserActionAndShowsBusyBadge
+          - RepoCardViewModel_RefreshAsPartOfGroup_BusyCard_IsSkippedWithoutReading
+          - RepoCardViewModel_RefreshAsPartOfGroup_GitDoesNotAnswer_ReportsFailedWithErrorBadge
+          - RepoCardViewModel_RefreshAsPartOfGroup_CanceledBeforeReadStarts_ReportsCanceledWithoutError

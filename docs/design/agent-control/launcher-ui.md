@@ -874,7 +874,8 @@ an ellipsis, and an `Auto` column for the badges), none taller than the path tex
   else the git problem; credentials removed) and the accessible name is `Failed: ` and the same text, so the full text
   reaches UI Automation. It clears when the card's next operation starts, as the failed state always did.
 - *Skipped* (`SkippedBadge`): a `SkipNextCircleOutline` icon with the reason as tooltip and accessible name
-  (`Skipped: <reason>`), for a repo a Pull all left alone; not an error, cleared when the next operation starts.
+  (`Skipped: <reason>`), for a repo a Pull all or a group's Refresh left alone; not an error, cleared when the next
+  operation starts.
 - A success shows no badge.
 
 The icons are distinct shapes, so the meaning is not carried by color alone, and are drawn with the chip foreground
@@ -913,7 +914,31 @@ that reason. Cancel (or closing the window) gives up every pull whose git has no
 ones and a job handed over but not begun does not start git - and reports them as canceled without an error; a pull
 whose git has started finishes and keeps its outcome. At the end `PullAllCompleted` carries a `PullAllSummary` (pulled,
 up to date, skipped, failed, canceled, and the first ten problems with their reasons), which the window shows in a
-message box (`AgentControl-LauncherUI-PullAllGroup`). **Switching branches.** *Switch branch...*
+message box (`AgentControl-LauncherUI-PullAllGroup`).
+
+**Refreshing all repos of a group.** *Refresh* (`GroupRefreshMenuItem`, right after *Pull all* in the group header's
+menu, bound to `RefreshAllCommand`, available under the same rule as Pull all: the group and its subgroups have a repo;
+the text says how many groups when several are selected) makes the header raise `RefreshAllRequested`;
+`MainWindowViewModel` runs `RefreshAllAsync(GetActionGroups(name))` over the same repos Pull all would cover
+(`GetGroupCards`), sharing its progress and cancel handling (`RunOnCardsAsync`): the strip shows "Refreshing n
+repositories... (k of n)" with a Cancel button. Before the cards start, the shared `PackageVersionCache` is invalidated
+once and one `RefreshAllRound` is created with a registered `SourceFailureMemo`; each card runs
+`RefreshAsPartOfGroupAsync(round)` - the same refresh as its own Refresh (busy badge "Refreshing...", the repo state
+through the shared queue at `UserAction` priority, then the upgrade check that may ask for a sign-in) except that the
+check does not relist the sources itself: it takes its turn with the round's other cards, so the first card of each
+package reads the sources and the others are answered from the cache, and a source that failed for a package (a
+sign-in the user canceled included) is replayed from the memo instead of being read, or asked for, again; a sign-in
+the user canceled or the server rejected is also kept per source by the round and given to the cards of every other
+package of that source, so a source that needs a sign-in asks at most once for the whole refresh. The run counts in
+`_launchChecksInFlight`, so no periodic round starts meanwhile (one already running is not stopped; it skips the busy
+cards). A card busy with another operation is
+skipped with that reason (no read), a failure is an error badge on that card only (no message box), and Cancel or
+closing the window gives up the repo reads that have not started (those cards are reported canceled and read no
+source) and cancels a package-source read in progress; a git read of a repo's state that has started finishes.
+`RefreshAllCompleted` carries a `RefreshAllSummary` only when a repo was
+skipped, failed or canceled; the window shows it in a message box like Pull all's, and a refresh where every repo was
+refreshed shows nothing beyond the cards (`AgentControl-LauncherUI-RefreshAllGroup`). **Switching branches.** *Switch
+branch...*
 (`SwitchBranchMenuItem`, bound to `SwitchBranchCommand`) opens the modal `SwitchBranchWindow`
 (`AgentControl-LauncherUI-SwitchBranchDialog`): a line saying where the repo is (`Currently on main` or
 `Detached HEAD at 1a2b3c4`), a filter box, an indeterminate bar while git is asked, the list - local branches first,

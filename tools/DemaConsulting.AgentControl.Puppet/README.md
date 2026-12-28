@@ -171,7 +171,9 @@ without it.
   its name is the color, for example `Group color: Teal`) and `GroupHeaderMenuButton` with the menu items
   `GroupAddRepoMenuItem`, `GroupNewSubgroupMenuItem` (a new group inside this one), `GroupPullAllMenuItem` (`Pull all`,
   or `Pull all in 3 selected groups`; pulls the current branch of every repo of the group and its subgroups,
-  fast-forward only, then shows a message with the counts), `MoveGroupUpMenuItem`,
+  fast-forward only, then shows a message with the counts), `GroupRefreshMenuItem` (`Refresh`, or `Refresh 3 selected
+  groups`; refreshes every repo of the group and its subgroups like the card's Refresh, reading each package source
+  once, and shows a message only when a repo was skipped, failed or canceled), `MoveGroupUpMenuItem`,
   `MoveGroupDownMenuItem` (disabled for the first and last group among its siblings and while the filter has text),
   `GroupMoveIntoMenuItem` (a submenu built when the menu opens, so a group can be nested without dragging: first
   `GroupMoveToTopLevelMenuItem` for a nested group, then one `GroupMoveIntoItem` per group it can go into - its
