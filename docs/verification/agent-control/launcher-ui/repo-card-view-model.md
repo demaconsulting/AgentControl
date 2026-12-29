@@ -1254,7 +1254,10 @@ failure when it is skipped, so only the skipped badge shows
 (`RepoCardPullFastForward_BusyCardWithPriorFailure_ShowsOnlySkippedBadge`); the busy badge "Pulling..." shows while the
 job is held (`RepoCardPullFastForward_Held_ShowsBusyBadgeWhileQueuedAndRunning`); a pull canceled while held does not
 start git, changes nothing and shows no error
-(`RepoCardPullFastForward_CanceledBeforeGitStarts_ChangesNothingAndShowsNoError`). This covers
+(`RepoCardPullFastForward_CanceledBeforeGitStarts_ChangesNothingAndShowsNoError`); a pull canceled while the card still
+waits for its held background read, before the pull is queued, is `Canceled` from the operation's outcome with "The
+operation was canceled.", pulls nothing and shows no error, skipped or busy badge
+(`RepoCardPullFastForward_CanceledWhileStateReadWaits_ReportsCanceledAndPullsNothing`). This covers
 `AgentControl-RepoCardViewModel-PullFastForwardOnly`.
 
 **RepoCardViewModel_RefreshAsPartOfGroup**: With three cards on a one-slot queue whose first card's background read
@@ -1305,5 +1308,8 @@ badge's text and no `ErrorOccurred` (`..._GitRefuses_ShowsErrorBadgeWithoutMessa
 is skipped with "Busy with another operation." and the stub logged one switch and no branch listing
 (`..._BusyCard_IsSkippedWithoutGit`); a switch given up while its job is held at the gate is `Canceled` with "Switch
 canceled.", no error badge, and the stub logged neither a branch listing nor a switch
-(`..._CanceledBeforeGitStarts_ReportsCanceledWithoutError`); each name is prefixed
+(`..._CanceledBeforeGitStarts_ReportsCanceledWithoutError`); a switch canceled while the card still waits for its held
+background read, before the job is queued, is `Canceled` from the operation's outcome with "The operation was
+canceled.", no error or skipped badge, and the stub logged neither a branch listing nor a switch
+(`..._CanceledWhileStateReadWaits_ReportsCanceledWithoutError`); each name is prefixed
 `RepoCardViewModel_SwitchBranchAsPartOfGroup`. This covers `AgentControl-RepoCardViewModel-SwitchBranchAsPartOfGroup`.

@@ -959,6 +959,47 @@ public sealed class RepoCardSwitchBranchTests : IDisposable
         Assert.DoesNotContain(ReadLog(argumentLog), call => call.StartsWith("switch", StringComparison.Ordinal));
     }
 
+    /// <summary>
+    ///     Test that a group's switch canceled while the card still waits for its pending repo-state read
+    ///     (before the switch job is queued) is reported as canceled from the operation's outcome, without
+    ///     an error, and git is neither asked for the branches nor to switch.
+    /// </summary>
+    [Fact]
+    public async Task RepoCardViewModel_SwitchBranchAsPartOfGroup_CanceledWhileStateReadWaits_ReportsCanceledWithoutError()
+    {
+        // Arrange: a read card whose next background read is held at the gate, so the group's switch
+        // waits for it before it can decide anything
+        var argumentLog = TempFile("group_switch_state_wait_args.log");
+        var stub = GitStub.Create(argumentLogPath: argumentLog, extraCommands: [new GitStub.Command("switch")]);
+        _tempPaths.Add(stub.Path);
+        var gate = new GatedBackgroundWorkRunner();
+        gate.Release();
+        var card = CreateCard(CreateTempDirectory(), new AppSettings { GitExecutablePath = stub.Path }, backgroundWork: gate);
+        await card.RefreshAsync(TestContext.Current.CancellationToken);
+        gate.Close();
+        var pendingRead = card.RefreshCheapInBackgroundAsync(TestContext.Current.CancellationToken);
+        await gate.FirstCall;
+        using var round = new RefreshAllRound(new SourceFailureMemo());
+        using var giveUp = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var switching = card.SwitchBranchAsPartOfGroupAsync("other", round, giveUp.Token);
+        Assert.True(card.IsBusy);
+
+        // Act: the group's switch is canceled while the card waits for its read
+        await giveUp.CancelAsync();
+        var result = await switching;
+        gate.Release();
+        await pendingRead;
+
+        // Assert: canceled without an error, not busy, and no git job of the switch ran
+        Assert.Equal(new SwitchBranchAllCardResult(SwitchBranchAllCardKind.Canceled, "Canceled."), result);
+        Assert.Equal("The operation was canceled.", card.StatusMessage);
+        Assert.False(card.ShowErrorBadge);
+        Assert.False(card.ShowSkippedBadge);
+        Assert.False(card.IsBusy);
+        Assert.DoesNotContain(ReadLog(argumentLog), call => call.StartsWith("for-each-ref", StringComparison.Ordinal));
+        Assert.DoesNotContain(ReadLog(argumentLog), call => call.StartsWith("switch", StringComparison.Ordinal));
+    }
+
     /// <inheritdoc />
     public void Dispose()
     {

@@ -1905,6 +1905,7 @@ sections:
           - RepoCardPullFastForward_BusyCardWithPriorFailure_ShowsOnlySkippedBadge
           - RepoCardPullFastForward_Held_ShowsBusyBadgeWhileQueuedAndRunning
           - RepoCardPullFastForward_CanceledBeforeGitStarts_ChangesNothingAndShowsNoError
+          - RepoCardPullFastForward_CanceledWhileStateReadWaits_ReportsCanceledAndPullsNothing
 
       - id: AgentControl-RepoCardViewModel-RefreshAsPartOfGroup
         title: >-
@@ -1970,3 +1971,4 @@ sections:
           - RepoCardViewModel_SwitchBranchAsPartOfGroup_GitRefuses_ShowsErrorBadgeWithoutMessageBox
           - RepoCardViewModel_SwitchBranchAsPartOfGroup_BusyCard_IsSkippedWithoutGit
           - RepoCardViewModel_SwitchBranchAsPartOfGroup_CanceledBeforeGitStarts_ReportsCanceledWithoutError
+          - RepoCardViewModel_SwitchBranchAsPartOfGroup_CanceledWhileStateReadWaits_ReportsCanceledWithoutError
