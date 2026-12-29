@@ -26,6 +26,7 @@ sections:
           - AgentControl-OTS-NuGetCaching-ServerListing
         tests:
           - NuGetSourceProvider_ListVersions_FolderFeedWithVersions_ReturnsAllVersionsStampedWithAlias
+          - NuGetSourceProvider_ListVersions_ManyProvidersOfOneSourceAtOnce_AllListTheVersions
 
       - id: AgentControl-NuGetSourceProvider-ListVersionsUnknownPackageIsEmpty
         title: >-

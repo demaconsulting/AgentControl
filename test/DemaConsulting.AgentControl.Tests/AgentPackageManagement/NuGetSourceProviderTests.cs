@@ -74,6 +74,31 @@ public sealed class NuGetSourceProviderTests : IDisposable
     }
 
     /// <summary>
+    ///     Test that many providers of the same source (each repo card builds its own) can list at the
+    ///     same time: preparing their shared cache root at once must not make any of them fail, or a
+    ///     card would wrongly see the source as unreadable.
+    /// </summary>
+    [Fact]
+    public async Task NuGetSourceProvider_ListVersions_ManyProvidersOfOneSourceAtOnce_AllListTheVersions()
+    {
+        // Arrange: one feed, one cache base and several providers of the same source, none prepared yet
+        var feed = CreateTempDirectory();
+        var rootBase = CreateTempDirectory();
+        var id = UniqueId();
+        NuGetFeedBuilder.CreateAgentPackage(feed, id, "1.0.0");
+        var definition = CreateDefinition("Feed", feed);
+        var providers = Enumerable.Range(0, 16).Select(_ => new NuGetSourceProvider(definition, rootBase)).ToList();
+
+        // Act: every provider lists at once
+        var listings = await Task.WhenAll(providers.Select(provider =>
+            Task.Run(() => provider.ListVersionsAsync(id, CancellationToken.None), TestContext.Current.CancellationToken)));
+
+        // Assert: each one listed the version, from the one shared root
+        Assert.All(listings, versions => Assert.Equal("1.0.0", Assert.Single(versions).Version.ToString()));
+        Assert.Single(providers.Select(provider => provider.RootFolder).Distinct());
+    }
+
+    /// <summary>
     ///     Test that listing versions of a package the feed does not carry returns an empty list
     ///     rather than failing.
     /// </summary>

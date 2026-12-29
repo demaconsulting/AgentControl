@@ -104,7 +104,11 @@ differ only by case in a URL path or on a case-sensitive file system get separat
 location therefore starts a fresh cache and two sources never share one
 (`AgentControl-NuGetSourceProvider-ExplicitCacheRoot`).
 
-**\_prepared** / **\_prepareLock**: one-time, locked preparation of `_root`.
+**\_prepared** / **RootPreparationLocks**: one-time preparation of `_root`, locked per root folder across every
+provider in the process. Each repo card builds providers of its own, so several providers of the same source prepare
+the same root at once; a lock of each provider's own would let two of them check and replace the generated
+`nuget.config` together, and the replace then fails with "access denied" while the other holds the file open - the
+source would be reported as unreadable and a card would move to another source that offers the same version.
 
 The provider is otherwise stateless and thread-safe.
 
@@ -203,7 +207,10 @@ contains a `globalPackagesFolder` entry pointing at `{_root}/packages` — no so
 when the source requires signed packages**, a `trustedSigners` section that begins with `<clear />` and, when a
 publisher is pinned, continues with one `author` entry carrying the pinned certificate fingerprint with
 `hashAlgorithm="SHA256"` and `allowUntrustedRoot="false"`. The file is replaced atomically and only when its
-content differs, so a changed pin is written into the same root and applies to packages already cached. Why
+content differs, so a changed pin is written into the same root and applies to packages already cached. Another
+process, or the NuGet library reading the file for a call already running, may hold it open for a moment, so a
+failed check or replace is retried a few times after a short pause (`ConfigWriteAttempts`), each attempt checking the
+content again, before the preparation fails. Why
 `<clear />`: the NuGet client merges the trusted signers of every configuration it discovers (the user's, the
 machine's and any in a parent folder of the root); without the clear, a signer configured elsewhere would widen
 what the source accepts (with a pin) or a list naming only other signers would narrow it (without one). With the

@@ -78,7 +78,8 @@ fail-closed and generated-configuration tests need no network.
 
 - All unit tests pass with zero failures.
 - Versions of a package (including prereleases and four-part versions) are listed with the source
-  alias; an absent package yields an empty list; a missing feed folder is reported as such.
+  alias; an absent package yields an empty list; a missing feed folder is reported as such; many
+  providers of the same source listing at once (sharing one cache root) all list the versions.
 - A token that is already canceled makes listing and acquiring throw `OperationCanceledException` before any
   preflight work: no missing-folder report, no signature-support probe and no cache root or configuration
   created.
@@ -126,8 +127,10 @@ several versions (a release, a prerelease, a four-part version) of one package a
 package lists exactly the requested package's versions stamped with the alias; an absent package
 returns an empty list; a missing feed folder throws `DirectoryNotFoundException`; the configured package IDs
 are returned trimmed, de-duplicated and sorted, and a definition whose package-ID list is null offers no
-packages rather than crashing. This scenario is tested by
-`NuGetSourceProvider_ListVersions_FolderFeedWithVersions_ReturnsAllVersionsStampedWithAlias`
+packages rather than crashing; sixteen providers of the same source (as separate repo cards build) listing at once,
+each preparing the one shared cache root, all list the version. This scenario is tested by
+`NuGetSourceProvider_ListVersions_FolderFeedWithVersions_ReturnsAllVersionsStampedWithAlias` and
+`NuGetSourceProvider_ListVersions_ManyProvidersOfOneSourceAtOnce_AllListTheVersions`
 (`AgentControl-NuGetSourceProvider-ListVersions`),
 `NuGetSourceProvider_ListVersions_PackageNotInFeed_ReturnsEmptyList`
 (`AgentControl-NuGetSourceProvider-ListVersionsUnknownPackageIsEmpty`),

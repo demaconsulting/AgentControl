@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using System.Xml.Linq;
@@ -141,6 +142,19 @@ internal sealed class NuGetSourceProvider : IPackageSourceProvider
     private const int KeyHashLength = 12;
 
     /// <summary>
+    ///     The number of attempts made to write the generated configuration when another process (or
+    ///     the NuGet library reading it) briefly holds the file open.
+    /// </summary>
+    private const int ConfigWriteAttempts = 5;
+
+    /// <summary>
+    ///     The locks that serialize the preparation of each private root across every provider in the
+    ///     process, keyed by root folder: each repo card builds providers of its own, so several
+    ///     providers of the same source prepare the same root at the same time.
+    /// </summary>
+    private static readonly ConcurrentDictionary<string, Lock> RootPreparationLocks = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
     ///     The package IDs the user configured for this source, trimmed and de-duplicated.
     /// </summary>
     private readonly IReadOnlyList<string> _packageIds;
@@ -194,11 +208,6 @@ internal sealed class NuGetSourceProvider : IPackageSourceProvider
     ///     when it cannot.
     /// </summary>
     private readonly bool _signaturesSupported;
-
-    /// <summary>
-    ///     Serializes the one-time preparation of <see cref="_root"/>.
-    /// </summary>
-    private readonly Lock _prepareLock = new();
 
     /// <summary>
     ///     Whether <see cref="_root"/> and its generated configuration have been prepared.
@@ -1102,11 +1111,17 @@ internal sealed class NuGetSourceProvider : IPackageSourceProvider
     ///     Creates this source's private root folder and its generated <c>nuget.config</c> (which
     ///     only redirects the global packages folder into the root) the first time it is needed.
     /// </summary>
+    /// <remarks>
+    ///     The preparation is serialized with every other provider of the same root in the process
+    ///     (see <see cref="RootPreparationLocks"/>): two providers that checked and replaced the file
+    ///     at the same time could find it held open by the other and fail with "access denied", and
+    ///     the source would then be reported as unreadable.
+    /// </remarks>
     /// <exception cref="InvalidOperationException">Thrown when the root cannot be created or the
     ///     configuration cannot be written.</exception>
     private void PrepareRoot()
     {
-        lock (_prepareLock)
+        lock (RootPreparationLocks.GetOrAdd(_root, _ => new Lock()))
         {
             if (_prepared)
             {
@@ -1174,13 +1189,49 @@ internal sealed class NuGetSourceProvider : IPackageSourceProvider
         var document = new XDocument(new XDeclaration("1.0", "utf-8", null), configuration);
         var content = document.Declaration + Environment.NewLine + document.Root;
 
-        if (File.Exists(configPath) && File.ReadAllText(configPath) == content)
+        // Another process, or the NuGet library reading the file for a call already running, may hold
+        // it open for a moment; a few short retries ride that out (each re-checks the content, which
+        // the other writer may already have written)
+        for (var attempt = 1; attempt <= ConfigWriteAttempts; attempt++)
         {
-            return;
-        }
+            var temporaryPath = configPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                if (File.Exists(configPath) && File.ReadAllText(configPath) == content)
+                {
+                    return;
+                }
 
-        var temporaryPath = configPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        File.WriteAllText(temporaryPath, content);
-        File.Move(temporaryPath, configPath, overwrite: true);
+                File.WriteAllText(temporaryPath, content);
+                File.Move(temporaryPath, configPath, overwrite: true);
+                return;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                TryDeleteFile(temporaryPath);
+                if (attempt >= ConfigWriteAttempts)
+                {
+                    throw;
+                }
+
+                Thread.Sleep(TimeSpan.FromMilliseconds(50 * attempt));
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Deletes a file left behind by a failed write, ignoring a failure (best effort).
+    /// </summary>
+    /// <param name="path">The file to delete.</param>
+    private static void TryDeleteFile(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Best effort: a leftover temporary file is harmless
+        }
     }
 }
