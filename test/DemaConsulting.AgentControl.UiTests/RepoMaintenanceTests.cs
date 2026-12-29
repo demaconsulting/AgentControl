@@ -295,6 +295,11 @@ public sealed class RepoMaintenanceTests
         fixture.Git(fixture.Root, "clone", "-q", fixture.BarePath, fourth);
         File.WriteAllText(Path.Combine(fourth, "scratch.txt"), "scratch\n");
         var mainWindow = context.Launch();
+
+        // The list shows only the cards that fit (a card off screen has no badges to find), so make room
+        // for the group header and all four cards before they are read
+        mainWindow.SetForeground();
+        EnlargeWindow(mainWindow);
         Assert.True(CardRefreshWait.WaitUntilCardsAreRead(mainWindow, TimeSpan.FromSeconds(30)));
 
         // Act: ... on the Work header > Switch branch..., then type the branch and choose Switch
@@ -346,5 +351,22 @@ public sealed class RepoMaintenanceTests
             TimeSpan.FromSeconds(15),
             TimeSpan.FromMilliseconds(200)).Result);
         Assert.Empty(mainWindow.FindAllDescendants(cf => cf.ByAutomationId("ErrorBadge")));
+    }
+
+    /// <summary>
+    ///     Makes the main window tall enough for all the headers and cards of a test to be on screen (the
+    ///     list realizes only the rows that fit, so a card below the fold is not in the automation tree).
+    /// </summary>
+    /// <param name="mainWindow">The main window.</param>
+    private static void EnlargeWindow(Window mainWindow)
+    {
+        var transform = mainWindow.Patterns.Transform.PatternOrDefault;
+        Assert.NotNull(transform);
+        transform.Move(0, 0);
+        transform.Resize(900, 800);
+        Assert.True(Retry.WhileFalse(
+            () => mainWindow.BoundingRectangle.Height >= 700,
+            TimeSpan.FromSeconds(10),
+            TimeSpan.FromMilliseconds(200)).Result, $"The window is {mainWindow.BoundingRectangle}.");
     }
 }
