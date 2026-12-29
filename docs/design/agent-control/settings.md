@@ -224,22 +224,31 @@ in a repository or its `.agentcontrol.json`; the JSON shape is:
 ```
 
 `AppSettings.AgentToolArguments` maps a tool's member name (ignoring letter case) to the arguments appended to its
-command, so every tool keeps its own; `GetAgentToolArguments` reads one cleaned up. `AppSettings.LaunchProfiles` is
-a list of `LaunchProfile` (the supporting type in `LaunchProfile.cs`: `Id`, `Name`, `AgentTool` written as a
-number like `AppSettings.AgentTool`, `CustomCommand` and `Arguments`, the last two only when set). The defaults refer
-to a profile by its stable `Id`, so a rename changes no default: `DefaultLaunchProfileId` (written only when set; unset
-is the implicit default - the Settings tool with its arguments), `GroupLaunchProfiles` (keyed by group name ignoring
-letter case, like `GroupColors`; always written) and `RecentRepo.LaunchProfileId` (written only when set; unset is
-inherit). A value of `default` (`LaunchProfileRules.DefaultProfileId`) chooses the implicit default explicitly.
-Reading is tolerant: `LaunchProfile.ListJsonConverter` reads the object entries of an array (anything else is skipped
-or read as empty), each member through a converter that reads a value of the wrong type as `null`, and the tool from a
-number or a member's name. `NormalizeNulls` then repairs the profiles with `LaunchProfileRules.RepairProfiles` (drops a
-profile without a known tool or a name, numbers repeated names, gives a missing, reserved or repeated id a new one), and
-`RepairGroupSettings` - on load and after every change - repairs the arguments map and the references: a group's entry
-is kept only for a group that exists and spelled like it, and every reference that names no profile is forgotten, so a
-removed profile makes the repos and groups that chose it inherit again. `LaunchProfileResolver` decides what a repo
-launches with from these values; the `AgentToolCatalog` holds each tool's command, names and arguments help
+command, so every tool keeps its own; `GetAgentToolArguments` reads one cleaned up. `AppSettings.LaunchProfiles` is a
+list of `LaunchProfile` (the supporting type in `LaunchProfile.cs`: `Id`, `Name`, `AgentTool` written as a number like
+`AppSettings.AgentTool`, `CustomCommand` and `Arguments`, the last two only when set). The defaults refer to a profile
+by its stable `Id`, so a rename changes no default: `DefaultLaunchProfileId` (written only when set; unset is the
+implicit default - the Settings tool with its arguments), `GroupLaunchProfiles` (keyed by group name ignoring letter
+case, like `GroupColors`; always written) and `RecentRepo.LaunchProfileId` (written only when set; unset is inherit). A
+value of `default` (`LaunchProfileRules.DefaultProfileId`) chooses the implicit default explicitly. Reading is tolerant:
+`LaunchProfile.ListJsonConverter` reads the object entries of an array (anything else is skipped or read as empty), each
+member through a converter that reads a value of the wrong type as `null`, and the tool from a number or a member's
+name. `NormalizeNulls` then repairs the profiles with `LaunchProfileRules.RepairProfiles` (drops a profile without a
+known tool, a name or, for a custom command, a command, numbers repeated names, gives a missing, reserved or repeated id
+a new one), and `RepairGroupSettings` - on load and after every change - repairs the arguments map and the references: a
+group's entry is kept only for a group that exists and spelled like it, and every reference that names no profile is
+forgotten, so a removed profile makes the repos and groups that chose it inherit again. `LaunchProfileResolver` decides
+what a repo launches with from these values; the `AgentToolCatalog` holds each tool's command, names and arguments help
 (`AgentControl-Settings-AgentToolArguments`, `-LaunchProfiles`, `-LaunchProfileResolution`, `-AgentToolFacts`).
+
+**Compatibility with other versions.** A file written before arguments and profiles existed loads with no arguments,
+no profiles and every level inheriting, so it launches exactly as before. An older version that reads a newer file
+ignores `AgentToolArguments`, `LaunchProfiles`, `DefaultLaunchProfileId`, `GroupLaunchProfiles` and the repos'
+`LaunchProfileId` (its model has no such members), launches every repo with the Settings tool and no arguments, and
+**drops them when it saves** the file; going back to the newer version then finds none. A newer file that names an
+agent tool this version does not know (a profile's `AgentTool`, or a key of `AgentToolArguments`) has that profile or
+entry dropped on load and not written back, and the defaults that chose the profile inherit again. Neither ever fails
+the load.
 
 `AgentToolKind` enumerates the well-known agent
 tools (`CopilotCli`, `Cursor`, `ClaudeCode`) plus `Custom`, per architecture.md's

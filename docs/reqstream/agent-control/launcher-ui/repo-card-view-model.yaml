@@ -2010,12 +2010,15 @@ sections:
       - id: AgentControl-RepoCardViewModel-LaunchArguments
         title: >-
           The RepoCardViewModel class shall launch with the arguments stored for the agent tool it
-          launches appended to the tool's command, including a custom command.
+          launches appended to the tool's command, including a custom command, and log the composed
+          command line as typed, an environment variable it references unexpanded.
         justification: |
-          Arguments chosen in Settings must reach the tool on every launch.
+          Arguments chosen in Settings must reach the tool on every launch; the logged command line
+          diagnoses launches without holding a secret the user references through an environment variable.
         tests:
           - RepoCardViewModel_LaunchCommand_ToolArguments_AppendsArgumentsOfChosenTool
           - RepoCardViewModel_LaunchCommand_CustomCommandWithArguments_AppendsArguments
+          - RepoCardViewModel_LaunchCommand_EnvironmentVariableInArguments_LoggedUnexpanded
 
       - id: AgentControl-RepoCardViewModel-LaunchProfile
         title: >-

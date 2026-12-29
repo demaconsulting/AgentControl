@@ -53,6 +53,7 @@ public class LaunchProfilesViewModelTests
         review.AgentTool = AgentToolKind.Custom;
         review.CustomCommand = " my-agent ";
         review.Arguments = "--a\n--b";
+        var shownArguments = review.Arguments;
         editor.AcceptCommand.Execute(null);
 
         // Assert
@@ -63,19 +64,22 @@ public class LaunchProfilesViewModelTests
             () => Assert.Equal("Code review", accepted[0].Name),
             () => Assert.Equal(AgentToolKind.Custom, accepted[0].AgentTool),
             () => Assert.Equal("my-agent", accepted[0].CustomCommand),
+            () => Assert.Equal("--a --b", shownArguments),
             () => Assert.Equal("--a --b", accepted[0].Arguments),
             () => Assert.Null(accepted[1].CustomCommand));
     }
 
     /// <summary>
-    ///     Test that Add creates a free-named profile at the end with a new id and selects it, and that the
-    ///     profiles can be moved up and down within the list.
+    ///     Test that Add creates a free-named profile at the end with a new id and selects it (a second one
+    ///     is numbered), and that the profiles can be moved up and down within the list, Move up unavailable
+    ///     on the first and Move down on the last.
     /// </summary>
     [Fact]
     public void LaunchProfilesViewModel_AddAndReorder_ChangesOrder()
     {
         // Arrange
-        var editor = new LaunchProfilesViewModel(Profiles(), createId: () => "new");
+        var created = 0;
+        var editor = new LaunchProfilesViewModel(Profiles(), createId: () => $"new{++created}");
 
         // Act: add a profile and move it to the top
         editor.AddCommand.Execute(null);
@@ -86,12 +90,25 @@ public class LaunchProfilesViewModelTests
         // Assert
         Assert.NotNull(added);
         Assert.Multiple(
-            () => Assert.Equal("new", added.Id),
+            () => Assert.Equal("new1", added.Id),
             () => Assert.Equal("New profile", added.Name),
             () => Assert.Equal(AgentToolKind.CopilotCli, added.AgentTool),
             () => Assert.Equal(["New profile", "Review", "Quick fix"], editor.Profiles.Select(item => item.DisplayName)),
             () => Assert.False(editor.MoveUpCommand.CanExecute(null)),
             () => Assert.True(editor.MoveDownCommand.CanExecute(null)));
+
+        // Act: add another, which lands last
+        editor.AddCommand.Execute(null);
+        var second = editor.SelectedProfile;
+
+        // Assert
+        Assert.NotNull(second);
+        Assert.Multiple(
+            () => Assert.Equal("new2", second.Id),
+            () => Assert.Equal("New profile (2)", second.Name),
+            () => Assert.Same(editor.Profiles[^1], second),
+            () => Assert.False(editor.MoveDownCommand.CanExecute(null)),
+            () => Assert.True(editor.MoveUpCommand.CanExecute(null)));
     }
 
     /// <summary>

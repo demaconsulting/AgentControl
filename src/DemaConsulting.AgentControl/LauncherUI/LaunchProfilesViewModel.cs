@@ -61,8 +61,8 @@ internal sealed class LaunchProfileItemViewModel : ViewModelBase
     /// <param name="agentTool">The profile's tool.</param>
     /// <param name="customCommand">The profile's custom command.</param>
     /// <param name="arguments">The profile's arguments.</param>
-    /// <param name="referenceCount">How many repos, groups and the Settings default chose the profile
-    ///     when the Settings window opened.</param>
+    /// <param name="referenceCount">How many repos and groups chose the profile when the Settings window
+    ///     opened, plus one when it is the Settings default chosen when the editor opened.</param>
     public LaunchProfileItemViewModel(
         string id, string? name, AgentToolKind agentTool, string? customCommand, string? arguments, int referenceCount)
     {
@@ -161,7 +161,8 @@ internal sealed class LaunchProfileItemViewModel : ViewModelBase
         get => _arguments;
         set
         {
-            if (SetField(ref _arguments, value))
+            // One line: a pasted line break shows at once as a space
+            if (SetField(ref _arguments, LaunchProfileRules.ToOneLine(value)))
             {
                 Edited?.Invoke(this, EventArgs.Empty);
             }

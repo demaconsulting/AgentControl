@@ -3344,12 +3344,13 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     /// </summary>
     /// <param name="updated">The new settings from the Settings window; left untouched.</param>
     /// <param name="organizing">A snapshot holding the repos and organizing choices to keep; nobody
-    ///     changes it any more.</param>
+    ///     changes it any more, and it is left untouched (the repos are copied before the candidate's
+    ///     launch profile references are repaired).</param>
     /// <returns>The settings to write.</returns>
-    private static AppSettings WithOrganizingFrom(AppSettings updated, AppSettings organizing)
+    internal static AppSettings WithOrganizingFrom(AppSettings updated, AppSettings organizing)
     {
         var candidate = updated.CreateSnapshot();
-        candidate.RecentRepos = organizing.RecentRepos;
+        candidate.RecentRepos = [.. (organizing.RecentRepos ?? []).Select(repo => repo.Clone())];
         candidate.HasUserRepoOrder = organizing.HasUserRepoOrder;
         candidate.CollapsedGroups = organizing.CollapsedGroups;
         candidate.GroupColors = organizing.GroupColors;
@@ -5404,6 +5405,19 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>
+    ///     Tells every card that the launch profile it launches with may have changed: a group moved into
+    ///     or out of another group, so what its repos inherit through the groups changed (see
+    ///     <see cref="RepoCardViewModel.RaiseLaunchProfileChanged"/>).
+    /// </summary>
+    private void RaiseCardsLaunchProfileChanged()
+    {
+        foreach (var card in RepoCards)
+        {
+            card.RaiseLaunchProfileChanged();
+        }
+    }
+
+    /// <summary>
     ///     Gives one of the user's groups a color from the card color palette, or takes its color
     ///     away, and saves the choice.
     /// </summary>
@@ -5932,6 +5946,9 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
             settings.GroupParents = parents;
             settings.GroupOrder = [.. order];
         });
+
+        // The groups now inherit the new group's default launch profile (none yet, so the next one up)
+        RaiseCardsLaunchProfileChanged();
         UpdateDisplayedRepoCards();
         return true;
     }
@@ -6270,6 +6287,12 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
                 settings.GroupOrder = [.. order];
             }
         });
+        if (parentsChanged)
+        {
+            // A group under another group inherits that group's default launch profile
+            RaiseCardsLaunchProfileChanged();
+        }
+
         UpdateDisplayedRepoCards();
         return true;
     }

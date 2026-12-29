@@ -656,11 +656,18 @@ Copilot CLI), launched inside a detected shell.
 
 - *Type*: External process.
 - *Role*: Consumer (`AgentToolLauncher` starts it).
-- *Contract*: Launched in the repo's working directory inside a shell appropriate to the
-  current platform (see `docs/design/agent-control/agent-tool-launcher.md`), after the
-  repo's agent files were verified against the pinned package; the only thing that stops a launch is the user's own
-  Cancel when agent files that were needed could not be installed.
-- *Constraints*: Configurable per Settings (well-known tool picker or custom command).
+- *Contract*: Launched in the repo's working directory inside a shell appropriate to the current platform (see
+  `docs/design/agent-control/agent-tool-launcher.md`), after the repo's agent files were verified against the pinned
+  package; the only thing that stops a launch is the user's own Cancel when agent files that were needed could not be
+  installed. The command line is the tool's command (or the custom command), one space and the user's arguments - those
+  of the repo's resolved launch profile, of a profile chosen once from the Launch drop-down, or, for the implicit
+  default, those typed for the Settings tool - as one line of unquoted, unescaped script text that the shell interprets
+  by its own rules; nothing in it, environment variable references included, is expanded by AgentControl. `cmd.exe`
+  receives it inside a raw `/S /K` or `/S /C` command line, so the user's own quotes reach it unchanged
+  (`AgentControl-System-AgentToolArguments`, `AgentControl-System-LaunchProfiles`,
+  `AgentControl-System-DefaultLaunchProfile`, `AgentControl-System-LaunchOnceWithProfile`).
+- *Constraints*: Configurable per Settings (well-known tool picker or custom command, arguments per tool) and per launch
+  profile; arguments with a line break are refused.
 
 **Diagnostic Log File**: A rolling log file under `<config-dir>\logs\`.
 
@@ -717,7 +724,11 @@ override for hermetic testing).
   `AgentControl-System-RepoGroups`, `AgentControl-System-CardColor`, `AgentControl-System-RepoOrderRemembered`,
   `AgentControl-System-GroupColor`, `AgentControl-System-GroupReorder`, `AgentControl-System-NestedGroups`), and the
   release-check choices: whether to check for updates (on when absent), the time of the last check, the skipped version
-  and the end of a reminder pause (`AgentControl-System-UpdateCheckSetting`);
+  and the end of a reminder pause (`AgentControl-System-UpdateCheckSetting`); the arguments typed for each agent tool,
+  the user's launch profiles in order (id, name, tool, custom command, arguments), and the default launch profile chosen
+  in Settings, for each group and for each repo, each a reference to a profile's stable id (or to the implicit default)
+  (`AgentControl-System-AgentToolArguments`, `AgentControl-System-LaunchProfiles`,
+  `AgentControl-System-DefaultLaunchProfile`, `AgentControl-System-LaunchProfilesSettingsOnly`);
   a legacy single package-folder path is carried forward
   as the source named `Default`. Contains no password, token or other secret. Returns default
   settings when no file exists yet (first-ever run); a value that is unusable is repaired as the file is read and
@@ -728,7 +739,10 @@ override for hermetic testing).
   is not a release version as none, an unusable group name as no group, and an unusable, unknown or stale group color
   or group position (a
   group no repo is in and that is not part of the group tree) is dropped, and a damaged group tree (a parent that does
-  not exist, a loop, a built-in section's name) is repaired - the group goes to the top level. The choices in it exist
+  not exist, a loop, a built-in section's name) is repaired - the group goes to the top level; arguments keys that name
+  no tool are dropped and arguments are kept on one line, a launch profile with no known tool, no name or (for a custom
+  command) no command is dropped, and a default that names a missing profile or a group that does not exist is
+  forgotten, so that level inherits again. The arguments are plain text, as typed. The choices in it exist
   only here, never in a repo, and a change
   is written before it is applied (see *Architecture*).
 - *Constraints*: Location can be overridden by a startup argument to isolate FlaUI end-to-end
@@ -823,7 +837,17 @@ the answer as untrusted (a draft, a prerelease or a version with a prerelease su
 release's own page of the AgentControl repository on `github.com` is ever handed to the browser, and the tag shown in a
 failure reason is stripped of control characters and cut short), downloads and installs nothing, and can be turned off
 from the notice or in Settings (`AgentControl-System-UpdateCheckSetting`); tests never contact GitHub
-(`AgentControl-System-TestIsolation`).
+(`AgentControl-System-TestIsolation`). **Agent tool arguments and launch profiles**
+(`AgentControl-System-AgentToolArguments`, `AgentControl-System-LaunchProfiles`,
+`AgentControl-System-LaunchProfilesSettingsOnly`) are user-authored shell script text, like the custom command: they are
+appended to the tool's command unquoted and unescaped and run by the shell with the user's own rights. They come only
+from the user's own settings file - never from a repository, a pin file or an agent package - so opening or syncing a
+repo can never make AgentControl run text someone else wrote; a line break is refused, so the text cannot start a second
+command line. The residual risk is the one accepted for the custom command: what the user types runs as typed. The
+arguments are plain text in `settings.json` and are logged as typed (through the redacting logger, which removes
+`key=value` secrets); AgentControl never expands an environment variable itself, so a secret the user references as
+`$env:NAME`, `%NAME%` or `$NAME` - the practice the user guide recommends - is logged and stored as the reference, and
+only the shell puts in its value.
 
 ## Data Flow
 
@@ -859,24 +883,30 @@ from the notice or in Settings (`AgentControl-System-UpdateCheckSetting`); tests
    (`PackageContentExtractor.HasInstalledFiles`, then `PackageContentIdentity.ComputeInstalledFilesIdentity` compared
    with the pin's identity - no package access when the files match; a silent install, a keep-or-update question or a
    launch-anyway-or-cancel question otherwise, re-extracting via `PackageContentExtractor` only when files must be
-   installed or updated) followed by `AgentToolLauncher.BuildProcessStartInfo` (with the keep-shell-open setting) and an
-   injected process starter (`AgentControl-System-Launch`, `AgentControl-System-VerifyAgentFiles`); Select Package to
-   the chosen source's provider (`IPackageSourceProvider.ListVersionsAsync`/`AcquireAsync`) - for a NuGet server the
-   provider signs in as needed, asking through `AvaloniaCredentialPrompt` and the `CredentialPromptViewModel` dialog
-   when the user started the action and keeping what was typed in `SessionCredentialStore` once the operation succeeded
-   (and, when the user ticked "Remember on this computer", in their Git credential helper through
-   `GitCredentialClient`), and - when the source requires signed packages - checking the package's signature before it
-   is handed on - followed by `PackageContentExtractor.Extract` and `RepoPinStore.Save` recording the package name,
-   version and files identity (`AgentControl-System-SelectPackage`, `AgentControl-System-PinFile`); Upgrade to the
-   newest version across all the configured sources that offer the package, followed by the same
-   extract/pin/`ReleaseNotesViewerViewModel` display sequence (`AgentControl-System-Upgrade`); Settings to
-   `SettingsWindowViewModel.Save` (sources are added and edited through `SourceEditorViewModel`, which can test a
-   server's connection before it is saved), applied back through `MainWindowViewModel.ApplySettingsAsync`, which saves
-   them on a worker thread through `SettingsWriter` (`AgentControl-System-Settings`); every change the user makes to the
-   list (favorite, group, colors, order, collapse, removal, a launch time) is applied at once and written in the
-   background by `SettingsWriter` through `SettingsStore.Save`, the newest state a moment after the last change
-   (`AgentControl-System-ListChangesKept`); and, after a Select Package, Upgrade, or Launch-time restore or update
-   genuinely occurs, `RepoCardViewModel` decides whether to offer the package's optional root-level `AGENTS.md` template
+   installed or updated) followed by the launch profile - the one chosen once from the Launch drop-down, or else the one
+   `LaunchProfileResolver` resolves (repo, nearest group, Settings default, implicit default) - whose tool, custom
+   command and arguments `AgentToolLauncher.ComposeCommandLine` makes one command line, then
+   `AgentToolLauncher.BuildProcessStartInfo` (with the keep-shell-open setting) and an injected process starter
+   (`AgentControl-System-Launch`, `AgentControl-System-VerifyAgentFiles`, `AgentControl-System-LaunchProfiles`,
+   `AgentControl-System-LaunchOnceWithProfile`); Select Package to the chosen source's provider
+   (`IPackageSourceProvider.ListVersionsAsync`/`AcquireAsync`) - for a NuGet server the provider signs in as needed,
+   asking through `AvaloniaCredentialPrompt` and the `CredentialPromptViewModel` dialog when the user started the action
+   and keeping what was typed in `SessionCredentialStore` once the operation succeeded (and, when the user ticked
+   "Remember on this computer", in their Git credential helper through `GitCredentialClient`), and - when the source
+   requires signed packages - checking the package's signature before it is handed on - followed by
+   `PackageContentExtractor.Extract` and `RepoPinStore.Save` recording the package name, version and files identity
+   (`AgentControl-System-SelectPackage`, `AgentControl-System-PinFile`); Upgrade to the newest version across all the
+   configured sources that offer the package, followed by the same extract/pin/`ReleaseNotesViewerViewModel` display
+   sequence (`AgentControl-System-Upgrade`); Settings to `SettingsWindowViewModel.Save` (sources are added and edited
+   through `SourceEditorViewModel`, which can test a server's connection before it is saved; the arguments box keeps
+   each tool's arguments on one line, and the launch profiles are edited in `LaunchProfilesViewModel` on the window's
+   working copy and saved, through `LaunchProfileRules`, with the Settings default launch profile), applied back through
+   `MainWindowViewModel.ApplySettingsAsync`, which saves them on a worker thread through `SettingsWriter`
+   (`AgentControl-System-Settings`); every change the user makes to the list (favorite, group, colors, order, collapse,
+   removal, a launch time) is applied at once and written in the background by `SettingsWriter` through
+   `SettingsStore.Save`, the newest state a moment after the last change (`AgentControl-System-ListChangesKept`); and,
+   after a Select Package, Upgrade, or Launch-time restore or update genuinely occurs, `RepoCardViewModel` decides
+   whether to offer the package's optional root-level `AGENTS.md` template
    (`PackageContentExtractor.ReadAgentsMdTemplate`), writes it via `AcceptAgentsMdTemplateAsync`, or persists a decline
    via `RepoPinStore.Save` (`AgentControl-System-AgentsMdTemplate`). A group header's **Pull all**, **Refresh** and
    **Switch branch...** go to `MainWindowViewModel`, which resolves the groups once (`GetActionGroups`) and hands their

@@ -53,7 +53,8 @@ enum's own name so a tool added later is still shown.
 - *Parameters*: `AgentToolKind tool`; `string? customCommand`.
 - *Algorithm*: a built-in tool returns its fixed short name. For `Custom` the first token of the trimmed command is
   taken - up to the closing quote of a quoted path, otherwise up to the first space - and reduced to the file name
-  without folder or extension.
+  without folder or extension. The folder ends at the last `\` or `/` and the extension at the last `.`, on every
+  platform, rather than through the `Path` methods, which split only at the running platform's separators.
 - *Returns*: `string?` — `null` when the command is blank, the name is blank, or it is longer than
   `MaxShortNameLength` (`AgentControl-AgentToolCatalog-ShortName`).
 

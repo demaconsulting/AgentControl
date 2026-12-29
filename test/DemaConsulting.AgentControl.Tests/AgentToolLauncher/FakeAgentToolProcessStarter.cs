@@ -95,6 +95,7 @@ internal sealed class FakeAgentToolProcessStarter : IAgentToolProcessStarter
         var copy = new ProcessStartInfo
         {
             FileName = startInfo.FileName,
+            Arguments = startInfo.Arguments,
             WorkingDirectory = startInfo.WorkingDirectory,
             UseShellExecute = startInfo.UseShellExecute
         };
@@ -108,4 +109,15 @@ internal sealed class FakeAgentToolProcessStarter : IAgentToolProcessStarter
             _started.Add(copy);
         }
     }
+
+    /// <summary>
+    ///     Gets what a started shell receives as its arguments, whichever way they were given: the raw
+    ///     command line (<see cref="ProcessStartInfo.Arguments"/>, which cmd receives) as one entry, or
+    ///     else the separate arguments (<see cref="ProcessStartInfo.ArgumentList"/>, which PowerShell and
+    ///     POSIX shells receive).
+    /// </summary>
+    /// <param name="startInfo">The start information.</param>
+    /// <returns>The arguments.</returns>
+    public static IReadOnlyList<string> ShellArguments(ProcessStartInfo startInfo) =>
+        string.IsNullOrEmpty(startInfo.Arguments) ? [.. startInfo.ArgumentList] : [startInfo.Arguments];
 }

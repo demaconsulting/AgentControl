@@ -36,7 +36,8 @@ blank or missing custom command and an undefined tool value give no command. Cov
 shown as its number. Covers `AgentControl-AgentToolCatalog-DisplayNames`.
 
 **AgentToolCatalog_GetShortName_Tool_ReturnsLabelName**: A theory over the built-in tools and custom commands: a plain
-program, a quoted path with spaces, a path with an extension, a name over 10 characters, a blank and a missing command.
+program, a quoted Windows path with spaces, a Windows path with an extension, a quoted and a plain POSIX path (on every
+platform), a name over 10 characters, a blank and a missing command.
 Covers `AgentControl-AgentToolCatalog-ShortName`.
 
 **AgentToolCatalog_GetArgumentsHelp_CopilotCli_ListsFlagsAndExample**,

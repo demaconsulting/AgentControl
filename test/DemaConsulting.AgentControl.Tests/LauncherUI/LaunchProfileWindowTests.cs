@@ -19,6 +19,8 @@
 // SOFTWARE.
 
 using Avalonia.Automation;
+using Avalonia.Automation.Peers;
+using Avalonia.Automation.Provider;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
@@ -148,9 +150,49 @@ public sealed class LaunchProfileWindowTests : IDisposable
             Assert.Multiple(
                 () => Assert.All(entries, entry => Assert.Equal("LaunchWithProfileItem", AutomationProperties.GetAutomationId(entry))),
                 () => Assert.Equal(["Default (GitHub Copilot CLI)", "Review"], entries.Select(AutomationProperties.GetName)),
-                () => Assert.Equal(["/C", "claude --agent reviewer"], starter.Started[0].ArgumentList),
+                () => Assert.Equal("/S /C \"claude --agent reviewer\"", starter.Started[0].Arguments),
                 () => Assert.Null(card.LaunchProfileId),
                 () => Assert.Equal("Launch Copilot", card.LaunchButtonText));
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    /// <summary>
+    ///     Test that the card's Launch drop-down, opened through UI Automation as a FlaUI test or a screen
+    ///     reader opens it, shows its entries in the pop-up every time it opens: the entries are built when
+    ///     the menu opens, and a menu that started empty would open as an empty strip.
+    /// </summary>
+    [Fact]
+    public void MainWindow_LaunchProfileMenu_OpenedThroughAutomation_ShowsEntries() => HeadlessTestApp.Run(() =>
+    {
+        // Arrange
+        var (window, _) = CreateWindow(new FakeAgentToolProcessStarter(), group: null);
+        try
+        {
+            var button = Assert.Single(window.GetVisualDescendantsOf<Button>("LaunchProfileMenuButton"));
+            var invoke = ControlAutomationPeer.CreatePeerForElement(button).GetProvider<IInvokeProvider>();
+            Assert.NotNull(invoke);
+            var flyout = (MenuFlyout)button.Flyout!;
+            for (var open = 0; open < 2; open++)
+            {
+                // Act: open the drop-down the way UI Automation does
+                invoke.Invoke();
+                Dispatcher.UIThread.RunJobs();
+
+                // Assert: each entry is in the pop-up, laid out
+                var entries = flyout.Items.OfType<MenuItem>().ToList();
+                Assert.Equal(["Default (GitHub Copilot CLI)", "Review"], entries.Select(AutomationProperties.GetName));
+                Assert.All(entries, entry =>
+                {
+                    Assert.NotNull(TopLevel.GetTopLevel(entry));
+                    Assert.True(entry.Bounds.Height > 0);
+                });
+                flyout.Hide();
+                Dispatcher.UIThread.RunJobs();
+            }
         }
         finally
         {
@@ -221,7 +263,7 @@ public sealed class LaunchProfileWindowTests : IDisposable
             await WaitUntilAsync(() => starter.Started.Count == 1 && !card.IsBusy);
 
             // Assert
-            Assert.Equal(["/C", "copilot --model m --agent a"], starter.Started[0].ArgumentList);
+            Assert.Equal("/S /C \"copilot --model m --agent a\"", starter.Started[0].Arguments);
         }
         finally
         {

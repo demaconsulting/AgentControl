@@ -168,16 +168,19 @@ the window calls it when it closes (`AgentControl-SettingsWindowViewModel-Source
 
 **Agent tool arguments**: `AgentToolArguments` shows the arguments of the chosen `AgentTool` from a per-tool working
 map seeded with `AppSettings.GetAgentToolArguments` for every tool, so switching the tool shows that tool's arguments
-and switching back shows the first tool's as typed; `AgentToolArgumentsHelp` is
+and switching back shows the first tool's as typed; every edit passes through `LaunchProfileRules.ToOneLine`, so a
+pasted line break shows as a space at once; `AgentToolArgumentsHelp` is
 `AgentToolCatalog.GetArgumentsHelp(AgentTool)`, both raised when the tool changes. `SaveAsync` writes every tool's
 arguments through `LaunchProfileRules.RepairArgumentsMap`, one line each
 (`AgentControl-SettingsWindowViewModel-AgentToolArguments`, `-AgentToolArgumentsHelp`).
 
 **Launch profiles**: the window keeps a working copy of `AppSettings.LaunchProfiles` and, captured when it opened, how
-many repos, groups and the Settings default chose each profile. `DefaultLaunchProfileChoices`
+many repos and groups chose each profile; the editor adds one for the profile selected as the Settings default when it
+opens, so a default chosen in this session counts and one changed away does not. `DefaultLaunchProfileChoices`
 (`LaunchProfileResolver.GetDefaultChoices` without Inherit, the implicit default named after the chosen tool) and
 `SelectedDefaultLaunchProfile` back the default launch profile picker; the list is rebuilt, keeping the selection by
-reference, when the tool or the profiles change. `ManageLaunchProfilesCommand` raises `LaunchProfilesEditorRequested`
+reference, when the tool, the custom command, the Settings tool's arguments or the profiles change, so the implicit
+default's tooltip always describes what it runs. `ManageLaunchProfilesCommand` raises `LaunchProfilesEditorRequested`
 with `CreateLaunchProfilesEditor()`, a `LaunchProfilesViewModel` over the working copy whose `Accepted` replaces it
 (a default that named a removed profile becomes the implicit default); Cancel changes nothing. `SaveAsync` writes the
 profiles through `LaunchProfileRules.RepairProfiles` and the default (`null` for the implicit default)
@@ -214,7 +217,8 @@ shows the source as missing.
   (`AsyncRelayCommand` the Save command, so it is unavailable while the save runs).
 - **AgentToolCatalog**, **LaunchProfileRules**, **LaunchProfileResolver** (`Settings` subsystem) — the arguments help,
   the clean-up of arguments and profiles, and the default launch profile choices.
-- **LaunchProfilesViewModel** (`LauncherUI` subsystem) — the launch profile editor it creates.- **UpdatePolicy**
+- **LaunchProfilesViewModel** (`LauncherUI` subsystem) — the launch profile editor it creates.
+- **UpdatePolicy**
   (`UpdateCheck` subsystem) — `IsReminderActive` decides whether the stored reminder is seeded and described.
 
 #### Callers

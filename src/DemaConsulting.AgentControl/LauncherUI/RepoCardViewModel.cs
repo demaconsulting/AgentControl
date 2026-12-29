@@ -3718,11 +3718,13 @@ internal sealed class RepoCardViewModel : ViewModelBase
             // The arguments of the profile (or of the Settings tool) follow its command, as typed
             command = AgentLauncher.ComposeCommandLine(command, spec.Arguments);
 
+            // Logged as typed: an environment variable the arguments reference is never expanded by
+            // AgentControl, so the log shows the reference and only the shell puts in its value
             if (_logger.IsEnabled(LogLevel.Information))
             {
                 _logger.LogInformation(
-                    "Launching agent tool for repo '{RepoName}' ('{RepoPath}') with command '{Command}'",
-                    RepoName, RepoPath, command);
+                    "Launching agent tool for repo '{RepoName}' ('{RepoPath}') with launch profile '{LaunchProfile}' and command '{Command}'",
+                    RepoName, RepoPath, profile?.Name ?? LaunchProfileRules.DefaultProfileId, command);
             }
 
             var shellPreference = settings.ShellPreference;

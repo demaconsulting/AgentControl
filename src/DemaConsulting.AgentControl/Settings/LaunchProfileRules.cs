@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 
 namespace DemaConsulting.AgentControl.Settings;
@@ -172,13 +173,16 @@ internal static class LaunchProfileRules
     ///     Repairs the stored launch profiles so every profile can be launched, named and referred to.
     /// </summary>
     /// <remarks>
-    ///     A profile with no known tool or no name is dropped (like an unknown card color it is neither
-    ///     kept nor written back). A name is cleaned up and cut to <see cref="MaxNameLength"/>; a name equal
+    ///     A profile with no known tool or no name, or a <see cref="AgentToolKind.Custom"/> profile with no
+    ///     custom command (it could not launch anything), is dropped (like an unknown card color it is
+    ///     neither kept nor written back), so a stored reference to it names no profile and falls back as
+    ///     unset. A name is cleaned up and cut to <see cref="MaxNameLength"/>; a name equal
     ///     (ignoring letter case) to an earlier profile's or to <see cref="ReservedName"/> gets a
     ///     <c> (2)</c>, <c> (3)</c>... suffix, so no data is lost and names stay unique. An id that is
     ///     blank, longer than <see cref="MaxIdLength"/>, equal to <see cref="DefaultProfileId"/> or used by
-    ///     an earlier profile gets a new one from <paramref name="createId"/>; a stored reference to it
-    ///     then names no profile and falls back as unset. The custom command is trimmed and kept only for
+    ///     an earlier profile gets a new one from <paramref name="createId"/>; a stored reference to a
+    ///     replaced blank or too long id then names no profile and falls back as unset, and one to a
+    ///     repeated id names the earlier profile that kept it. The custom command is trimmed and kept only for
     ///     <see cref="AgentToolKind.Custom"/>; the arguments are cleaned up (see
     ///     <see cref="NormalizeArguments"/>). Idempotent: repairing a repaired list changes nothing and
     ///     creates no id.
@@ -205,6 +209,13 @@ internal static class LaunchProfileRules
                 continue;
             }
 
+            // A custom-command profile without a command cannot launch anything
+            var customCommand = tool == AgentToolKind.Custom ? stored.CustomCommand?.Trim() : null;
+            if (tool == AgentToolKind.Custom && string.IsNullOrEmpty(customCommand))
+            {
+                continue;
+            }
+
             var name = Truncate(NormalizeName(stored.Name), MaxNameLength);
             if (name is null)
             {
@@ -224,13 +235,12 @@ internal static class LaunchProfileRules
 
             ids.Add(id);
 
-            var customCommand = tool == AgentToolKind.Custom ? stored.CustomCommand?.Trim() : null;
             repaired.Add(new LaunchProfile
             {
                 Id = id,
                 Name = name,
                 AgentTool = tool,
-                CustomCommand = string.IsNullOrEmpty(customCommand) ? null : customCommand,
+                CustomCommand = customCommand,
                 Arguments = NormalizeArguments(stored.Arguments)
             });
         }
@@ -299,6 +309,7 @@ internal static class LaunchProfileRules
 
         return candidate;
     }
+
     /// <summary>
     ///     Cleans up agent tool arguments typed by the user, so they are always one line of text.
     /// </summary>
@@ -318,15 +329,36 @@ internal static class LaunchProfileRules
             return null;
         }
 
-        // Control characters (line breaks, tabs and the like) become spaces
-        var builder = new StringBuilder(arguments.Length);
-        foreach (var character in arguments)
+        var trimmed = ToOneLine(arguments).Trim();
+        return trimmed.Length == 0 ? null : trimmed;
+    }
+
+    /// <summary>
+    ///     Makes text typed or pasted into a one-line box one line, as the user edits it.
+    /// </summary>
+    /// <remarks>
+    ///     Unlike <see cref="NormalizeArguments"/> nothing is trimmed, so a space typed at the end stays
+    ///     while the user goes on typing. The Settings window and the launch profile editor pass every
+    ///     edit of an arguments box through it, so a pasted line break shows at once as a space.
+    /// </remarks>
+    /// <param name="text">The text; may be <see langword="null"/>.</param>
+    /// <returns>The text with every control character (line breaks, tabs and the like) replaced by a
+    ///     space; <see langword="null"/> for <see langword="null"/>.</returns>
+    [return: NotNullIfNotNull(nameof(text))]
+    public static string? ToOneLine(string? text)
+    {
+        if (text is null)
+        {
+            return null;
+        }
+
+        var builder = new StringBuilder(text.Length);
+        foreach (var character in text)
         {
             builder.Append(char.IsControl(character) ? ' ' : character);
         }
 
-        var trimmed = builder.ToString().Trim();
-        return trimmed.Length == 0 ? null : trimmed;
+        return builder.ToString();
     }
 
     /// <summary>

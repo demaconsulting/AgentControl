@@ -297,7 +297,8 @@ sections:
         title: >-
           The SettingsWindowViewModel class shall show the arguments of the chosen agent tool, remember
           the arguments typed for each tool while the window is open so switching tools never carries
-          them over, and save every tool's arguments on one line.
+          them over, show a typed or pasted line break as a space at once, and save every tool's arguments
+          on one line.
         justification: |
           Each tool understands its own flags; switching the tool must not send one tool's flags to
           another or lose what was typed.
@@ -316,18 +317,21 @@ sections:
       - id: AgentControl-SettingsWindowViewModel-DefaultLaunchProfile
         title: >-
           The SettingsWindowViewModel class shall offer as the default launch profile the implicit
-          default, named after the chosen agent tool, and every profile, start from the saved default,
-          and save the choice, the implicit default as no default.
+          default, named after the chosen agent tool and described with its custom command and arguments as
+          they are edited, and every profile, start from the saved default, keep the choice while the tool,
+          command or arguments change, and save the choice, the implicit default as no default.
         justification: |
           The default applies to every repo and group that chose nothing, so it belongs with the other
           tool settings and must start from what is in effect.
         tests:
           - SettingsWindowViewModel_DefaultLaunchProfile_ListedSelectedAndSaved
+          - SettingsWindowViewModel_DefaultLaunchProfileChoices_ArgumentsOrCommandEdited_Rebuilt
 
       - id: AgentControl-SettingsWindowViewModel-LaunchProfilesEditor
         title: >-
           The SettingsWindowViewModel class shall open the launch profile editor on its working copy of
-          the profiles, with the number of places each profile is used, apply the editor's OK (resetting
+          the profiles, with the number of places each profile is used (the repos and groups when the
+          window opened, the Settings default as chosen when the editor opens), apply the editor's OK (resetting
           a default that names a removed profile to the implicit default) and ignore its Cancel, saving
           the profiles with the other settings.
         justification: |
@@ -335,3 +339,4 @@ sections:
           written until Save.
         tests:
           - SettingsWindowViewModel_LaunchProfilesEditor_AppliedOnOkIgnoredOnCancel
+          - SettingsWindowViewModel_CreateLaunchProfilesEditor_DefaultChosenInSession_CountsForWarning

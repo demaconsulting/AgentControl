@@ -36,6 +36,14 @@ The supporting data type **LaunchProfile** (`Settings/LaunchProfile.cs`) holds `
   left as typed, because quotes and spacing are the user's own.
 - *Returns*: `string?` — `null` when nothing is left.
 
+**ToOneLine**: Makes text being typed into an arguments box one line
+(`AgentControl-LaunchProfileRules-ArgumentsTypedOneLine`).
+
+- *Algorithm*: every control character becomes a space; nothing is trimmed, so a space typed at the end stays while
+  the user goes on typing. The Settings window and the launch profile editor pass every edit of an arguments box through
+  it, so a pasted line break shows as a space at once. `NormalizeArguments` uses it before trimming.
+- *Returns*: `string?` — `null` only for `null`.
+
 **RepairArgumentsMap**: Repairs `AppSettings.AgentToolArguments` (`AgentControl-LaunchProfileRules-RepairArgumentsMap`).
 
 - *Returns*: a new map keyed ignoring letter case with one entry per known tool, the key being the member's declared
@@ -53,11 +61,13 @@ than `MaxNameLength`, equal to `ReservedName`, equal to another profile's name -
 **RepairProfiles**: Repairs the stored profiles (`AgentControl-LaunchProfileRules-RepairProfiles`).
 
 - *Parameters*: `IEnumerable<LaunchProfile?>? profiles`; `Func<string> createId` (an overload uses `CreateId`).
-- *Algorithm*: in stored order, a `null` entry, a profile whose tool is missing or undefined, and a profile whose name
-  is blank are dropped; a name is cut to `MaxNameLength` and, when it repeats an earlier name or `ReservedName`, gets a
-  ` (2)`, ` (3)`... suffix that still fits; an id that is blank, longer than `MaxIdLength`, equal to
-  `DefaultProfileId` or repeated gets a new one; the custom command is trimmed and kept only for `Custom`; the
-  arguments are cleaned up.
+- *Algorithm*: in stored order, a `null` entry, a profile whose tool is missing or undefined, a `Custom` profile whose
+  custom command is blank (it could not launch anything; the editor refuses to save one) and a profile whose name is
+  blank are dropped, so a stored reference to a dropped profile reads as unset; a name is cut to `MaxNameLength` and,
+  when it repeats an earlier name or `ReservedName`, gets a ` (2)`, ` (3)`... suffix that still fits; an id that is
+  blank, longer than `MaxIdLength`, equal to `DefaultProfileId` or repeated gets a new one (a reference to a replaced
+  blank or too long id then names no profile, one to a repeated id names the earlier profile that kept it); the custom
+  command is trimmed and kept only for `Custom`; the arguments are cleaned up.
 - *Postconditions*: new instances (the input is not changed); repairing the result changes nothing and creates no id.
 
 **RepairReference**: Returns `DefaultProfileId` for a reference to the implicit default, the profile's own id for a
@@ -73,7 +83,7 @@ including `null`; unusable values are repaired or dropped, never raised as error
 
 #### Dependencies
 
-None beyond the .NET base class library.
+- **LaunchProfile** and **AgentToolKind** (same subsystem) — the data types it repairs and checks.
 
 #### Callers
 

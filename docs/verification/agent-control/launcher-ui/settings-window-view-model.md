@@ -214,8 +214,9 @@ reminder is set.", Reset is not executable and a save passes no reminder
 `AgentControl-SettingsWindowViewModel-UpdateChoicesReset`.
 
 **SettingsWindowViewModel_AgentToolArguments_SwitchingTools_RemembersArgumentsPerTool**: Arguments typed for one tool,
-the stored arguments of another, switching back and forth, then Save: nothing carries over and both tools' arguments
-are saved on one line. Covers `AgentControl-SettingsWindowViewModel-AgentToolArguments`.
+the stored arguments of another, switching back and forth, then Save: a typed line break shows as a space at once,
+nothing carries over and both tools' arguments are saved on one line. Covers
+`AgentControl-SettingsWindowViewModel-AgentToolArguments`.
 
 **SettingsWindowViewModel_AgentToolArgumentsHelp_ToolChanged_FollowsTool**: Covers
 `AgentControl-SettingsWindowViewModel-AgentToolArgumentsHelp`.
@@ -224,7 +225,15 @@ are saved on one line. Covers `AgentControl-SettingsWindowViewModel-AgentToolArg
 after the tool (renamed when the tool changes, keeping the selection) and the profile, starts on the stored default,
 and saves it, the implicit default as none. Covers `AgentControl-SettingsWindowViewModel-DefaultLaunchProfile`.
 
+**SettingsWindowViewModel_DefaultLaunchProfileChoices_ArgumentsOrCommandEdited_Rebuilt**: Typing arguments for the
+Settings tool, then choosing the custom tool and typing a command, updates the implicit default's tooltip each time,
+while the chosen profile stays selected. Covers `AgentControl-SettingsWindowViewModel-DefaultLaunchProfile`.
+
 **SettingsWindowViewModel_LaunchProfilesEditor_AppliedOnOkIgnoredOnCancel**: The editor opened by the command counts
 the places a profile is used (a repo in other letter case and the Settings default); Cancel changes nothing; OK after
 removing the default profile updates the list and resets the default to the implicit default, and Save writes the
 remaining profile. Covers `AgentControl-SettingsWindowViewModel-LaunchProfilesEditor`.
+
+**SettingsWindowViewModel_CreateLaunchProfilesEditor_DefaultChosenInSession_CountsForWarning**: After the Settings
+default is changed from one profile to another, the editor counts the newly chosen profile once and the previous one not
+at all. Covers `AgentControl-SettingsWindowViewModel-LaunchProfilesEditor`.

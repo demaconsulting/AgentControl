@@ -3397,7 +3397,8 @@ sections:
         title: >-
           The LauncherUI subsystem shall make a card's Launch a split button whose main part launches with
           the repo's launch profile and whose drop-down lists the implicit default and every profile, the
-          repo's own checked, launching once with the one chosen without changing any default.
+          repo's own checked, shown in the pop-up every time it opens (also when opened through UI
+          Automation), launching once with the one chosen without changing any default.
         justification: |
           Trying another model or agent for one session must be one click and must not change how the
           repo launches next time.
@@ -3405,3 +3406,4 @@ sections:
           - AgentControl-RepoCardViewModel-LaunchOnceWithProfile
         tests:
           - MainWindow_LaunchProfileMenu_ChoiceLaunchesOnceAndKeepsDefault
+          - MainWindow_LaunchProfileMenu_OpenedThroughAutomation_ShowsEntries

@@ -49,6 +49,11 @@ public sealed class MainWindowViewModelLaunchProfileTests : IDisposable
     private readonly List<MainWindowViewModel> _viewModels = [];
 
     /// <summary>
+    ///     Whether the settings writes of the view models fail (as a full or read-only disk would).
+    /// </summary>
+    private volatile bool _failSaves;
+
+    /// <summary>
     ///     Test that choosing a group's default launch profile is saved, makes the group's cards name the
     ///     profile in their Launch tooltip, and that choosing Inherit takes it away again.
     /// </summary>
@@ -159,6 +164,115 @@ public sealed class MainWindowViewModelLaunchProfileTests : IDisposable
             () => Assert.All(saved.RecentRepos, repo => Assert.Null(repo.LaunchProfileId)));
     }
 
+    /// <summary>
+    ///     Test that moving a group into a group that chose a default launch profile makes the moved group's
+    ///     cards name that profile at once (label, tooltip and change notification), and moving it back to
+    ///     the top level takes it away again.
+    /// </summary>
+    [Fact]
+    public void MainWindowViewModel_MoveGroupInto_GroupWithDefault_CardsFollowTheInheritedProfile()
+    {
+        // Arrange: alpha in Inner, beta in Outer, and Outer chose Review
+        var (viewModel, _) = CreateViewModel(("alpha", "Inner"), ("beta", "Outer"));
+        Assert.True(viewModel.SetGroupLaunchProfile("Outer", "review"));
+        var alpha = viewModel.RepoCards.Single(card => card.RepoName == "alpha");
+        Assert.Equal("Launch Copilot", alpha.LaunchButtonText);
+        var changed = new List<string?>();
+        alpha.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        // Act: Inner into Outer
+        Assert.True(viewModel.MoveGroupInto("Inner", "Outer"));
+
+        // Assert
+        Assert.Multiple(
+            () => Assert.Equal("Launch Claude", alpha.LaunchButtonText),
+            () => Assert.Contains("from the group Outer", alpha.LaunchTooltip, StringComparison.Ordinal),
+            () => Assert.Contains(nameof(RepoCardViewModel.LaunchButtonText), changed),
+            () => Assert.Contains(nameof(RepoCardViewModel.LaunchTooltip), changed));
+
+        // Act: back to the top level
+        changed.Clear();
+        Assert.True(viewModel.MoveGroupInto("Inner", null));
+
+        // Assert
+        Assert.Equal("Launch Copilot", alpha.LaunchButtonText);
+        Assert.Contains(nameof(RepoCardViewModel.LaunchButtonText), changed);
+    }
+
+    /// <summary>
+    ///     Test that wrapping a group in a new group refreshes its cards' Launch label, which the new group
+    ///     (with no default of its own) passes on from the group around it.
+    /// </summary>
+    [Fact]
+    public void MainWindowViewModel_MoveGroupIntoNewGroup_CardsAreToldTheLaunchProfileMayHaveChanged()
+    {
+        // Arrange
+        var (viewModel, _) = CreateViewModel(("alpha", "Inner"));
+        var alpha = viewModel.RepoCards.Single();
+        var changed = new List<string?>();
+        alpha.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        // Act
+        Assert.True(viewModel.MoveGroupIntoNewGroup("Inner", "Wrapper"));
+
+        // Assert
+        Assert.Contains(nameof(RepoCardViewModel.LaunchButtonText), changed);
+        Assert.Contains(nameof(RepoCardViewModel.LaunchTooltip), changed);
+    }
+
+    /// <summary>
+    ///     Test that a Settings save that fails leaves every repo's default launch profile as it was, even
+    ///     when the save removed the profile the repo chose.
+    /// </summary>
+    [Fact]
+    public async Task MainWindowViewModel_ApplySettingsAsync_SaveFails_RepoDefaultsUntouched()
+    {
+        // Arrange: alpha chose Quick fix; the next writes fail
+        var (viewModel, _) = CreateViewModel(("alpha", "Work"));
+        var alpha = viewModel.RepoCards.Single();
+        Assert.True(alpha.SetLaunchProfile("quick"));
+        await viewModel.FlushSettingsAsync();
+        _failSaves = true;
+
+        // Act: a save that removes Quick fix
+        await Assert.ThrowsAnyAsync<Exception>(() => viewModel.ApplySettingsAsync(new AppSettings
+        {
+            CheckForUpdates = false,
+            LaunchProfiles = [Review()]
+        }));
+
+        // Assert
+        Assert.Multiple(
+            () => Assert.Equal("quick", alpha.LaunchProfileId),
+            () => Assert.Equal("quick", viewModel.Settings.RecentRepos.Single().LaunchProfileId),
+            () => Assert.Equal(2, viewModel.Settings.LaunchProfiles.Count));
+        _failSaves = false;
+    }
+
+    /// <summary>
+    ///     Test that building what a Settings save writes repairs the candidate's repo defaults without
+    ///     touching the settings the repos were taken from.
+    /// </summary>
+    [Fact]
+    public void MainWindowViewModel_WithOrganizingFrom_RemovedProfile_OrganizingLeftUntouched()
+    {
+        // Arrange: the repo chose Quick fix, which the new settings no longer have
+        var organizing = new AppSettings
+        {
+            RecentRepos = [new RecentRepo { Path = "C:\\repos\\alpha", LaunchProfileId = "quick" }]
+        };
+        var updated = new AppSettings { LaunchProfiles = [Review()] };
+
+        // Act
+        var candidate = MainWindowViewModel.WithOrganizingFrom(updated, organizing);
+
+        // Assert
+        Assert.Multiple(
+            () => Assert.Null(candidate.RecentRepos.Single().LaunchProfileId),
+            () => Assert.Equal("quick", organizing.RecentRepos.Single().LaunchProfileId),
+            () => Assert.NotSame(organizing.RecentRepos.Single(), candidate.RecentRepos.Single()));
+    }
+
     /// <inheritdoc />
     public void Dispose()
     {
@@ -214,7 +328,15 @@ public sealed class MainWindowViewModelLaunchProfileTests : IDisposable
                 settings, configDirectory: configDirectory,
                 processStarter: new FakeAgentToolProcessStarter(),
                 shellDetector: FakeAgentToolProcessStarter.CreateShellDetector(),
-                saveSettings: snapshot => SettingsStore.Save(snapshot, configDirectory));
+                saveSettings: snapshot =>
+                {
+                    if (_failSaves)
+                    {
+                        throw new IOException("The disk is full.");
+                    }
+
+                    SettingsStore.Save(snapshot, configDirectory);
+                });
             _viewModels.Add(viewModel);
             return (viewModel, configDirectory);
         }

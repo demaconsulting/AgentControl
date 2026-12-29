@@ -658,9 +658,11 @@ public class SettingsSubsystemTests
     }
 
     /// <summary>
-    ///     Test that launch profiles and the defaults chosen for the Settings default, a group and a repo
-    ///     are still there in a later session and resolve in the order repo, nearest group, Settings
-    ///     default; and that removing a profile makes every level that chose it fall back as unset.
+    ///     Test that launch profiles (in their order) and the defaults chosen for the Settings default, a
+    ///     group and a repo are still there in a later session; that damaged profiles, references to them
+    ///     and a default for a group that does not exist are dropped on load; that renaming a profile keeps
+    ///     every default that chose it; and that removing a profile makes every level that chose it (the
+    ///     Settings default, a group and a repo) fall back as unset.
     /// </summary>
     [Fact]
     public void Settings_LaunchProfiles_DefaultsSurviveSessionsResolveInOrderAndFallBackWhenRemoved()
@@ -669,57 +671,147 @@ public class SettingsSubsystemTests
         var configDir = CreateTempDirectory();
         try
         {
-            // Act: one session stores profiles and defaults, a later one loads them
+            // Act: one session stores profiles (two of them damaged) and defaults, a later one loads them
             SettingsStore.Save(
                 new AppSettings
                 {
                     LaunchProfiles =
                     [
                         new LaunchProfile { Id = "review", Name = "Review", AgentTool = AgentToolKind.ClaudeCode, Arguments = "--agent reviewer" },
-                        new LaunchProfile { Id = "quick", Name = "Quick fix", AgentTool = AgentToolKind.CopilotCli, Arguments = "--model m" }
+                        new LaunchProfile { Id = "broken", Name = "No command", AgentTool = AgentToolKind.Custom },
+                        new LaunchProfile { Id = "quick", Name = "Quick fix", AgentTool = AgentToolKind.CopilotCli, Arguments = "--model m" },
+                        new LaunchProfile { Id = "nameless", Name = "  ", AgentTool = AgentToolKind.Cursor }
                     ],
-                    DefaultLaunchProfileId = "quick",
+                    DefaultLaunchProfileId = "review",
                     GroupParents = new Dictionary<string, string> { ["Project"] = "Client", ["Client"] = "" },
-                    GroupLaunchProfiles = new Dictionary<string, string> { ["Client"] = "review" },
+                    GroupLaunchProfiles = new Dictionary<string, string> { ["Client"] = "review", ["Ghost"] = "quick" },
                     RecentRepos =
                     [
                         new RecentRepo { Path = @"C:\repos\own", GroupName = "Project", LaunchProfileId = "default" },
                         new RecentRepo { Path = @"C:\repos\nested", GroupName = "Project" },
-                        new RecentRepo { Path = @"C:\repos\loose" }
+                        new RecentRepo { Path = @"C:\repos\loose", LaunchProfileId = "review" },
+                        new RecentRepo { Path = @"C:\repos\damaged", LaunchProfileId = "broken" }
                     ]
                 },
                 configDir);
             var nextSession = SettingsStore.Load(configDir);
-            var own = LaunchProfileResolver.Resolve(nextSession, nextSession.RecentRepos[0].LaunchProfileId, nextSession.RecentRepos[0].GroupName);
-            var nested = LaunchProfileResolver.Resolve(nextSession, null, nextSession.RecentRepos[1].GroupName);
-            var loose = LaunchProfileResolver.Resolve(nextSession, null, null);
+            var own = LaunchProfileResolver.Resolve(nextSession, nextSession.RecentRepos[0]);
+            var nested = LaunchProfileResolver.Resolve(nextSession, nextSession.RecentRepos[1]);
 
-            // Assert
+            // Assert: the order, the defaults, and the damaged values dropped
             Assert.Multiple(
+                () => Assert.Equal(["Review", "Quick fix"], nextSession.LaunchProfiles.Select(profile => profile.Name)),
+                () => Assert.Equal("review", nextSession.DefaultLaunchProfileId),
+                () => Assert.Equal(["Client"], nextSession.GroupLaunchProfiles.Keys),
+                () => Assert.Equal("review", nextSession.RecentRepos[2].LaunchProfileId),
+                () => Assert.Null(nextSession.RecentRepos[3].LaunchProfileId),
                 () => Assert.Equal(LaunchProfileOrigin.Repo, own.Origin),
                 () => Assert.Null(own.Profile),
                 () => Assert.Equal("Review", nested.Profile?.Name),
-                () => Assert.Equal("Client", nested.Group),
-                () => Assert.Equal(
-                    new LaunchSpec(AgentToolKind.ClaudeCode, null, "--agent reviewer"),
-                    LaunchProfileResolver.GetLaunchSpec(nextSession, nested.Profile)),
-                () => Assert.Equal("Quick fix", loose.Profile?.Name));
+                () => Assert.Equal("Client", nested.Group));
 
-            // Act: remove the Review profile, as a later Settings save would, and repair the references
-            nextSession.LaunchProfiles.RemoveAll(profile => profile.Id == "review");
-            nextSession.RepairGroupSettings();
+            // Act: rename Review in a later session
+            nextSession.LaunchProfiles[0].Name = "Code review";
             SettingsStore.Save(nextSession, configDir);
+            var renamed = SettingsStore.Load(configDir);
+
+            // Assert: every default still chooses it, by its id
+            Assert.Multiple(
+                () => Assert.Equal("review", renamed.DefaultLaunchProfileId),
+                () => Assert.Equal("review", renamed.FindGroupLaunchProfile("Client")),
+                () => Assert.Equal("review", renamed.RecentRepos[2].LaunchProfileId),
+                () => Assert.Equal("Code review", LaunchProfileResolver.Resolve(renamed, renamed.RecentRepos[1]).Profile?.Name));
+
+            // Act: remove the profile, as a later Settings save would, and repair the references
+            renamed.LaunchProfiles.RemoveAll(profile => profile.Id == "review");
+            renamed.RepairGroupSettings();
+            SettingsStore.Save(renamed, configDir);
             var afterRemoval = SettingsStore.Load(configDir);
 
-            // Assert: the group that chose it inherits again, so its repos get the Settings default
+            // Assert: the Settings default, the group and the repo that chose it all fall back as unset, so
+            // the repos launch with the agent tool and arguments from Settings
             Assert.Multiple(
+                () => Assert.Null(afterRemoval.DefaultLaunchProfileId),
                 () => Assert.Empty(afterRemoval.GroupLaunchProfiles),
-                () => Assert.Equal("Quick fix", LaunchProfileResolver.Resolve(afterRemoval, null, "Project").Profile?.Name));
+                () => Assert.Null(afterRemoval.RecentRepos[2].LaunchProfileId),
+                () => Assert.Equal(
+                    LaunchProfileOrigin.ImplicitDefault, LaunchProfileResolver.Resolve(afterRemoval, afterRemoval.RecentRepos[1]).Origin),
+                () => Assert.Equal(
+                    LaunchProfileOrigin.ImplicitDefault, LaunchProfileResolver.Resolve(afterRemoval, afterRemoval.RecentRepos[2]).Origin));
         }
         finally
         {
             Directory.Delete(configDir, recursive: true);
         }
+    }
+
+    /// <summary>
+    ///     Test how a repo's launch profile is decided, as the cards and menus use it, on settings whose
+    ///     references have not been repaired: a repo or group choice of a removed profile is skipped, the
+    ///     nearest group that chose wins, a choice of the implicit default stops the search, the Settings
+    ///     default comes next and the implicit default (the Settings tool with its own arguments) last; and
+    ///     what each entry of the launch profile menus offers.
+    /// </summary>
+    [Fact]
+    public void Settings_LaunchProfileResolution_DecidesWhatEachRepoRunsAndOffersTheMenuEntries()
+    {
+        // Arrange: a profile was just removed ("gone"); nothing has been repaired yet
+        var settings = new AppSettings
+        {
+            AgentTool = AgentToolKind.CopilotCli,
+            AgentToolArguments = new Dictionary<string, string> { ["CopilotCli"] = "--reasoning-effort low" },
+            LaunchProfiles =
+            [
+                new LaunchProfile { Id = "review", Name = "Review", AgentTool = AgentToolKind.ClaudeCode, Arguments = "--agent reviewer" },
+                new LaunchProfile { Id = "quick", Name = "Quick fix", AgentTool = AgentToolKind.CopilotCli, Arguments = "--model m" }
+            ],
+            DefaultLaunchProfileId = "quick",
+            GroupParents = new Dictionary<string, string> { ["Project"] = "Client", ["Client"] = "" },
+            GroupLaunchProfiles = new Dictionary<string, string> { ["Project"] = "gone", ["Client"] = "review" }
+        };
+        var dangling = new RecentRepo { Path = @"C:\repos\dangling", GroupName = "Project", LaunchProfileId = "gone" };
+        var stopper = new RecentRepo { Path = @"C:\repos\stopper", GroupName = "Project", LaunchProfileId = "default" };
+        var loose = new RecentRepo { Path = @"C:\repos\loose" };
+        settings.RecentRepos.AddRange([dangling, stopper, loose]);
+        var implicitSpec = new LaunchSpec(AgentToolKind.CopilotCli, null, "--reasoning-effort low");
+
+        // Act
+        var forDangling = LaunchProfileResolver.Resolve(settings, dangling);
+        var forStopper = LaunchProfileResolver.Resolve(settings, stopper);
+        var forLoose = LaunchProfileResolver.Resolve(settings, loose);
+        var launchOnce = LaunchProfileResolver.GetRepoLaunchOnceChoices(settings, dangling);
+        var repoDefaults = LaunchProfileResolver.GetRepoDefaultChoices(settings, dangling);
+        var settingsDefaults = LaunchProfileResolver.GetDefaultChoices(settings.LaunchProfiles, implicitSpec, settings.DefaultLaunchProfileId, null);
+        var onceFromResolution = LaunchProfileResolver.GetLaunchOnceChoices(settings.LaunchProfiles, implicitSpec, forStopper);
+        settings.DefaultLaunchProfileId = null;
+        var nothingChosen = LaunchProfileResolver.Resolve(settings, loose);
+
+        // Assert: what each repo launches with
+        Assert.Multiple(
+            () => Assert.Equal("Review", forDangling.Profile?.Name),
+            () => Assert.Equal(LaunchProfileOrigin.Group, forDangling.Origin),
+            () => Assert.Equal("Client", forDangling.Group),
+            () => Assert.Equal(LaunchProfileOrigin.Repo, forStopper.Origin),
+            () => Assert.Null(forStopper.Profile),
+            () => Assert.Equal(implicitSpec, LaunchProfileResolver.GetLaunchSpec(settings, forStopper.Profile)),
+            () => Assert.Equal("Quick fix", forLoose.Profile?.Name),
+            () => Assert.Equal(LaunchProfileOrigin.Global, forLoose.Origin),
+            () => Assert.Equal(LaunchProfileOrigin.ImplicitDefault, nothingChosen.Origin),
+            () => Assert.Equal(implicitSpec, LaunchProfileResolver.GetLaunchSpec(settings, nothingChosen.Profile)));
+
+        // Assert: the menu entries, the current one marked
+        Assert.Multiple(
+            () => Assert.Equal(["Default (GitHub Copilot CLI)", "Review", "Quick fix"], launchOnce.Select(choice => choice.Label)),
+            () => Assert.Equal("review", Assert.Single(launchOnce, choice => choice.IsCurrent).ProfileId),
+            () => Assert.Contains("copilot --reasoning-effort low", launchOnce[0].ToolTip, StringComparison.Ordinal),
+            () => Assert.Equal(
+                ["Inherit (now: Review)", "Default (GitHub Copilot CLI)", "Review", "Quick fix"],
+                repoDefaults.Select(choice => choice.Label)),
+            () => Assert.Null(Assert.Single(repoDefaults, choice => choice.IsCurrent).ProfileId),
+            () => Assert.Equal(["Default (GitHub Copilot CLI)", "Review", "Quick fix"], settingsDefaults.Select(choice => choice.Label)),
+            () => Assert.Equal("quick", Assert.Single(settingsDefaults, choice => choice.IsCurrent).ProfileId),
+            () => Assert.Equal(
+                LaunchProfileRules.DefaultProfileId, Assert.Single(onceFromResolution, choice => choice.IsCurrent).ProfileId));
     }
 
     /// <summary>

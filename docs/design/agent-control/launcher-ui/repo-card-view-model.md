@@ -1284,7 +1284,10 @@ clears) the launch-once reference before the operation starts and passes it to `
 UI thread - takes that profile (`AppSettings.FindLaunchProfile`; the implicit default for `default` or a profile removed
 meanwhile) or the resolved one, gets its `LaunchSpec`, resolves the command (`AgentToolCatalog.GetCommand`, falling back
 to the startup override for a blank custom command) and composes it with the spec's arguments
-(`AgentToolLauncher.ComposeCommandLine`); shell detection and the start still run on the background worker as before.
+(`AgentToolLauncher.ComposeCommandLine`) and logs the profile's name and the composed command line as typed (through the
+redacting logger; an environment variable the arguments reference is never expanded by AgentControl, so the log shows
+the reference and only the shell puts in its value); shell detection and the start still run on the background worker
+as before.
 `LaunchWithProfileAsync(reference)` sets the launch-once reference and runs the one `LaunchCommand`, so busy state,
 agent file check and error reporting are shared and the stored default never changes. `SetLaunchProfile(reference)`
 checks the reference against the profiles (`LaunchProfileRules.RepairReference`) and stores it on the repo through the
@@ -1355,8 +1358,8 @@ for a read that failed (the dialog names the repo), but never for a fetch that f
 - **AppSettings** (`Settings` subsystem data type) — the live settings read through the `getSettings` callback,
   including `FindGroupColor`, the color of the repo's group that the tile falls back to.
 - **LaunchProfileResolver**, **LaunchProfileRules**, **AgentToolCatalog** (`Settings` subsystem) — the launch profile
-  the repo launches with and its menu entries, the check of a chosen reference, and the tool's command and short name.-
-  **RepoImageLocator** (`LauncherUI`) — finds and decodes the repo's picture, enforcing every rule about what may be
+  the repo launches with and its menu entries, the check of a chosen reference, and the tool's command and short name.
+- **RepoImageLocator** (`LauncherUI`) — finds and decodes the repo's picture, enforcing every rule about what may be
   shown.
 - **RepoPinStore** (`RepoConfig` subsystem) — reads/writes the repo's pin, including the recorded content
   identity and the read-time `LegacySource` hint.

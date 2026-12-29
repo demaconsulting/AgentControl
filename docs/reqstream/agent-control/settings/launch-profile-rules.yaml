@@ -20,6 +20,17 @@ sections:
         tests:
           - LaunchProfileRules_NormalizeArguments_TypedText_IsOneTrimmedLine
 
+      - id: AgentControl-LaunchProfileRules-ArgumentsTypedOneLine
+        title: >-
+          The LaunchProfileRules class shall turn every line break and other control character of
+          arguments being typed into a space without trimming them, so an arguments box never holds
+          more than one line.
+        justification: |
+          The Settings window and the launch profile editor show a pasted line break as a space at
+          once, rather than keeping text that would be changed only when it is saved.
+        tests:
+          - LaunchProfileRules_ToOneLine_TypedText_ReplacesLineBreaksWithoutTrimming
+
       - id: AgentControl-LaunchProfileRules-RepairArgumentsMap
         title: >-
           The LaunchProfileRules class shall repair stored per-tool arguments to one entry per known
@@ -50,10 +61,11 @@ sections:
       - id: AgentControl-LaunchProfileRules-RepairProfiles
         title: >-
           The LaunchProfileRules class shall repair stored launch profiles by dropping a profile with
-          no known agent tool or no name, cutting a name to 40 characters, numbering a repeated or
-          reserved name, giving a new identifier to a profile whose identifier is missing, too long,
-          reserved or repeated, keeping a custom command only for the custom tool and cleaning up the
-          arguments, without changing the stored profiles or a list it has repaired before.
+          no known agent tool, no name, or (for the custom tool) no custom command, cutting a name to
+          40 characters, numbering a repeated or reserved name, giving a new identifier to a profile
+          whose identifier is missing, longer than 64 characters, reserved or repeated, keeping a
+          custom command only for the custom tool and cleaning up the arguments, without changing the
+          stored profiles or a list it has repaired before.
         justification: |
           A hand-edited or damaged settings file must never keep the application from starting, and
           every profile that is kept must be able to launch, have a name and be referred to.

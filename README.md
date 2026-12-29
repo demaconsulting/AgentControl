@@ -34,7 +34,8 @@ places them in the .github folders (normally git-ignored), and launches the agen
 - 📄 **AGENTS.md Template**: Offers a package's starter AGENTS.md to repos that lack one
 - 🚀 **Configurable Agent Tool**: Launches Copilot CLI, Claude Code, Cursor, or a custom command, with arguments
   remembered per tool (a tooltip lists each tool's common flags) and named launch profiles chosen per repo, per group or
-  globally, all kept only in your own settings
+  globally, all kept only in your own settings (arguments are stored and logged as typed, so reference secrets through
+  environment variables)
 - 🐚 **Shell Choice**: Picks the launch shell and can keep it open after the tool exits
 - 🌿 **Git Integration**: Shows the branch, runs Git Pull, switches branches from the repo card, cleans a repo of its
   untracked and git-ignored files (after showing what would go), pulls every repo of a group by fast-forward only (Pull

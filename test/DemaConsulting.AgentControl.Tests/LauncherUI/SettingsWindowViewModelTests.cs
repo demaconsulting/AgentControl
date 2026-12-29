@@ -645,7 +645,8 @@ public class SettingsWindowViewModelTests
     /// <summary>
     ///     Test that the arguments box is remembered separately for every agent tool: switching the tool
     ///     shows that tool's arguments, switching back shows the first tool's arguments again, and each
-    ///     tool's arguments are saved under its name on one line.
+    ///     tool's arguments are saved under its name on one line (a typed line break shows at once as a
+    ///     space).
     /// </summary>
     [Fact]
     public void SettingsWindowViewModel_AgentToolArguments_SwitchingTools_RemembersArgumentsPerTool()
@@ -672,7 +673,7 @@ public class SettingsWindowViewModelTests
         Assert.NotNull(saved);
         Assert.Multiple(
             () => Assert.Equal("--effort high", claudeArguments),
-            () => Assert.Equal("--model m\n--agent a", copilotArguments),
+            () => Assert.Equal("--model m --agent a", copilotArguments),
             () => Assert.Equal("--model m --agent a", saved.GetAgentToolArguments(AgentToolKind.CopilotCli)),
             () => Assert.Equal("--effort high", saved.GetAgentToolArguments(AgentToolKind.ClaudeCode)),
             () => Assert.Null(saved.GetAgentToolArguments(AgentToolKind.Cursor)));
@@ -743,6 +744,66 @@ public class SettingsWindowViewModelTests
             () => Assert.Equal("review", withReview.DefaultLaunchProfileId),
             () => Assert.Equal(["Review"], withReview.LaunchProfiles.Select(profile => profile.Name)),
             () => Assert.Null(saved.DefaultLaunchProfileId));
+    }
+
+    /// <summary>
+    ///     Test that the default launch profile picker's implicit default describes the Settings tool's
+    ///     arguments and custom command as they are edited, keeping the chosen entry selected.
+    /// </summary>
+    [Fact]
+    public void SettingsWindowViewModel_DefaultLaunchProfileChoices_ArgumentsOrCommandEdited_Rebuilt()
+    {
+        // Arrange: Review is the Settings default
+        var viewModel = CreateViewModel(new AppSettings
+        {
+            AgentTool = AgentToolKind.CopilotCli,
+            LaunchProfiles = [new LaunchProfile { Id = "review", Name = "Review", AgentTool = AgentToolKind.ClaudeCode }],
+            DefaultLaunchProfileId = "review"
+        });
+
+        // Act: arguments for the Settings tool
+        viewModel.AgentToolArguments = "--model m";
+
+        // Assert
+        Assert.Contains("copilot --model m", viewModel.DefaultLaunchProfileChoices[0].ToolTip, StringComparison.Ordinal);
+        Assert.Equal("review", viewModel.SelectedDefaultLaunchProfile?.ProfileId);
+
+        // Act: a custom command
+        viewModel.AgentTool = AgentToolKind.Custom;
+        viewModel.CustomAgentCommand = "my-agent --fast";
+
+        // Assert
+        Assert.Contains("my-agent --fast", viewModel.DefaultLaunchProfileChoices[0].ToolTip, StringComparison.Ordinal);
+        Assert.Equal("review", viewModel.SelectedDefaultLaunchProfile?.ProfileId);
+    }
+
+    /// <summary>
+    ///     Test that the launch profile editor's removal warning counts the Settings default as it is chosen
+    ///     when the editor opens: a profile chosen as the default in this session counts, one chosen when
+    ///     the window opened but changed away since does not.
+    /// </summary>
+    [Fact]
+    public void SettingsWindowViewModel_CreateLaunchProfilesEditor_DefaultChosenInSession_CountsForWarning()
+    {
+        // Arrange: Review is the stored default, Quick fix is chosen by nobody
+        var viewModel = CreateViewModel(new AppSettings
+        {
+            LaunchProfiles =
+            [
+                new LaunchProfile { Id = "review", Name = "Review", AgentTool = AgentToolKind.ClaudeCode },
+                new LaunchProfile { Id = "quick", Name = "Quick fix", AgentTool = AgentToolKind.CopilotCli }
+            ],
+            DefaultLaunchProfileId = "review"
+        });
+
+        // Act: choose Quick fix as the default, then open the editor
+        viewModel.SelectedDefaultLaunchProfile = viewModel.DefaultLaunchProfileChoices.Single(choice => choice.ProfileId == "quick");
+        var editor = viewModel.CreateLaunchProfilesEditor();
+
+        // Assert
+        Assert.Multiple(
+            () => Assert.Equal(0, editor.Profiles[0].ReferenceCount),
+            () => Assert.Equal(1, editor.Profiles[1].ReferenceCount));
     }
 
     /// <summary>

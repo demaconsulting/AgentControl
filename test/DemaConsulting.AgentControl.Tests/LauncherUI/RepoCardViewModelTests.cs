@@ -577,8 +577,8 @@ public sealed class RepoCardViewModelTests : IDisposable
     [Theory]
     [InlineData("pwsh", true, new[] { "-NoLogo", "-NoExit", "-Command", "my-agent --flag" })]
     [InlineData("pwsh", false, new[] { "-NoLogo", "-Command", "my-agent --flag" })]
-    [InlineData("cmd", true, new[] { "/K", "my-agent --flag" })]
-    [InlineData("cmd", false, new[] { "/C", "my-agent --flag" })]
+    [InlineData("cmd", true, new[] { "/S /K \"my-agent --flag\"" })]
+    [InlineData("cmd", false, new[] { "/S /C \"my-agent --flag\"" })]
     public async Task RepoCardViewModel_LaunchCommand_KeepShellOpenSetting_PassesMatchingArgumentsToStarter(
         string shellPreference, bool keepShellOpen, string[] expectedArguments)
     {
@@ -600,7 +600,7 @@ public sealed class RepoCardViewModelTests : IDisposable
         // Assert: one launch, in the repo, with the arguments that match the setting
         var started = Assert.Single(starter.Started);
         Assert.Equal(repoRoot, started.WorkingDirectory);
-        Assert.Equal(expectedArguments, started.ArgumentList);
+        Assert.Equal(expectedArguments, FakeAgentToolProcessStarter.ShellArguments(started));
     }
 
     /// <summary>

@@ -79,7 +79,8 @@ public class AgentToolCatalogTests
 
     /// <summary>
     ///     Test the short name of the Launch label: the built-in tools' names, and a custom command's
-    ///     program name without quotes, folder or extension, or none when it is unknown or too long.
+    ///     program name without quotes, folder (Windows or POSIX separators, on every platform) or extension,
+    ///     or none when it is unknown or too long.
     /// </summary>
     /// <param name="tool">The tool's member name.</param>
     /// <param name="customCommand">The custom command.</param>
@@ -91,6 +92,8 @@ public class AgentToolCatalogTests
     [InlineData("Custom", "aider --model x", "aider")]
     [InlineData("Custom", "\"C:\\Program Files\\Tools\\agent.exe\" --fast", "agent")]
     [InlineData("Custom", "C:\\tools\\agent.cmd", "agent")]
+    [InlineData("Custom", "\"/opt/my tools/agent.sh\" --fast", "agent")]
+    [InlineData("Custom", "/usr/local/bin/agent", "agent")]
     [InlineData("Custom", "long-program-name --fast", null)]
     [InlineData("Custom", "   ", null)]
     [InlineData("Custom", null, null)]

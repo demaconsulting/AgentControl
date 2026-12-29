@@ -14,9 +14,11 @@ the editor never touches the settings and does no I/O. Its behavior is specified
 #### Data Model
 
 **LaunchProfileItemViewModel** (same file) — one profile: `Id` (kept so defaults still refer to it), `ReferenceCount`
-(how many repos, groups and the Settings default chose it when the Settings window opened), and the editable `Name`,
+(how many repos and groups chose it when the Settings window opened, plus one when it is the Settings default chosen
+when the editor opened), and the editable `Name`,
 `AgentTool`, `CustomCommand` and `Arguments`; derived `DisplayName` ("(no name)" while blank), `ToolName`,
-`IsCustomTool` and `ArgumentsHelp` (`AgentToolCatalog.GetArgumentsHelp` of the profile's tool). Every edit raises
+`IsCustomTool` and `ArgumentsHelp` (`AgentToolCatalog.GetArgumentsHelp` of the profile's tool). `Arguments` passes every
+edit through `LaunchProfileRules.ToOneLine`, so a pasted line break shows as a space at once. Every edit raises
 `Edited`. `ToProfile()` returns the profile cleaned up (name and arguments through `LaunchProfileRules`, the custom
 command trimmed and kept only for `Custom`).
 

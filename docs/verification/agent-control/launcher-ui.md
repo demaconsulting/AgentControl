@@ -1903,7 +1903,11 @@ by Settings, adds a profile, names it and chooses OK: the editor closes and the 
 (`AgentControl-LauncherUI-LaunchProfilesEditor`). `MainWindow_LaunchProfileMenu_ChoiceLaunchesOnceAndKeepsDefault` opens
 the Launch drop-down, finds the entries (all `LaunchWithProfileItem`, the implicit default then "Review"), chooses
 "Review" and the shell receives the profile's command line while the repo's default and the Launch label are unchanged
-(`AgentControl-LauncherUI-LaunchSplitButton`). `MainWindow_CardDefaultLaunchProfileMenu_SetsRepoDefault` and
+(`AgentControl-LauncherUI-LaunchSplitButton`). `MainWindow_LaunchProfileMenu_OpenedThroughAutomation_ShowsEntries` opens
+the drop-down twice through the button's automation peer, as UI Automation does, and each time every entry is in the
+pop-up with a height (the menu starts with a placeholder, because a menu that is empty when its pop-up is first created
+never shows the entries added when it opens) (`AgentControl-LauncherUI-LaunchSplitButton`).
+`MainWindow_CardDefaultLaunchProfileMenu_SetsRepoDefault` and
 `MainWindow_GroupDefaultLaunchProfileMenu_SetsGroupDefault` open the card's and the group header's menus, find the
 submenu entries (Inherit, Default, the profile, with their AutomationIds), choose the profile, and the repo's or group's
 default is stored, the Launch label or tooltip names it and nothing is written into the repository

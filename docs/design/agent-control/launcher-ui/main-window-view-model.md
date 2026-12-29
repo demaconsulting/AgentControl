@@ -1346,10 +1346,14 @@ stores the choice under the group's own spelling in `AppSettings.GroupLaunchProf
 and calls `FinishGroupEdit`, whose `RaiseGroupPropertiesChanged` refreshes every card's Launch label and tooltip. A
 rename moves the entry (`AppSettings.RenameGroupLaunchProfile` in the rename's change); a deleted group's entry, and
 every reference to a profile that no longer exists, is dropped by `AppSettings.RepairGroupSettings`, which runs after
-every change. A Settings save keeps the live `GroupLaunchProfiles` like the other organizing values
-(`WithOrganizingFrom`, `AdoptSettings`), repairs the candidate and, after the adoption, the live settings, so the
-defaults of a profile the save removed are forgotten; the describe-changes log names repo launch profile changes and
-group launch profile changes (`AgentControl-MainWindowViewModel-GroupDefaultProfile`, `-LaunchProfileDefaultsKept`).
+every change. Moving a group into or out of another group (`PlaceGroups`, used by `MoveGroupInto`, Move to top level and
+`DropGroups`, and `MoveGroupIntoNewGroup`) changes what its repos inherit, so it calls every card's
+`RaiseLaunchProfileChanged` (`RaiseCardsLaunchProfileChanged`) when the hierarchy changed. A Settings save keeps the
+live `GroupLaunchProfiles` like the other organizing values (`WithOrganizingFrom`, `AdoptSettings`);
+`WithOrganizingFrom` copies the repos before it repairs the candidate, so the settings the repos came from (and, after a
+failed save, the live defaults) are never changed. It repairs the candidate and, after the adoption, the live settings,
+so the defaults of a profile the save removed are forgotten; the describe-changes log names repo launch profile changes
+and group launch profile changes (`AgentControl-MainWindowViewModel-GroupDefaultProfile`, `-LaunchProfileDefaultsKept`).
 
 #### Error Handling
 
@@ -1388,7 +1392,8 @@ canceled (the window closed) ends quietly.
   hands it the `commitChange` callback (`CommitRepoChange`), keeps the membership of `RepoCards` and retires a
   card when its repo is removed.
 - **LaunchProfileResolver**, **LaunchProfileRules** (`Settings` subsystem) — a group's Default launch profile choices
-  and the check of a chosen reference.- **RepoGroupHeaderViewModel** (`LauncherUI`) — one header per section, updated in
+  and the check of a chosen reference.
+- **RepoGroupHeaderViewModel** (`LauncherUI`) — one header per section, updated in
   place (count, collapsed state, color, move availability); its toggle, rename, remove, add-repository, move, Pull all,
   Refresh and Switch branch requests are handled here.
 - **GroupSwitchBranchViewModel** / **GroupBranchRepo** (`LauncherUI`) — the group branch dialog's view model, built by

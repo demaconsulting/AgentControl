@@ -125,8 +125,9 @@ internal sealed class SettingsWindowViewModel : ViewModelBase, IDisposable
     private List<LaunchProfile> _launchProfiles;
 
     /// <summary>
-    ///     How many repos, groups and the Settings default chose each launch profile, by id (ignoring letter
-    ///     case), captured when the window opened, for the editor's removal warning.
+    ///     How many repos and groups chose each launch profile, by id (ignoring letter case), captured when
+    ///     the window opened, for the editor's removal warning (the Settings default is added as it is
+    ///     chosen when the editor opens, see <see cref="CreateLaunchProfilesEditor"/>).
     /// </summary>
     private readonly Dictionary<string, int> _profileReferenceCounts;
 
@@ -222,11 +223,11 @@ internal sealed class SettingsWindowViewModel : ViewModelBase, IDisposable
             _agentToolArguments[tool] = initial.GetAgentToolArguments(tool);
         }
 
-        // The launch profiles and the Settings default, and how often each profile is chosen
+        // The launch profiles and the Settings default, and how often the repos and groups chose each
+        // profile (the Settings default is counted as it is chosen when the editor opens)
         _launchProfiles = [.. (initial.LaunchProfiles ?? []).Where(profile => profile is not null).Select(profile => profile.Clone())];
         _profileReferenceCounts = initial.RecentRepos.Select(repo => repo.LaunchProfileId)
             .Concat((initial.GroupLaunchProfiles ?? new Dictionary<string, string>()).Values)
-            .Append(initial.DefaultLaunchProfileId)
             .OfType<string>()
             .GroupBy(id => id, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(group => group.Key, group => group.Count(), StringComparer.OrdinalIgnoreCase);
@@ -439,7 +440,12 @@ internal sealed class SettingsWindowViewModel : ViewModelBase, IDisposable
     ///     default. Its Cancel changes nothing.</returns>
     public LaunchProfilesViewModel CreateLaunchProfilesEditor()
     {
-        var editor = new LaunchProfilesViewModel(_launchProfiles, id => _profileReferenceCounts.GetValueOrDefault(id));
+        // A profile is chosen by the repos and groups that chose it when the window opened, and by the
+        // Settings default as it is chosen now (it may have been changed since the window opened)
+        var editor = new LaunchProfilesViewModel(
+            _launchProfiles,
+            id => _profileReferenceCounts.GetValueOrDefault(id) +
+                   (string.Equals(_selectedDefaultLaunchProfile?.ProfileId, id, StringComparison.OrdinalIgnoreCase) ? 1 : 0));
         editor.Accepted += (_, edited) =>
         {
             _launchProfiles = [.. edited];
@@ -475,10 +481,15 @@ internal sealed class SettingsWindowViewModel : ViewModelBase, IDisposable
         get => _agentToolArguments.GetValueOrDefault(_agentTool);
         set
         {
+            // One line: a pasted line break shows at once as a space
+            value = LaunchProfileRules.ToOneLine(value);
             if (!string.Equals(_agentToolArguments.GetValueOrDefault(_agentTool), value, StringComparison.Ordinal))
             {
                 _agentToolArguments[_agentTool] = value;
                 OnPropertyChanged();
+
+                // The implicit default's entry in the picker describes these arguments
+                RebuildDefaultLaunchProfileChoices(_selectedDefaultLaunchProfile?.ProfileId);
             }
         }
     }
@@ -502,7 +513,14 @@ internal sealed class SettingsWindowViewModel : ViewModelBase, IDisposable
     public string? CustomAgentCommand
     {
         get => _customAgentCommand;
-        set => SetField(ref _customAgentCommand, value);
+        set
+        {
+            if (SetField(ref _customAgentCommand, value))
+            {
+                // The implicit default's entry in the picker describes the custom command
+                RebuildDefaultLaunchProfileChoices(_selectedDefaultLaunchProfile?.ProfileId);
+            }
+        }
     }
 
     /// <summary>

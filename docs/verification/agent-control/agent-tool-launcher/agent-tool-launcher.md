@@ -19,6 +19,10 @@ N/A - standard test environment.
   PowerShell, and is left unchanged for every other shell kind and command form.
 - A null shell, empty command, empty working directory, or unrecognized shell kind is
   rejected clearly rather than producing invalid process-start information.
+- The Command shell receives one raw `/S /K` or `/S /C` command line, so a quoted program path and quoted arguments
+  run as typed with a real `cmd.exe`; arguments with a line break are refused.
+- An environment variable referenced in the arguments is passed to the shell and logged as the reference, never its
+  value.
 
 #### Test Scenarios
 
@@ -83,3 +87,21 @@ refused. Cover `AgentControl-AgentToolLauncher-ComposeCommandLine`.
 **AgentToolLauncher_BuildProcessStartInfo_PowerShellComposedQuotedCommand_PrefixesCallOperator**: A quoted program path
 composed with arguments is started in PowerShell with the call operator before the whole composed text. Covers
 `AgentControl-AgentToolLauncher-ComposedQuotedCommand`.
+
+**AgentToolLauncher_ComposeCommandLine_ArgumentsWithLineBreak_ThrowsArgumentException**: Arguments with a Windows line
+break, a line feed followed by a command, and a trailing carriage return are refused. Covers
+`AgentControl-AgentToolLauncher-ArgumentsOneLine`.
+
+**AgentToolLauncher_BuildProcessStartInfo_CmdQuotedPathAndQuotedArguments_ReceivesThemAsTyped** and
+**AgentToolLauncher_BuildProcessStartInfo_RealCmdQuotedPathAndArguments_RunsAsTyped**: A quoted program path with a
+space composed with quoted arguments gives the Command shell the raw command line `/S /C "<command>"` with no `\"`
+escaping and no argument list; on Windows a real, windowless `cmd.exe` started that way runs a batch file in a folder
+with a space, which echoes `--prompt "fix the build" --model m` exactly.
+`AgentToolLauncher_BuildProcessStartInfo_CmdQuotedPath_IsUnchanged` also asserts the raw command line. Cover
+`AgentControl-AgentToolLauncher-CmdCommandLineAsTyped`.
+
+**AgentToolLauncher_BuildProcessStartInfo_EnvironmentVariableReference_PassedUnexpanded** and
+**AgentToolLauncher_Launch_EnvironmentVariableReference_LoggedUnexpanded**: With an environment variable set in the test
+process, arguments referencing it as ``(PowerShell), `%NAME%` (cmd) and`` (POSIX) are composed and
+handed to the shell as the reference; a real, windowless shell launched with such a command logs the reference and
+never the value. Cover `AgentControl-AgentToolLauncher-EnvironmentNotExpanded`.

@@ -299,6 +299,7 @@ sections:
           - AgentControl-SettingsStore-AgentToolArguments
           - AgentControl-SettingsStore-AgentToolArgumentsRepaired
           - AgentControl-LaunchProfileRules-ArgumentsSingleLine
+          - AgentControl-LaunchProfileRules-ArgumentsTypedOneLine
           - AgentControl-LaunchProfileRules-RepairArgumentsMap
         tests:
           - Settings_AgentToolArguments_RememberedPerToolAcrossSessionsAndDamagedValueIsRepaired
@@ -308,8 +309,9 @@ sections:
           The Settings subsystem shall persist, only in the user's own settings file and never in a
           repository, the user's launch profiles in order and the default launch profile chosen in
           Settings, for each group and for each repo, referring to a profile by a stable identifier so a
-          rename changes no default, and shall repair damaged profiles and forget defaults that name a
-          removed profile or a group that does not exist.
+          rename changes no default, and shall repair damaged profiles (dropping one with no known tool, no name,
+          or, for a custom command, no command) and forget defaults that name a removed profile or a group that
+          does not exist.
         justification: |
           Launch profiles are a personal way of working that must survive restarts but must not be shared
           through a repository; a removed profile must make its defaults fall back, and a damaged file
@@ -344,4 +346,4 @@ sections:
           - AgentControl-LaunchProfileResolver-LaunchOnceChoices
           - AgentControl-LaunchProfileResolver-DefaultChoices
         tests:
-          - Settings_LaunchProfiles_DefaultsSurviveSessionsResolveInOrderAndFallBackWhenRemoved
+          - Settings_LaunchProfileResolution_DecidesWhatEachRepoRunsAndOffersTheMenuEntries

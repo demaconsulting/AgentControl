@@ -18,19 +18,24 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using System.Diagnostics;
 using DemaConsulting.AgentControl.AgentToolLauncher;
+using DemaConsulting.AgentControl.Tests.PackageCredentials;
 
 namespace DemaConsulting.AgentControl.Tests.AgentToolLauncher;
 
 /// <summary>
-///     Unit tests for the <c>AgentToolLauncher</c> class's <c>BuildProcessStartInfo</c> method.
+///     Unit tests for the <c>AgentToolLauncher</c> class.
 /// </summary>
 /// <remarks>
-///     These tests only exercise <c>BuildProcessStartInfo</c>, never <c>Launch</c>, so no real
-///     process is ever spawned — exactly the isolation architecture.md calls for. The existing
-///     tests use the default (keep the shell open); the <c>KeepShellOpen</c> tests pin both
-///     values of the keep-open choice.
+///     Most tests exercise <c>BuildProcessStartInfo</c> and <c>ComposeCommandLine</c> only, so no
+///     process is spawned. Two tests start a real, windowless shell that exits at once: one proves
+///     with a real cmd.exe (Windows only) that quoted paths and arguments arrive as typed, and one proves
+///     that <c>Launch</c> logs an environment variable reference unexpanded. The <c>KeepShellOpen</c>
+///     tests pin both values of the keep-open choice. The class is in the <c>RealProcess</c> collection
+///     because it starts processes and sets an environment variable.
 /// </remarks>
+[Collection("RealProcess")]
 public class AgentToolLauncherTests
 {
     /// <summary>
@@ -83,7 +88,8 @@ public class AgentToolLauncherTests
             shell, "claude", @"C:\repos\example", keepShellOpen: true);
 
         // Assert: /K keeps the window open
-        Assert.Equal(["/K", "claude"], startInfo.ArgumentList);
+        Assert.Equal("/S /K \"claude\"", startInfo.Arguments);
+        Assert.Empty(startInfo.ArgumentList);
     }
 
     /// <summary>
@@ -139,7 +145,8 @@ public class AgentToolLauncherTests
             shell, "claude", @"C:\repos\example", keepShellOpen: false);
 
         // Assert: /C runs the command and ends the shell
-        Assert.Equal(["/C", "claude"], startInfo.ArgumentList);
+        Assert.Equal("/S /C \"claude\"", startInfo.Arguments);
+        Assert.Empty(startInfo.ArgumentList);
     }
 
     /// <summary>
@@ -232,7 +239,8 @@ public class AgentToolLauncherTests
             shell, "claude", @"C:\repos\example");
 
         // Assert: /K keeps the cmd window open after the command runs
-        Assert.Equal(["/K", "claude"], startInfo.ArgumentList);
+        Assert.Equal("/S /K \"claude\"", startInfo.Arguments);
+        Assert.Empty(startInfo.ArgumentList);
     }
 
     /// <summary>
@@ -412,7 +420,7 @@ public class AgentToolLauncherTests
             shell, "\"C:\\Program Files\\Tool\\tool.exe\" --flag", @"C:\repos\example");
 
         // Assert: cmd executes a quoted path directly, so the command is untouched
-        Assert.Equal(["/K", "\"C:\\Program Files\\Tool\\tool.exe\" --flag"], startInfo.ArgumentList);
+        Assert.Equal("/S /K \"\"C:\\Program Files\\Tool\\tool.exe\" --flag\"", startInfo.Arguments);
     }
 
     /// <summary>
@@ -542,5 +550,158 @@ public class AgentToolLauncherTests
 
         // Assert
         Assert.Equal(["-NoLogo", "-Command", "& \"C:\\x y\\tool.exe\" --model m"], startInfo.ArgumentList);
+    }
+
+    /// <summary>
+    ///     Test that arguments holding a line break cannot be composed, so they can never end the shell's
+    ///     command line and start another command.
+    /// </summary>
+    /// <param name="arguments">The arguments.</param>
+    [Theory]
+    [InlineData("--model m\r\n--agent a")]
+    [InlineData("--model m\n& calc")]
+    [InlineData("--model m\r")]
+    public void AgentToolLauncher_ComposeCommandLine_ArgumentsWithLineBreak_ThrowsArgumentException(string arguments)
+    {
+        // Act / Assert
+        Assert.Throws<ArgumentException>(() =>
+            DemaConsulting.AgentControl.AgentToolLauncher.AgentToolLauncher.ComposeCommandLine("copilot", arguments));
+    }
+
+    /// <summary>
+    ///     Test that cmd receives a quoted custom command path and quoted arguments exactly as typed, inside
+    ///     the one pair of outer quotes that <c>/S</c> removes, rather than escaped as <c>\"</c>.
+    /// </summary>
+    [Fact]
+    public void AgentToolLauncher_BuildProcessStartInfo_CmdQuotedPathAndQuotedArguments_ReceivesThemAsTyped()
+    {
+        // Arrange: a quoted custom command composed with quoted arguments
+        var shell = new DetectedShell(ShellKind.Cmd, @"C:\Windows\System32\cmd.exe");
+        var commandLine = DemaConsulting.AgentControl.AgentToolLauncher.AgentToolLauncher.ComposeCommandLine(
+            "\"C:\\My Tools\\agent.exe\"", "--prompt \"fix the build\" --model m");
+
+        // Act
+        var startInfo = DemaConsulting.AgentControl.AgentToolLauncher.AgentToolLauncher.BuildProcessStartInfo(
+            shell, commandLine, @"C:\repos\example", keepShellOpen: false);
+
+        // Assert: the raw command line, with no \" escaping and no separate argument list
+        Assert.Equal(
+            "/S /C \"\"C:\\My Tools\\agent.exe\" --prompt \"fix the build\" --model m\"",
+            startInfo.Arguments);
+        Assert.Empty(startInfo.ArgumentList);
+    }
+
+    /// <summary>
+    ///     Test, with a real cmd.exe (Windows only, no window), that a quoted program path with a space and
+    ///     quoted arguments run as typed: the program starts and receives the quotes unchanged.
+    /// </summary>
+    [Fact]
+    public void AgentToolLauncher_BuildProcessStartInfo_RealCmdQuotedPathAndArguments_RunsAsTyped()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Skip("cmd.exe exists only on Windows.");
+            return;
+        }
+
+        // Arrange: a batch file in a folder with a space that echoes the arguments it receives
+        var folder = Path.Combine(Path.GetTempPath(), "agentcontrol cmd " + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var script = Path.Combine(folder, "echo args.cmd");
+            File.WriteAllText(script, "@echo [%*]\r\n");
+            var shell = new DetectedShell(ShellKind.Cmd, Path.Combine(Environment.SystemDirectory, "cmd.exe"));
+            var commandLine = DemaConsulting.AgentControl.AgentToolLauncher.AgentToolLauncher.ComposeCommandLine(
+                $"\"{script}\"", "--prompt \"fix the build\" --model m");
+            var startInfo = DemaConsulting.AgentControl.AgentToolLauncher.AgentToolLauncher.BuildProcessStartInfo(
+                shell, commandLine, folder, keepShellOpen: false);
+            startInfo.CreateNoWindow = true;
+            startInfo.RedirectStandardOutput = true;
+
+            // Act: run it and read what the batch file received
+            using var process = Process.Start(startInfo)!;
+            var output = process.StandardOutput.ReadToEnd();
+            Assert.True(process.WaitForExit(TimeSpan.FromSeconds(30)));
+
+            // Assert
+            Assert.Equal("[--prompt \"fix the build\" --model m]", output.Trim());
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>
+    ///     Test that an environment variable referenced in the arguments is never expanded by AgentControl:
+    ///     composed and handed to the shell as a reference, even while the variable is set.
+    /// </summary>
+    /// <param name="shellKind">The shell kind's name.</param>
+    /// <param name="reference">How the shell references the variable.</param>
+    [Theory]
+    [InlineData("PowerShellCore", "$env:AGENTCONTROL_TEST_TOKEN")]
+    [InlineData("Cmd", "%AGENTCONTROL_TEST_TOKEN%")]
+    [InlineData("Posix", "$AGENTCONTROL_TEST_TOKEN")]
+    public void AgentToolLauncher_BuildProcessStartInfo_EnvironmentVariableReference_PassedUnexpanded(
+        string shellKind, string reference)
+    {
+        // Arrange: the variable is set in this process
+        Environment.SetEnvironmentVariable("AGENTCONTROL_TEST_TOKEN", "secret-value-123");
+        try
+        {
+            var commandLine = DemaConsulting.AgentControl.AgentToolLauncher.AgentToolLauncher.ComposeCommandLine(
+                "copilot", $"--token {reference}");
+
+            // Act
+            var startInfo = DemaConsulting.AgentControl.AgentToolLauncher.AgentToolLauncher.BuildProcessStartInfo(
+                new DetectedShell(Enum.Parse<ShellKind>(shellKind), "shell"), commandLine, Path.GetTempPath());
+
+            // Assert
+            var shellArguments = FakeAgentToolProcessStarter.ShellArguments(startInfo);
+            Assert.Equal($"copilot --token {reference}", commandLine);
+            Assert.Contains(shellArguments, argument => argument.Contains($"--token {reference}", StringComparison.Ordinal));
+            Assert.All(shellArguments, argument => Assert.DoesNotContain("secret-value-123", argument, StringComparison.Ordinal));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("AGENTCONTROL_TEST_TOKEN", null);
+        }
+    }
+
+    /// <summary>
+    ///     Test that a launch logs the shell's command line as typed: an environment variable it references
+    ///     is logged as the reference, never its value, even while the variable is set (a real, windowless
+    ///     shell that exits at once).
+    /// </summary>
+    [Fact]
+    public void AgentToolLauncher_Launch_EnvironmentVariableReference_LoggedUnexpanded()
+    {
+        // Arrange: the variable is set in this process, and the command references it the shell's way
+        Environment.SetEnvironmentVariable("AGENTCONTROL_TEST_TOKEN", "secret-value-123");
+        try
+        {
+            var (shell, reference) = OperatingSystem.IsWindows()
+                ? (new DetectedShell(ShellKind.Cmd, Path.Combine(Environment.SystemDirectory, "cmd.exe")), "%AGENTCONTROL_TEST_TOKEN%")
+                : (new DetectedShell(ShellKind.Posix, "/bin/sh"), "$AGENTCONTROL_TEST_TOKEN");
+            var startInfo = DemaConsulting.AgentControl.AgentToolLauncher.AgentToolLauncher.BuildProcessStartInfo(
+                shell, $"echo --token {reference}", Path.GetTempPath(), keepShellOpen: false);
+            startInfo.CreateNoWindow = true;
+            startInfo.RedirectStandardOutput = true;
+            var logger = new ListLogger();
+
+            // Act
+            using var process = DemaConsulting.AgentControl.AgentToolLauncher.AgentToolLauncher.Launch(startInfo, logger);
+            process.StandardOutput.ReadToEnd();
+            process.WaitForExit(TimeSpan.FromSeconds(30));
+
+            // Assert: the reference is in the log, the value never
+            Assert.Contains(logger.Snapshot(), line => line.Contains($"--token {reference}", StringComparison.Ordinal));
+            Assert.All(logger.Snapshot(), line => Assert.DoesNotContain("secret-value-123", line, StringComparison.Ordinal));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("AGENTCONTROL_TEST_TOKEN", null);
+        }
     }
 }

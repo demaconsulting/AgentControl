@@ -1366,3 +1366,13 @@ This covers `AgentControl-MainWindowViewModel-UpdateChoicesKept`.
   goes with the group; a Settings save that keeps one profile and removes another keeps the group default and forgets
   the repo default of the removed profile, in memory and in the file. Cover
   `AgentControl-MainWindowViewModel-LaunchProfileDefaultsKept`.
+- **MainWindowViewModel_MoveGroupInto_GroupWithDefault_CardsFollowTheInheritedProfile** and
+  **MainWindowViewModel_MoveGroupIntoNewGroup_CardsAreToldTheLaunchProfileMayHaveChanged**: moving a group into a group
+  that chose a profile changes its card's Launch label and tooltip at once (with change notifications), moving it back
+  to the top level restores them, and wrapping a group in a new group notifies its cards. Cover
+  `AgentControl-MainWindowViewModel-GroupDefaultProfile`.
+- **MainWindowViewModel_ApplySettingsAsync_SaveFails_RepoDefaultsUntouched** and
+  **MainWindowViewModel_WithOrganizingFrom_RemovedProfile_OrganizingLeftUntouched**: a failed Settings save that removed
+  a repo's profile leaves the repo's default, in the card and the live settings, and the profiles as they were; building
+  the settings a save writes repairs copies of the repos and leaves the settings they came from untouched. Cover
+  `AgentControl-MainWindowViewModel-LaunchProfileDefaultsKept`.

@@ -165,8 +165,26 @@ internal static class AgentToolCatalog
             firstToken = space > 0 ? command[..space] : command;
         }
 
-        var name = Path.GetFileNameWithoutExtension(firstToken.Trim());
+        var name = GetFileNameWithoutExtension(firstToken.Trim());
         return string.IsNullOrWhiteSpace(name) || name.Length > MaxShortNameLength ? null : name;
+    }
+
+    /// <summary>
+    ///     Gets the file name of a path without its folder or extension, the same on every platform.
+    /// </summary>
+    /// <remarks>
+    ///     The <see cref="Path"/> methods split only at the current platform's separators, so a Windows
+    ///     path such as <c>C:\tools\agent.cmd</c> would keep its folder on Linux and macOS; a custom
+    ///     command may name either kind of path, so both <c>\</c> and <c>/</c> end the folder here.
+    /// </remarks>
+    /// <param name="path">The path, without quotes.</param>
+    /// <returns>The text after the last <c>\</c> or <c>/</c>, up to its last <c>.</c>; empty when nothing
+    ///     is left.</returns>
+    private static string GetFileNameWithoutExtension(string path)
+    {
+        var fileName = path[(path.LastIndexOfAny(['\\', '/']) + 1)..];
+        var dot = fileName.LastIndexOf('.');
+        return dot >= 0 ? fileName[..dot] : fileName;
     }
 
     /// <summary>

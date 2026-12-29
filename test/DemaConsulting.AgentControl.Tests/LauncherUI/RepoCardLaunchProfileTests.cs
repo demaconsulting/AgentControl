@@ -20,8 +20,11 @@
 
 using DemaConsulting.AgentControl.AgentPackageManagement;
 using DemaConsulting.AgentControl.LauncherUI;
+using DemaConsulting.AgentControl.Logging;
 using DemaConsulting.AgentControl.Settings;
 using DemaConsulting.AgentControl.Tests.AgentToolLauncher;
+using DemaConsulting.AgentControl.Tests.PackageCredentials;
+using Microsoft.Extensions.Logging;
 
 namespace DemaConsulting.AgentControl.Tests.LauncherUI;
 
@@ -71,8 +74,8 @@ public sealed class RepoCardLaunchProfileTests : IDisposable
         // Assert
         Assert.Equal(2, starter.Started.Count);
         Assert.Multiple(
-            () => Assert.Equal(["/C", "copilot --model m --agent a"], starter.Started[0].ArgumentList),
-            () => Assert.Equal(["/C", "claude --effort high"], starter.Started[1].ArgumentList));
+            () => Assert.Equal("/S /C \"copilot --model m --agent a\"", starter.Started[0].Arguments),
+            () => Assert.Equal("/S /C \"claude --effort high\"", starter.Started[1].Arguments));
     }
 
     /// <summary>
@@ -126,9 +129,9 @@ public sealed class RepoCardLaunchProfileTests : IDisposable
         // Assert
         Assert.Equal(3, starter.Started.Count);
         Assert.Multiple(
-            () => Assert.Equal(["/C", "my-agent --profile-marker"], starter.Started[0].ArgumentList),
-            () => Assert.Equal(["/C", "claude --agent reviewer"], starter.Started[1].ArgumentList),
-            () => Assert.Equal(["/C", "copilot --model m"], starter.Started[2].ArgumentList));
+            () => Assert.Equal("/S /C \"my-agent --profile-marker\"", starter.Started[0].Arguments),
+            () => Assert.Equal("/S /C \"claude --agent reviewer\"", starter.Started[1].Arguments),
+            () => Assert.Equal("/S /C \"copilot --model m\"", starter.Started[2].Arguments));
     }
 
     /// <summary>
@@ -152,9 +155,9 @@ public sealed class RepoCardLaunchProfileTests : IDisposable
         // Assert
         Assert.Equal(3, starter.Started.Count);
         Assert.Multiple(
-            () => Assert.Equal(["/C", "claude --agent reviewer"], starter.Started[0].ArgumentList),
-            () => Assert.Equal(["/C", "copilot --reasoning-effort low"], starter.Started[1].ArgumentList),
-            () => Assert.Equal(["/C", "copilot --model m"], starter.Started[2].ArgumentList),
+            () => Assert.Equal("/S /C \"claude --agent reviewer\"", starter.Started[0].Arguments),
+            () => Assert.Equal("/S /C \"copilot --reasoning-effort low\"", starter.Started[1].Arguments),
+            () => Assert.Equal("/S /C \"copilot --model m\"", starter.Started[2].Arguments),
             () => Assert.Equal("quick", recent.LaunchProfileId),
             () => Assert.Equal("quick", card.LaunchProfileId));
     }
@@ -214,10 +217,61 @@ public sealed class RepoCardLaunchProfileTests : IDisposable
 
         // Assert
         Assert.Multiple(
-            () => Assert.Equal(["/C", "copilot --model m"], Assert.Single(starter.Started).ArgumentList),
+            () => Assert.Equal("/S /C \"copilot --model m\"", Assert.Single(starter.Started).Arguments),
             () => Assert.Equal("quick", Assert.Single(once, choice => choice.IsCurrent).ProfileId),
             () => Assert.Equal("Inherit (now: Quick fix)", defaults[0].Label),
             () => Assert.True(defaults[0].IsCurrent));
+    }
+
+    /// <summary>
+    ///     Test that a launch logs the composed command line as typed, with an environment variable the
+    ///     arguments reference logged as the reference and never its value, even while it is set.
+    /// </summary>
+    [Fact]
+    public async Task RepoCardViewModel_LaunchCommand_EnvironmentVariableInArguments_LoggedUnexpanded()
+    {
+        // Arrange: arguments referencing a set variable, and a factory whose loggers record every message
+        // (the card takes its logger when it is created)
+        Environment.SetEnvironmentVariable("AGENTCONTROL_TEST_TOKEN", "secret-value-123");
+        try
+        {
+            var settings = new AppSettings
+            {
+                AgentTool = AgentToolKind.CopilotCli,
+                ShellPreference = "pwsh",
+                KeepShellOpen = false,
+                AgentToolArguments = new Dictionary<string, string> { ["CopilotCli"] = "--token $env:AGENTCONTROL_TEST_TOKEN --model m" }
+            };
+            var starter = new FakeAgentToolProcessStarter();
+            var logger = new ListLogger();
+            var previousFactory = AppLogging.Factory;
+            RepoCardViewModel card;
+            AppLogging.Factory = new SingleLoggerFactory(logger);
+            try
+            {
+                card = CreateCard(new RecentRepo { Path = CreateTempDirectory() }, settings, starter);
+            }
+            finally
+            {
+                AppLogging.Factory = previousFactory;
+            }
+
+            // Act
+            await card.LaunchCommand.ExecuteAsync();
+
+            // Assert: passed and logged as the reference, never the value
+            Assert.Equal(
+                ["-NoLogo", "-Command", "copilot --token $env:AGENTCONTROL_TEST_TOKEN --model m"],
+                Assert.Single(starter.Started).ArgumentList);
+            Assert.Contains(
+                logger.Snapshot(),
+                line => line.Contains("copilot --token $env:AGENTCONTROL_TEST_TOKEN --model m", StringComparison.Ordinal));
+            Assert.All(logger.Snapshot(), line => Assert.DoesNotContain("secret-value-123", line, StringComparison.Ordinal));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("AGENTCONTROL_TEST_TOKEN", null);
+        }
     }
 
     /// <summary>
@@ -281,5 +335,27 @@ public sealed class RepoCardLaunchProfileTests : IDisposable
         Directory.CreateDirectory(path);
         _tempPaths.Add(path);
         return path;
+    }
+
+    /// <summary>
+    ///     A logger factory whose every logger is one recording logger.
+    /// </summary>
+    /// <param name="logger">The logger handed out.</param>
+    private sealed class SingleLoggerFactory(ILogger logger) : ILoggerFactory
+    {
+        /// <inheritdoc />
+        public void AddProvider(ILoggerProvider provider)
+        {
+            // Every logger is the one given
+        }
+
+        /// <inheritdoc />
+        public ILogger CreateLogger(string categoryName) => logger;
+
+        /// <inheritdoc />
+        public void Dispose()
+        {
+            // Nothing to release
+        }
     }
 }

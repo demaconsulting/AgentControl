@@ -1377,6 +1377,9 @@ shell that ends with the tool), over repos with no pin, so no package is read an
   **RepoCardViewModel_LaunchCommand_CustomCommandWithArguments_AppendsArguments**: the Settings tool's arguments follow
   its command, and another tool's after the tool changes; a custom command gets the custom tool's arguments. Cover
   `AgentControl-RepoCardViewModel-LaunchArguments`.
+- **RepoCardViewModel_LaunchCommand_EnvironmentVariableInArguments_LoggedUnexpanded**: with an environment variable set
+  in the test process, arguments referencing it as `$env:NAME` reach PowerShell and the log as the reference, and its
+  value appears in no log line. Covers `AgentControl-RepoCardViewModel-LaunchArguments`.
 - **RepoCardViewModel_LaunchCommand_ResolvedProfile_LaunchesItsToolAndArguments**: a repo with its own custom-command
   profile, a repo in a nested group whose outer group chose a profile, and a repo in no group with a Settings default
   each launch their resolved profile. Covers `AgentControl-RepoCardViewModel-LaunchProfile`.

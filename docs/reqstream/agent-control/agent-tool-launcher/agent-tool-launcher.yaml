@@ -88,7 +88,7 @@ sections:
       - id: AgentControl-AgentToolLauncher-ComposeCommandLine
         title: >-
           The AgentToolLauncher class shall compose the command line run in the shell from the tool's
-          trimmed command, one space and the trimmed arguments as typed, leave the command alone when
+          trimmed command, one space and the trimmed arguments unchanged, leave the command alone when
           there are no arguments, and refuse a blank command.
         justification: |
           User-authored arguments are treated like the custom command: passed to the shell as typed,
@@ -106,3 +106,40 @@ sections:
           quoted program is run.
         tests:
           - AgentToolLauncher_BuildProcessStartInfo_PowerShellComposedQuotedCommand_PrefixesCallOperator
+
+      - id: AgentControl-AgentToolLauncher-ArgumentsOneLine
+        title: >-
+          The AgentToolLauncher class shall refuse to compose a command line from arguments that contain
+          a carriage return or a line feed.
+        justification: |
+          The command line is one line of shell script text; a line break in the arguments would end it
+          and start another command.
+        tests:
+          - AgentToolLauncher_ComposeCommandLine_ArgumentsWithLineBreak_ThrowsArgumentException
+
+      - id: AgentControl-AgentToolLauncher-CmdCommandLineAsTyped
+        title: >-
+          The AgentToolLauncher class shall give the Command shell the command as one raw command line
+          inside a single pair of outer quotes that the shell removes (/S /K or /S /C), so the quotes
+          of a quoted program path and of quoted arguments reach the shell unchanged.
+        justification: |
+          Passing the command as a separate argument would escape each quote as a backslash and a quote,
+          which the Command shell does not undo: a quoted program path would not start and quoted
+          arguments would reach the tool with backslashes.
+        tests:
+          - AgentToolLauncher_BuildProcessStartInfo_CmdQuotedPathAndQuotedArguments_ReceivesThemAsTyped
+          - AgentToolLauncher_BuildProcessStartInfo_RealCmdQuotedPathAndArguments_RunsAsTyped
+          - AgentToolLauncher_BuildProcessStartInfo_CmdQuotedPath_IsUnchanged
+
+      - id: AgentControl-AgentToolLauncher-EnvironmentNotExpanded
+        title: >-
+          The AgentToolLauncher class shall pass and log the command line as typed, never expanding an
+          environment variable the command or the arguments reference, so the log holds the reference
+          and only the shell puts in its value.
+        justification: |
+          The logged command line is needed to diagnose launches; a user keeps a secret out of the
+          settings file and the log by referencing it through an environment variable, which only the
+          shell expands after AgentControl has logged the text.
+        tests:
+          - AgentToolLauncher_BuildProcessStartInfo_EnvironmentVariableReference_PassedUnexpanded
+          - AgentToolLauncher_Launch_EnvironmentVariableReference_LoggedUnexpanded

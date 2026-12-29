@@ -1579,6 +1579,9 @@ profile in use). A card's Launch is a split button made of two joined `Button`s 
 `AppStyles.axaml`): `LaunchButton` stays a plain `Button` with its id, command and label, so the automation and tests
 that invoke it are unchanged, and `LaunchProfileMenuButton` (a chevron) opens a `MenuFlyout` filled when it opens
 (`LaunchProfileMenu_Opening`) with one `LaunchWithProfileItem` per choice, disabled while the card cannot launch. The
+flyout is declared with a disabled placeholder entry that the handler replaces: a `MenuFlyout` whose `Items` are empty
+when its presenter is created (on the first open, just before `Opening`) never shows items added later, so an empty
+flyout would open as an empty strip with no entry for the user or UI Automation. The
 card menu's `LaunchProfileMenuItem` and the group header menu's `GroupLaunchProfileMenuItem` are submenus filled in the
 existing `CardMenu_Opening` / `GroupMenu_Opening` handlers. All three menus are built by the `LaunchProfileMenus` view
 helper from `LaunchProfileChoice` lists (a `TextBlock` header so `_` is no access key, a check on the current entry,

@@ -52,6 +52,27 @@ public class LaunchProfileRulesTests
     }
 
     /// <summary>
+    ///     Test that text being typed into a one-line box is made one line without trimming, so a line
+    ///     break shows as a space and a space typed at the end stays.
+    /// </summary>
+    /// <param name="typed">The typed text.</param>
+    /// <param name="expected">The expected text.</param>
+    [Theory]
+    [InlineData("--model x\r\n--agent y", "--model x  --agent y")]
+    [InlineData("--model ", "--model ")]
+    [InlineData("a\tb\nc", "a b c")]
+    [InlineData("", "")]
+    [InlineData(null, null)]
+    public void LaunchProfileRules_ToOneLine_TypedText_ReplacesLineBreaksWithoutTrimming(string? typed, string? expected)
+    {
+        // Act
+        var oneLine = LaunchProfileRules.ToOneLine(typed);
+
+        // Assert
+        Assert.Equal(expected, oneLine);
+    }
+
+    /// <summary>
     ///     Test that the stored arguments map keeps one cleaned-up entry per known tool, spelled as the
     ///     member is declared, dropping unknown keys, numbers and blank values; the first of two keys
     ///     naming the same tool wins.
@@ -165,9 +186,10 @@ public class LaunchProfileRulesTests
     }
 
     /// <summary>
-    ///     Test that the profile repair drops profiles without a known tool or a name, numbers repeated
-    ///     and reserved names, gives new ids only to unusable or repeated ids, keeps the custom command only
-    ///     for the custom tool and cleans up the arguments.
+    ///     Test that the profile repair drops profiles without a known tool, a name or (for the custom
+    ///     tool) a command, numbers repeated and reserved names, gives new ids only to unusable ids (blank,
+    ///     reserved or longer than 64 characters - a 64-character id is kept) or repeated ids, keeps the
+    ///     custom command only for the custom tool and cleans up the arguments.
     /// </summary>
     [Fact]
     public void LaunchProfileRules_RepairProfiles_DamagedProfiles_AreRepairedOrDropped()
@@ -183,21 +205,26 @@ public class LaunchProfileRulesTests
             new() { Id = "d", Name = "   ", AgentTool = AgentToolKind.Cursor },
             new() { Id = "A", Name = "review", AgentTool = AgentToolKind.ClaudeCode, CustomCommand = "ignored" },
             new() { Id = " default ", Name = "Default", AgentTool = AgentToolKind.Custom, CustomCommand = "  my-agent  " },
-            new() { Id = null, Name = new string('x', 50), AgentTool = AgentToolKind.Custom, CustomCommand = " " }
+            new() { Id = "e", Name = "No command", AgentTool = AgentToolKind.Custom, CustomCommand = " " },
+            new() { Id = "f", Name = "Null command", AgentTool = AgentToolKind.Custom, CustomCommand = null },
+            new() { Id = new string('k', 64), Name = "Longest id", AgentTool = AgentToolKind.CopilotCli },
+            new() { Id = new string('t', 65), Name = new string('x', 50), AgentTool = AgentToolKind.Cursor }
         };
 
         // Act
         var repaired = LaunchProfileRules.RepairProfiles(stored, () => $"new{++created}");
 
         // Assert
-        Assert.Equal(4, repaired.Count);
+        Assert.Equal(5, repaired.Count);
         Assert.Multiple(
-            () => Assert.Equal(["a", "new1", "new2", "new3"], repaired.Select(profile => profile.Id)),
-            () => Assert.Equal(["Review", "review (2)", "Default (2)", new string('x', 40)], repaired.Select(profile => profile.Name)),
+            () => Assert.Equal(["a", "new1", "new2", new string('k', 64), "new3"], repaired.Select(profile => profile.Id)),
+            () => Assert.Equal(
+                ["Review", "review (2)", "Default (2)", "Longest id", new string('x', 40)],
+                repaired.Select(profile => profile.Name)),
             () => Assert.Equal("--agent r", repaired[0].Arguments),
             () => Assert.Null(repaired[1].CustomCommand),
             () => Assert.Equal("my-agent", repaired[2].CustomCommand),
-            () => Assert.Null(repaired[3].CustomCommand),
+            () => Assert.Null(repaired[4].CustomCommand),
             () => Assert.Equal("Review", stored[1]!.Name));
     }
 

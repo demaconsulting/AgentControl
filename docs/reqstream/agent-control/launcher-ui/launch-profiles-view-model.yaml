@@ -12,7 +12,8 @@ sections:
         title: >-
           The LaunchProfilesViewModel class shall list the launch profiles in order with the first
           selected, let the user change the selected profile's name, agent tool, custom command and
-          arguments, and return on OK the edited profiles cleaned up, each keeping its identifier.
+          arguments (a typed or pasted line break shown as a space at once), and return on OK the edited
+          profiles cleaned up, each keeping its identifier.
         justification: |
           Editing a profile must not break the defaults that refer to it, and what is saved must obey
           the same rules as what is loaded.
@@ -42,8 +43,8 @@ sections:
       - id: AgentControl-LaunchProfilesViewModel-RemoveWarning
         title: >-
           The LaunchProfilesViewModel class shall remove an unused profile at once and ask first before
-          removing a profile that repos, groups or the Settings default chose, saying in how many places
-          it is used.
+          removing a profile that repos or groups chose when the Settings window opened, or that is the
+          Settings default chosen when the editor opened, saying in how many places it is used.
         justification: |
           Removing a profile changes how those repos launch, so the user must know before it happens.
         tests:

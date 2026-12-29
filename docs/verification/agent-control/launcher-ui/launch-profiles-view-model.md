@@ -24,9 +24,13 @@ N/A - standard test environment (no files, windows or processes are involved).
 
 #### Test Scenarios
 
-**LaunchProfilesViewModel_EditAndAccept_ReturnsEditedProfiles**: Covers `AgentControl-LaunchProfilesViewModel-Edit`.
+**LaunchProfilesViewModel_EditAndAccept_ReturnsEditedProfiles**: The profile's edits, including arguments typed with a
+line break (shown at once, and returned, as one line), come back cleaned up on OK with the ids unchanged. Covers
+`AgentControl-LaunchProfilesViewModel-Edit`.
 
-**LaunchProfilesViewModel_AddAndReorder_ChangesOrder**: Covers `AgentControl-LaunchProfilesViewModel-AddAndReorder`.
+**LaunchProfilesViewModel_AddAndReorder_ChangesOrder**: A profile added and moved to the top cannot move up further; a
+second one added is named "New profile (2)", lands last and cannot move down. Covers
+`AgentControl-LaunchProfilesViewModel-AddAndReorder`.
 
 **LaunchProfilesViewModel_Validation_ProblemsDisableAccept**: Covers `AgentControl-LaunchProfilesViewModel-Validation`.
 
