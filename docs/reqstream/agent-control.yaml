@@ -1901,6 +1901,7 @@ sections:
           repos to show what is true now; refreshing each card by hand is slow, and reading a package
           source (and asking for a sign-in) once per repo would be slower still and noisy.
         children:
+          - AgentControl-AgentPackageManagement-SharedSourceReads
           - AgentControl-LauncherUI-RefreshAllGroup
         tests:
           - windows@GroupRefreshMenuItem_VersionPublishedAfterLaunch_ShowsUpgradeChip

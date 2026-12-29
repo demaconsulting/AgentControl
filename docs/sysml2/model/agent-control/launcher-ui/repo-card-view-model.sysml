@@ -1,6 +1,7 @@
 package AgentControl_RepoCardViewModel {
     private import AgentControl_RepoRefreshQueue::*;
     private import AgentControl_GroupBranchCoverage::*;
+    private import AgentControl_PackageSourceReadRound::*;
     private import SoftwareItemMetadata::*;
 
     part def RepoCardViewModel {
@@ -20,6 +21,9 @@ package AgentControl_RepoCardViewModel {
 
     // Its part of a group's Switch branch decides what to do with its repo by the group switch rules
     dependency RepoCardViewModel to GroupBranchCoverage;
+
+    // Its part of a group's Refresh or Switch branch takes its upgrade check's turn in the round the group operation gives it
+    dependency RepoCardViewModel to PackageSourceReadRound;
 
     // Holds the decoded repo picture as an Avalonia bitmap
     dependency RepoCardViewModel to OtsDependencies::Avalonia;

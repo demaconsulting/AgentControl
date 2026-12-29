@@ -21,7 +21,12 @@ design), `GroupSwitchBranchViewModel` (with `GroupBranchRepo`, the view model of
 which `CreateGroupSwitchBranchViewModel` builds over the group's cards - see its own design) and
 `GlobalProgressViewModel` (the progress strip under the app bar, in which this view model shows its bulk work - adding
 repositories, cloning a repository, reading the cards at start-up and after a settings save, and a group's Pull all,
-Refresh and Switch branch - see its own design). It
+Refresh and Switch branch - see its own design). The operations that act on many cards at once - a group's Pull all,
+Refresh and Switch branch - are run by the `GroupOperationRunner` unit (see its own design), which this view model
+creates over the strip and the package-version cache: this view model resolves which cards an operation acts on
+(`GetActionGroups`, `GetGroupCards`, `OrderCards`), wires the headers' requests to it and presents the summaries it
+returns; the runner owns the progress, the cancellation, the shared reading of the package sources and the counting.
+The clean of the selected cards is the runner's too; this view model words its confirmation. It
 owns the one `RepoRefreshQueue` (see its own design) through which the cards' start-up reads, the folders of an add,
 the cards' refresh after a settings save
 and the cards' own reads are read off the UI thread, at most two at a time across all of them
@@ -297,13 +302,15 @@ added repo) are running: incremented when `CheckUpgradesAsync` is called and dec
 that a newer one superseded counts until it has unwound, although `PendingRefresh` no longer refers to it. A periodic
 tick starts no round while it is above zero or `_recheckCancellation` is set, so a superseded check still inside a
 provider call that ignores cancellation never overlaps a round. A group's Refresh (`RefreshAllAsync`) and a group's
-Switch branch (`SwitchBranchAllAsync`) are counted here too for their whole run (`RunWithSharedSourceReadsAsync`), so
-no round invalidates the listings they have just read.
+Switch branch (`SwitchBranchAllAsync`) are counted here too for their whole run: the `GroupOperationRunner` begins and
+ends their shared source-read scope through `BeginSharedSourceReads` / `EndSharedSourceReads`, so no round invalidates
+the listings they have just read.
 
 **_activeFailureMemos** / **_activeFailureMemosLock**: `List<SourceFailureMemo>` behind a `Lock` — the failure memos of
-the background checks that are running: `RecheckUpgradesAsync`, `CheckUpgradesAsync` and `RunWithSharedSourceReadsAsync`
-(for a group's Refresh and a group's Switch branch) register the memo they create (`RegisterFailureMemo`) and drop it in
-their `finally` (`UnregisterFailureMemo`), so a superseded check stays listed until it has unwound.
+the background checks that are running: `RecheckUpgradesAsync`, `CheckUpgradesAsync` and `BeginSharedSourceReads` (the
+source-read scope of a group's Refresh and a group's Switch branch, begun by the `GroupOperationRunner`) register the
+memo they create (`RegisterFailureMemo`) and drop it when they have unwound (`UnregisterFailureMemo`, called by their
+`finally` and by `EndSharedSourceReads`), so a superseded check stays listed until it has unwound.
 `ForgetRecordedSourceFailures` clears every listed memo; `AdoptSettings` (a Settings save) and
 `RecheckAfterSettingsClosed` (Settings closed without a save) call it. The lock is there because without a UI-thread
 runner (tests) a check may finish on a thread-pool continuation.
@@ -574,11 +581,11 @@ failed upgrade check, once the Settings window has closed
   card reads the same configured sources, and a forgotten failure costs one more read. After a save nothing more is
   cleared here: `AdoptSettings` already called `ForgetRecordedSourceFailures` when the saved settings took effect (see
   `ApplySettingsAsync`). That matters for a group Refresh or Switch branch, which the save does not cancel
-  (`StartUpgradeRefresh` cancels only `_refreshCancellation` and the periodic round; the group run is tied to
-  `_groupActionCancellations`), so without it the run's later cards would be given the old failure. The package-version
-  cache needs no clearing on this path: it never holds a failure, so the source behind a problem has no listing to
-  serve, and the listings of sources that answered are within their five minutes, as for any background check (the
-  chip's Refresh relists every source).
+  (`StartUpgradeRefresh` cancels only `_refreshCancellation` and the periodic round; the group run is canceled only by
+  its Cancel button and by `Dispose`, through the `GroupOperationRunner`), so without it the run's later cards would be
+  given the old failure. The package-version cache needs no clearing on this path: it never holds a failure, so the
+  source behind a problem has no listing to serve, and the listings of sources that answered are within their five
+  minutes, as for any background check (the chip's Refresh relists every source).
 
 **AddRepo**: Adds a repository to the recent-repos list.
 
@@ -1220,11 +1227,10 @@ order.
   is what the next start reads (`AgentControl-MainWindowViewModel-OrderPersisted`), and `RemoveRepo` leaves the rest
   of the order as it was.
 
-**PrepareCleanAsync / BuildCleanConfirmation / RunCleanAsync** (internal static): The clean of the cards a menu acts on.
-`PrepareCleanAsync(cards)` starts every card's `PreviewCleanAsync` (the shared queue, not this loop, limits how many git
-processes run) and returns a `CleanPlan(Items, Busy, Unchecked, CheckedCount)`: the repos with entries
-(`CleanPlanItem`), the cards that were busy, and the cards whose dry run failed or did not run (each shows why on its
-own badge); a card with nothing to remove drops out and says so (`AgentControl-MainWindowViewModel-CleanPlan`).
+**BuildCleanConfirmation / DescribeCleanOmissions / BuildNothingToCleanMessage** (internal static): The wording of
+the clean of the cards a menu acts on. The window resolves the cards (`GetDragCards`), and the plan and the clean itself
+are the `GroupOperationRunner`'s (`PrepareCleanAsync`, `RunCleanAsync`); this view model words what the user is asked
+and told about the `CleanPlan` the runner returns.
 `BuildCleanConfirmation(plan)` words the question: one repo "Clean {name}? This permanently removes {n} files and
 folders from {path}.", several "Clean {k} repos? ..." with a count per repo, then the first five paths (prefixed with
 the repo when there are several) and "... and {m} more", then that it cannot be undone, that tracked files, their
@@ -1234,71 +1240,46 @@ entries (`AgentControl-MainWindowViewModel-CleanConfirmation`). `DescribeCleanOm
 busy or unchecked, a "Not cleaned (only the repos listed above will be cleaned)" list with each card's reason ("busy
 with another operation", or "could not check: " and the card's error detail or status).
 `BuildNothingToCleanMessage(plan)` words the message for an empty plan: the plain "Nothing to clean." when no card was
-left out, otherwise "Nothing was cleaned" with the same list of reasons. `RunCleanAsync(plan)` runs every item's
-`CleanAsync` and waits for all; a card never throws, so one repo's failure does not stop another
-(`AgentControl-MainWindowViewModel-CleanRun`).
+left out, otherwise "Nothing was cleaned" with the same list of reasons.
 
 **PullAllAsync** (internal, `groupNames`, `CancellationToken`): Pulls the repos of the groups and of the groups inside
 them, each card once, in list order (`GetGroupCards`: `BuildGroupHierarchy().GetSubtree` of each group, then
-`OrderCards`). It runs every card's `PullFastForwardOnlyAsync` through `RunOnCardsAsync` with the verb "Pulling" and
-the Cancel description "Cancel pulling repositories"; an unexpected exception of one card becomes a `Failed` result for
-that card only. The result is a `PullAllSummary` (counts of `Pulled`, `UpToDate`, `Skipped`, `Failed`, `Canceled` and
-the `PullAllProblem` list in list order; `ToText` words the counts and the first ten problems through
-`GroupActionSummaryText.AppendProblems`), also raised as `PullAllCompleted` unless the view model was disposed meanwhile
-or no repo was covered (`AgentControl-MainWindowViewModel-PullAll`, `-PullAllOutcomes`). Cancel and `Dispose` give up
-every pull whose git has not started; the strip's operation is always ended
+`OrderCards`). The pull itself - every card's `PullFastForwardOnlyAsync` at once with the progress and Cancel in the
+strip, an unexpected exception of one card becoming that card's `Failed` result, and the counting into a
+`PullAllSummary` - is `GroupOperationRunner.PullAllAsync`; this method raises the summary as `PullAllCompleted` unless
+the view model was disposed meanwhile or no repo was covered (`AgentControl-MainWindowViewModel-PullAll`,
+`-PullAllOutcomes`). Cancel and `Dispose` (which stops the runner) give up every pull whose git has not started
 (`AgentControl-MainWindowViewModel-PullAllCancel`). A group's header menu reaches it through
 `StartPullAllAsync(header.Name)` (`header.PullAllRequested`), which passes `GetActionGroups(name)` so every selected
 group is pulled when the header's group is one of several selected, and logs an unexpected failure.
 
-**RunOnCardsAsync** (private, generic over the card result): The part Pull all, Refresh and Switch branch share. It
-links the caller's token with its own source, kept in `_groupActionCancellations` for `Dispose`, begins a global
-progress operation "{verb} {n} repositories..." with a Cancel button (its cancel cancels that source) and reports "(k of
-n)" as each card finishes (`Interlocked` count, not reported after `Dispose`), starts the action on every card at once
-(the shared queue limits the git processes) and awaits all of them; an exception that escapes one card's action is
-turned into that card's result by the caller's `describeFailure`, so one card never stops another. The strip's operation
-is ended and the source is removed in `finally`. `GroupActionSummaryText.AppendProblems` words the problem lines of the
-three summaries ("- repo: reason", at most ten, then "... and n more.").
-
 **RefreshAllAsync** (internal, `groupNames`, `CancellationToken`): Refreshes the repos `GetGroupCards` returns, each the
-way its own Refresh does, reading each package source once for the whole refresh. It increments
-`_launchChecksInFlight` before its first await (and decrements it in `finally`), so `BeginPeriodicRecheck` starts no
-round that would invalidate the cache mid-run, and registers one `SourceFailureMemo` (`RegisterFailureMemo`, so
-`ForgetRecordedSourceFailures` reaches it when Settings is saved, which does not cancel this refresh, or closed without
-a save - the user may have signed in or pointed a source elsewhere meanwhile; unregistered in `finally`). When there
-is at least one card it calls `_packageVersionCache.Invalidate()` once - never once per card - then runs every card's
-`RefreshAsPartOfGroupAsync(round)` through `RunOnCardsAsync` with the verb "Refreshing" and the Cancel description
-"Cancel refreshing repositories", where `round` is a `RefreshAllRound` over that memo: the cards read their repo state
-side by side through the queue and take turns for the package-source part, so the first card of each package fills
-the cache and every later one is answered from it, and a failed source is replayed from the memo for that package. A
-sign-in the user canceled or the server rejected is also kept per source by the round and recorded in the memo for the
-package of every later card before its turn's read, so a protected source asks at most once for the whole refresh even
-when the cards pin different packages from it. That per-source failure carries the memo's generation, so after
-`ForgetRecordedSourceFailures` it is no longer given and the later cards read the source again. A single turn gate
-rather than one per package is used because concurrent reads of one protected server across packages would each ask
-for a sign-in; the cost is that first listings of different packages run one after another, while cache hits are
-instant. A periodic round that is already running when the refresh starts is not stopped (`_launchChecksInFlight` only
-keeps a new one from starting): it skips the cards the refresh holds busy, and a card outside the groups that pins the
-same package may list a source once more after the invalidation (a periodic round never prompts). Another user action
-that relists meanwhile (a card's own Refresh, Select Package, a Settings save) may still
-cost one more listing. The result is a `RefreshAllSummary` (counts of `Refreshed`, `Skipped`, `Failed`, `Canceled`, the
-`RefreshAllProblem` list in list order, `Total`, `HasProblems`; `ToText` words "Refreshed r, skipped s, failed f"
-(", canceled c" when there are any) and the first ten problems), raised as `RefreshAllCompleted` only when
-`HasProblems` and the view model was not disposed: a clean refresh shows its result on the cards alone
-(`AgentControl-MainWindowViewModel-RefreshAll`, `-RefreshAllRelistsOnce`, `-RefreshAllOutcomes`). Cancel and `Dispose`
-give up every repo read that has not started; those cards report `Canceled` and read no source, and a package-source
-read in progress receives the canceled token and stops; a git read of a repo's state that has started finishes
-(`AgentControl-MainWindowViewModel-RefreshAllCancel`). A group's header menu reaches it through
-`StartRefreshAllAsync(header.Name)` (`header.RefreshAllRequested`), which passes `GetActionGroups(name)` and logs an
-unexpected failure. The counting, the registered memo, the one invalidation and the round are set up by
-`RunWithSharedSourceReadsAsync`, which `SwitchBranchAllAsync` shares; the refresh's behavior is unchanged by that
-extraction.
+way its own Refresh does, reading each package source once for the whole refresh, through
+`GroupOperationRunner.RefreshAllAsync`: the runner begins a shared source-read scope here (`BeginSharedSourceReads`,
+which increments `_launchChecksInFlight` before the first await, so `BeginPeriodicRecheck` starts no round that would
+invalidate the cache mid-run, and registers one `SourceFailureMemo`, so `ForgetRecordedSourceFailures` reaches it when
+Settings is saved, which does not cancel this refresh, or closed without a save), drops the cached listings once when
+there is a card, runs every card's `RefreshAsPartOfGroupAsync(round)` with one `PackageSourceReadRound` over that memo
+(the cards take turns for the package-source part, so the first card of each package fills the cache and every later
+one is answered from it, and a sign-in canceled or rejected on a source is given to the cards of every package of that
+source - see the `PackageSourceReadRound` design), and ends the scope (`EndSharedSourceReads`) however the refresh ends.
+A periodic round that is already running when the refresh starts is not stopped (`_launchChecksInFlight` only keeps a
+new one from starting): it skips the cards the refresh holds busy, and a card outside the groups that pins the same
+package may list a source once more after the invalidation (a periodic round never prompts). Another user action that
+relists meanwhile (a card's own Refresh, Select Package, a Settings save) may still cost one more listing. The runner's
+`RefreshAllSummary` is raised as `RefreshAllCompleted` only when `HasProblems` and the view model was not disposed: a
+clean refresh shows its result on the cards alone (`AgentControl-MainWindowViewModel-RefreshAll`,
+`-RefreshAllRelistsOnce`, `-RefreshAllOutcomes`). Cancel and `Dispose` give up every repo read that has not started;
+those cards report `Canceled` and read no source, and a package-source read in progress receives the canceled token and
+stops; a git read of a repo's state that has started finishes (`AgentControl-MainWindowViewModel-RefreshAllCancel`). A
+group's header menu reaches it through `StartRefreshAllAsync(header.Name)` (`header.RefreshAllRequested`), which passes
+`GetActionGroups(name)` and logs an unexpected failure.
 
-**RunWithSharedSourceReadsAsync** (private, generic over the summary): The part a group's Refresh and a group's Switch
-branch share for their package-source reads. Before its first await it increments `_launchChecksInFlight` and registers
-one `SourceFailureMemo` (`RegisterFailureMemo`); it creates one `RefreshAllRound` over that memo, gets the cards
-(`GetGroupCards`), invalidates the `PackageVersionCache` once when there is at least one card, and awaits the action's
-`run(cards, round)`; in `finally` it disposes the round, unregisters the memo and decrements the count.
+**BeginSharedSourceReads / EndSharedSourceReads** (private): The source-read scope this view model hands the
+`GroupOperationRunner` as its two delegates. `BeginSharedSourceReads` increments `_launchChecksInFlight` and returns a
+new memo registered by `RegisterFailureMemo`; `EndSharedSourceReads(memo)` unregisters the memo and decrements the
+count. The runner calls them once per group Refresh and group Switch branch, before its first await and in its
+`finally`.
 
 **CreateGroupSwitchBranchViewModel** (internal, `groupNames`): Builds the group branch dialog's
 `GroupSwitchBranchViewModel` over the cards `GetGroupCards` returns - one `GroupBranchRepo(card.RepoName,
@@ -1309,22 +1290,17 @@ on, through the cards' git clients and the shared queue, and never builds a git 
 window resolves the groups with `GetActionGroups`, shows the dialog and calls `StartSwitchBranchAllAsync`.
 
 **SwitchBranchAllAsync** (internal, `groupNames`, `branchName`, `CancellationToken`): Switches the repos `GetGroupCards`
-returns to `branchName` inside `RunWithSharedSourceReadsAsync`, running every card's
-`SwitchBranchAsPartOfGroupAsync(branchName, round)` through `RunOnCardsAsync` with the verb "Switching" and the Cancel
-description "Cancel switching repositories" (`SwitchBranchAllCancelDescription`); an exception that escapes a card is
-that card's `Failed` result. Each card decides on a live read (see `RepoCardViewModel`), so the summary reports what
-happened rather than what the dialog previewed. After a switch the card's refresh takes its upgrade check in the round,
-so the package sources are listed once for the whole switch
-(`AgentControl-MainWindowViewModel-SwitchBranchAllRelistsOnce`). The result is a `SwitchBranchAllSummary` (`BranchName`,
-counts of `Switched`, `AlreadyOn`, `Skipped`, `Failed`, `Canceled`, the `SwitchBranchAllProblem` list of the skipped,
-failed and canceled repos in list order, `Total`, `HasProblems`; `ToText` words "Switched s to 'x', already on a,
-skipped k, failed f" (", canceled c" when there are any) and the first ten problems through
-`GroupActionSummaryText.AppendProblems`), raised as `SwitchBranchAllCompleted` only when `HasProblems` and the view
-model was not disposed (`AgentControl-MainWindowViewModel-SwitchBranchAll`, `-SwitchBranchAllOutcomes`). Cancel and
-`Dispose` give up every switch whose git has not started; those cards report `Canceled` and keep their branch; a switch
-git has started finishes (`AgentControl-MainWindowViewModel-SwitchBranchAllCancel`).
-`StartSwitchBranchAllAsync(groupNames, branchName)` (internal, called by the window after the dialog) awaits it and logs
-an unexpected failure instead of faulting.
+returns to `branchName` through `GroupOperationRunner.SwitchBranchAllAsync`, which runs every card's
+`SwitchBranchAsPartOfGroupAsync(branchName, round)` at once with the progress and Cancel in the strip, inside the same
+shared source-read scope as the group Refresh (an exception that escapes a card is that card's `Failed` result). Each
+card decides on a live read (see `RepoCardViewModel`), so the summary reports what happened rather than what the dialog
+previewed. After a switch the card's refresh takes its upgrade check in the round, so the package sources are listed
+once for the whole switch (`AgentControl-MainWindowViewModel-SwitchBranchAllRelistsOnce`). The runner's
+`SwitchBranchAllSummary` is raised as `SwitchBranchAllCompleted` only when `HasProblems` and the view model was not
+disposed (`AgentControl-MainWindowViewModel-SwitchBranchAll`, `-SwitchBranchAllOutcomes`). Cancel and `Dispose` give up
+every switch whose git has not started; those cards report `Canceled` and keep their branch; a switch git has started
+finishes (`AgentControl-MainWindowViewModel-SwitchBranchAllCancel`). `StartSwitchBranchAllAsync(groupNames, branchName)`
+(internal, called by the window after the dialog) awaits it and logs an unexpected failure instead of faulting.
 
 **AttachCardEvents**
 (private): Subscribes to each card's `FavoriteChanged` and `GroupChanged` events so the displayed list is refreshed. It
@@ -1377,12 +1353,10 @@ canceled (the window closed) ends quietly.
 - **GroupSwitchBranchViewModel** / **GroupBranchRepo** (`LauncherUI`) — the group branch dialog's view model, built by
   `CreateGroupSwitchBranchViewModel` with one `GroupBranchRepo` per card whose read is the card's
   `ReadBranchesForGroupAsync`.
-- **RefreshAllRound** (`LauncherUI` supporting type, in `RepoCardViewModel.cs`) — created once per group Refresh and
-  group Switch branch by `RunWithSharedSourceReadsAsync` over the run's `SourceFailureMemo` and passed to every card, so
-  each package source is read once for the whole run.
-- **RefreshAllCardResult** / **SwitchBranchAllCardResult** (`LauncherUI`, in `RepoCardViewModel.cs`) — what each card's
-  `RefreshAsPartOfGroupAsync` and `SwitchBranchAsPartOfGroupAsync` return, counted into the `RefreshAllSummary` and
-  `SwitchBranchAllSummary`.
+- **GroupOperationRunner** (`LauncherUI`) — created in the constructor over `GlobalProgress`, the package-version
+  cache and `BeginSharedSourceReads` / `EndSharedSourceReads`; runs Pull all, Refresh and Switch branch on the cards
+  this view model resolves and returns their `PullAllSummary`, `RefreshAllSummary` and `SwitchBranchAllSummary`, which
+  it presents; `Dispose` stops it. The `CleanPlan` the clean wording reads is its type too.
 - **GlobalProgressViewModel** (`LauncherUI`) — the progress strip's state (`GlobalProgress`), in which the adds (one
   cancelable operation per session), the clones (one cancelable operation each, with its own cancel naming) and the
   refresh queue's waves of counted reads (not cancelable) are shown.
@@ -1414,7 +1388,7 @@ canceled (the window closed) ends quietly.
   order.
 - **PackageVersionCache** (`AgentPackageManagement` subsystem) — shared across all cards; invalidated per source by
   `ApplySettingsAsync` when a package source was edited or removed, and entirely at the start of each periodic re-check
-  round and of each group Refresh and group Switch branch.
+  round and, through the `GroupOperationRunner`, of each group Refresh and group Switch branch.
 - **TimeProvider** (.NET) — the timer and the clock of the periodic re-check and of the cache's expiry.
 - **PackageCredentialContext** (`PackageCredentials` subsystem) — the session credentials and sign-in
   prompt it holds and passes on; **NuGetSourceProvider**, **GitSourceProvider**, **GitSourceOptions**

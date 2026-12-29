@@ -32,6 +32,7 @@ parts:
       - agent-control/launcher-ui/dialog-behavior.md
       - agent-control/launcher-ui/global-progress-view-model.md
       - agent-control/launcher-ui/repo-refresh-queue.md
+      - agent-control/launcher-ui/group-operation-runner.md
       - agent-control/agent-package-management.md
       - agent-control/agent-package-management/package-source.md
       - agent-control/agent-package-management/package-source-registry.md
@@ -40,6 +41,7 @@ parts:
       - agent-control/agent-package-management/signature-verification-support.md
       - agent-control/agent-package-management/package-version.md
       - agent-control/agent-package-management/package-version-cache.md
+      - agent-control/agent-package-management/package-source-read-round.md
       - agent-control/agent-package-management/package-content-identity.md
       - agent-control/agent-package-management/git-repository-address.md
       - agent-control/agent-package-management/git-tag-pattern.md

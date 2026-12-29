@@ -291,28 +291,6 @@ public sealed class MainWindowViewModelPullAllTests : IDisposable
         Assert.False(raised);
     }
 
-    /// <summary>
-    ///     Test that the summary text lists at most ten skipped or failed repos with their reasons.
-    /// </summary>
-    [Fact]
-    public void MainWindowViewModelPullAll_SummaryText_ListsAtMostTenProblems()
-    {
-        // Arrange
-        var problems = Enumerable.Range(1, 12)
-            .Select(i => new PullAllProblem($"repo{i}", PullAllCardKind.Skipped, "No upstream branch."))
-            .ToList();
-        var summary = new PullAllSummary(3, 5, 12, 0, 0, problems);
-
-        // Act
-        var text = summary.ToText();
-
-        // Assert
-        Assert.StartsWith("Pulled 3, up to date 5, skipped 12, failed 0.", text, StringComparison.Ordinal);
-        Assert.Contains("- repo10: No upstream branch.", text, StringComparison.Ordinal);
-        Assert.DoesNotContain("repo11", text, StringComparison.Ordinal);
-        Assert.EndsWith("... and 2 more.", text, StringComparison.Ordinal);
-    }
-
     /// <inheritdoc />
     public void Dispose()
     {

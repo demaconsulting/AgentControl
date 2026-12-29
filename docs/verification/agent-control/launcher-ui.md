@@ -14,18 +14,19 @@ source" status, the folder statuses and the "Signed only" badge of a source row,
 `CredentialPromptViewModelTests.cs`, `RepoImageLocatorTests.cs`, `RepoGroupHeaderViewModelTests.cs`,
 `GroupNameViewModelTests.cs`, `SwitchBranchViewModelTests.cs`, `CloneRepositoryViewModelTests.cs`,
 `DialogBehaviorTests.cs`, `GlobalProgressViewModelTests.cs`, `RepoRefreshQueueTests.cs`, `GroupBranchCoverageTests.cs`
-(the rules of a group's Switch branch) and `GroupSwitchBranchViewModelTests.cs` (the group branch dialog), every unit
-having its own verification document), plus `AsyncRelayCommandTests.cs` for the shared asynchronous command, which
-together exercise the full recent-repos/card/select-package/settings/sign-in interaction surface without ever
-constructing an Avalonia `Window` (apart from the picture decoder and `DialogBehavior`, which need Avalonia's headless
-session). The windows themselves are exercised by headless Avalonia tests (`DialogWindowTests.cs` - including the
-confirmation window's custom button labels -, `MainWindowTests.cs`, `SwitchBranchWindowTests.cs` (the branch dialog),
-`GroupSwitchBranchWindowTests.cs` (a group's branch dialog), `CloneRepositoryWindowTests.cs` (the clone dialog),
-`UsabilityWindowTests.cs` for the favorite star with real pointer and key input, the "Check again" menu item, the
-up-to-date check mark, the narrow card, the Settings sections, the keyboard behavior of the dialogs, the About version
-row, the order of the AGENTS.md question and the release notes and the keep-or-update and launch-anyway questions about
-a repo's agent files, `RepoGroupWindowTests.cs` for the group headers (including that a window whose data context is
-cleared and assigned again handles each header request once, and stops handling a view model that another one replaced:
+(the rules of a group's Switch branch), `GroupOperationRunnerTests.cs` (the run of the operations on many cards) and
+`GroupSwitchBranchViewModelTests.cs` (the group branch dialog), every unit having its own verification document), plus
+`AsyncRelayCommandTests.cs` for the shared asynchronous command, which together exercise the full
+recent-repos/card/select-package/settings/sign-in interaction surface without ever constructing an Avalonia `Window`
+(apart from the picture decoder and `DialogBehavior`, which need Avalonia's headless session). The windows themselves
+are exercised by headless Avalonia tests (`DialogWindowTests.cs` - including the confirmation window's custom button
+labels -, `MainWindowTests.cs`, `SwitchBranchWindowTests.cs` (the branch dialog), `GroupSwitchBranchWindowTests.cs` (a
+group's branch dialog), `CloneRepositoryWindowTests.cs` (the clone dialog), `UsabilityWindowTests.cs` for the favorite
+star with real pointer and key input, the "Check again" menu item, the up-to-date check mark, the narrow card, the
+Settings sections, the keyboard behavior of the dialogs, the About version row, the order of the AGENTS.md question and
+the release notes and the keep-or-update and launch-anyway questions about a repo's agent files,
+`RepoGroupWindowTests.cs` for the group headers (including that a window whose data context is cleared and assigned
+again handles each header request once, and stops handling a view model that another one replaced:
 `MainWindow_DataContextAssignedAgain_HandlesEachRequestOnceAndOnlyForTheCurrentViewModel`), the card menu's "Move to
 group" submenu, the group-name prompt, the card and group color palette pop-ups (and the shared `ColorPalettePanel`),
 and adding several folders from the picker, `RepoReorderWindowTests.cs` for the user's own repo order (cards that stay
@@ -1835,7 +1836,7 @@ repo is skipped, and its command is available for a group with repos
 header, each card's refresh through the queue at user-action priority, the single listing per source for the whole
 refresh, the skipped, failed and canceled repos, the progress with Cancel and the summary only when something was left
 out - is verified by the units (`RepoGroupHeaderViewModel`, `RepoCardViewModel`, `MainWindowViewModel`,
-`RepoRefreshQueue`) and, in the published application, by the system test of Refresh
+`GroupOperationRunner`, `RepoRefreshQueue`) and, in the published application, by the system test of Refresh
 (`GroupRefreshMenuItem_VersionPublishedAfterLaunch_ShowsUpgradeChip`: a version published after the launch-time check
 is offered on the card at once, and no summary opens). This covers `AgentControl-LauncherUI-RefreshAllGroup`.
 
@@ -1846,7 +1847,8 @@ its command is available for a group with repos
 header, each card's live decision and switch through the queue, the skip reasons, the refusal on an error badge, the
 cards following the new pin with one listing per source, the progress with Cancel and the summary only when something
 was left out - is verified by the units (`RepoGroupHeaderViewModel`, `RepoCardViewModel`, `MainWindowViewModel`,
-`GroupBranchCoverage`, `RepoRefreshQueue`) and, in the published application, by the system test of Switch branch
+`GroupOperationRunner`, `GroupBranchCoverage`, `RepoRefreshQueue`) and, in the published application, by the system
+test of Switch branch
 (`GroupSwitchBranchMenuItem_BranchOnlySomeReposHave_AsksThenSwitchesThemAndSkipsTheRest`). This covers
 `AgentControl-LauncherUI-SwitchBranchGroup`.
 

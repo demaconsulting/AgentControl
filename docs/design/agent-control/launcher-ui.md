@@ -16,12 +16,12 @@ repository source, `SourceEditorViewModel.Git.cs`), `CredentialPromptViewModel`)
 `ConnectionTestResultKind`, `RepoCardStatus`, `CardColorPalette`, `ThirdPartyDependencies`, `ColorPalettePanel`,
 `BranchItemViewModel`, `BranchChoice`, `GroupBranchItemViewModel`, `GroupBranchRepo`, `CloneGroupChoice`,
 `CloneRepositoryRequest`, `CloneRepositoryOutcome`, `CloneRepositoryResult`), the shared theme resources and styles
-(`AppStyles.axaml`, included by `App.axaml`). The subsystem contains sixteen units: the six view-model units
+(`AppStyles.axaml`, included by `App.axaml`). The subsystem contains seventeen units: the six view-model units
 `MainWindowViewModel`, `RepoCardViewModel`, `SelectPackageWindowViewModel`, `SettingsWindowViewModel`,
-`SourceEditorViewModel` and `CredentialPromptViewModel`, and ten further independently testable classes with behavior of
-their own, each with its own requirements, design, verification document and review set: `RepoImageLocator` (finds and
-decodes a repo's untrusted picture; security-relevant), `RepoGroupHeaderViewModel` (with `RepoGroupKind`; the header row
-of a repo-list section), `GroupNameViewModel` (the validating view model of the group-name prompt),
+`SourceEditorViewModel` and `CredentialPromptViewModel`, and eleven further independently testable classes with behavior
+of their own, each with its own requirements, design, verification document and review set: `RepoImageLocator` (finds
+and decodes a repo's untrusted picture; security-relevant), `RepoGroupHeaderViewModel` (with `RepoGroupKind`; the header
+row of a repo-list section), `GroupNameViewModel` (the validating view model of the group-name prompt),
 `SwitchBranchViewModel` (the view model of the "Switch branch" dialog: the branches a repo knows, the filter and the
 choice; its rows `BranchItemViewModel` and its answer `BranchChoice` are in the same file), `GroupSwitchBranchViewModel`
 (the view model of a group's "Switch branch" dialog: the live read of every repo of the group, the branch names they
@@ -35,7 +35,10 @@ the folder, the group and the checks on them; its group choice `CloneGroupChoice
 adding repositories, cloning a repository, and refreshing the cards at start-up and after Settings are saved - with
 Cancel for an add or a clone) and `RepoRefreshQueue` (the one queue every lazy read of a repo's state goes through - the
 cards' start-up reads, the folder checks of an add, the cards' refresh after a settings save, the working-tree checks of
-the cards shown, and the reads of Refresh, Pull and the card actions - so at most two run at once across all of them).
+the cards shown, and the reads of Refresh, Pull and the card actions - so at most two run at once across all of them)
+and `GroupOperationRunner` (runs the operations that act on many cards at once - the clean of the selected cards and a
+group's Pull all, Refresh and Switch branch - with their progress and Cancel in the strip, their shared reading of the
+package sources and their summaries; the summary, clean-plan and problem-wording types are in the same file).
 
 **Supporting types.** The remaining types are documented here, as supporting types of the subsystem, rather than as
 units: the `RelayCommand`/`ViewModelBase`/`PackageSourceItemViewModel`-style MVVM plumbing and the `.axaml` Views are
@@ -904,7 +907,7 @@ updates..." texts of the chip row are gone too, the busy badge standing for them
 **Cleaning a repo.** *Clean...* (`CleanMenuItem`, bound to `CleanCommand`; its text and tooltip say how many repos when
 the card is one of several selected) raises `RepoCardViewModel.CleanRequested`, and `MainWindow.ConfirmAndCleanCards`
 takes the cards the user means (`GetDragCards`: the selection when the card is selected, else the card). It asks
-`MainWindowViewModel.PrepareCleanAsync` for a `CleanPlan`: every card runs `PreviewCleanAsync` (an operation of the
+`GroupOperationRunner.PrepareCleanAsync` for a `CleanPlan`: every card runs `PreviewCleanAsync` (an operation of the
 card, busy badge "Checking what Clean would remove...", `GitClient.PreviewClean` as a `CleanPreview` job of the shared
 queue), and the repos are sorted into those with something to remove, busy ones and unchecked ones (error badge on the
 card). When nothing would be removed a message box says so (`BuildNothingToCleanMessage`; when some cards were busy or
@@ -914,7 +917,8 @@ repos, the first five paths, the repos that are left out (busy, or unchecked wit
 only the listed repos will be cleaned, and the sentences that this cannot be undone, that tracked files and their
 changes and nested repositories are left alone, that the git-ignored agent folders AgentControl manages are removed and
 restored from the pinned package at the next launch, and, when `.agentcontrol.json` or `AGENTS.md` is among the entries,
-that it is not tracked and cannot be restored. On Yes, `RunCleanAsync` runs `CleanAsync` on every card (busy badge
+that it is not tracked and cannot be restored (the wording is `MainWindowViewModel`'s). On Yes,
+`GroupOperationRunner.RunCleanAsync` runs `CleanAsync` on every card (busy badge
 "Cleaning...", `GitClient.Clean` as a `Clean` job of the queue, never interrupted once git has started it, then the same
 full refresh as after a Pull); a failure is an error badge on that card with git's reason - no message box, and the
 other repos are still cleaned (`AgentControl-LauncherUI-CleanRepo`).
@@ -922,24 +926,27 @@ other repos are still cleaned (`AgentControl-LauncherUI-CleanRepo`).
 **Pulling all repos of a group.** *Pull all* (`GroupPullAllMenuItem`, after *New subgroup...* in the group header's
 menu, bound to `PullAllCommand`; the text says how many groups when several are selected) makes the header raise
 `PullAllRequested`; `MainWindowViewModel` runs `PullAllAsync(GetActionGroups(name))`: the repos of those groups and of
-the groups inside them (`GetSubtree`), each once, in list order. The strip shows "Pulling n repositories... (k of n)"
-with a Cancel button. Each card runs `PullFastForwardOnlyAsync` (busy badge "Pulling...", from the moment it asks, also
-while it waits in the queue; a `PullFastForward` job of the shared queue, so at most two git processes run at once; the
-pull's git is `GitClient.PullFastForwardOnly`): a repo that is skipped gets a skipped badge with the reason, a failure
-an error badge, a repo that moved the branch is refreshed in full, a card busy with another operation is skipped with
-that reason. Cancel (or closing the window) gives up every pull whose git has not started - the queue drops the waiting
-ones and a job handed over but not begun does not start git - and reports them as canceled without an error; a pull
-whose git has started finishes and keeps its outcome. At the end `PullAllCompleted` carries a `PullAllSummary` (pulled,
-up to date, skipped, failed, canceled, and the first ten problems with their reasons), which the window shows in a
-message box (`AgentControl-LauncherUI-PullAllGroup`).
+the groups inside them (`GetSubtree`), each once, in list order, handed to `GroupOperationRunner.PullAllAsync`, which
+runs every card's part at once, isolates a card's failure and counts the outcomes. The strip shows "Pulling n
+repositories... (k of n)" with a Cancel button. Each card runs `PullFastForwardOnlyAsync` (busy badge "Pulling...", from
+the moment it asks, also while it waits in the queue; a `PullFastForward` job of the shared queue, so at most two git
+processes run at once; the pull's git is `GitClient.PullFastForwardOnly`): a repo that is skipped gets a skipped badge
+with the reason, a failure an error badge, a repo that moved the branch is refreshed in full, a card busy with another
+operation is skipped with that reason. Cancel (or closing the window) gives up every pull whose git has not started -
+the queue drops the waiting ones and a job handed over but not begun does not start git - and reports them as canceled
+without an error; a pull whose git has started finishes and keeps its outcome. At the end `PullAllCompleted` carries a
+`PullAllSummary` (pulled, up to date, skipped, failed, canceled, and the first ten problems with their reasons), which
+the window shows in a message box (`AgentControl-LauncherUI-PullAllGroup`).
 
 **Refreshing all repos of a group.** *Refresh* (`GroupRefreshMenuItem`, right after *Pull all* in the group header's
 menu, bound to `RefreshAllCommand`, available under the same rule as Pull all: the group and its subgroups have a repo;
 the text says how many groups when several are selected) makes the header raise `RefreshAllRequested`;
 `MainWindowViewModel` runs `RefreshAllAsync(GetActionGroups(name))` over the same repos Pull all would cover
-(`GetGroupCards`), sharing its progress and cancel handling (`RunOnCardsAsync`): the strip shows "Refreshing n
-repositories... (k of n)" with a Cancel button. Before the cards start, the shared `PackageVersionCache` is invalidated
-once and one `RefreshAllRound` is created with a registered `SourceFailureMemo`; each card runs
+(`GetGroupCards`), through `GroupOperationRunner.RefreshAllAsync`, which shares Pull all's progress and cancel handling
+(`RunWithProgressAsync`): the strip shows "Refreshing n repositories... (k of n)" with a Cancel button. Before the cards
+start, the runner's shared source-read scope (`RunWithSharedSourceReadsAsync`) invalidates the shared
+`PackageVersionCache` once and creates one `PackageSourceReadRound` (`AgentPackageManagement`) over a
+`SourceFailureMemo` that `MainWindowViewModel` registers; each card runs
 `RefreshAsPartOfGroupAsync(round)` - the same refresh as its own Refresh (busy badge "Refreshing...", the repo state
 through the shared queue at `UserAction` priority, then the upgrade check that may ask for a sign-in) except that the
 check does not relist the sources itself: it takes its turn with the round's other cards, so the first card of each
@@ -970,10 +977,10 @@ selected branch would do ("Switches 7 repositories, 2 already on it, skips 3.") 
 only for a branch that would switch a repo; one that some repos that were read lack is confirmed first ("Switch 7
 repositories to 'x' and skip 5?" with the reasons and names). When the dialog returns a branch,
 `StartSwitchBranchAllAsync` runs `SwitchBranchAllAsync`: over the same repos (`GetGroupCards`), through
-`RunOnCardsAsync` (the strip shows "Switching n repositories... (k of n)" with a Cancel button) inside
-`RunWithSharedSourceReadsAsync` - the helper it shares with the group Refresh, which counts the run in
+`GroupOperationRunner.SwitchBranchAllAsync` (the strip shows "Switching n repositories... (k of n)" with a Cancel
+button) inside the runner's shared source-read scope - the one the group Refresh uses, which counts the run in
 `_launchChecksInFlight`, registers one `SourceFailureMemo`, invalidates the package listings once and gives the cards
-one `RefreshAllRound`. Each card runs `SwitchBranchAsPartOfGroupAsync(branch, round)`: a busy card is skipped;
+one `PackageSourceReadRound`. Each card runs `SwitchBranchAsPartOfGroupAsync(branch, round)`: a busy card is skipped;
 otherwise, as an operation of the card, one queue job (`RepoRefreshKind.SwitchBranch`) reads the branches and the
 working tree again, decides with `GroupBranchCoverage.PlanSwitch` and, only when that is safe, runs
 `GitClient.SwitchBranch` (the local branch, or the one remote branch with `--track`; never forced). Already on the

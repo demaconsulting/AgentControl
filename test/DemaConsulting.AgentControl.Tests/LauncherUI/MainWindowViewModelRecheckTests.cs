@@ -1733,31 +1733,6 @@ public sealed class MainWindowViewModelRecheckTests : IDisposable
     }
 
     /// <summary>
-    ///     Test that the summary of a group's Refresh lists at most ten skipped, failed or canceled repos with
-    ///     their reasons, and says how many more there are.
-    /// </summary>
-    [Fact]
-    public void MainWindowViewModel_RefreshAll_SummaryText_ListsAtMostTenProblems()
-    {
-        // Arrange
-        var problems = Enumerable.Range(1, 12)
-            .Select(i => new RefreshAllProblem($"repo{i}", RefreshAllCardKind.Skipped, "Busy with another operation."))
-            .ToList();
-        var summary = new RefreshAllSummary(3, 12, 0, 0, problems);
-
-        // Act
-        var text = summary.ToText();
-
-        // Assert
-        Assert.True(summary.HasProblems);
-        Assert.Equal(15, summary.Total);
-        Assert.StartsWith("Refreshed 3, skipped 12, failed 0.", text, StringComparison.Ordinal);
-        Assert.Contains("- repo10: Busy with another operation.", text, StringComparison.Ordinal);
-        Assert.DoesNotContain("repo11", text, StringComparison.Ordinal);
-        Assert.EndsWith("... and 2 more.", text, StringComparison.Ordinal);
-    }
-
-    /// <summary>
     ///     Creates a view model over one pinned repo whose only source is an in-memory feed.
     /// </summary>
     /// <param name="clock">The fake clock.</param>

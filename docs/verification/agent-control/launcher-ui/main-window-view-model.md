@@ -32,7 +32,10 @@ with recent repos starts background git reads through the shared refresh queue, 
 repository as far as the add is concerned by a `.git` folder whose `HEAD` names a branch (`ref: refs/heads/main`), so
 the real `GitClient.IsRepositoryRoot` accepts them and the branch is read without starting git; the tests of the Git
 check create folders without `.git`, with a `.git` file, and subfolders. No Avalonia `Window` is constructed; only the
-view-model class itself is under test.
+view-model class itself is under test. The group operations (Pull all, Refresh, Switch branch) run through the view
+model's real `GroupOperationRunner`, a documented dependency, so these tests verify them end to end at this unit's
+interface; the runner's own mechanics (the progress text, the cancellation, the shared source-read scope, the clean plan
+and the wording of the summaries) are verified with its own unit tests.
 
 #### Test Environment
 
@@ -121,9 +124,9 @@ N/A - standard test environment; `RealProcess` collection applies (see Verificat
 - A second clone into a destination that is being cloned into, in any letter case, is refused without starting git; the
   destination is free again once the clone has ended.
 
-- Clean on a selection: a plan of the repos with something to remove, empty when there is nothing, with busy and
-  unchecked repos listed; a confirmation that states what the user must know; a run that cleans every repo and isolates
-  a failure.
+- Clean on a selection: a confirmation that states what the user must know, and a message that gives the reasons when
+  nothing can be cleaned because repos were left out (the plan and the run are verified with the `GroupOperationRunner`
+  unit).
 - Pull all: the repos of the groups and their subgroups are pulled once each and no others; skip reasons and failures
   are on the cards and do not stop the others; Cancel and closing give up every pull that has not started git; a summary
   is raised.
@@ -1173,13 +1176,6 @@ between the clone and its add). This scenario is tested by
 `MainWindowViewModel_CloneRepositoryAsync_WhileTheClonedFolderIsBeingAdded_RefusedToo`, covering
 `AgentControl-MainWindowViewModel-CloneOneAtATime`.
 
-**MainWindowViewModelClean_Plan**: Two selected cards over a stub git that lists two entries each give a plan of two
-items with four entries (`MainWindowViewModelClean_Prepare_SelectedCards_PlansEveryRepoWithEntries`); a stub that lists
-nothing gives an empty plan and "Nothing to clean." on each card (`..._NothingToClean_ReturnsEmptyPlanAndCardsSaySo`); a
-refusing git lists both cards as unchecked, each with an error badge
-(`..._GitRefuses_ListsCardsAsUncheckedWithErrorBadge`); a busy card is listed as busy (`..._BusyCard_IsListedAsBusy`).
-This covers `AgentControl-MainWindowViewModel-CleanPlan`.
-
 **MainWindowViewModelClean_Confirmation**: For one repo with seven entries the text names the repo and its folder, says
 "permanently removes 7 files and folders", lists five paths and "... and 2 more", and says it cannot be undone, that
 tracked files are not touched, and that the agent folders are restored from the pinned agent package at the next launch
@@ -1193,15 +1189,11 @@ cleaned but a repo was left out, the message gives the reason instead of only "N
 (`MainWindowViewModelClean_NothingToCleanMessage_OmittedCards_GivesReasons`). This covers
 `AgentControl-MainWindowViewModel-CleanConfirmation`.
 
-**MainWindowViewModelClean_Run**: Three planned cards over a stub git are all cleaned ("Cleaned.", no badge)
-(`MainWindowViewModelClean_Run_SelectionOfCards_CleansAll`); when the middle one is not a repository root it shows an
-error badge and the other two are still cleaned (`MainWindowViewModelClean_Run_OneRepoFails_OthersStillClean`). This
-covers `AgentControl-MainWindowViewModel-CleanRun`.
-
 **MainWindowViewModelPullAll_Scope**: With real clones in `Work`, in its subgroup `Sub` and in `Other`, Pull all of
 `Work` and `Sub` together pulls the first two once each and leaves the third alone, raises one summary and leaves no
-badge (`MainWindowViewModelPullAll_Group_PullsSubgroupsAndNothingElse`); the summary text lists at most ten problems
-(`MainWindowViewModelPullAll_SummaryText_ListsAtMostTenProblems`). This covers
+badge (`MainWindowViewModelPullAll_Group_PullsSubgroupsAndNothingElse`); the summary of a group with skipped repos
+names each with its reason (`MainWindowViewModelPullAll_SkipReasons_ShowSkippedBadgeWithReasonAndChangeNothing`). The
+wording limit of the summaries (at most ten problems) is verified with the `GroupOperationRunner` unit. This covers
 `AgentControl-MainWindowViewModel-PullAll`.
 
 **MainWindowViewModelPullAll_Outcomes**: In one group, a repo with an untracked file, one with no upstream, one with a
@@ -1230,8 +1222,7 @@ reads, a `GatedBackgroundWorkRunner`.
 **MainWindowViewModelRefreshAll_Scope**: With pinned repos in `Work`, in its subgroup `Sub` and in `Other`, all checked
 once, and a newer version published since, Refresh of `Work` and `Sub` together refreshes the first two once each (both
 offer the upgrade) and leaves the third alone; the summary text is "Refreshed 2, skipped 0, failed 0."
-(`MainWindowViewModel_RefreshAll_Group_RefreshesSubgroupsAndNothingElse`); the summary text lists at most ten problems
-and says how many more (`MainWindowViewModel_RefreshAll_SummaryText_ListsAtMostTenProblems`); with one repo in each of
+(`MainWindowViewModel_RefreshAll_Group_RefreshesSubgroupsAndNothingElse`); with one repo in each of
 `Alpha`, `Beta` and `Gamma`, all checked once, a newer version published since and `Alpha` and `Beta` selected, the
 Refresh command of `Alpha`'s header starts "Refreshing 2 repositories..." in the strip, both selected groups' repos
 offer the upgrade after one read of the source, and `Gamma`'s repo is left alone
@@ -1294,9 +1285,7 @@ view model for `Work` is titled "Switch branch - Work", reads two repos and list
 **MainWindowViewModelSwitchBranchAll_Scope**: Switch branch of `Work` and `Sub` together to `feature` switches the first
 two clones once each (git and the cards say `feature`) and leaves the third on `main`; the summary text is "Switched 2
 to 'feature', already on 0, skipped 0, failed 0." and no summary is raised
-(`MainWindowViewModel_SwitchBranchAll_Group_SwitchesSubgroupsAndNothingElse`); the summary text gives the branch and
-every count, lists at most ten problems and says how many more, and adds the canceled count only when there are some
-(`MainWindowViewModel_SwitchBranchAll_SummaryText_ListsCountsAndAtMostTenProblems`). This covers
+(`MainWindowViewModel_SwitchBranchAll_Group_SwitchesSubgroupsAndNothingElse`). This covers
 `AgentControl-MainWindowViewModel-SwitchBranchAll`.
 
 **MainWindowViewModelSwitchBranchAll_Outcomes**: In one group, a clone without `feature`, one that knows it only on

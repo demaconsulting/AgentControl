@@ -7,7 +7,8 @@
 The `AgentPackageManagement` subsystem models the agent package sources a user has configured
 and discovers what each one offers. It spans `PackageSource.cs` (discovers packages/versions at
 a zip source folder), `PackageVersion.cs` (parses/compares version strings),
-`PackageVersionCache.cs` (caches per-source results), the source providers behind the
+`PackageVersionCache.cs` (caches per-source results), `PackageSourceReadRound.cs` (lets the reads of one operation over
+many repos share each source), the source providers behind the
 `IPackageSourceProvider` contract (`ZipFolderSourceProvider.cs`, `NuGetSourceProvider.cs`, `GitSourceProvider.cs`) and
 `PackageSourceRegistry.cs` (resolves a source alias to its provider) and
 `SignatureVerificationSupport.cs` (tells whether the platform can verify package signatures), with
@@ -29,9 +30,11 @@ that match a pattern as the versions of one package, fetched shallow into a cach
 (`AgentControl-AgentPackageManagement-GitSource`, `-GitSourceDefinition`, `-GitSourceSettingsChecked`,
 `-GitSourceAddressRules`, `-GitSourceAcquire`, `-GitSourceContentIdentity`, `-GitSourceNoRepositoryCode`,
 `-GitSourceLayoutSafety`, `-GitSourceSignIn` and `-GitSourceFailureReporting`, which support
-`AgentControl-System-GitSources`, `AgentControl-System-GitSourceSafety` and the other Git system requirements). The
-subsystem contains eleven units: `PackageSource`,
-`PackageVersion`, `PackageVersionCache`, `PackageSourceRegistry`, `ZipFolderSourceProvider`,
+`AgentControl-System-GitSources`, `AgentControl-System-GitSourceSafety` and the other Git system requirements). It
+also lets an operation that checks many repos read each package source once and ask for a source's sign-in at most
+once (`AgentControl-AgentPackageManagement-SharedSourceReads`, which supports `AgentControl-System-RefreshAllGroup`).
+The subsystem contains twelve units: `PackageSource`,
+`PackageVersion`, `PackageVersionCache`, `PackageSourceReadRound`, `PackageSourceRegistry`, `ZipFolderSourceProvider`,
 `NuGetSourceProvider`, `SignatureVerificationSupport`, `PackageContentIdentity`, `GitSourceProvider`,
 `GitRepositoryAddress` and `GitTagPattern`. The supporting types  `PackageSourceDefinition`,
 `PackageSourceType`,
@@ -144,6 +147,17 @@ plus **PackageVersionCache.Invalidate**.
   `AgentControl-PackageVersionCache-EntriesExpire`).
 - *Constraints*: An uncached call against a missing source folder still throws
   `DirectoryNotFoundException`, matching the providers' own behavior.
+
+**PackageSourceReadRound**: The source-read round of one operation over many repos.
+
+- *Type*: In-process .NET class (`IDisposable`), created per operation by its owner over a `SourceFailureMemo`.
+- *Role*: Provider (to `LauncherUI`'s `GroupOperationRunner`, which owns one per group Refresh and group Switch
+  branch, and `RepoCardViewModel`, whose upgrade check runs in it).
+- *Contract*: `RunInSourceTurnAsync(packageId, getSourceAliases, read, token)` runs `read` when no other read of the
+  round runs, after giving it the sign-in failures earlier reads met on any source; `Failures` is the memo the reads
+  pass to `PackageVersionCache` (`AgentControl-PackageSourceReadRound-OneReadAtATime`,
+  `AgentControl-PackageSourceReadRound-SignInPerSource`).
+- *Constraints*: A read canceled while it waits for its turn throws `OperationCanceledException` and does not run.
 
 ### Design
 
@@ -383,6 +397,16 @@ left open while packages are published; a user action that must show what the so
 periodic background re-check of `MainWindowViewModel` clears the cache at the start of each round
 (architecture.md's "Repo-fact caching strategy": available package versions are cached for a short TTL
 and refreshed on manual action, rather than rescanned per repo card).
+
+**Shared reads of one operation.** An operation that checks many repos at once - a group's Refresh or Switch branch -
+drops the cached listings once and then lets the repos read through one `PackageSourceReadRound`
+(`AgentControl-AgentPackageManagement-SharedSourceReads`): the reads take turns, so the first read of each package fills
+the `PackageVersionCache` and every later read of that package is a cache hit; a failed read is not cached but recorded
+in the round's `SourceFailureMemo`, so the reads of the same package that follow get the same failure without reading
+the source; and a sign-in canceled or rejected on a source is recorded by the round for every other package of that
+source before its read, so the user is asked at most once per source for the whole operation. The round is
+deliberately ignorant of repo cards and windows: it lives here, beside the cache whose memo it drives, so the
+presentation layer depends on it and never the other way round.
 
 **Resolution.** `PackageSourceRegistry` is built from the configured definitions (and, optionally, the
 `PackageCredentialContext` that NuGet server sources use) and resolves an

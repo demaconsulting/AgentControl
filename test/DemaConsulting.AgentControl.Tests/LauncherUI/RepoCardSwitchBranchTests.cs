@@ -717,7 +717,7 @@ public sealed class RepoCardSwitchBranchTests : IDisposable
         var clonePath = CloneWithFeatureBranch(fixture);
         var card = CreateCard(clonePath, new AppSettings());
         await card.RefreshAsync(TestContext.Current.CancellationToken);
-        using var round = new RefreshAllRound(new SourceFailureMemo());
+        using var round = new PackageSourceReadRound(new SourceFailureMemo());
         var errors = new List<string>();
         card.ErrorOccurred += (_, message) => errors.Add(message);
 
@@ -748,7 +748,7 @@ public sealed class RepoCardSwitchBranchTests : IDisposable
         fixture.Git(clonePath, "branch", "feature", "origin/feature");
         var card = CreateCard(clonePath, new AppSettings());
         await card.RefreshAsync(TestContext.Current.CancellationToken);
-        using var round = new RefreshAllRound(new SourceFailureMemo());
+        using var round = new PackageSourceReadRound(new SourceFailureMemo());
 
         // Act
         var result = await card.SwitchBranchAsPartOfGroupAsync("feature", round, TestContext.Current.CancellationToken);
@@ -772,7 +772,7 @@ public sealed class RepoCardSwitchBranchTests : IDisposable
         var clonePath = CloneWithFeatureBranch(fixture);
         var card = CreateCard(clonePath, new AppSettings());
         await card.RefreshAsync(TestContext.Current.CancellationToken);
-        using var round = new RefreshAllRound(new SourceFailureMemo());
+        using var round = new PackageSourceReadRound(new SourceFailureMemo());
 
         // Act
         var result = await card.SwitchBranchAsPartOfGroupAsync("main", round, TestContext.Current.CancellationToken);
@@ -799,7 +799,7 @@ public sealed class RepoCardSwitchBranchTests : IDisposable
         await File.WriteAllTextAsync(scratch, "scratch", TestContext.Current.CancellationToken);
         var card = CreateCard(clonePath, new AppSettings());
         await card.RefreshAsync(TestContext.Current.CancellationToken);
-        using var round = new RefreshAllRound(new SourceFailureMemo());
+        using var round = new PackageSourceReadRound(new SourceFailureMemo());
 
         // Act
         var result = await card.SwitchBranchAsPartOfGroupAsync("feature", round, TestContext.Current.CancellationToken);
@@ -825,7 +825,7 @@ public sealed class RepoCardSwitchBranchTests : IDisposable
         var clonePath = CloneWithFeatureBranch(fixture);
         var card = CreateCard(clonePath, new AppSettings());
         await card.RefreshAsync(TestContext.Current.CancellationToken);
-        using var round = new RefreshAllRound(new SourceFailureMemo());
+        using var round = new PackageSourceReadRound(new SourceFailureMemo());
 
         // Act
         var result = await card.SwitchBranchAsPartOfGroupAsync("nope", round, TestContext.Current.CancellationToken);
@@ -851,7 +851,7 @@ public sealed class RepoCardSwitchBranchTests : IDisposable
         fixture.Git(clonePath, "fetch", "-q", "fork");
         var card = CreateCard(clonePath, new AppSettings());
         await card.RefreshAsync(TestContext.Current.CancellationToken);
-        using var round = new RefreshAllRound(new SourceFailureMemo());
+        using var round = new PackageSourceReadRound(new SourceFailureMemo());
 
         // Act
         var result = await card.SwitchBranchAsPartOfGroupAsync("feature", round, TestContext.Current.CancellationToken);
@@ -882,7 +882,7 @@ public sealed class RepoCardSwitchBranchTests : IDisposable
         await card.RefreshAsync(TestContext.Current.CancellationToken);
         var errors = new List<string>();
         card.ErrorOccurred += (_, message) => errors.Add(message);
-        using var round = new RefreshAllRound(new SourceFailureMemo());
+        using var round = new PackageSourceReadRound(new SourceFailureMemo());
 
         // Act
         var result = await card.SwitchBranchAsPartOfGroupAsync("other", round, TestContext.Current.CancellationToken);
@@ -914,7 +914,7 @@ public sealed class RepoCardSwitchBranchTests : IDisposable
         await card.RefreshAsync(TestContext.Current.CancellationToken);
         var own = card.SwitchBranchAsync(new BranchChoice("other", "other", false), TestContext.Current.CancellationToken);
         Assert.True(card.IsBusy);
-        using var round = new RefreshAllRound(new SourceFailureMemo());
+        using var round = new PackageSourceReadRound(new SourceFailureMemo());
 
         // Act
         var result = await card.SwitchBranchAsPartOfGroupAsync("third", round, TestContext.Current.CancellationToken);
@@ -944,7 +944,7 @@ public sealed class RepoCardSwitchBranchTests : IDisposable
         var card = CreateCard(CreateTempDirectory(), new AppSettings { GitExecutablePath = stub.Path }, backgroundWork: gate);
         await card.RefreshAsync(TestContext.Current.CancellationToken);
         gate.Close();
-        using var round = new RefreshAllRound(new SourceFailureMemo());
+        using var round = new PackageSourceReadRound(new SourceFailureMemo());
         using var giveUp = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         var switching = card.SwitchBranchAsPartOfGroupAsync("other", round, giveUp.Token);
         await gate.FirstCall;
@@ -983,7 +983,7 @@ public sealed class RepoCardSwitchBranchTests : IDisposable
         gate.Close();
         var pendingRead = card.RefreshCheapInBackgroundAsync(TestContext.Current.CancellationToken);
         await gate.FirstCall;
-        using var round = new RefreshAllRound(new SourceFailureMemo());
+        using var round = new PackageSourceReadRound(new SourceFailureMemo());
         using var giveUp = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         var switching = card.SwitchBranchAsPartOfGroupAsync("other", round, giveUp.Token);
         Assert.True(card.IsBusy);
@@ -1033,7 +1033,7 @@ public sealed class RepoCardSwitchBranchTests : IDisposable
             _tempPaths.Add(stub.Path);
             var card = CreateCard(CreateTempDirectory(), new AppSettings { GitExecutablePath = stub.Path });
             await card.RefreshAsync(TestContext.Current.CancellationToken);
-            using var round = new RefreshAllRound(new SourceFailureMemo());
+            using var round = new PackageSourceReadRound(new SourceFailureMemo());
 
             // Act
             var result = await card.SwitchBranchAsPartOfGroupAsync("other", round, TestContext.Current.CancellationToken);
@@ -1080,7 +1080,7 @@ public sealed class RepoCardSwitchBranchTests : IDisposable
         _tempPaths.Add(stub.Path);
         var card = CreateCard(CreateTempDirectory(), new AppSettings { GitExecutablePath = stub.Path });
         await card.RefreshAsync(TestContext.Current.CancellationToken);
-        using var round = new RefreshAllRound(new SourceFailureMemo());
+        using var round = new PackageSourceReadRound(new SourceFailureMemo());
         using var giveUp = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         var switching = card.SwitchBranchAsPartOfGroupAsync("other", round, giveUp.Token);
         await WaitUntilAsync(() => ReadLog(argumentLog).Any(call => call.StartsWith("for-each-ref", StringComparison.Ordinal)));
@@ -1094,6 +1094,215 @@ public sealed class RepoCardSwitchBranchTests : IDisposable
         Assert.Equal("Switch canceled.", card.StatusMessage);
         Assert.False(card.ShowErrorBadge);
         Assert.False(card.IsBusy);
+        Assert.DoesNotContain(ReadLog(argumentLog), call => call.StartsWith("switch", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    ///     Test that a group's switch refused because the repo's folder is missing is reported as skipped
+    ///     with the card's reason on its skipped badge, and git is not asked anything for it.
+    /// </summary>
+    [Fact]
+    public async Task RepoCardViewModel_SwitchBranchAsPartOfGroup_FolderMissing_SkipsWithReasonWithoutGit()
+    {
+        // Arrange: a card whose folder does not exist, its state read
+        var argumentLog = TempFile("group_switch_missing_args.log");
+        var stub = GitStub.Create(argumentLogPath: argumentLog, extraCommands: [new GitStub.Command("switch")]);
+        _tempPaths.Add(stub.Path);
+        var card = CreateCard(
+            Path.Combine(Path.GetTempPath(), "agentcontrol_missing_" + Guid.NewGuid()), new AppSettings { GitExecutablePath = stub.Path });
+        await card.RefreshAsync(TestContext.Current.CancellationToken);
+        Assert.True(card.IsMissing);
+        using var round = new PackageSourceReadRound(new SourceFailureMemo());
+
+        // Act
+        var result = await card.SwitchBranchAsPartOfGroupAsync("other", round, TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(
+            new SwitchBranchAllCardResult(SwitchBranchAllCardKind.Skipped, "This repo's folder could not be found; nothing was done."),
+            result);
+        Assert.True(card.ShowSkippedBadge);
+        Assert.Equal(result.Reason, card.SkipReason);
+        Assert.False(card.ShowErrorBadge);
+        Assert.DoesNotContain(ReadLog(argumentLog), call => call.StartsWith("for-each-ref", StringComparison.Ordinal));
+        Assert.DoesNotContain(ReadLog(argumentLog), call => call.StartsWith("switch", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    ///     Test that a group's switch refused because the card was removed from the list is reported as
+    ///     skipped with the card's reason, and git is not asked anything for it.
+    /// </summary>
+    [Fact]
+    public async Task RepoCardViewModel_SwitchBranchAsPartOfGroup_CardRemoved_SkipsWithReasonWithoutGit()
+    {
+        // Arrange: a read card that was then removed from the list
+        var argumentLog = TempFile("group_switch_removed_args.log");
+        var stub = GitStub.Create(argumentLogPath: argumentLog, extraCommands: [new GitStub.Command("switch")]);
+        _tempPaths.Add(stub.Path);
+        var card = CreateCard(CreateTempDirectory(), new AppSettings { GitExecutablePath = stub.Path });
+        await card.RefreshAsync(TestContext.Current.CancellationToken);
+        card.Retire();
+        using var round = new PackageSourceReadRound(new SourceFailureMemo());
+
+        // Act
+        var result = await card.SwitchBranchAsPartOfGroupAsync("other", round, TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(
+            new SwitchBranchAllCardResult(SwitchBranchAllCardKind.Skipped, "This repo was removed from the list; nothing was done."),
+            result);
+        Assert.Equal(result.Reason, card.SkipReason);
+        Assert.False(card.ShowErrorBadge);
+        Assert.DoesNotContain(ReadLog(argumentLog), call => call.StartsWith("for-each-ref", StringComparison.Ordinal));
+        Assert.DoesNotContain(ReadLog(argumentLog), call => call.StartsWith("switch", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    ///     Test that a group's switch git does not finish within the switch limit is reported as failed on
+    ///     the card's error badge - the result unknown - without a message box, and that the card then
+    ///     reads its branch and working tree from disk again.
+    /// </summary>
+    [Fact]
+    public async Task RepoCardViewModel_SwitchBranchAsPartOfGroup_TimesOut_FailsSayingResultIsUnknown()
+    {
+        // Arrange: a stub git that lists a local branch "other" and whose switch hangs past a one-second limit
+        var argumentLog = TempFile("group_switch_timeout_args.log");
+        var stub = GitStub.Create(
+            argumentLogPath: argumentLog,
+            extraCommands:
+            [
+                new GitStub.Command("for-each-ref", Output: "*\trefs/heads/main\n \trefs/heads/other\n"),
+                new GitStub.Command("remote", Output: "origin\n"),
+                new GitStub.Command("switch", SleepSeconds: GitStub.HangSeconds)
+            ]);
+        _tempPaths.Add(stub.Path);
+        _tempPaths.Add(stub.FinishedMarkerPath);
+        var card = CreateCard(
+            CreateTempDirectory(),
+            new AppSettings { GitExecutablePath = stub.Path },
+            gitTimeouts: new GitClientTimeouts(TimeSpan.FromSeconds(60), TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(10))
+            {
+                SwitchBranch = TimeSpan.FromSeconds(1)
+            });
+        await card.RefreshAsync(TestContext.Current.CancellationToken);
+        var errors = new List<string>();
+        card.ErrorOccurred += (_, message) => errors.Add(message);
+        using var round = new PackageSourceReadRound(new SourceFailureMemo());
+
+        // Act
+        var result = await card.SwitchBranchAsPartOfGroupAsync("other", round, TestContext.Current.CancellationToken);
+
+        // Assert: failed with the unknown result on the error badge, no message box
+        var expected =
+            "Switching to 'other' did not finish within 1 second and was stopped; the result is unknown. " +
+            "The card shows what is on disk now.";
+        Assert.Equal(new SwitchBranchAllCardResult(SwitchBranchAllCardKind.Failed, expected), result);
+        Assert.True(card.ShowErrorBadge);
+        Assert.Equal(expected, card.ErrorDetail);
+        Assert.Empty(errors);
+        Assert.False(card.IsBusy);
+
+        // Assert: after the stopped switch git was asked for the branch and the working tree again
+        var calls = ReadLog(argumentLog);
+        var switchIndex = Array.FindIndex(calls, call => call.StartsWith("switch", StringComparison.Ordinal));
+        Assert.True(switchIndex >= 0);
+        var after = calls.Skip(switchIndex + 1).ToArray();
+        Assert.Contains(after, call => call.StartsWith("rev-parse --abbrev-ref", StringComparison.Ordinal));
+        Assert.Contains(after, call => call.StartsWith("status", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    ///     Test that a group's switch with a git that cannot be started is reported as failed on the card's
+    ///     error badge with the reason, without a message box: the job's first git call, its live read,
+    ///     cannot run, so nothing is decided or switched.
+    /// </summary>
+    [Fact]
+    public async Task RepoCardViewModel_SwitchBranchAsPartOfGroup_GitCannotBeStarted_FailsWithErrorBadge()
+    {
+        // Arrange: a git executable that does not exist
+        var card = CreateCard(
+            CreateTempDirectory(),
+            new AppSettings { GitExecutablePath = Path.Combine(Path.GetTempPath(), "no-such-git-" + Guid.NewGuid() + ".exe") });
+        var errors = new List<string>();
+        card.ErrorOccurred += (_, message) => errors.Add(message);
+        using var round = new PackageSourceReadRound(new SourceFailureMemo());
+
+        // Act
+        var result = await card.SwitchBranchAsPartOfGroupAsync("other", round, TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(SwitchBranchAllCardKind.Failed, result.Kind);
+        Assert.StartsWith("Reading the branches failed:", result.Reason, StringComparison.Ordinal);
+        Assert.True(card.ShowErrorBadge);
+        Assert.Equal(result.Reason, card.ErrorDetail);
+        Assert.Empty(errors);
+        Assert.False(card.IsBusy);
+    }
+
+    /// <summary>
+    ///     Test that a group's switch whose live read of the branches fails (git refuses to list them) is
+    ///     reported as failed with the reason on the error badge, and git is not asked to switch.
+    /// </summary>
+    [Fact]
+    public async Task RepoCardViewModel_SwitchBranchAsPartOfGroup_BranchesCannotBeRead_FailsWithoutSwitching()
+    {
+        // Arrange: a stub git that cannot list the branches
+        var argumentLog = TempFile("group_switch_read_problem_args.log");
+        var stub = GitStub.Create(
+            argumentLogPath: argumentLog,
+            extraCommands:
+            [
+                new GitStub.Command("for-each-ref", Error: "fatal: not a git repository\n", ExitCode: 128),
+                new GitStub.Command("switch")
+            ]);
+        _tempPaths.Add(stub.Path);
+        var card = CreateCard(CreateTempDirectory(), new AppSettings { GitExecutablePath = stub.Path });
+        await card.RefreshAsync(TestContext.Current.CancellationToken);
+        using var round = new PackageSourceReadRound(new SourceFailureMemo());
+
+        // Act
+        var result = await card.SwitchBranchAsPartOfGroupAsync("other", round, TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(SwitchBranchAllCardKind.Failed, result.Kind);
+        Assert.StartsWith("Reading the branches failed:", result.Reason, StringComparison.Ordinal);
+        Assert.Contains("not a git repository", result.Reason, StringComparison.Ordinal);
+        Assert.True(card.ShowErrorBadge);
+        Assert.DoesNotContain(ReadLog(argumentLog), call => call.StartsWith("switch", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    ///     Test that a group's switch to a branch whose name git's client refuses (it starts with a dash, so
+    ///     it could be read as an option) is reported as failed with the reason, and git is never asked to
+    ///     switch.
+    /// </summary>
+    [Fact]
+    public async Task RepoCardViewModel_SwitchBranchAsPartOfGroup_InvalidBranchName_FailsWithoutSwitching()
+    {
+        // Arrange: a stub git that lists a local branch named "-bad"
+        var argumentLog = TempFile("group_switch_invalid_name_args.log");
+        var stub = GitStub.Create(
+            argumentLogPath: argumentLog,
+            extraCommands:
+            [
+                new GitStub.Command("for-each-ref", Output: "*\trefs/heads/main\n \trefs/heads/-bad\n"),
+                new GitStub.Command("remote", Output: "origin\n"),
+                new GitStub.Command("switch")
+            ]);
+        _tempPaths.Add(stub.Path);
+        var card = CreateCard(CreateTempDirectory(), new AppSettings { GitExecutablePath = stub.Path });
+        await card.RefreshAsync(TestContext.Current.CancellationToken);
+        using var round = new PackageSourceReadRound(new SourceFailureMemo());
+
+        // Act
+        var result = await card.SwitchBranchAsPartOfGroupAsync("-bad", round, TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(
+            new SwitchBranchAllCardResult(
+                SwitchBranchAllCardKind.Failed, "Could not switch to '-bad': the branch name is not valid. Nothing was changed."),
+            result);
+        Assert.True(card.ShowErrorBadge);
         Assert.DoesNotContain(ReadLog(argumentLog), call => call.StartsWith("switch", StringComparison.Ordinal));
     }
 

@@ -25,8 +25,9 @@ using DemaConsulting.AgentControl.Tests.GitIntegration;
 namespace DemaConsulting.AgentControl.Tests.LauncherUI;
 
 /// <summary>
-///     Unit tests for Clean on a selection of cards in <see cref="MainWindowViewModel"/>: the plan found
-///     by dry runs, the confirmation text, and cleaning the plan with one repo's failure isolated.
+///     Unit tests for Clean on a selection of cards in <see cref="MainWindowViewModel"/>: the wording of
+///     the confirmation and of the message when there is nothing to clean. The plan and the clean itself
+///     are run by <see cref="GroupOperationRunner"/> (see <c>GroupOperationRunnerTests</c>).
 /// </summary>
 /// <remarks>
 ///     Git is a stub script (see <see cref="GitStub"/>) that answers <c>clean -n</c> and
@@ -44,92 +45,6 @@ public sealed class MainWindowViewModelCleanTests : IDisposable
     ///     The files and folders the test created, removed when the test ends.
     /// </summary>
     private readonly List<string> _tempPaths = [];
-
-    /// <summary>
-    ///     Test that every selected card is asked, and that the plan holds the repos that have something to
-    ///     remove with their entries and total.
-    /// </summary>
-    [Fact]
-    public async Task MainWindowViewModelClean_Prepare_SelectedCards_PlansEveryRepoWithEntries()
-    {
-        // Arrange
-        var viewModel = await CreateViewModelAsync(
-            new GitStub.Command("clean", "-n", Output: "Would remove a.txt\nWould remove bin/\n"), "one", "two");
-
-        // Act
-        var plan = await MainWindowViewModel.PrepareCleanAsync([.. viewModel.RepoCards], TestContext.Current.CancellationToken);
-
-        // Assert
-        Assert.False(plan.IsEmpty);
-        Assert.Equal(2, plan.Items.Count);
-        Assert.Equal(4, plan.EntryCount);
-        Assert.Empty(plan.Busy);
-        Assert.Empty(plan.Unchecked);
-        Assert.Equal(2, plan.CheckedCount);
-        Assert.All(viewModel.RepoCards, card => Assert.False(card.ShowBusyBadge));
-    }
-
-    /// <summary>
-    ///     Test that when nothing would be removed the plan is empty and each card says so.
-    /// </summary>
-    [Fact]
-    public async Task MainWindowViewModelClean_Prepare_NothingToClean_ReturnsEmptyPlanAndCardsSaySo()
-    {
-        // Arrange
-        var viewModel = await CreateViewModelAsync(new GitStub.Command("clean", "-n"), "one", "two");
-
-        // Act
-        var plan = await MainWindowViewModel.PrepareCleanAsync([.. viewModel.RepoCards], TestContext.Current.CancellationToken);
-
-        // Assert
-        Assert.True(plan.IsEmpty);
-        Assert.All(viewModel.RepoCards, card => Assert.Equal("Nothing to clean.", card.StatusMessage));
-    }
-
-    /// <summary>
-    ///     Test that repos whose dry run failed are listed as not checked, each with an error badge, and
-    ///     are not planned.
-    /// </summary>
-    [Fact]
-    public async Task MainWindowViewModelClean_Prepare_GitRefuses_ListsCardsAsUncheckedWithErrorBadge()
-    {
-        // Arrange
-        var viewModel = await CreateViewModelAsync(new GitStub.Command("clean", "-n", Error: "fatal: nope", ExitCode: 128), "one", "two");
-
-        // Act
-        var plan = await MainWindowViewModel.PrepareCleanAsync([.. viewModel.RepoCards], TestContext.Current.CancellationToken);
-
-        // Assert
-        Assert.True(plan.IsEmpty);
-        Assert.Equal(2, plan.Unchecked.Count);
-        Assert.All(viewModel.RepoCards, card => Assert.True(card.ShowErrorBadge));
-    }
-
-    /// <summary>
-    ///     Test that a card that is busy with another operation is listed as busy and not checked.
-    /// </summary>
-    [Fact]
-    public async Task MainWindowViewModelClean_Prepare_BusyCard_IsListedAsBusy()
-    {
-        // Arrange: the only card's refresh is held, so it is busy
-        var gate = new GatedBackgroundWorkRunner();
-        gate.Release();
-        var viewModel = await CreateViewModelAsync(new GitStub.Command("clean", "-n", Output: "Would remove a\n"), gate, "one");
-        var card = viewModel.RepoCards[0];
-        gate.Close();
-        var refresh = card.RefreshAsync(TestContext.Current.CancellationToken);
-        await gate.FirstCall;
-
-        // Act
-        var plan = await MainWindowViewModel.PrepareCleanAsync([card], TestContext.Current.CancellationToken);
-
-        // Assert
-        Assert.True(plan.IsEmpty);
-        Assert.Same(card, Assert.Single(plan.Busy));
-
-        gate.Release();
-        await refresh;
-    }
 
     /// <summary>
     ///     Test that the confirmation for one repo says that it cannot be undone, the count, the folder
@@ -192,7 +107,7 @@ public sealed class MainWindowViewModelCleanTests : IDisposable
         var viewModel = await CreateViewModelAsync(
             new GitStub.Command("clean", "-n", Error: "fatal: nope", ExitCode: 128), "bad", "busy", "good");
         var bad = viewModel.RepoCards[0];
-        var failed = await MainWindowViewModel.PrepareCleanAsync([bad], TestContext.Current.CancellationToken);
+        var failed = await GroupOperationRunner.PrepareCleanAsync([bad], TestContext.Current.CancellationToken);
         Assert.Same(bad, Assert.Single(failed.Unchecked));
         var plan = new CleanPlan(
             [new CleanPlanItem(viewModel.RepoCards[2], ["x.txt"], [])], [viewModel.RepoCards[1]], [bad], 3);
@@ -249,50 +164,6 @@ public sealed class MainWindowViewModelCleanTests : IDisposable
         // Assert
         Assert.Contains("Warning: in pinned the pin file (.agentcontrol.json) or AGENTS.md is not tracked by Git", text, StringComparison.Ordinal);
         Assert.Contains("cannot be restored", text, StringComparison.Ordinal);
-    }
-
-    /// <summary>
-    ///     Test that cleaning a plan cleans every repo, each card refreshed and showing no badge.
-    /// </summary>
-    [Fact]
-    public async Task MainWindowViewModelClean_Run_SelectionOfCards_CleansAll()
-    {
-        // Arrange
-        var viewModel = await CreateViewModelAsync(new GitStub.Command("clean", "-f", Output: "Removing x\n"), "one", "two", "three");
-        var plan = Plan([.. viewModel.RepoCards.Select(card => (card, (IReadOnlyList<string>)["x"]))]);
-
-        // Act
-        await MainWindowViewModel.RunCleanAsync(plan, TestContext.Current.CancellationToken);
-
-        // Assert
-        Assert.All(viewModel.RepoCards, card =>
-        {
-            Assert.Equal("Cleaned.", card.StatusMessage);
-            Assert.False(card.ShowErrorBadge);
-            Assert.False(card.ShowBusyBadge);
-        });
-    }
-
-    /// <summary>
-    ///     Test that one repo that cannot be cleaned (not a repository root) shows its error badge while the
-    ///     others are still cleaned.
-    /// </summary>
-    [Fact]
-    public async Task MainWindowViewModelClean_Run_OneRepoFails_OthersStillClean()
-    {
-        // Arrange: the middle repo has no .git folder, so Clean refuses it
-        var viewModel = await CreateViewModelAsync(new GitStub.Command("clean", "-f", Output: "Removing x\n"), "one", "two", "three");
-        Directory.Delete(Path.Combine(viewModel.RepoCards[1].RepoPath, ".git"));
-        var plan = Plan([.. viewModel.RepoCards.Select(card => (card, (IReadOnlyList<string>)["x"]))]);
-
-        // Act
-        await MainWindowViewModel.RunCleanAsync(plan, TestContext.Current.CancellationToken);
-
-        // Assert
-        Assert.Equal("Cleaned.", viewModel.RepoCards[0].StatusMessage);
-        Assert.True(viewModel.RepoCards[1].ShowErrorBadge);
-        Assert.Contains("not the root of a Git repository", viewModel.RepoCards[1].ErrorDetail, StringComparison.Ordinal);
-        Assert.Equal("Cleaned.", viewModel.RepoCards[2].StatusMessage);
     }
 
     /// <inheritdoc />

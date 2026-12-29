@@ -276,7 +276,7 @@ public sealed class RepoCardGitAwarenessTests : IDisposable
 
         // Act: the group's Refresh drops the cached listings once and refreshes both cards in one round
         cache.Invalidate();
-        using var round = new RefreshAllRound(new SourceFailureMemo());
+        using var round = new PackageSourceReadRound(new SourceFailureMemo());
         var results = await Task.WhenAll(cards.Select(
             card => card.RefreshAsPartOfGroupAsync(round, TestContext.Current.CancellationToken)));
 

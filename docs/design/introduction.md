@@ -69,7 +69,12 @@ share and how far, and what the switch does with each repo; `CloneRepositoryView
 folder and group of a repository to clone; `GlobalProgressViewModel` (in `LauncherUI`) backs the progress strip under
 the app bar that shows bulk work (adding repositories, cloning a repository, refreshing the cards at start-up and after
 Settings are saved, and a group's Pull all, Refresh and Switch branch); `RepoRefreshQueue` (in `LauncherUI`) is the one
-queue every lazy read of a repo's state goes through, two at a time; `SettingsWriter` (in `Settings`) writes the
+queue every lazy read of a repo's state goes through, two at a time; `GroupOperationRunner` (in `LauncherUI`) runs the
+operations that act on many repo cards at once - the clean of the selected cards and a group's Pull all, Refresh and
+Switch branch - with their progress and Cancel in the strip, their shared reading of the package sources and their
+summaries, while `MainWindowViewModel` decides which cards they act on; `PackageSourceReadRound` (in
+`AgentPackageManagement`) is what the reads of one such operation share so that each package source is read once and a
+source's sign-in is asked for at most once; `SettingsWriter` (in `Settings`) writes the
 settings in the background, so the window never waits for the settings file; `BlockingCallGuard` (in `Utilities`) lets
 the tests refuse a git or disk call made on the UI thread; `BackgroundPackageSourceProvider` is a documented supporting
 type of the `PackageSourceRegistry` unit (in `AgentPackageManagement`), not a unit: the registry wraps every built-in
@@ -102,7 +107,8 @@ Settings, Logging, Startup and Utilities](architecture.svg)
       selection of several repo cards to move or remove together, adding several repos at once (multi-select picker and
       folders dropped from the file manager, checked in the background, with progress and Cancel in the global progress
       strip under the app bar, `GlobalProgressViewModel`, and a Retry/Discard question when the add cannot be saved),
-      the shared repo refresh queue (`RepoRefreshQueue`), the background-work seam (`BackgroundWorkRunner`), the branch
+      the shared repo refresh queue (`RepoRefreshQueue`), the runner of the operations on many cards
+      (`GroupOperationRunner`), the background-work seam (`BackgroundWorkRunner`), the branch
       dialog of a card (`SwitchBranchViewModel`, `SwitchBranchWindow`), the branch dialog of a group and the rules of a
       group's switch (`GroupSwitchBranchViewModel`, `GroupSwitchBranchWindow`, `GroupBranchCoverage`), the clone dialog
       of the app bar
@@ -110,7 +116,8 @@ Settings, Logging, Startup and Utilities](architecture.svg)
       About window with its banner
     - **AgentPackageManagement/** - package source model, source providers (zip folder, NuGet
       folder and server, Git repository) and registry (which wraps each built-in provider in
-      `BackgroundPackageSourceProvider`, so its work runs off the UI thread), package discovery, version comparison,
+      `BackgroundPackageSourceProvider`, so its work runs off the UI thread), package discovery, version comparison and
+      caching, the shared source-read round of an operation over many repos (`PackageSourceReadRound`),
       the content identity of a delivered package, and the platform
       check for package-signature verification
     - **PackageCredentials/** - credentials for package servers: server origin, in-memory session

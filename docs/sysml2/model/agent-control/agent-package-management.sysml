@@ -2,6 +2,7 @@ package AgentControl_AgentPackageManagementSubsystem {
     public import AgentControl_PackageSource::*;
     public import AgentControl_PackageVersion::*;
     public import AgentControl_PackageVersionCache::*;
+    public import AgentControl_PackageSourceReadRound::*;
     public import AgentControl_PackageSourceRegistry::*;
     public import AgentControl_ZipFolderSourceProvider::*;
     public import AgentControl_NuGetSourceProvider::*;
@@ -13,7 +14,7 @@ package AgentControl_AgentPackageManagementSubsystem {
     private import SoftwareItemMetadata::*;
 
     part def AgentPackageManagementSubsystem {
-        doc /* Package source configuration model, per-source providers (zip folder, NuGet folder and server, Git repository), alias-to-provider resolution, version parsing/comparison, per-source version caching, a Git repository source (tags as versions, hardened shallow fetch of one tag), per-source signed-package enforcement with an optional publisher pin, the content identity of delivered packages, and the platform check for signature verification. */
+        doc /* Package source configuration model, per-source providers (zip folder, NuGet folder and server, Git repository), alias-to-provider resolution, version parsing/comparison, per-source version caching, the shared source-read round of an operation over many repos (each source read once, a sign-in asked at most once per source), a Git repository source (tags as versions, hardened shallow fetch of one tag), per-source signed-package enforcement with an optional publisher pin, the content identity of delivered packages, and the platform check for signature verification. */
 
         metadata info : SoftwareInfo {
             testFiles = ("test/DemaConsulting.AgentControl.Tests/AgentPackageManagement/");
@@ -25,6 +26,7 @@ package AgentControl_AgentPackageManagementSubsystem {
         part packageSource : PackageSource;
         part packageVersion : PackageVersion;
         part packageVersionCache : PackageVersionCache;
+        part packageSourceReadRound : PackageSourceReadRound;
         part packageSourceRegistry : PackageSourceRegistry;
         part zipFolderSourceProvider : ZipFolderSourceProvider;
         part nuGetSourceProvider : NuGetSourceProvider;

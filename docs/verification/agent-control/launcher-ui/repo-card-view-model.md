@@ -1258,7 +1258,11 @@ start git, changes nothing and shows no error
 (`RepoCardPullFastForward_CanceledBeforeGitStarts_ChangesNothingAndShowsNoError`); a pull canceled while the card still
 waits for its held background read, before the pull is queued, is `Canceled` from the operation's outcome with "The
 operation was canceled.", pulls nothing and shows no error, skipped or busy badge
-(`RepoCardPullFastForward_CanceledWhileStateReadWaits_ReportsCanceledAndPullsNothing`). This covers
+(`RepoCardPullFastForward_CanceledWhileStateReadWaits_ReportsCanceledAndPullsNothing`); a pull the card refuses because
+its folder is missing is `Skipped` with "This repo's folder could not be found; nothing was done." on the skipped badge
+and no error (`RepoCardPullFastForward_FolderMissing_IsSkippedWithTheReason`), and one refused because the card was
+removed from the list is `Skipped` with "This repo was removed from the list; nothing was done." and pulls nothing
+(`RepoCardPullFastForward_CardRemoved_IsSkippedWithTheReasonAndPullsNothing`). This covers
 `AgentControl-RepoCardViewModel-PullFastForwardOnly`.
 
 **RepoCardViewModel_RefreshAsPartOfGroup**: With three cards on a one-slot queue whose first card's background read
@@ -1321,3 +1325,20 @@ the stub's branch listing (the branch exists locally, so the job would switch on
 "Switch canceled.", no error badge, and the stub logged no switch
 (`..._CanceledDuringLiveRead_SwitchesNothingAndReportsCanceled`); each name is prefixed
 `RepoCardViewModel_SwitchBranchAsPartOfGroup`. This covers `AgentControl-RepoCardViewModel-SwitchBranchAsPartOfGroup`.
+
+**RepoCardViewModel_SwitchBranchAsPartOfGroup_OtherEndings**: The remaining ways a card's part of a group's switch can
+end, each mapped from the shared switch execution or the operation's outcome (corner cases with no requirement of their
+own): a card whose folder is missing is `Skipped` with "This repo's folder could not be found; nothing was done." on the
+skipped badge, and the stub logged neither a branch listing nor a switch
+(`..._FolderMissing_SkipsWithReasonWithoutGit`); a card removed from the list is `Skipped` with "This repo was removed
+from the list; nothing was done." and the stub logged neither (`..._CardRemoved_SkipsWithReasonWithoutGit`); a switch
+the stub does not finish within a one-second switch limit is `Failed` with "Switching to 'other' did not finish within 1
+second and was stopped; the result is unknown. The card shows what is on disk now." as the error badge's text, no
+`ErrorOccurred`, and the stub was asked for the branch and the working tree after the switch
+(`..._TimesOut_FailsSayingResultIsUnknown`); with a git executable that does not exist the job's live read cannot run,
+so the switch is `Failed` with "Reading the branches failed: ..." on the error badge and no `ErrorOccurred`
+(`..._GitCannotBeStarted_FailsWithErrorBadge`); a stub whose branch listing fails is `Failed` with "Reading the branches
+failed: ..." naming git's message, and no switch is logged (`..._BranchesCannotBeRead_FailsWithoutSwitching`); a branch
+named `-bad`, which git's client refuses to pass, is `Failed` with "Could not switch to '-bad': the branch name is not
+valid. Nothing was changed." and no switch is logged (`..._InvalidBranchName_FailsWithoutSwitching`); each name is
+prefixed `RepoCardViewModel_SwitchBranchAsPartOfGroup`.
