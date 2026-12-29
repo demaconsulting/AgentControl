@@ -61,14 +61,18 @@ sections:
         title: >-
           The GroupOperationRunner class shall cancel what every card of a group operation is doing when
           the user presses Cancel in the strip, when the caller cancels, or when it is stopped because the
-          window closes, and shall show no more progress for an operation after it was stopped.
+          window closes, and shall show no more progress for an operation after it was stopped; once stopped,
+          it shall start no group operation, showing nothing in the strip for it, running no card's part
+          and counting every one of its cards as canceled.
         justification: |
           Every way of stopping a group operation must reach each of its repos, and a window that is gone
-          must not be updated.
+          must not be updated, nor have work started on its behalf.
         tests:
           - GroupOperationRunner_RunWithProgress_CancelInStrip_CancelsEveryCardsToken
           - GroupOperationRunner_RunWithProgress_CallerCancels_CancelsEveryCardsToken
           - GroupOperationRunner_Stop_CancelsRunningOperationsAndReportsNoMoreProgress
+          - GroupOperationRunner_Stop_OperationStartedAfterwards_IsRefusedWithoutProgressOrCardParts
+          - GroupOperationRunner_Stop_GroupOperationsStartedAfterwards_CountEveryCardCanceled
 
       - id: AgentControl-GroupOperationRunner-FailureIsolation
         title: >-

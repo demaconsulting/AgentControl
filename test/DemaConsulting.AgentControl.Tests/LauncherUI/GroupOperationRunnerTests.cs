@@ -384,6 +384,7 @@ public sealed class GroupOperationRunnerTests : IDisposable
                 return parts[card].Task;
             },
             ex => ex.Message,
+            () => "refused",
             TestContext.Current.CancellationToken);
         var startedTogether = Volatile.Read(ref started);
         var activeAtStart = strip.IsActive;
@@ -417,7 +418,7 @@ public sealed class GroupOperationRunnerTests : IDisposable
         // Arrange: three cards whose parts wait until their token is canceled
         var (runner, strip) = CreateRunner();
         var cards = new[] { CreateBareCard("one"), CreateBareCard("two"), CreateBareCard("three") };
-        var running = runner.RunWithProgressAsync(cards, TestProgress, WaitForCancelAsync, ex => ex.Message, TestContext.Current.CancellationToken);
+        var running = runner.RunWithProgressAsync(cards, TestProgress, WaitForCancelAsync, ex => ex.Message, () => "refused", TestContext.Current.CancellationToken);
 
         // Act
         strip.CancelCommand.Execute(null);
@@ -438,7 +439,7 @@ public sealed class GroupOperationRunnerTests : IDisposable
         var (runner, _) = CreateRunner();
         var cards = new[] { CreateBareCard("one"), CreateBareCard("two") };
         using var caller = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        var running = runner.RunWithProgressAsync(cards, TestProgress, WaitForCancelAsync, ex => ex.Message, caller.Token);
+        var running = runner.RunWithProgressAsync(cards, TestProgress, WaitForCancelAsync, ex => ex.Message, () => "refused", caller.Token);
 
         // Act
         await caller.CancelAsync();
@@ -465,10 +466,10 @@ public sealed class GroupOperationRunnerTests : IDisposable
         var results = await uiThread.RunAsync(async () =>
         {
             var first = runner.RunWithProgressAsync(
-                [CreateBareCard("one"), CreateBareCard("two")], TestProgress, WaitForCancelAsync, ex => ex.Message,
+                [CreateBareCard("one"), CreateBareCard("two")], TestProgress, WaitForCancelAsync, ex => ex.Message, () => "refused",
                 TestContext.Current.CancellationToken);
             var second = runner.RunWithProgressAsync(
-                [CreateBareCard("three")], TestProgress, WaitForCancelAsync, ex => ex.Message,
+                [CreateBareCard("three")], TestProgress, WaitForCancelAsync, ex => ex.Message, () => "refused",
                 TestContext.Current.CancellationToken);
             runner.Stop();
             strip.PropertyChanged += (_, e) =>
@@ -490,6 +491,105 @@ public sealed class GroupOperationRunnerTests : IDisposable
     }
 
     /// <summary>
+    ///     Test that an operation started after the runner was stopped (the window closed) is refused: the
+    ///     strip shows nothing for it, no card's part runs, and every card ends with the canceled result.
+    /// </summary>
+    [Fact]
+    public async Task GroupOperationRunner_Stop_OperationStartedAfterwards_IsRefusedWithoutProgressOrCardParts()
+    {
+        // Arrange: a runner stopped on a stand-in UI thread, like the application's dispatcher, with the
+        // strip watched from the stop on
+        using var uiThread = new SingleThreadSynchronizationContext();
+        var (runner, strip) = CreateRunner();
+        var stripChanges = new List<string?>();
+        var partsRun = 0;
+
+        // Act: stop, then start an operation on the same thread
+        var results = await uiThread.RunAsync(async () =>
+        {
+            runner.Stop();
+            strip.PropertyChanged += (_, e) => stripChanges.Add(e.PropertyName);
+            return await runner.RunWithProgressAsync(
+                [CreateBareCard("one"), CreateBareCard("two")],
+                TestProgress,
+                (_, _) =>
+                {
+                    Interlocked.Increment(ref partsRun);
+                    return Task.FromResult("ran");
+                },
+                ex => ex.Message,
+                () => "refused",
+                TestContext.Current.CancellationToken);
+        });
+
+        // Assert: refused - nothing in the strip, no part run, every card canceled in card order
+        Assert.Empty(stripChanges);
+        Assert.False(strip.IsActive);
+        Assert.False(strip.HasCancelableOperation);
+        Assert.Equal(0, Volatile.Read(ref partsRun));
+        Assert.Equal(["one", "two"], results.Select(result => result.Card.RepoName));
+        Assert.All(results, result => Assert.Equal("refused", result.Result));
+    }
+
+    /// <summary>
+    ///     Test that "Pull all", a group's "Refresh" and a group's "Switch branch" started after the runner
+    ///     was stopped run no card's part, count every card canceled, and leave the cached listings alone.
+    /// </summary>
+    [Fact]
+    public async Task GroupOperationRunner_Stop_GroupOperationsStartedAfterwards_CountEveryCardCanceled()
+    {
+        // Arrange: a stopped runner over a cached listing, and parts that count their calls
+        var (provider, registry, cache) = await CreateCachedListingAsync();
+        var strip = new GlobalProgressViewModel();
+        var runner = new GroupOperationRunner(strip, cache, () => new SourceFailureMemo(), _ => { });
+        var cards = new[] { CreateBareCard("one"), CreateBareCard("two") };
+        var partsRun = 0;
+        runner.Stop();
+
+        // Act
+        var pull = await runner.RunPullAllAsync(
+            cards,
+            (_, _) =>
+            {
+                Interlocked.Increment(ref partsRun);
+                return Task.FromResult(new PullAllCardResult(PullAllCardKind.Pulled, string.Empty));
+            },
+            TestContext.Current.CancellationToken);
+        var refresh = await runner.RunRefreshAllAsync(
+            cards,
+            (_, _, _) =>
+            {
+                Interlocked.Increment(ref partsRun);
+                return Task.FromResult(new RefreshAllCardResult(RefreshAllCardKind.Refreshed, string.Empty));
+            },
+            TestContext.Current.CancellationToken);
+        var switched = await runner.RunSwitchBranchAllAsync(
+            cards,
+            "main",
+            (_, _, _) =>
+            {
+                Interlocked.Increment(ref partsRun);
+                return Task.FromResult(new SwitchBranchAllCardResult(SwitchBranchAllCardKind.Switched, string.Empty));
+            },
+            TestContext.Current.CancellationToken);
+        var callsBefore = provider.ListVersionsCalls;
+        await cache.GetVersionsDescendingAsync(registry, "Feed", "pkg", TestContext.Current.CancellationToken);
+
+        // Assert: no part ran, every card canceled, nothing shown, the listing still answered from the cache
+        Assert.Equal(0, Volatile.Read(ref partsRun));
+        Assert.Equal((0, 0, 0, 0, 2), (pull.Pulled, pull.UpToDate, pull.Skipped, pull.Failed, pull.Canceled));
+        Assert.All(pull.Problems, problem => Assert.Equal((PullAllCardKind.Canceled, "Canceled."), (problem.Kind, problem.Reason)));
+        Assert.Equal((0, 0, 0, 2), (refresh.Refreshed, refresh.Skipped, refresh.Failed, refresh.Canceled));
+        Assert.All(refresh.Problems, problem => Assert.Equal((RefreshAllCardKind.Canceled, "Canceled."), (problem.Kind, problem.Reason)));
+        Assert.Equal(
+            (0, 0, 0, 0, 2),
+            (switched.Switched, switched.AlreadyOn, switched.Skipped, switched.Failed, switched.Canceled));
+        Assert.All(switched.Problems, problem => Assert.Equal((SwitchBranchAllCardKind.Canceled, "Canceled."), (problem.Kind, problem.Reason)));
+        Assert.False(strip.IsActive);
+        Assert.Equal(callsBefore, provider.ListVersionsCalls);
+    }
+
+    /// <summary>
     ///     Test that operations whose continuations end on different threads at once (a caller without a
     ///     single-threaded synchronization context) leave the strip and the runner consistent: every
     ///     operation ends with its cards' results and the strip goes idle, however the ends interleave.
@@ -500,6 +600,7 @@ public sealed class GroupOperationRunnerTests : IDisposable
         // Arrange: many one-card operations whose parts all end together on thread-pool threads
         var (runner, strip) = CreateRunner();
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = 0;
         var operations = Enumerable.Range(0, 64)
             .Select(index => Task.Run(
                 () => runner.RunWithProgressAsync(
@@ -507,15 +608,19 @@ public sealed class GroupOperationRunnerTests : IDisposable
                     TestProgress,
                     async (_, _) =>
                     {
+                        Interlocked.Increment(ref started);
                         await release.Task.ConfigureAwait(false);
                         return "done";
                     },
                     ex => ex.Message,
+                    () => "refused",
                     TestContext.Current.CancellationToken),
                 TestContext.Current.CancellationToken))
             .ToList();
 
-        // Act: release every part at once, and stop the runner while the operations end
+        // Act: once every operation has started (an operation started after the stop would be refused),
+        // release every part at once, and stop the runner while the operations end
+        await WaitUntilAsync(() => Volatile.Read(ref started) == operations.Count);
         release.SetResult();
         runner.Stop();
         var results = await Task.WhenAll(operations);
@@ -545,6 +650,7 @@ public sealed class GroupOperationRunnerTests : IDisposable
                 ? throw new InvalidOperationException("boom")
                 : Task.FromResult("done"),
             ex => $"failed: {ex.Message}",
+            () => "refused",
             TestContext.Current.CancellationToken);
 
         // Assert
