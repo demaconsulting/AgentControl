@@ -1815,8 +1815,8 @@ the About dialog (see *About*), whatever these choices say.
 
 Open Settings from the **Settings** button (the gear icon) in the main window's app bar to configure:
 
-![The Settings window in the dark theme: the package sources, the Appearance section and the
-Tools section](images/settings-dark.png)
+![The Settings window in the dark theme: the package sources, the Appearance section, the Tools section and the
+Updates section](images/settings-dark.png)
 
 - **Package sources** — the list of configured package sources, with one **Add** button (a menu of
   **Zip-package folder**, **NuGet-package folder**, **NuGet-package server** and **Git repository**), **Edit** and
@@ -1886,7 +1886,8 @@ their licenses. The window is wide enough for the banner, and the **Close** butt
 however far you scroll.
 
 ![The About window in the dark theme: the banner with the AgentControl logo, name and tagline, then the description,
-the Version row, copyright, license and the list of dependencies, and the Close button](images/about.png)
+the Version row with the Check for updates button, copyright, license and the list of dependencies, and the Close
+button](images/about.png)
 
 Under the **Version** row, **Check for updates** asks GitHub now whether a newer AgentControl release is published and
 shows the answer below the button: "AgentControl is up to date (1.2.3).", "AgentControl 1.3.0 is available." with a
