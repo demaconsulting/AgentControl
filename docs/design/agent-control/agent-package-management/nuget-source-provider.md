@@ -142,7 +142,12 @@ lock is not held across the NuGet library calls that later read the configuratio
 of a root writes the same content (above), which the check finds already in place, so a library call can never read
 another policy's trusted signers. Holding it across the calls instead would serialize every listing and download of
 a source, including sign-in prompts that can wait for minutes. Creating the shared packages folder is idempotent and
-needs no lock of its own.
+needs no lock of its own. Preparation is also the place the folders are created safely: before anything is created,
+every folder of the packages path and of the configuration-root path, from the cache base down, is checked not to be
+a symbolic link or junction (`RejectLinkedCacheFolders`, the check acquisition uses), and the folders are then created
+one level at a time with the check repeated after each, so a source folder or configuration root swapped for a link
+fails the preparation - for a listing as well as an acquisition - rather than having the shared packages folder or the
+configuration created at the link's target (`AgentControl-NuGetSourceProvider-RejectLinkedCacheFolder`).
 
 The provider is otherwise stateless and thread-safe.
 
@@ -198,7 +203,8 @@ environment variable overrides the generated configuration and so could serve a 
 same-version package from another source (`AgentControl-NuGetSourceProvider-PrivateCachePerSource`,
 `AgentControl-NuGetSourceProvider-AcquireOnlyFromOwnSource`). Before calling the library it refuses
 (`InvalidOperationException`) when `NUGET_PACKAGES` redirects the package cache or the private `packages` folder
-is a link, so nothing is written outside the private cache. It also refuses (`InvalidOperationException`) a
+is a link, so nothing is written outside the private cache; the same check also covers the source folder and the
+configuration root down from the cache base. It also refuses (`InvalidOperationException`) a
 package whose folder, or any folder between the private cache and it, is a symbolic link or junction, because
 a link there still lies lexically inside the cache while redirecting every read
 (`AgentControl-NuGetSourceProvider-RejectLinkedCacheFolder`). The reader it returns,

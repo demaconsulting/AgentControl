@@ -64,15 +64,14 @@ widening a pin nor narrowing an unpinned source (the tests fail without the `<cl
 
 #### Test Environment
 
-Requires the `NUGET_PACKAGES` environment variable to be unset (acquisition deliberately fails
-closed when it redirects the package cache outside the per-source folder); symbolic links are used only
-by the cache-link test, which skips where they cannot be created. The server tests need loopback networking and the
-ASP.NET Core shared framework that the
-test project references. The real-signed-package tests need access to nuget.org on first use and an operating
-system whose trust store holds the roots the package's certificates chain to; they are skipped - and only then -
-when nuget.org cannot be reached or those roots are missing (a Linux distribution that dropped the legacy roots, for
-example), so they run on the Windows, Ubuntu and macOS builds of the project. The unsigned-package, cached-package,
-fail-closed and generated-configuration tests need no network.
+Requires the `NUGET_PACKAGES` environment variable to be unset (acquisition deliberately fails closed when it redirects
+the package cache outside the per-source folder); symbolic links are used only by the cache-link tests, which skip where
+they cannot be created (the junction tests use `mklink /J`, on Windows only). The server tests need loopback networking
+and the ASP.NET Core shared framework that the test project references. The real-signed-package tests need access to
+nuget.org on first use and an operating system whose trust store holds the roots the package's certificates chain to;
+they are skipped - and only then - when nuget.org cannot be reached or those roots are missing (a Linux distribution
+that dropped the legacy roots, for example), so they run on the Windows, Ubuntu and macOS builds of the project. The
+unsigned-package, cached-package, fail-closed and generated-configuration tests need no network.
 
 #### Acceptance Criteria
 
@@ -176,7 +175,13 @@ has been replaced by a symbolic link to a copy outside it, acquiring the package
 `NuGetSourceProvider_Acquire_CacheFolderReplacedByLink_ThrowsInvalidOperationException`
 (`AgentControl-NuGetSourceProvider-RejectLinkedCacheFolder`; skipped where symbolic links cannot be created). A
 private cache folder that is itself a link is refused before the library is called, leaving the link's target
-empty (`NuGetSourceProvider_Acquire_PackagesFolderIsLink_RefusedBeforeAnythingIsWritten`, same requirement).
+empty (`NuGetSourceProvider_Acquire_PackagesFolderIsLink_RefusedBeforeAnythingIsWritten`, same requirement). A source
+folder or a configuration root replaced by a directory junction is refused with `InvalidOperationException` naming a
+link when listing versions, and the junction's target is left empty - no packages folder, no configuration - tested by
+`NuGetSourceProvider_ListVersions_SourceFolderIsJunction_RefusedBeforeAnythingIsCreated` and
+`NuGetSourceProvider_ListVersions_ConfigFolderIsJunction_RefusedBeforeAnythingIsCreated`; acquiring is refused the same
+way (`NuGetSourceProvider_Acquire_SourceFolderIsJunction_RefusedBeforeAnythingIsCreated`; same requirement; the three
+junction tests run on Windows only and skip where a junction cannot be created).
 
 **NuGetSourceProvider_ExplicitRoot_AgentControlOwnedAndGeneratedConfigOnly**: The root folder is
 directly under the supplied base, its generated `nuget.config` contains a global-packages-folder

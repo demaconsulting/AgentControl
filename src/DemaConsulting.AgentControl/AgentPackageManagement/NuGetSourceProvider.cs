@@ -212,6 +212,13 @@ internal sealed class NuGetSourceProvider : IPackageSourceProvider
     private readonly string _root;
 
     /// <summary>
+    ///     The absolute AgentControl cache base, under which every folder the provider creates or
+    ///     reads (the source folder with its packages folder, and the configuration root) lies.
+    ///     Neither it nor any folder below it may be a link.
+    /// </summary>
+    private readonly string _cacheBase;
+
+    /// <summary>
     ///     The package cache (NuGet's global packages folder) of this source, shared by every
     ///     provider of the source whatever its signature policy.
     /// </summary>
@@ -347,6 +354,7 @@ internal sealed class NuGetSourceProvider : IPackageSourceProvider
         // nuget.config. The configuration root is a sibling, not a child, of the source folder so
         // that no configuration file of the source folder is found by walking up from it
         var sourceKey = BuildSourceKey(definition.Alias, location);
+        _cacheBase = Path.GetFullPath(baseFolder);
         _packagesFolder = Path.GetFullPath(Path.Combine(baseFolder, sourceKey, PackagesFolderName));
         _root = Path.Combine(baseFolder, $"{sourceKey}-{BuildPolicyKey(_requireSigned, _signerFingerprint)}");
     }
@@ -475,7 +483,8 @@ internal sealed class NuGetSourceProvider : IPackageSourceProvider
     /// <summary>
     ///     Refuses to call the NuGet library when it would not use this source's private package cache:
     ///     the <c>NUGET_PACKAGES</c> environment variable names another folder (it overrides the
-    ///     generated configuration), or the cache folder itself is a symbolic link or junction.
+    ///     generated configuration), or the cache folder itself, the configuration root or a folder
+    ///     above them (down from the cache base) is a symbolic link or junction.
     /// </summary>
     /// <exception cref="InvalidOperationException">Thrown when the cache location is not the
     ///     private one or is a link.</exception>
@@ -495,14 +504,20 @@ internal sealed class NuGetSourceProvider : IPackageSourceProvider
                 "package from a different source could be served. Remove the NUGET_PACKAGES environment variable and try again.");
         }
 
-        RejectLinkedCacheFolders(packagesFolder, packagesFolder, Alias);
+        // Every folder from the cache base down, not just the packages folder: a link on the way
+        // (the source folder, or the configuration root NuGet reads its settings from) redirects
+        // everything below it just as well
+        RejectLinkedCacheFolders(_cacheBase, packagesFolder, Alias);
+        RejectLinkedCacheFolders(_cacheBase, Path.GetFullPath(_root), Alias);
     }
 
     /// <summary>
-    ///     Refuses an unpacked package whose folder, or any folder between the private package cache
-    ///     and it, is a symbolic link, junction or other reparse point.
+    ///     Refuses a folder, or any folder between an anchor folder and it, that is a symbolic link,
+    ///     junction or other reparse point: an unpacked package under the private package cache, or the
+    ///     cache folders under the cache base.
     /// </summary>
-    /// <param name="packagesFolder">The private package cache folder.</param>
+    /// <param name="packagesFolder">The anchor folder, checked itself: the private package cache
+    ///     folder, or the cache base.</param>
     /// <param name="packageFolder">The unpacked package folder, inside <paramref name="packagesFolder"/>
     ///     (or the cache folder itself, to check only that).</param>
     /// <param name="alias">The source alias, for the message.</param>
@@ -1236,9 +1251,17 @@ internal sealed class NuGetSourceProvider : IPackageSourceProvider
     ///     to one package of a global packages folder (every provider, and every process, using
     ///     the folder takes the same per-package file lock), so no further lock is needed.
     ///     </para>
+    ///     <para>
+    ///     Nothing is created until every folder of both paths, from the cache base down, is known not
+    ///     to be a symbolic link or junction (see <see cref="RejectLinkedCacheFolders"/>); the folders
+    ///     are then created one level at a time, each checked again once it exists. A link planted
+    ///     where the source folder or configuration root should be therefore fails the preparation -
+    ///     and so a listing as well as an acquisition - instead of making it create the shared
+    ///     packages folder or write the configuration at the link's target.
+    ///     </para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">Thrown when the root cannot be created or the
-    ///     configuration cannot be written.</exception>
+    ///     configuration cannot be written, or a folder from the cache base down is a link.</exception>
     private void PrepareRoot()
     {
         lock (GetPreparationLock(_root))
@@ -1248,10 +1271,18 @@ internal sealed class NuGetSourceProvider : IPackageSourceProvider
                 return;
             }
 
+            // Nothing is created before every folder on both paths, from the cache base down, is
+            // known not to be a link: a source folder or configuration root swapped for a junction
+            // or symbolic link must not make the preparation (and so a listing) create the shared
+            // packages folder or write the configuration at the link's target
+            var configRoot = Path.GetFullPath(_root);
+            RejectLinkedCacheFolders(_cacheBase, _packagesFolder, Alias);
+            RejectLinkedCacheFolders(_cacheBase, configRoot, Alias);
+
             try
             {
-                Directory.CreateDirectory(_root);
-                Directory.CreateDirectory(_packagesFolder);
+                CreateCacheFolder(configRoot);
+                CreateCacheFolder(_packagesFolder);
                 WriteConfigIfChanged(Path.Combine(_root, NuGetConfigFileName));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -1261,6 +1292,27 @@ internal sealed class NuGetSourceProvider : IPackageSourceProvider
             }
 
             _prepared = true;
+        }
+    }
+
+    /// <summary>
+    ///     Creates a folder under the cache base one level at a time, checking after each level that
+    ///     it is not a link, so a link planted between the check and the creation is noticed before
+    ///     anything is created inside it.
+    /// </summary>
+    /// <param name="folder">The absolute folder, at or below the cache base.</param>
+    /// <exception cref="InvalidOperationException">Thrown when a folder from the cache base down is a
+    ///     link.</exception>
+    private void CreateCacheFolder(string folder)
+    {
+        var current = _cacheBase;
+        var parts = Path.GetRelativePath(_cacheBase, folder)
+            .Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries);
+        foreach (var part in parts.Where(part => part != ".").Prepend(string.Empty))
+        {
+            current = part.Length == 0 ? current : Path.Combine(current, part);
+            Directory.CreateDirectory(current);
+            RejectLinkedCacheFolders(_cacheBase, current, Alias);
         }
     }
 

@@ -579,6 +579,118 @@ public sealed class NuGetSourceProviderTests : IDisposable
     }
 
     /// <summary>
+    ///     Test that a source folder replaced by a junction is refused when listing - before the
+    ///     shared packages folder is created - so nothing is created at the junction's target.
+    /// </summary>
+    [Fact]
+    public async Task NuGetSourceProvider_ListVersions_SourceFolderIsJunction_RefusedBeforeAnythingIsCreated()
+    {
+        // Arrange: the source's folder under the cache base is a junction to a folder outside it
+        var feed = CreateTempDirectory();
+        var rootBase = CreateTempDirectory();
+        var outside = CreateTempDirectory();
+        var provider = new NuGetSourceProvider(CreateDefinition("Feed", feed), rootBase);
+        CreateJunctionOrSkip(Path.GetDirectoryName(provider.PackagesFolder)!, outside);
+
+        // Act
+        var thrown = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => provider.ListVersionsAsync(UniqueId(), CancellationToken.None));
+
+        // Assert: refused for the link, and neither the packages folder nor anything else was
+        // created through it
+        Assert.Contains("link", thrown.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(Directory.GetFileSystemEntries(outside));
+        Assert.False(Directory.Exists(provider.RootFolder));
+    }
+
+    /// <summary>
+    ///     Test that a configuration root replaced by a junction is refused when listing, so the
+    ///     generated configuration is not written at the junction's target.
+    /// </summary>
+    [Fact]
+    public async Task NuGetSourceProvider_ListVersions_ConfigFolderIsJunction_RefusedBeforeAnythingIsCreated()
+    {
+        // Arrange: the configuration root under the cache base is a junction to a folder outside it
+        var feed = CreateTempDirectory();
+        var rootBase = CreateTempDirectory();
+        var outside = CreateTempDirectory();
+        var provider = new NuGetSourceProvider(CreateDefinition("Feed", feed), rootBase);
+        CreateJunctionOrSkip(provider.RootFolder, outside);
+
+        // Act
+        var thrown = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => provider.ListVersionsAsync(UniqueId(), CancellationToken.None));
+
+        // Assert
+        Assert.Contains("link", thrown.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(Directory.GetFileSystemEntries(outside));
+        Assert.False(Directory.Exists(provider.PackagesFolder));
+    }
+
+    /// <summary>
+    ///     Test that a source folder replaced by a junction is refused when acquiring too, because
+    ///     the acquisition prepares the cache the same way a listing does.
+    /// </summary>
+    [Fact]
+    public async Task NuGetSourceProvider_Acquire_SourceFolderIsJunction_RefusedBeforeAnythingIsCreated()
+    {
+        // Arrange
+        var feed = CreateTempDirectory();
+        var rootBase = CreateTempDirectory();
+        var outside = CreateTempDirectory();
+        var id = UniqueId();
+        NuGetFeedBuilder.CreateAgentPackage(feed, id, "1.0.0", marker: "agents v1");
+        var provider = new NuGetSourceProvider(CreateDefinition("Feed", feed), rootBase);
+        CreateJunctionOrSkip(Path.GetDirectoryName(provider.PackagesFolder)!, outside);
+        Assert.True(PackageVersion.TryParse("1.0.0", out var version));
+        var package = new DiscoveredPackage(id, version!, "1.0.0", "Feed");
+
+        // Act
+        var thrown = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => provider.AcquireAsync(package, CancellationToken.None));
+
+        // Assert
+        Assert.Contains("link", thrown.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(Directory.GetFileSystemEntries(outside));
+    }
+
+    /// <summary>
+    ///     Creates a directory junction (which, unlike a symbolic link, needs no privilege) or skips
+    ///     the test where that is not possible.
+    /// </summary>
+    /// <param name="link">The junction to create; must not exist.</param>
+    /// <param name="target">The existing folder it points to.</param>
+    private static void CreateJunctionOrSkip(string link, string target)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Skip("Directory junctions exist on Windows only.");
+        }
+
+        Directory.CreateDirectory(Path.GetDirectoryName(link)!);
+        var startInfo = new System.Diagnostics.ProcessStartInfo("cmd.exe")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
+        startInfo.ArgumentList.Add("/c");
+        startInfo.ArgumentList.Add("mklink");
+        startInfo.ArgumentList.Add("/J");
+        startInfo.ArgumentList.Add(link);
+        startInfo.ArgumentList.Add(target);
+        using var process = System.Diagnostics.Process.Start(startInfo);
+        process!.StandardOutput.ReadToEnd();
+        process.StandardError.ReadToEnd();
+        process.WaitForExit();
+        if (process.ExitCode != 0 || !new DirectoryInfo(link).Attributes.HasFlag(FileAttributes.ReparsePoint))
+        {
+            Assert.Skip("Cannot create a directory junction in this environment.");
+        }
+    }
+
+    /// <summary>
     ///     Test that a package without the mandatory content folder is rejected on acquisition,
     ///     so it can never cause a repo's managed folders to be deleted and replaced with nothing.
     /// </summary>
