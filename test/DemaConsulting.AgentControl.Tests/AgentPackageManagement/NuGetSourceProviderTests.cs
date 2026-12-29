@@ -147,6 +147,27 @@ public sealed class NuGetSourceProviderTests : IDisposable
     }
 
     /// <summary>
+    ///     Test that the preparation locks are a fixed-size table: the same root (in any letter
+    ///     case) always takes the same lock, and a great many roots only ever use the table's locks.
+    /// </summary>
+    [Fact]
+    public void NuGetSourceProvider_GetPreparationLock_SameRootAnyCase_SameLockAndBoundedTable()
+    {
+        // Act
+        var first = NuGetSourceProvider.GetPreparationLock(@"C:\Cache\Root-A");
+        var again = NuGetSourceProvider.GetPreparationLock(@"C:\Cache\Root-A");
+        var otherCase = NuGetSourceProvider.GetPreparationLock(@"c:\cache\ROOT-a");
+        var distinct = Enumerable.Range(0, 1000)
+            .Select(i => NuGetSourceProvider.GetPreparationLock($@"C:\Cache\Root-{i}"))
+            .ToHashSet();
+
+        // Assert
+        Assert.True(first == again);
+        Assert.True(first == otherCase);
+        Assert.True(distinct.Count <= NuGetSourceProvider.RootPreparationLockStripes);
+    }
+
+    /// <summary>
     ///     Test that a generated configuration held open for longer than the retries allow is given
     ///     up on after the bounded number of attempts with growing pauses: the last attempt's failure
     ///     is thrown, the file keeps its earlier content and no temporary file is left behind.

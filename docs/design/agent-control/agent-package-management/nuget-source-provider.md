@@ -116,8 +116,10 @@ the signature policy was part of the key (whose cache is simply downloaded again
 policy the source no longer has - is never written again, so it does not grow; it is only a cache and the user can
 delete it at any time.
 
-**\_prepared** / **RootPreparationLocks**: one-time preparation of `_root`, locked per root folder across every
-provider in the process. Each repo card builds providers of its own, so several providers of the same source prepare
+**\_prepared** / **RootPreparationLocks**: one-time preparation of `_root`, locked across every
+provider in the process by a fixed table of 64 stripe locks picked by a case-insensitive hash of the root folder (the
+same root always takes the same lock, the table never grows, and two roots that share a stripe only serialize their
+short preparation). Each repo card builds providers of its own, so several providers of the same source prepare
 the same root at once; a lock of each provider's own would let two of them check and replace the generated
 `nuget.config` together, and the replace then fails with "access denied" while the other holds the file open - the
 source would be reported as unreadable and a card would move to another source that offers the same version. The

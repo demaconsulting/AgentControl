@@ -18,7 +18,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using System.Xml.Linq;
@@ -152,13 +151,22 @@ internal sealed class NuGetSourceProvider : IPackageSourceProvider
     internal const int ConfigWriteAttempts = 5;
 
     /// <summary>
-    ///     The locks that serialize the preparation of each private root across every provider in the
-    ///     process, keyed by root folder: each repo card builds providers of its own, so several
-    ///     providers of the same source prepare the same root at the same time. Only providers with
-    ///     the same signature policy share a root (see <see cref="BuildSourceKey"/>), so they all
-    ///     write the same configuration and no NuGet call ever reads another policy's.
+    ///     The number of stripes in <see cref="RootPreparationLocks"/>.
     /// </summary>
-    private static readonly ConcurrentDictionary<string, Lock> RootPreparationLocks = new(StringComparer.OrdinalIgnoreCase);
+    internal const int RootPreparationLockStripes = 64;
+
+    /// <summary>
+    ///     The fixed-size striped lock table that serializes the preparation of each private root
+    ///     across every provider in the process: each repo card builds providers of its own, so
+    ///     several providers of the same source prepare the same root at the same time. A root picks
+    ///     its stripe by a case-insensitive hash of its folder (see <see cref="GetPreparationLock"/>),
+    ///     so the table never grows however many roots (one per source and signature policy) come and
+    ///     go; two roots may share a stripe, which only serializes their short, rare preparation.
+    ///     Only providers with the same signature policy share a root (see
+    ///     <see cref="BuildSourceKey"/>), so they all write the same configuration and no NuGet call
+    ///     ever reads another policy's.
+    /// </summary>
+    private static readonly Lock[] RootPreparationLocks = CreatePreparationLocks();
 
     /// <summary>
     ///     The package IDs the user configured for this source, trimmed and de-duplicated.
@@ -1141,6 +1149,33 @@ internal sealed class NuGetSourceProvider : IPackageSourceProvider
     }
 
     /// <summary>
+    ///     Creates the fixed set of stripe locks.
+    /// </summary>
+    /// <returns>The lock table.</returns>
+    private static Lock[] CreatePreparationLocks()
+    {
+        var locks = new Lock[RootPreparationLockStripes];
+        for (var i = 0; i < locks.Length; i++)
+        {
+            locks[i] = new Lock();
+        }
+
+        return locks;
+    }
+
+    /// <summary>
+    ///     Gets the stripe lock for a root folder: the same root (compared case-insensitively, as
+    ///     the root keys are) always maps to the same lock.
+    /// </summary>
+    /// <param name="root">The root folder.</param>
+    /// <returns>The lock that serializes the preparation of the root.</returns>
+    internal static Lock GetPreparationLock(string root)
+    {
+        var hash = (uint)root.GetHashCode(StringComparison.OrdinalIgnoreCase);
+        return RootPreparationLocks[(int)(hash % RootPreparationLockStripes)];
+    }
+
+    /// <summary>
     ///     Creates this source's private root folder and its generated <c>nuget.config</c> (which
     ///     only redirects the global packages folder into the root) the first time it is needed.
     /// </summary>
@@ -1163,7 +1198,7 @@ internal sealed class NuGetSourceProvider : IPackageSourceProvider
     ///     configuration cannot be written.</exception>
     private void PrepareRoot()
     {
-        lock (RootPreparationLocks.GetOrAdd(_root, _ => new Lock()))
+        lock (GetPreparationLock(_root))
         {
             if (_prepared)
             {
