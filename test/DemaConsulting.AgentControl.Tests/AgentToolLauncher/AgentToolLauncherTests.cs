@@ -489,4 +489,58 @@ public class AgentToolLauncherTests
             DemaConsulting.AgentControl.AgentToolLauncher.AgentToolLauncher.BuildProcessStartInfo(
                 shell, "copilot", @"C:\repos\example"));
     }
+
+    /// <summary>
+    ///     Test that the arguments are appended to the command after one space, as typed, and that no
+    ///     arguments leave the command alone.
+    /// </summary>
+    /// <param name="command">The tool's command.</param>
+    /// <param name="arguments">The arguments.</param>
+    /// <param name="expected">The expected command line.</param>
+    [Theory]
+    [InlineData("copilot", "--model m --agent a", "copilot --model m --agent a")]
+    [InlineData(" copilot ", "  --model m  ", "copilot --model m")]
+    [InlineData("\"C:\\x y\\tool.exe\" --a", "--b \"c d\"", "\"C:\\x y\\tool.exe\" --a --b \"c d\"")]
+    [InlineData("claude", null, "claude")]
+    [InlineData("claude ", "   ", "claude")]
+    public void AgentToolLauncher_ComposeCommandLine_CommandAndArguments_AppendsArgumentsAfterSpace(
+        string command, string? arguments, string expected)
+    {
+        // Act
+        var commandLine = DemaConsulting.AgentControl.AgentToolLauncher.AgentToolLauncher.ComposeCommandLine(command, arguments);
+
+        // Assert
+        Assert.Equal(expected, commandLine);
+    }
+
+    /// <summary>
+    ///     Test that a blank command cannot be composed.
+    /// </summary>
+    [Fact]
+    public void AgentToolLauncher_ComposeCommandLine_BlankCommand_ThrowsArgumentException()
+    {
+        // Act / Assert
+        Assert.Throws<ArgumentException>(() =>
+            DemaConsulting.AgentControl.AgentToolLauncher.AgentToolLauncher.ComposeCommandLine("  ", "--model m"));
+    }
+
+    /// <summary>
+    ///     Test that a composed command line that begins with a quoted path still gets PowerShell's call
+    ///     operator, so the tool runs with its arguments instead of being echoed.
+    /// </summary>
+    [Fact]
+    public void AgentToolLauncher_BuildProcessStartInfo_PowerShellComposedQuotedCommand_PrefixesCallOperator()
+    {
+        // Arrange: a quoted custom command composed with arguments
+        var shell = new DetectedShell(ShellKind.PowerShellCore, "pwsh.exe");
+        var commandLine = DemaConsulting.AgentControl.AgentToolLauncher.AgentToolLauncher.ComposeCommandLine(
+            "\"C:\\x y\\tool.exe\"", "--model m");
+
+        // Act
+        var startInfo = DemaConsulting.AgentControl.AgentToolLauncher.AgentToolLauncher.BuildProcessStartInfo(
+            shell, commandLine, @"C:\repos\example", keepShellOpen: false);
+
+        // Assert
+        Assert.Equal(["-NoLogo", "-Command", "& \"C:\\x y\\tool.exe\" --model m"], startInfo.ArgumentList);
+    }
 }

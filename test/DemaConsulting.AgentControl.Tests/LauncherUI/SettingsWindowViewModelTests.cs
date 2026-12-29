@@ -643,6 +643,65 @@ public class SettingsWindowViewModelTests
     }
 
     /// <summary>
+    ///     Test that the arguments box is remembered separately for every agent tool: switching the tool
+    ///     shows that tool's arguments, switching back shows the first tool's arguments again, and each
+    ///     tool's arguments are saved under its name on one line.
+    /// </summary>
+    [Fact]
+    public void SettingsWindowViewModel_AgentToolArguments_SwitchingTools_RemembersArgumentsPerTool()
+    {
+        // Arrange: stored arguments for Claude Code only
+        AppSettings? saved = null;
+        var initial = new AppSettings
+        {
+            AgentTool = AgentToolKind.CopilotCli,
+            AgentToolArguments = new Dictionary<string, string> { ["ClaudeCode"] = "--effort high" }
+        };
+        var viewModel = new SettingsWindowViewModel(initial, settings => { saved = settings; return Task.CompletedTask; });
+        Assert.Null(viewModel.AgentToolArguments);
+
+        // Act: type arguments for Copilot, switch to Claude Code, then back
+        viewModel.AgentToolArguments = "--model m\n--agent a";
+        viewModel.AgentTool = AgentToolKind.ClaudeCode;
+        var claudeArguments = viewModel.AgentToolArguments;
+        viewModel.AgentTool = AgentToolKind.CopilotCli;
+        var copilotArguments = viewModel.AgentToolArguments;
+        viewModel.SaveCommand.Execute(null);
+
+        // Assert: nothing carried over, and both tools' arguments were saved
+        Assert.NotNull(saved);
+        Assert.Multiple(
+            () => Assert.Equal("--effort high", claudeArguments),
+            () => Assert.Equal("--model m\n--agent a", copilotArguments),
+            () => Assert.Equal("--model m --agent a", saved.GetAgentToolArguments(AgentToolKind.CopilotCli)),
+            () => Assert.Equal("--effort high", saved.GetAgentToolArguments(AgentToolKind.ClaudeCode)),
+            () => Assert.Null(saved.GetAgentToolArguments(AgentToolKind.Cursor)));
+    }
+
+    /// <summary>
+    ///     Test that the tooltip of the arguments box follows the chosen tool and that both the box and
+    ///     the tooltip report a change when the tool changes.
+    /// </summary>
+    [Fact]
+    public void SettingsWindowViewModel_AgentToolArgumentsHelp_ToolChanged_FollowsTool()
+    {
+        // Arrange
+        var viewModel = CreateViewModel(new AppSettings { AgentTool = AgentToolKind.CopilotCli });
+        var changed = new List<string?>();
+        viewModel.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        Assert.Equal(AgentToolCatalog.GetArgumentsHelp(AgentToolKind.CopilotCli), viewModel.AgentToolArgumentsHelp);
+
+        // Act
+        viewModel.AgentTool = AgentToolKind.Custom;
+
+        // Assert
+        Assert.Multiple(
+            () => Assert.Equal(AgentToolCatalog.GetArgumentsHelp(AgentToolKind.Custom), viewModel.AgentToolArgumentsHelp),
+            () => Assert.Contains(nameof(SettingsWindowViewModel.AgentToolArguments), changed),
+            () => Assert.Contains(nameof(SettingsWindowViewModel.AgentToolArgumentsHelp), changed));
+    }
+
+    /// <summary>
     ///     Test that a settings callback that rejects the save keeps the window open with the
     ///     reason shown, and does not report the settings as saved.
     /// </summary>

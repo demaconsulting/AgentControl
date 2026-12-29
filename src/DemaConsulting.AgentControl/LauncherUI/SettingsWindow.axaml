@@ -30,7 +30,7 @@
     <Grid Margin="16" RowDefinitions="*,Auto">
     <ScrollViewer Grid.Row="0" Name="SettingsScrollViewer"
                    VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-    <StackPanel Spacing="12" Margin="0,0,12,0">
+    <StackPanel Spacing="12" Margin="0,0,12,0" Grid.IsSharedSizeScope="True">
 
         <!-- Package sources: where agent packages come from. A repo's pinned package is taken from
              the first source, in list order, that delivers its pinned files. Add opens a menu of the
@@ -250,20 +250,39 @@
                   PlaceholderText="git"
                   Text="{Binding GitExecutablePath}" />
 
-        <TextBlock Text="Agentic CLI tool" FontWeight="SemiBold" />
-        <ComboBox Name="AgentToolComboBox"
-                   AutomationProperties.AutomationId="AgentToolComboBox"
-                   ItemsSource="{x:Static vm:SettingsWindowViewModel.AvailableAgentTools}"
-                   SelectedItem="{Binding AgentTool}"
-                   HorizontalAlignment="Stretch">
-            <!-- The picker shows friendly names; the selected value (and the saved setting) is the
-                 AgentToolKind itself -->
-            <ComboBox.ItemTemplate>
-                <DataTemplate x:DataType="settings:AgentToolKind">
-                    <TextBlock Text="{Binding Converter={x:Static vm:AgentToolKindDisplayNameConverter.Instance}}" />
-                </DataTemplate>
-            </ComboBox.ItemTemplate>
-        </ComboBox>
+        <!-- The agent tool and its arguments share one row (so the window does not grow taller): the
+             arguments are remembered separately for every tool, and the box's tooltip lists the chosen
+             tool's common flags with an example (the text comes from AgentToolCatalog, not from here) -->
+        <Grid ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" SharedSizeGroup="ToolsLabel" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="2*" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" Text="Agent tool" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <ComboBox Grid.Column="1"
+                       Name="AgentToolComboBox"
+                       AutomationProperties.AutomationId="AgentToolComboBox"
+                       AutomationProperties.Name="Agent tool"
+                       ItemsSource="{x:Static vm:SettingsWindowViewModel.AvailableAgentTools}"
+                       SelectedItem="{Binding AgentTool}"
+                       HorizontalAlignment="Stretch">
+                <!-- The picker shows friendly names; the selected value (and the saved setting) is the
+                     AgentToolKind itself -->
+                <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="settings:AgentToolKind">
+                        <TextBlock Text="{Binding Converter={x:Static vm:AgentToolKindDisplayNameConverter.Instance}}" />
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+            <TextBox Grid.Column="2"
+                      Name="AgentToolArgumentsTextBox"
+                      AutomationProperties.AutomationId="AgentToolArgumentsTextBox"
+                      AutomationProperties.Name="Agent tool arguments"
+                      PlaceholderText="Arguments (optional)"
+                      ToolTip.Tip="{Binding AgentToolArgumentsHelp}"
+                      Text="{Binding AgentToolArguments}" />
+        </Grid>
 
         <TextBox Name="CustomAgentCommandTextBox"
                   AutomationProperties.AutomationId="CustomAgentCommandTextBox"

@@ -49,6 +49,32 @@ internal static class AgentToolLauncher
     private const string LoggerCategoryName = "DemaConsulting.AgentControl.AgentToolLauncher.AgentToolLauncher";
 
     /// <summary>
+    ///     Composes the command line that is run in the shell from the tool's command and the arguments
+    ///     the user added for it.
+    /// </summary>
+    /// <remarks>
+    ///     The arguments are user-authored and treated exactly like a custom command: appended after one
+    ///     space and never quoted or escaped, so the shell interprets them as the user typed them (in
+    ///     PowerShell <c>$</c>, backticks and <c>;</c> are special; in cmd <c>&amp;</c>, <c>|</c> and
+    ///     <c>^</c>). The result is still one script text for <see cref="BuildProcessStartInfo"/>, so a
+    ///     command that begins with a quoted path keeps PowerShell's call operator. Pure and thread-safe.
+    /// </remarks>
+    /// <param name="command">The tool's command, for example <c>copilot</c> or a custom command line.</param>
+    /// <param name="arguments">The arguments to append; <see langword="null"/> or blank for none.</param>
+    /// <returns>The trimmed command when there are no arguments; otherwise the trimmed command, one space
+    ///     and the trimmed arguments.</returns>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="command"/> is null, empty, or
+    ///     whitespace.</exception>
+    public static string ComposeCommandLine(string command, string? arguments)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(command);
+
+        return string.IsNullOrWhiteSpace(arguments)
+            ? command.Trim()
+            : command.Trim() + " " + arguments.Trim();
+    }
+
+    /// <summary>
     ///     Builds a <see cref="ProcessStartInfo"/> that launches <paramref name="command"/> inside
     ///     <paramref name="shell"/>, in <paramref name="workingDirectory"/>.
     /// </summary>

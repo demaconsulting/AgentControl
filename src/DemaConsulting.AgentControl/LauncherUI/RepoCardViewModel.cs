@@ -249,17 +249,6 @@ internal sealed record SwitchBranchAllCardResult(SwitchBranchAllCardKind Kind, s
 internal sealed class RepoCardViewModel : ViewModelBase
 {
     /// <summary>
-    ///     Well-known agent tool commands for the non-<see cref="AgentToolKind.Custom"/>
-    ///     <see cref="AgentToolKind"/> values, matching each tool's published CLI command name.
-    /// </summary>
-    private static readonly Dictionary<AgentToolKind, string> WellKnownAgentCommands = new()
-    {
-        [AgentToolKind.CopilotCli] = "copilot",
-        [AgentToolKind.Cursor] = "cursor",
-        [AgentToolKind.ClaudeCode] = "claude"
-    };
-
-    /// <summary>
     ///     File name of the optional, user-customizable root-level AGENTS.md template a package
     ///     may offer to place at a repo's root - never one of the four managed folders.
     /// </summary>
@@ -322,13 +311,6 @@ internal sealed class RepoCardViewModel : ViewModelBase
     ///     or <see langword="null"/> when there are none.
     /// </summary>
     private readonly PackageCredentialContext? _credentials;
-
-    /// <summary>
-    ///     The longest agent tool name (in characters) that is spelled out in the Launch button
-    ///     label; a longer name would make the button too wide, so the label falls back to a plain
-    ///     "Launch".
-    /// </summary>
-    private const int MaxLaunchToolNameLength = 10;
 
     /// <summary>
     ///     Why a group action (Pull all, Refresh, Switch branch) left a card alone that was busy with
@@ -2039,7 +2021,8 @@ internal sealed class RepoCardViewModel : ViewModelBase
     {
         get
         {
-            var toolName = GetAgentToolDisplayName(_getSettings());
+            var settings = _getSettings();
+            var toolName = AgentToolCatalog.GetShortName(settings.AgentTool, settings.CustomAgentCommand);
             return toolName is null ? "Launch" : $"Launch {toolName}";
         }
     }
@@ -2051,7 +2034,8 @@ internal sealed class RepoCardViewModel : ViewModelBase
     {
         get
         {
-            var toolName = GetAgentToolDisplayName(_getSettings());
+            var settings = _getSettings();
+            var toolName = AgentToolCatalog.GetShortName(settings.AgentTool, settings.CustomAgentCommand);
             return toolName is null
                 ? "Launch the configured agent tool in this repo"
                 : $"Launch {toolName} in this repo";
@@ -2217,49 +2201,6 @@ internal sealed class RepoCardViewModel : ViewModelBase
         string.IsNullOrWhiteSpace(startupOptions?.ConfigDirectory)
             ? null
             : Path.Combine(Path.GetFullPath(startupOptions.ConfigDirectory), "nuget");
-
-    /// <summary>
-    ///     Determines the short name of the configured agent tool for the Launch button label.
-    /// </summary>
-    /// <param name="settings">The current application settings.</param>
-    /// <returns>The tool's short name (for example <c>Copilot</c>), or <see langword="null"/> when
-    ///     the tool has no usable short name: a custom command whose program name cannot be
-    ///     determined or is longer than <see cref="MaxLaunchToolNameLength"/> characters.</returns>
-    private static string? GetAgentToolDisplayName(AppSettings settings)
-    {
-        switch (settings.AgentTool)
-        {
-            case AgentToolKind.CopilotCli:
-                return "Copilot";
-            case AgentToolKind.Cursor:
-                return "Cursor";
-            case AgentToolKind.ClaudeCode:
-                return "Claude";
-        }
-
-        // A custom command is described by the program it runs: its first token, without any
-        // quotes, folder or extension
-        var command = settings.CustomAgentCommand?.Trim();
-        if (string.IsNullOrEmpty(command))
-        {
-            return null;
-        }
-
-        string firstToken;
-        if (command[0] == '"')
-        {
-            var closingQuote = command.IndexOf('"', 1);
-            firstToken = closingQuote > 1 ? command[1..closingQuote] : command[1..];
-        }
-        else
-        {
-            var space = command.IndexOf(' ', StringComparison.Ordinal);
-            firstToken = space > 0 ? command[..space] : command;
-        }
-
-        var name = Path.GetFileNameWithoutExtension(firstToken.Trim());
-        return string.IsNullOrWhiteSpace(name) || name.Length > MaxLaunchToolNameLength ? null : name;
-    }
 
     /// <summary>
     ///     Raises change notifications for every property that depends on the pinned package, its
@@ -3644,12 +3585,15 @@ internal sealed class RepoCardViewModel : ViewModelBase
         try
         {
             var settings = _getSettings();
-            var command = ResolveAgentCommand(settings);
+            var command = ResolveAgentCommand(settings.AgentTool, settings.CustomAgentCommand);
             if (string.IsNullOrWhiteSpace(command))
             {
                 ErrorOccurred?.Invoke(this, "No agentic CLI tool command is configured. Set one in Settings.");
                 return;
             }
+
+            // The arguments the user added for the tool follow its command, as typed
+            command = AgentLauncher.ComposeCommandLine(command, settings.GetAgentToolArguments(settings.AgentTool));
 
             if (_logger.IsEnabled(LogLevel.Information))
             {
@@ -7518,21 +7462,15 @@ internal sealed class RepoCardViewModel : ViewModelBase
             : startupOptions?.GitExecutableOverride ?? "git";
 
     /// <summary>
-    ///     Resolves the agent tool command line to launch: a well-known command for the built-in
+    ///     Resolves the agent tool command to launch: a well-known command for the built-in
     ///     <see cref="AgentToolKind"/> values, or the user-supplied custom command (falling back
     ///     to the startup-time test override) for <see cref="AgentToolKind.Custom"/>.
     /// </summary>
-    /// <param name="settings">The current application settings.</param>
-    /// <returns>The resolved command line, or an empty string if none could be resolved.</returns>
-    private string ResolveAgentCommand(AppSettings settings)
-    {
-        if (settings.AgentTool == AgentToolKind.Custom)
-        {
-            return !string.IsNullOrWhiteSpace(settings.CustomAgentCommand)
-                ? settings.CustomAgentCommand
-                : _startupOptions?.AgentToolCommandOverride ?? string.Empty;
-        }
-
-        return WellKnownAgentCommands.GetValueOrDefault(settings.AgentTool, string.Empty);
-    }
+    /// <param name="tool">The tool to launch.</param>
+    /// <param name="customCommand">The custom command, used only for <see cref="AgentToolKind.Custom"/>.</param>
+    /// <returns>The resolved command, or an empty string if none could be resolved.</returns>
+    private string ResolveAgentCommand(AgentToolKind tool, string? customCommand) =>
+        AgentToolCatalog.GetCommand(tool, customCommand)
+        ?? (tool == AgentToolKind.Custom ? _startupOptions?.AgentToolCommandOverride : null)
+        ?? string.Empty;
 }

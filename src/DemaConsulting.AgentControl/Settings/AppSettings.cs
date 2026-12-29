@@ -181,7 +181,9 @@ internal sealed class AppSettings
     ///     entries naming a group that does not exist (favorites count as members) are dropped; entries
     ///     that differ only in letter case are merged, the first one winning. Deterministic and
     ///     idempotent, as <c>MainWindowViewModel.CommitSettingsChange</c> requires; replaces the
-    ///     collections with new instances. Not thread-safe, like the rest of this type.
+    ///     collections with new instances. Also repairs the agent tool arguments (see
+    ///     <see cref="LaunchProfileRules.RepairArgumentsMap"/>), so they are repaired on load and after
+    ///     every change by the same call. Not thread-safe, like the rest of this type.
     /// </remarks>
     internal void RepairGroupSettings()
     {
@@ -221,6 +223,9 @@ internal sealed class AppSettings
                 .Select(name => spellings[name])
                 .Distinct(RepoGroupName.Comparer)
         ];
+
+        // The arguments of each agent tool: known tools only, one line each
+        AgentToolArguments = LaunchProfileRules.RepairArgumentsMap(AgentToolArguments);
     }
 
     /// <summary>
@@ -311,8 +316,8 @@ internal sealed class AppSettings
     /// <remarks>
     ///     The writer serializes the copy on another thread while the window keeps changing the live
     ///     settings, so nothing it reads may be shared with them: the repos, the sources, the collapsed
-    ///     sections, the group colors and the group order are copied (the repos and sources entry by
-    ///     entry); the remaining values are immutable. Like <see cref="CreatePersistedCopy"/>, the copy
+    ///     sections, the group colors, the group order and the agent tool arguments are copied (the repos
+    ///     and sources entry by entry); the remaining values are immutable. Like <see cref="CreatePersistedCopy"/>, the copy
     ///     holds the effective sources and no legacy <see cref="PackageSourcePath"/>. Reads only; call it
     ///     on the thread that changes these settings.
     /// </remarks>
@@ -336,6 +341,12 @@ internal sealed class AppSettings
             snapshot.GroupParents.TryAdd(child, parent);
         }
 
+        snapshot.AgentToolArguments = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (tool, arguments) in AgentToolArguments ?? new Dictionary<string, string>())
+        {
+            snapshot.AgentToolArguments.TryAdd(tool, arguments);
+        }
+
         return snapshot;
     }
 
@@ -356,6 +367,41 @@ internal sealed class AppSettings
     ///     values.
     /// </summary>
     public string? CustomAgentCommand { get; set; }
+
+    /// <summary>
+    ///     Gets or sets the arguments the user added for each agent tool: the name of an
+    ///     <see cref="AgentToolKind"/> member mapped to the arguments appended to that tool's command
+    ///     when it is launched.
+    /// </summary>
+    /// <remarks>
+    ///     Remembered separately for every tool, so switching <see cref="AgentTool"/> never carries one
+    ///     tool's flags over to another. The arguments are user-authored and treated exactly like the
+    ///     custom command: appended after a space and passed to the shell as typed (see
+    ///     <see cref="LaunchProfileRules.NormalizeArguments"/>, which keeps them on one line). A per-user
+    ///     choice stored only in the settings file, never in a repository. Keyed ignoring letter case;
+    ///     anything in the file that is not an object of strings reads as empty or loses the offending
+    ///     entries, and <see cref="RepairGroupSettings"/> drops keys that name no tool and blank values
+    ///     (see <see cref="LaunchProfileRules.RepairArgumentsMap"/>), so the value can never keep the
+    ///     application from starting. Always written.
+    /// </remarks>
+    [JsonConverter(typeof(StringMapJsonConverter))]
+    public Dictionary<string, string> AgentToolArguments { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    ///     Gets the arguments the user added for an agent tool.
+    /// </summary>
+    /// <param name="tool">The tool.</param>
+    /// <returns>The tool's arguments, cleaned up (see <see cref="LaunchProfileRules.NormalizeArguments"/>),
+    ///     or <see langword="null"/> when it has none. Looked up ignoring letter case even when
+    ///     <see cref="AgentToolArguments"/> was built in memory with a case-sensitive comparer. Pure;
+    ///     reads only.</returns>
+    internal string? GetAgentToolArguments(AgentToolKind tool)
+    {
+        var name = tool.ToString();
+        var match = (AgentToolArguments ?? new Dictionary<string, string>())
+            .FirstOrDefault(entry => string.Equals(entry.Key?.Trim(), name, StringComparison.OrdinalIgnoreCase));
+        return LaunchProfileRules.NormalizeArguments(match.Value);
+    }
 
     /// <summary>
     ///     Gets or sets the user's shell/terminal preference, or <see langword="null"/> to let

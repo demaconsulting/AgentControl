@@ -41,16 +41,10 @@ internal sealed class AgentToolKindDisplayNameConverter : IValueConverter
     ///     Gets the friendly name of an agent tool choice.
     /// </summary>
     /// <param name="kind">The agent tool.</param>
-    /// <returns>The name shown in the picker; the enum's own name for a value this method does not
-    ///     know, so a tool added later is still shown (just unpolished) rather than blank.</returns>
-    public static string GetDisplayName(AgentToolKind kind) => kind switch
-    {
-        AgentToolKind.CopilotCli => "GitHub Copilot CLI",
-        AgentToolKind.Cursor => "Cursor",
-        AgentToolKind.ClaudeCode => "Claude Code",
-        AgentToolKind.Custom => "Custom command",
-        _ => kind.ToString()
-    };
+    /// <returns>The name shown in the picker (see <see cref="AgentToolCatalog.GetDisplayName"/>); the
+    ///     enum's own name for a value the catalog does not know, so a tool added later is still shown
+    ///     (just unpolished) rather than blank.</returns>
+    public static string GetDisplayName(AgentToolKind kind) => AgentToolCatalog.GetDisplayName(kind);
 
     /// <summary>
     ///     Converts an <see cref="AgentToolKind"/> to its friendly name.

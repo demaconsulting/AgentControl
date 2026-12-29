@@ -113,6 +113,12 @@ internal sealed class SettingsWindowViewModel : ViewModelBase, IDisposable
     private string? _customAgentCommand;
 
     /// <summary>
+    ///     The arguments typed for each agent tool, kept while the window is open so switching the tool
+    ///     back and forth never loses or mixes them; backs <see cref="AgentToolArguments"/>.
+    /// </summary>
+    private readonly Dictionary<AgentToolKind, string?> _agentToolArguments = [];
+
+    /// <summary>
     ///     Backing field for <see cref="ShellPreference"/>.
     /// </summary>
     private string? _shellPreference;
@@ -189,6 +195,11 @@ internal sealed class SettingsWindowViewModel : ViewModelBase, IDisposable
         _gitExecutablePath = initial.GitExecutablePath;
         _agentTool = initial.AgentTool;
         _customAgentCommand = initial.CustomAgentCommand;
+        foreach (var tool in Enum.GetValues<AgentToolKind>())
+        {
+            _agentToolArguments[tool] = initial.GetAgentToolArguments(tool);
+        }
+
         _shellPreference = initial.ShellPreference;
         _keepShellOpen = initial.KeepShellOpen;
         _theme = initial.Theme;
@@ -338,9 +349,40 @@ internal sealed class SettingsWindowViewModel : ViewModelBase, IDisposable
             if (SetField(ref _agentTool, value))
             {
                 OnPropertyChanged(nameof(IsCustomAgentToolSelected));
+
+                // The arguments box shows the arguments (and the help) of the tool now chosen
+                OnPropertyChanged(nameof(AgentToolArguments));
+                OnPropertyChanged(nameof(AgentToolArgumentsHelp));
             }
         }
     }
+
+    /// <summary>
+    ///     Gets or sets the arguments added after the command of the chosen <see cref="AgentTool"/>.
+    /// </summary>
+    /// <remarks>
+    ///     Remembered separately for every tool: choosing another tool shows that tool's arguments, and
+    ///     choosing the first one again shows its arguments as they were typed. Saved with the other
+    ///     settings, one line each (see <see cref="LaunchProfileRules.NormalizeArguments"/>).
+    /// </remarks>
+    public string? AgentToolArguments
+    {
+        get => _agentToolArguments.GetValueOrDefault(_agentTool);
+        set
+        {
+            if (!string.Equals(_agentToolArguments.GetValueOrDefault(_agentTool), value, StringComparison.Ordinal))
+            {
+                _agentToolArguments[_agentTool] = value;
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Gets the tooltip of the arguments box: the chosen tool's common flags and an example (see
+    ///     <see cref="AgentToolCatalog.GetArgumentsHelp"/>).
+    /// </summary>
+    public string AgentToolArgumentsHelp => AgentToolCatalog.GetArgumentsHelp(_agentTool);
 
     /// <summary>
     ///     Gets a value indicating whether the custom-command textbox should be shown, i.e.
@@ -675,6 +717,9 @@ internal sealed class SettingsWindowViewModel : ViewModelBase, IDisposable
             GitExecutablePath = GitExecutablePath,
             AgentTool = AgentTool,
             CustomAgentCommand = CustomAgentCommand,
+            AgentToolArguments = LaunchProfileRules.RepairArgumentsMap(
+                _agentToolArguments.Where(entry => entry.Value is not null)
+                    .ToDictionary(entry => entry.Key.ToString(), entry => entry.Value!)),
             ShellPreference = ShellPreference,
             KeepShellOpen = KeepShellOpen,
             Theme = Theme,

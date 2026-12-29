@@ -94,4 +94,60 @@ public class AgentToolLauncherSubsystemTests
         Assert.Equal("/bin/bash", started.FileName);
         Assert.Equal(["-c", "copilot"], started.ArgumentList);
     }
+
+    /// <summary>
+    ///     Test that the arguments the user added reach the started shell after the tool's command, as one
+    ///     script text, for every shell kind.
+    /// </summary>
+    /// <param name="preference">The shell preference to detect.</param>
+    /// <param name="expectedArguments">The arguments the started shell receives.</param>
+    [Theory]
+    [InlineData("pwsh", new[] { "-NoLogo", "-Command", "copilot --model m --agent a" })]
+    [InlineData("powershell", new[] { "-NoLogo", "-Command", "copilot --model m --agent a" })]
+    [InlineData("cmd", new[] { "/C", "copilot --model m --agent a" })]
+    public void AgentToolLauncherSubsystem_CommandArguments_ComposedCommand_ReachesTheShell(
+        string preference, string[] expectedArguments)
+    {
+        // Arrange: a deterministic Windows shell detector and a recording starter
+        var detector = FakeAgentToolProcessStarter.CreateShellDetector();
+        var starter = new FakeAgentToolProcessStarter();
+
+        // Act: compose the command line, detect the shell, build the start information and start it
+        var commandLine = DemaConsulting.AgentControl.AgentToolLauncher.AgentToolLauncher.ComposeCommandLine(
+            "copilot", "--model m --agent a");
+        var shell = detector.Detect(preference);
+        var startInfo = DemaConsulting.AgentControl.AgentToolLauncher.AgentToolLauncher.BuildProcessStartInfo(
+            shell, commandLine, @"C:\repos\example", keepShellOpen: false);
+        starter.Start(startInfo);
+
+        // Assert: the composed command line is the one script text the shell runs
+        var started = Assert.Single(starter.Started);
+        Assert.Equal(expectedArguments, started.ArgumentList);
+    }
+
+    /// <summary>
+    ///     Test that a POSIX shell receives the composed command line through <c>-c</c>.
+    /// </summary>
+    [Fact]
+    public void AgentToolLauncherSubsystem_CommandArguments_PosixShell_ReceivesComposedCommand()
+    {
+        // Arrange: a detector for a POSIX machine and a recording starter
+        var detector = new ShellDetector(
+            resolveOnPath: _ => null,
+            fileExists: _ => false,
+            getShellEnvironmentVariable: () => "/bin/bash",
+            isWindows: false);
+        var starter = new FakeAgentToolProcessStarter();
+
+        // Act
+        var commandLine = DemaConsulting.AgentControl.AgentToolLauncher.AgentToolLauncher.ComposeCommandLine(
+            "claude", "--effort high");
+        var startInfo = DemaConsulting.AgentControl.AgentToolLauncher.AgentToolLauncher.BuildProcessStartInfo(
+            detector.Detect(), commandLine, "/home/user/repos/example");
+        starter.Start(startInfo);
+
+        // Assert
+        var started = Assert.Single(starter.Started);
+        Assert.Equal(["-c", "claude --effort high"], started.ArgumentList);
+    }
 }

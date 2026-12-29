@@ -612,6 +612,52 @@ public class SettingsSubsystemTests
     }
 
     /// <summary>
+    ///     Test that the arguments the user added for each agent tool are still there in a later
+    ///     session, each tool keeping its own, and that a damaged value loads as no arguments without
+    ///     disturbing other settings.
+    /// </summary>
+    [Fact]
+    public void Settings_AgentToolArguments_RememberedPerToolAcrossSessionsAndDamagedValueIsRepaired()
+    {
+        // Arrange
+        var configDir = CreateTempDirectory();
+        try
+        {
+            // Act: one session stores arguments for two tools, a later one loads them
+            SettingsStore.Save(
+                new AppSettings
+                {
+                    AgentTool = AgentToolKind.ClaudeCode,
+                    AgentToolArguments = new Dictionary<string, string>
+                    {
+                        ["CopilotCli"] = "--model m",
+                        ["ClaudeCode"] = "--effort high"
+                    }
+                },
+                configDir);
+            var nextSession = SettingsStore.Load(configDir);
+
+            // Assert
+            Assert.Multiple(
+                () => Assert.Equal("--effort high", nextSession.GetAgentToolArguments(nextSession.AgentTool)),
+                () => Assert.Equal("--model m", nextSession.GetAgentToolArguments(AgentToolKind.CopilotCli)),
+                () => Assert.Null(nextSession.GetAgentToolArguments(AgentToolKind.Cursor)));
+
+            // Act / Assert: a damaged value reads as no arguments and the rest of the file is kept
+            File.WriteAllText(
+                Path.Combine(configDir, "settings.json"),
+                "{ \"AgentToolArguments\": [ 1, 2 ], \"GitExecutablePath\": \"git-after\" }");
+            var damaged = SettingsStore.Load(configDir);
+            Assert.Empty(damaged.AgentToolArguments);
+            Assert.Equal("git-after", damaged.GitExecutablePath);
+        }
+        finally
+        {
+            Directory.Delete(configDir, recursive: true);
+        }
+    }
+
+    /// <summary>
     ///     Creates a unique, empty temporary configuration folder.
     /// </summary>
     /// <returns>The path of the new folder.</returns>
