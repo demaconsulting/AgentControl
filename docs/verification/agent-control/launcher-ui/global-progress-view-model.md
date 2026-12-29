@@ -68,7 +68,11 @@ tested by `GlobalProgressViewModel_OverlappingOperations_ShowsLatestThenPrevious
 is begun and then a refresh without one; the strip keeps showing the add with Cancel; while the add disallows a cancel
 it is still shown, without Cancel, and Cancel is offered again when it allows one; executing Cancel counts one cancel
 and the strip then shows the refresh, without Cancel; once the add ends the refresh is still shown. This is tested by
-`GlobalProgressViewModel_OverlappingOperations_CancelableOperationStaysShownOverNewerOne`. Both cover
+`GlobalProgressViewModel_OverlappingOperations_CancelableOperationStaysShownOverNewerOne`. Two thousand overlapping
+operations, half of them cancelable, each begun, reported and ended on a thread-pool thread while the others do the
+same, leave the strip idle with no text, no Cancel and no cancelable operation
+(`GlobalProgressViewModel_OperationsEndOnDifferentThreads_ReturnsToIdle`; without the strip's lock it fails
+intermittently with an `ArgumentOutOfRangeException`). All three cover
 `AgentControl-GlobalProgressViewModel-OverlappingOperations`.
 
 **GlobalProgressViewModel_AccessibleName**: The accessible name is empty while idle and equals the shown operation's

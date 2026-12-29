@@ -28,12 +28,15 @@ namespace DemaConsulting.AgentControl.UpdateCheck;
 /// <remarks>
 ///     A supporting value type of <see cref="GitHubReleaseClient"/>: the client only builds one for a
 ///     release that is neither a draft nor a prerelease, whose version has no prerelease suffix and
-///     whose page is an https address on <c>github.com</c>, so a consumer can open <see cref="Page"/>
-///     in the user's browser without checking it again. Immutable and thread-safe.
+///     whose page is exactly the release's page of the AgentControl repository on GitHub
+///     (<c>https://github.com/demaconsulting/AgentControl/releases/tag/{tag}</c> with the default port,
+///     no user info, query or fragment), so a consumer can open <see cref="Page"/> in the user's
+///     browser without checking it again. Immutable and thread-safe.
 /// </remarks>
 /// <param name="Version">The release's version, parsed from its tag (a leading <c>v</c> removed);
 ///     never a prerelease.</param>
-/// <param name="Page">The absolute https address of the release page on <c>github.com</c>.</param>
+/// <param name="Page">The absolute https address of the release's page of the AgentControl repository
+///     on <c>github.com</c>.</param>
 internal sealed record LatestRelease(PackageVersion Version, Uri Page);
 
 /// <summary>

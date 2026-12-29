@@ -45,7 +45,13 @@ arguments array throws `ArgumentNullException`. This scenario is tested by
 **StartupOptions_Parse_UpdateCheckOverrides**: With no arguments both release-check overrides are null
 (`StartupOptions_Parse_NoArguments_AllOverridesNull`); `--update-check-url http://127.0.0.1:5123/releases/latest` is
 captured as that absolute address (`StartupOptions_Parse_UpdateCheckUrlArgument_CapturesValue`);
-`--update-check-version 1.0.0` is captured (`StartupOptions_Parse_UpdateCheckVersionArgument_CapturesValue`); and a
-relative address, a `file` address and a blank version each throw `ArgumentException`
-(`StartupOptions_Parse_UpdateCheckUrlNotAbsoluteHttp_ThrowsArgumentException`). These cover
+https addresses on `127.0.0.1` and `localhost` and an http address on `[::1]` are captured
+(`StartupOptions_Parse_UpdateCheckUrlLoopbackHttps_CapturesValue`); `--update-check-version 1.0.0` is captured
+(`StartupOptions_Parse_UpdateCheckVersionArgument_CapturesValue`); a relative address, a `file` address, GitHub's own
+address, a private-network address and another host each throw `ArgumentException`
+(`StartupOptions_Parse_UpdateCheckUrlNotLoopbackHttp_ThrowsArgumentException`); a blank version, `abc` and `1.x` each
+throw `ArgumentException` (`StartupOptions_Parse_UpdateCheckVersionNotAVersion_ThrowsArgumentException`); either option
+as the last argument, without its value, throws `ArgumentException`
+(`StartupOptions_Parse_UpdateCheckOptionMissingValue_ThrowsArgumentException`); and all five options together are each
+captured (`StartupOptions_Parse_AllArguments_CapturesAllValues`). These cover
 `AgentControl-StartupOptions-UpdateCheckOverrides`.

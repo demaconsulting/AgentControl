@@ -75,6 +75,7 @@ sections:
         tests:
           - GlobalProgressViewModel_OverlappingOperations_ShowsLatestThenPrevious
           - GlobalProgressViewModel_OverlappingOperations_CancelableOperationStaysShownOverNewerOne
+          - GlobalProgressViewModel_OperationsEndOnDifferentThreads_ReturnsToIdle
 
       - id: AgentControl-GlobalProgressViewModel-AccessibleName
         title: >-

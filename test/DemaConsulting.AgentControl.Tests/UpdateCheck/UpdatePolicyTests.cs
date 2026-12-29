@@ -159,6 +159,67 @@ public class UpdatePolicyTests
     }
 
     /// <summary>
+    ///     Test that a release that is the skipped version or older than it is not announced, though it is
+    ///     newer than the running version.
+    /// </summary>
+    /// <param name="skippedVersion">The version the user skipped.</param>
+    [Theory]
+    [InlineData("1.3.0")]
+    [InlineData("1.4.0")]
+    public void UpdatePolicy_ShouldNotify_SkippedOrOlderThanSkipped_ReturnsFalse(string skippedVersion)
+    {
+        // Act / Assert: 1.3.0 is not announced once 1.3.0 or the later 1.4.0 was skipped
+        Assert.False(UpdatePolicy.ShouldNotify(Version("1.2.3"), Release("1.3.0"), skippedVersion, null, Now));
+    }
+
+    /// <summary>
+    ///     Test that a stored skipped version that is blank or not a version is ignored, so a damaged
+    ///     setting never silences a newer release.
+    /// </summary>
+    /// <param name="skippedVersion">The stored skipped version.</param>
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("not a version")]
+    [InlineData("1.3")]
+    public void UpdatePolicy_ShouldNotify_MalformedSkippedVersion_IsIgnored(string skippedVersion)
+    {
+        // Act / Assert: 1.3.0 is announced as if nothing was skipped
+        Assert.True(UpdatePolicy.ShouldNotify(Version("1.2.3"), Release("1.3.0"), skippedVersion, null, Now));
+    }
+
+    /// <summary>
+    ///     Test that a skipped version stored with surrounding white space still counts.
+    /// </summary>
+    [Fact]
+    public void UpdatePolicy_ShouldNotify_SkippedVersionWithWhiteSpace_StillSkips()
+    {
+        // Act / Assert: " 1.3.0 " silences 1.3.0
+        Assert.False(UpdatePolicy.ShouldNotify(Version("1.2.3"), Release("1.3.0"), " 1.3.0 ", null, Now));
+    }
+
+    /// <summary>
+    ///     Test that a missing running version or release is refused.
+    /// </summary>
+    [Fact]
+    public void UpdatePolicy_ShouldNotify_NullRunningOrLatest_ThrowsArgumentNullException()
+    {
+        // Act / Assert
+        Assert.Throws<ArgumentNullException>(() => UpdatePolicy.ShouldNotify(null!, Release("1.3.0"), null, null, Now));
+        Assert.Throws<ArgumentNullException>(() => UpdatePolicy.ShouldNotify(Version("1.2.3"), null!, null, null, Now));
+    }
+
+    /// <summary>
+    ///     Test that a reminder delay that is not a defined value is refused.
+    /// </summary>
+    [Fact]
+    public void UpdatePolicy_RemindAfter_UndefinedDelay_ThrowsArgumentOutOfRangeException()
+    {
+        // Act / Assert
+        Assert.Throws<ArgumentOutOfRangeException>(() => UpdatePolicy.RemindAfter((UpdateReminderDelay)99, Now));
+    }
+
+    /// <summary>
     ///     Test that a release newer than the skipped version is announced again.
     /// </summary>
     [Fact]

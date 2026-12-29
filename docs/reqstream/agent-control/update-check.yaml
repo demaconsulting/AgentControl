@@ -14,8 +14,8 @@ sections:
       - id: AgentControl-UpdateCheck-LatestRelease
         title: >-
           The UpdateCheck subsystem shall find out the latest published release of AgentControl from
-          GitHub, without sending any credential, leaving out drafts and prereleases, and accepting only
-          a release page on GitHub.
+          GitHub, without sending any credential or cookie, leaving out drafts and prereleases, and
+          accepting only the release's own page of the AgentControl repository on GitHub.
         justification: |
           The notice must name a real, final release and send the user only to GitHub's release page;
           the request must reveal nothing about the user or their repositories.
@@ -26,17 +26,23 @@ sections:
           - AgentControl-GitHubReleaseClient-GitHubPageOnly
         tests:
           - UpdateCheckSubsystem_LatestRelease_NewerReleasePublished_IsFoundAndAnnounced
+          - UpdateCheckSubsystem_LatestRelease_DraftOrPrerelease_NoUsableReleaseAndNothingAnnounced
+          - UpdateCheckSubsystem_LatestRelease_PageNotTheReleasePage_FailedAndNothingAnnounced
 
       - id: AgentControl-UpdateCheck-FailuresReported
         title: >-
           The UpdateCheck subsystem shall report a failure to find out the latest release - no network,
-          a refused or rate-limited request, no answer in time, an answer that is not a usable release -
-          as a result with a reason, never as an error that stops its caller.
+          a refused or rate-limited request, no answer in time, an answer that cannot be read, names no
+          version or gives a page that is not the release's page - as a failed result with a reason,
+          never as an error that stops its caller.
         justification: |
           The background check must fail silently and the About window must say why it could not check;
-          neither is possible if a failure escapes as an error.
+          neither is possible if a failure escapes as an error. A latest release that is a draft or a
+          prerelease is not a failure: it is reported as no usable release (see
+          AgentControl-UpdateCheck-LatestRelease).
         children:
           - AgentControl-GitHubReleaseClient-FailuresAsResult
+          - AgentControl-GitHubReleaseClient-SafeTagInReason
         tests:
           - UpdateCheckSubsystem_Failures_EachKind_ReportedWithoutException
 
@@ -52,8 +58,10 @@ sections:
           - AgentControl-UpdatePolicy-NotifyOnlyNewer
           - AgentControl-UpdatePolicy-SkippedVersion
           - AgentControl-UpdatePolicy-Reminder
+          - AgentControl-UpdatePolicy-MalformedValues
         tests:
           - UpdateCheckSubsystem_NotifyDecision_SkippedAndRemindedReleasesAreNotAnnounced
+          - UpdateCheckSubsystem_NotifyDecision_SameOrOlderReleaseNotAnnouncedNewerThanSkippedIs
 
       - id: AgentControl-UpdateCheck-CheckFrequency
         title: >-
@@ -67,3 +75,4 @@ sections:
           - AgentControl-UpdatePolicy-DevelopmentBuildNeverChecks
         tests:
           - UpdateCheckSubsystem_CheckFrequency_AtMostOncePerDayAndNeverForDevelopmentBuilds
+          - UpdateCheckSubsystem_CheckFrequency_CheckingOff_NeverDue

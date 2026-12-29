@@ -112,9 +112,8 @@ row](images/startup-refreshing.png)
 
 The upgrade check of a card follows once it has been read. A card that is busy with an action when its check comes
 (for example a **Launch** or **Git Pull** you started while it was still being read) is checked as soon as that action
-ends. A repo on a slow or offline network share, or one with a
-very large working tree, only keeps its own card waiting: the window stays usable, and the other cards keep being
-read meanwhile.
+ends. A repo on a slow or offline network share, or one with a very large working tree, only keeps its own card
+waiting: the window stays usable, and the other cards keep being read meanwhile.
 
 **Actions wait for the card, not the window.** If you click **Launch**, or choose **Git Pull**, **Upgrade** or apply a
 package, while the card is still being read, the card shows that it is busy, its read is moved to the front of the
@@ -1249,10 +1248,14 @@ and to any unexpected error that reaches AgentControl's last-resort handlers bef
 A source location that contains a user name, password, query string or fragment is refused, so a
 secret cannot end up in `settings.json` by being pasted into an address.
 
-Besides your package sources, the only server AgentControl contacts is `api.github.com`, for the check for a newer
-AgentControl release (see *Staying Up to Date*). That request carries no sign-in, no cookie and nothing about you or
-your repositories - only a `User-Agent` naming AgentControl and its version, which GitHub requires - and you can turn it
-off in Settings.
+Besides your package sources, your repositories' own Git remotes (**Git Pull**, **Pull all**, **Switch branch**,
+**Clone**) and the certificate revocation checks of signed NuGet packages (see *Requiring Signed Packages*), the only
+server AgentControl contacts is `api.github.com`, to look for a newer AgentControl release (see *Staying Up to Date*):
+in the background at most once a day, and each time you click **Check for updates** in About. That request carries no
+sign-in, no cookie and nothing about you or your repositories - only a `User-Agent` naming AgentControl and its version,
+which GitHub requires. It goes through your system proxy, if any; a proxy that asks for a sign-in gets your Windows
+credentials, as it does from any other Windows application. Turning the check off in Settings stops the background
+check; the About button still asks when you click it.
 
 ## Moving From a Single Package Source Folder
 
@@ -1789,8 +1792,8 @@ AgentControl tells you when a newer release of AgentControl is published, so you
 - **When it checks**: about ten seconds after AgentControl starts, in the background, and at most once a day (the time
   of the last check is remembered between sessions). The window never waits for the check.
 - **What it asks**: the latest AgentControl release on GitHub (`api.github.com`), anonymously - no sign-in, no cookie,
-  nothing about you or your repositories. Only final releases count: drafts and prereleases (versions such as
-  `1.3.0-beta.1`) are never announced. A development build (version 0.0.0) never checks.
+  nothing about you or your repositories (through your system proxy, if any). Only final releases count: drafts and
+  prereleases (versions such as `1.3.0-beta.1`) are never announced. A development build (version 0.0.0) never checks.
 - **When it cannot check** (offline, behind a firewall, GitHub limiting the number of requests), nothing is shown; the
   reason is written to the log, and the next check is the next day.
 
@@ -1805,8 +1808,8 @@ When a newer release is found, a small notice appears under the app bar (in the 
 - **Don't check for updates** — hides the notice and turns the check off (turn it back on in Settings).
 
 Your choice is saved at once. Settings shows the skipped version and the end of a reminder, with **Reset** to clear
-them, and the **Check for new versions of AgentControl** switch (see *Settings*). You can also check at any time from
-the About dialog (see *About*).
+them, and the **Check for new versions of AgentControl** checkbox (see *Settings*). You can also check at any time from
+the About dialog (see *About*), whatever these choices say.
 
 # Settings
 
@@ -1857,8 +1860,9 @@ Tools section](images/settings-dark.png)
 - **Updates** (the last section) — **Check for new versions of AgentControl**, a checkbox that is on by default: once a
   day, shortly after start-up, AgentControl asks GitHub whether a newer release is published (see *Staying Up to
   Date*). Below it, the section shows the version you skipped and, while a reminder is still running, the time until
-  which you asked to be reminded later, and **Reset**, which clears both so the latest release is announced again. Like
-  the other settings, these take effect when you click **Save**.
+  which you asked to be reminded later, and **Reset**, which clears both so the latest release is announced again - at
+  once, after **Save**, if this session has already found it, otherwise at the next background check. Like the other
+  settings, these take effect when you click **Save**.
 
 When you click **Save**, the settings are written in the background: the **Save** button is briefly disabled while
 they are, and the window closes once they are saved. If they cannot be saved (for example the settings file is locked

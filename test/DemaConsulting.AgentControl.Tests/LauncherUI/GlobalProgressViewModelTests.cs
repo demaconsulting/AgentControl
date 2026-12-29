@@ -321,4 +321,31 @@ public sealed class GlobalProgressViewModelTests
         Assert.False(afterEnd);
         Assert.Equal(2, announced);
     }
+
+    /// <summary>
+    ///     Test that operations begun, reported and ended on many threads at once leave the strip
+    ///     consistent and idle once all have ended.
+    /// </summary>
+    [Fact]
+    public void GlobalProgressViewModel_OperationsEndOnDifferentThreads_ReturnsToIdle()
+    {
+        // Arrange
+        var progress = new GlobalProgressViewModel();
+
+        // Act: overlapping operations, half of them cancelable, each begun, reported and ended on a
+        // thread-pool thread while the others do the same
+        Parallel.For(0, 2000, index =>
+        {
+            using var operation = index % 2 == 0
+                ? progress.Begin($"Operation {index}...", () => { })
+                : progress.Begin($"Operation {index}...");
+            operation.Report(1, 2, $"Operation {index}... (1 of 2)");
+        });
+
+        // Assert
+        Assert.False(progress.IsActive);
+        Assert.Equal(string.Empty, progress.Text);
+        Assert.False(progress.HasCancelableOperation);
+        Assert.False(progress.CanCancel);
+    }
 }

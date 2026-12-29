@@ -487,8 +487,8 @@ sections:
           The MainWindowViewModel class shall check, in the background and without asking for a
           sign-in, the upgrade availability of a repo card that a background upgrade check other
           than the periodic re-check skipped because the card was busy, once the card's action has
-          ended, unless an upgrade check of the card finished after the skip and before the action
-          ended.
+          ended, unless the card then shows the result of an upgrade check started after the skip,
+          in which case it shall start no further upgrade check of the card.
         justification: |
           A background check skips a card that is busy with an action. Many actions end without
           checking the card themselves - a pull with nothing to pull, a skipped, failed or canceled

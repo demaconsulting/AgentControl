@@ -553,10 +553,11 @@ call does nothing. Called by the main window, on the UI thread, once the view mo
   has actually finished (its `finally` clears it, and only if it still holds that round's own source), so a tick that
   arrives after the superseding check completed, while the cancelled round's provider call is still in flight, finds the
   round still registered and starts nothing - two rounds never overlap on the shared cache and card state.
-- *`Dispose`* (`IDisposable`; the main window calls it when it closes): disposes the timer, cancels the running round
-  and the background upgrade check and card refresh tracked by `_refreshCancellation` (launch, settings change, added
-  repo: it is cancelled, disposed and cleared the way `StartUpgradeRefresh` replaces it), so neither keeps waiting for
-  a slow source or updates cards after the window closed, cancels the adds that have not saved yet
+- *`Dispose`* (`IDisposable`; the main window calls it when it closes): disposes the timer, cancels the running round,
+  disposes `UpdateNotice` (the release check then asks, records and shows nothing more), stops the group operations'
+  runner, cancels the background upgrade check and card refresh tracked by `_refreshCancellation` (launch, settings
+  change, added repo: it is cancelled, disposed and cleared the way `StartUpgradeRefresh` replaces it), so neither keeps
+  waiting for a slow source or updates cards after the window closed, cancels the adds that have not saved yet
   (`CancelAddRepos`), shuts down a refresh queue it created (its waiting reads are canceled and a running git is
   stopped) and ends the strip's refresh line, and refuses further starts (a repo added afterwards starts no check, an
   add requested afterwards returns a canceled result); calling it twice is harmless.

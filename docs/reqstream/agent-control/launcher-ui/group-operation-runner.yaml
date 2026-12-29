@@ -55,6 +55,7 @@ sections:
           - GroupOperationRunner_RefreshAll_StandInParts_ShowsRefreshingAndCountsEveryOutcome
           - GroupOperationRunner_SwitchBranchAll_StandInParts_ShowsSwitchingAndCountsEveryOutcome
           - GroupOperationRunner_PullAll_PartsFinishOffTheUiThread_ReportsToTheStripOnTheUiThread
+          - GroupOperationRunner_RunWithProgress_OperationsEndOnDifferentThreads_StripStaysConsistent
 
       - id: AgentControl-GroupOperationRunner-Cancel
         title: >-

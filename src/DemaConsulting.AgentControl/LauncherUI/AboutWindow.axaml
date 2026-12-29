@@ -97,7 +97,7 @@
                                AutomationProperties.AutomationId="AboutVersionText" />
                 </StackPanel>
                 <!-- Check for updates: asks GitHub for the latest release now, whatever the Settings
-                     switch and the notice's choices, and shows the answer below the button; "View
+                     checkbox and the notice's choices, and shows the answer below the button; "View
                      release" opens the page of a newer release in the browser. Shown only when the
                      window was given the release notice's view model (see the AboutWindow constructor). -->
                 <StackPanel Name="AboutUpdatesPanel"
@@ -107,6 +107,7 @@
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <Button Name="AboutCheckForUpdatesButton"
                                 AutomationProperties.AutomationId="AboutCheckForUpdatesButton"
+                                AutomationProperties.Name="Check for updates"
                                 Command="{Binding CheckNowCommand}"
                                 ToolTip.Tip="Ask GitHub whether a newer AgentControl release is published">
                             <StackPanel Orientation="Horizontal" Spacing="6">
@@ -116,6 +117,7 @@
                         </Button>
                         <Button Name="AboutViewReleaseButton"
                                 AutomationProperties.AutomationId="AboutViewReleaseButton"
+                                AutomationProperties.Name="View release"
                                 Command="{Binding ViewManualReleaseCommand}"
                                 IsVisible="{Binding ManualReleaseAvailable}"
                                 ToolTip.Tip="Open the release page in your browser; AgentControl downloads and installs nothing">

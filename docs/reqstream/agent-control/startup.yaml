@@ -32,7 +32,7 @@ sections:
         title: >-
           The Startup subsystem shall parse an override of the address the release check asks and of the
           version it takes the application to be, and shall reject an address that is not an absolute
-          http or https address.
+          http or https address on a loopback host and a version that is not a version.
         justification: |
           End-to-end tests must see the release notice without contacting GitHub, and every test launch
           of a release build must be kept from contacting it at all.
@@ -41,4 +41,5 @@ sections:
         tests:
           - StartupOptions_Parse_UpdateCheckUrlArgument_CapturesValue
           - StartupOptions_Parse_UpdateCheckVersionArgument_CapturesValue
-          - StartupOptions_Parse_UpdateCheckUrlNotAbsoluteHttp_ThrowsArgumentException
+          - StartupOptions_Parse_UpdateCheckUrlNotLoopbackHttp_ThrowsArgumentException
+          - StartupOptions_Parse_UpdateCheckVersionNotAVersion_ThrowsArgumentException

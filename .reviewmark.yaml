@@ -418,6 +418,7 @@ reviews:
       - "test/**/LauncherUI/RepoCardPullFastForwardTests.cs"
       - "test/**/LauncherUI/RepoCardBadgeTests.cs"
       - "test/**/LauncherUI/RepoCardCleanTests.cs"
+      - "test/**/LauncherUI/RepoCardOwedUpgradeCheckTests.cs"
 
   - id: AgentControl-LauncherUI-SelectPackageWindowViewModel
     title: Review of Agent Control SelectPackageWindowViewModel unit implementation

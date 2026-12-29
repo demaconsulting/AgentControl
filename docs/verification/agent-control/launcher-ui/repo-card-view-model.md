@@ -15,8 +15,10 @@ commands, the refusal and the guard against blocking calls; a real clone, built 
 git can show - the pin file following the branch, a switch that git refuses because an edit would be overwritten, a
 detached HEAD), for the badges `RepoCardBadgeTests.cs` (a stub git, with the background reads held at a
 `GatedBackgroundWorkRunner` the test opens), for Clean `RepoCardCleanTests.cs` (a stub git answering `clean -n` and
-`clean -f` with canned text, with the background work held at a gate), and for the fast-forward-only pull of a group's
-Pull all `RepoCardPullFastForwardTests.cs` (real clones of a local bare remote). Every other test substitutes a stub
+`clean -f` with canned text, with the background work held at a gate), for the upgrade check a skipped card is owed
+`RepoCardOwedUpgradeCheckTests.cs` (operations run through the card's runner with the skip recorded from inside them,
+and an in-memory feed), and for the fast-forward-only pull of a group's Pull all `RepoCardPullFastForwardTests.cs` (real
+clones of a local bare remote). Every other test substitutes a stub
 script for the git executable (via `GitStub`, mirroring `GitClientTests`) and uses real temporary directories/zip
 fixtures for package-source and pin-file checks, so these tests never depend on a real git installation, a real
 repository, or a real package source. The exceptions are `RepoCardPullFastForwardTests.cs`, which runs against real
@@ -1349,3 +1351,20 @@ failed: ..." naming git's message, and no switch is logged (`..._BranchesCannotB
 named `-bad`, which git's client refuses to pass, is `Failed` with "Could not switch to '-bad': the branch name is not
 valid. Nothing was changed." and no switch is logged (`..._InvalidBranchName_FailsWithoutSwitching`); each name is
 prefixed `RepoCardViewModel_SwitchBranchAsPartOfGroup`.
+
+**RepoCardViewModel_OwedUpgradeCheck**: A card pinned to `contoso-agents` 1.0.0, whose one source is an in-memory feed
+that also offers 1.1.0, runs an operation through its runner and records the background check's skip from inside it,
+while the card is busy. The card raises `UpgradeCheckOwed` once when the operation runs to its end
+(`RepoCardViewModel_OwedUpgradeCheck_OperationCompletes_RaisesOwedCheck`), is canceled and shows "The operation was
+canceled." (`..._OperationCanceled_RaisesOwedCheck`), is refused by its state check, which recorded the skip, without
+running (`..._OperationRefused_RaisesOwedCheck`), or throws, whose exception still reaches the caller with the card free
+again (`..._OperationThrows_RaisesOwedCheckAndExceptionReachesCaller`); and when a check started before the skip, held
+at the feed's listing, lands during the operation (`..._CheckStartedBeforeSkip_StillRaised`) or a check after the skip
+is voided by a read of the repo state (`..._CheckVoidedAfterSkip_StillRaised`). It raises nothing when the operation
+checked the card itself after the skip, which then shows the upgrade (`..._CheckFinishedSinceSkip_NotRaised`), when the
+card is removed from the list during the operation (`..._CardRetired_NotRaised`), or when the skip was recorded while
+the card was idle (`..._MarkedWhileNotBusy_NotRaised`); an operation that does not start because another holds the card
+raises nothing, and the holder's end raises it once (`..._OperationNotStarted_NotRaisedUntilHolderEnds`); and a handler
+of the event that throws leaves the operation ended normally and the card free
+(`..._HandlerThrows_OperationStillEndsNormally`). Each name is prefixed `RepoCardViewModel_OwedUpgradeCheck`. These
+cover `AgentControl-RepoCardViewModel-OwedUpgradeCheck`.

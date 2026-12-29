@@ -81,20 +81,21 @@ internal sealed class FakeHttpMessageHandler : HttpMessageHandler
     ///     Builds the JSON of a GitHub release.
     /// </summary>
     /// <param name="tag">The tag name.</param>
-    /// <param name="page">The release page address.</param>
+    /// <param name="page">The release page address, or <see langword="null"/> for the release's page of
+    ///     the AgentControl repository on GitHub.</param>
     /// <param name="draft">The draft flag.</param>
     /// <param name="prerelease">The prerelease flag.</param>
     /// <returns>The JSON text.</returns>
     public static string ReleaseJson(
         string tag,
-        string page = "https://github.com/demaconsulting/AgentControl/releases/tag/1.2.3",
+        string? page = null,
         bool draft = false,
         bool prerelease = false) =>
         $$"""
           {
             "tag_name": "{{tag}}",
             "name": "AgentControl {{tag}}",
-            "html_url": "{{page}}",
+            "html_url": "{{page ?? $"https://github.com/demaconsulting/AgentControl/releases/tag/{tag}"}}",
             "draft": {{(draft ? "true" : "false")}},
             "prerelease": {{(prerelease ? "true" : "false")}},
             "assets": []

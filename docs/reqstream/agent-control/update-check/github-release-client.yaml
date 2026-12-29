@@ -43,13 +43,28 @@ sections:
 
       - id: AgentControl-GitHubReleaseClient-GitHubPageOnly
         title: >-
-          The GitHubReleaseClient class shall refuse, as a failure, a release page that is not an https
-          address on github.com.
+          The GitHubReleaseClient class shall accept a release page only when it is exactly the page of
+          the release it reads in the AgentControl repository on GitHub - https, host github.com, the
+          default port, no user information, no query, no fragment and the path
+          /demaconsulting/AgentControl/releases/tag/{tag}, whose last segment, unescaped, is the release's
+          tag and which holds no ".." even escaped - and shall return any other page as a failure.
         justification: |
           The page is handed to the user's browser; an answer must not be able to send the user anywhere
-          else.
+          else - not to another repository, a download, a sign-in page or a page reached by a traversal.
         tests:
           - GitHubReleaseClient_GetLatestReleaseAsync_PageNotOnGitHub_ReturnsFailure
+          - GitHubReleaseClient_GetLatestReleaseAsync_ReleaseTagPage_IsAccepted
+
+      - id: AgentControl-GitHubReleaseClient-SafeTagInReason
+        title: >-
+          The GitHubReleaseClient class shall remove the control characters from a release tag it shows in
+          a failure reason and cut it short to at most 64 characters.
+        justification: |
+          The reason reaches the log and the About window; an answer must not be able to forge log lines
+          or flood the window with its tag.
+        tests:
+          - GitHubReleaseClient_GetLatestReleaseAsync_UnsafeTag_ReasonHasNoControlCharactersAndIsCutShort
+          - GitHubReleaseClient_SanitizeTag_ControlCharactersAndLongTag_RemovedAndCutShort
 
       - id: AgentControl-GitHubReleaseClient-FailuresAsResult
         title: >-

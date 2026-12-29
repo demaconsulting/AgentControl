@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
@@ -36,7 +37,9 @@ namespace DemaConsulting.AgentControl.UpdateCheck;
 /// </summary>
 /// <remarks>
 ///     <para>
-///     This is AgentControl's only outbound call besides the package sources the user configures. It
+///     Besides the package sources the user configures and the git remotes of the user's repositories
+///     (and the certificate revocation checks of signed packages), this is AgentControl's only outbound
+///     call. It
 ///     sends one HTTPS <c>GET</c> to <see cref="DefaultEndpoint"/> (GitHub's "latest release" resource of
 ///     the <c>demaconsulting/AgentControl</c> repository, which already leaves out drafts and
 ///     prereleases) with a <c>User-Agent</c> (GitHub refuses requests without one), the GitHub JSON
@@ -50,11 +53,14 @@ namespace DemaConsulting.AgentControl.UpdateCheck;
 ///     <para>
 ///     The answer is trusted no further than needed: a draft or prerelease flag, or a tag whose version
 ///     has a prerelease suffix, gives <see cref="ReleaseLookupOutcome.NoUsableRelease"/> (a second guard
-///     beside GitHub's own filter), and the release page is accepted only as an https address on
-///     <c>github.com</c>, because it is later handed to the user's browser. Every failure (offline, DNS,
-///     TLS, a redirect, an HTTP error status such as a 403 or 429 rate limit, a time-out, an answer
-///     over the size limit, malformed JSON, missing
-///     fields) is logged and returned as <see cref="ReleaseLookupOutcome.Failed"/>; only the caller's own
+///     beside GitHub's own filter), and the release page is accepted only when it is exactly the
+///     release's page of the AgentControl repository
+///     (<c>https://github.com/demaconsulting/AgentControl/releases/tag/{tag}</c>, no other port, user
+///     info, query, fragment or traversal), because it is later handed to the user's browser; a tag
+///     shown in a failure reason has its control characters removed and is cut short. Every failure
+///     (offline, DNS, TLS, a redirect, an HTTP error status such as a 403 or 429 rate limit, a
+///     time-out, an answer over the size limit, malformed JSON, missing fields, a page that is not the
+///     release's page) is logged and returned as <see cref="ReleaseLookupOutcome.Failed"/>; only the caller's own
 ///     cancellation is thrown. The handler and address can be injected, so tests run without a network.
 ///     Safe for concurrent use (the underlying <see cref="HttpClient"/> is); dispose it to release the
 ///     connection pool.
@@ -84,6 +90,21 @@ internal sealed class GitHubReleaseClient : IDisposable
     ///     The host the release page must be on.
     /// </summary>
     private const string ReleasePageHost = "github.com";
+
+    /// <summary>
+    ///     The owner of the repository whose release pages are accepted.
+    /// </summary>
+    private const string ReleaseOwner = "demaconsulting";
+
+    /// <summary>
+    ///     The repository whose release pages are accepted.
+    /// </summary>
+    private const string ReleaseRepository = "AgentControl";
+
+    /// <summary>
+    ///     The most characters of a release tag a failure reason shows.
+    /// </summary>
+    internal const int MaxTagLength = 64;
 
     /// <summary>
     ///     The product name sent in the <c>User-Agent</c> header.
@@ -293,7 +314,7 @@ internal sealed class GitHubReleaseClient : IDisposable
 
         if (!PackageVersion.TryParse(versionText, out var version) || version is null)
         {
-            return ReleaseLookupResult.Failure($"the release tag '{tag}' is not a version");
+            return ReleaseLookupResult.Failure($"the release tag '{SanitizeTag(tag)}' is not a version");
         }
 
         if (version.Prerelease is not null)
@@ -301,18 +322,96 @@ internal sealed class GitHubReleaseClient : IDisposable
             return ReleaseLookupResult.NoUsable($"the latest release {version} is a prerelease");
         }
 
-        // The page is opened in the user's browser, so only a GitHub https address is accepted
-        if (GetString(root, "html_url") is not { } pageText
-            || !Uri.TryCreate(pageText, UriKind.Absolute, out var page)
-            || page.Scheme != Uri.UriSchemeHttps
-            || !string.Equals(page.Host, ReleasePageHost, StringComparison.OrdinalIgnoreCase)
-            || !page.IsDefaultPort
-            || !string.IsNullOrEmpty(page.UserInfo))
+        // The page is opened in the user's browser, so only this release's page of the AgentControl
+        // repository on GitHub is accepted
+        if (GetString(root, "html_url") is not { } pageText || !TryGetReleasePage(pageText, tag, out var page))
         {
-            return ReleaseLookupResult.Failure("the release page is not a GitHub address");
+            return ReleaseLookupResult.Failure("the release page is not the release's page of the AgentControl repository on GitHub");
         }
 
         return ReleaseLookupResult.FoundRelease(new LatestRelease(version, page));
+    }
+
+    /// <summary>
+    ///     Accepts a release page address only when it is exactly the page of the release with
+    ///     <paramref name="tag"/> in the AgentControl repository on GitHub.
+    /// </summary>
+    /// <remarks>
+    ///     The address must be https on <c>github.com</c> with the default port, no user info, no query
+    ///     and no fragment, and its path must be <c>/demaconsulting/AgentControl/releases/tag/{tag}</c>
+    ///     (owner and repository compared without regard to case, as GitHub does; the last segment,
+    ///     unescaped, equal to the tag). An address that holds <c>..</c> or a backslash anywhere, even
+    ///     escaped, is refused, so the path the browser resolves is the path compared here.
+    /// </remarks>
+    /// <param name="pageText">The <c>html_url</c> of GitHub's answer.</param>
+    /// <param name="tag">The release's <c>tag_name</c>.</param>
+    /// <param name="page">The page when accepted; otherwise <see langword="null"/>.</param>
+    /// <returns><see langword="true"/> when the address is the release's page.</returns>
+    private static bool TryGetReleasePage(string pageText, string tag, [NotNullWhen(true)] out Uri? page)
+    {
+        page = null;
+
+        // Escaped traversal (%2e%2e, %5c) is refused as well as the plain one; a query or fragment
+        // marker is refused even when empty
+        string unescaped;
+        try
+        {
+            unescaped = Uri.UnescapeDataString(pageText);
+        }
+        catch (UriFormatException)
+        {
+            return false;
+        }
+
+        if (unescaped.Contains("..", StringComparison.Ordinal)
+            || unescaped.Contains('\\')
+            || pageText.Contains('?')
+            || pageText.Contains('#'))
+        {
+            return false;
+        }
+
+        if (!Uri.TryCreate(pageText, UriKind.Absolute, out var candidate)
+            || candidate.Scheme != Uri.UriSchemeHttps
+            || !string.Equals(candidate.Host, ReleasePageHost, StringComparison.OrdinalIgnoreCase)
+            || !candidate.IsDefaultPort
+            || !string.IsNullOrEmpty(candidate.UserInfo)
+            || !string.IsNullOrEmpty(candidate.Query)
+            || !string.IsNullOrEmpty(candidate.Fragment))
+        {
+            return false;
+        }
+
+        // Exactly /{owner}/{repository}/releases/tag/{tag}
+        var segments = candidate.AbsolutePath.Split('/');
+        if (segments.Length != 6
+            || segments[0].Length != 0
+            || !string.Equals(segments[1], ReleaseOwner, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(segments[2], ReleaseRepository, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(segments[3], "releases", StringComparison.Ordinal)
+            || !string.Equals(segments[4], "tag", StringComparison.Ordinal)
+            || !string.Equals(Uri.UnescapeDataString(segments[5]), tag, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        page = candidate;
+        return true;
+    }
+
+    /// <summary>
+    ///     Makes an untrusted release tag safe to show in a failure reason, the log and the About window:
+    ///     control characters are removed and a long tag is cut short.
+    /// </summary>
+    /// <param name="tag">The tag from GitHub's answer.</param>
+    /// <returns>The tag, at most <see cref="MaxTagLength"/> characters of it followed by an ellipsis when
+    ///     longer, without control characters.</returns>
+    internal static string SanitizeTag(string tag)
+    {
+        ArgumentNullException.ThrowIfNull(tag);
+
+        var printable = new string([.. tag.Where(c => !char.IsControl(c))]);
+        return printable.Length <= MaxTagLength ? printable : string.Concat(printable.AsSpan(0, MaxTagLength), "...");
     }
 
     /// <summary>

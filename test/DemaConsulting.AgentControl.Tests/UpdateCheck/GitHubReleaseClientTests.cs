@@ -158,8 +158,8 @@ public class GitHubReleaseClientTests
     }
 
     /// <summary>
-    ///     Test that a release page that is not an https address on github.com is refused, because it
-    ///     would be handed to the user's browser.
+    ///     Test that a release page that is not exactly the release's page of the AgentControl repository
+    ///     on GitHub is refused, because it would be handed to the user's browser.
     /// </summary>
     /// <param name="page">The release page address.</param>
     [Theory]
@@ -168,6 +168,20 @@ public class GitHubReleaseClientTests
     [InlineData("https://github.com.example.com/releases/tag/1.2.3")]
     [InlineData("javascript:alert(1)")]
     [InlineData("releases/tag/1.2.3")]
+    [InlineData("https://github.com/someone/AgentControl/releases/tag/1.2.3")]
+    [InlineData("https://github.com/demaconsulting/OtherTool/releases/tag/1.2.3")]
+    [InlineData("https://github.com/demaconsulting/AgentControl/releases/download/1.2.3/AgentControl.msi")]
+    [InlineData("https://github.com/login")]
+    [InlineData("https://github.com/demaconsulting/AgentControl/releases/tag/1.2.4")]
+    [InlineData("https://github.com/demaconsulting/AgentControl/releases/tag/1.2.3/extra")]
+    [InlineData("https://github.com/demaconsulting/AgentControl/releases/tag/1.2.3/../../../../login")]
+    [InlineData("https://github.com/evil/../demaconsulting/AgentControl/releases/tag/1.2.3")]
+    [InlineData("https://github.com/evil/%2e%2e/demaconsulting/AgentControl/releases/tag/1.2.3")]
+    [InlineData("https://github.com/demaconsulting/AgentControl/releases/tag/1.2.3?next=https://example.com")]
+    [InlineData("https://github.com/demaconsulting/AgentControl/releases/tag/1.2.3?")]
+    [InlineData("https://github.com/demaconsulting/AgentControl/releases/tag/1.2.3#fragment")]
+    [InlineData("https://user:secret@github.com/demaconsulting/AgentControl/releases/tag/1.2.3")]
+    [InlineData("https://github.com:8443/demaconsulting/AgentControl/releases/tag/1.2.3")]
     public async Task GitHubReleaseClient_GetLatestReleaseAsync_PageNotOnGitHub_ReturnsFailure(string page)
     {
         // Arrange: the release page is somewhere else
@@ -180,6 +194,70 @@ public class GitHubReleaseClientTests
         // Assert: refused as a failure
         Assert.Equal(ReleaseLookupOutcome.Failed, result.Outcome);
         Assert.Null(result.Release);
+    }
+
+    /// <summary>
+    ///     Test that the release's page of the AgentControl repository is accepted, with the owner and
+    ///     repository in any case (as GitHub treats them), an explicit default port, and an escaped tag.
+    /// </summary>
+    /// <param name="tag">The release tag.</param>
+    /// <param name="page">The release page address.</param>
+    [Theory]
+    [InlineData("1.2.3", "https://github.com/demaconsulting/AgentControl/releases/tag/1.2.3")]
+    [InlineData("v2.0.1", "https://GitHub.com/DemaConsulting/agentcontrol/releases/tag/v2.0.1")]
+    [InlineData("1.2.3", "https://github.com:443/demaconsulting/AgentControl/releases/tag/1.2.3")]
+    [InlineData("1.2.3+build.5", "https://github.com/demaconsulting/AgentControl/releases/tag/1.2.3%2Bbuild.5")]
+    public async Task GitHubReleaseClient_GetLatestReleaseAsync_ReleaseTagPage_IsAccepted(string tag, string page)
+    {
+        // Arrange: the page of the release the answer names
+        using var client = new GitHubReleaseClient(
+            "1.0.0", handler: FakeHttpMessageHandler.Json(FakeHttpMessageHandler.ReleaseJson(tag, page)));
+
+        // Act: ask for the latest release
+        var result = await client.GetLatestReleaseAsync(TestContext.Current.CancellationToken);
+
+        // Assert: found, with that page
+        Assert.Equal(ReleaseLookupOutcome.Found, result.Outcome);
+        Assert.Equal(new Uri(page), result.Release!.Page);
+    }
+
+    /// <summary>
+    ///     Test that a tag that is not a version reaches the failure reason without its control
+    ///     characters and cut short, so an answer cannot forge log lines or flood the About window.
+    /// </summary>
+    [Fact]
+    public async Task GitHubReleaseClient_GetLatestReleaseAsync_UnsafeTag_ReasonHasNoControlCharactersAndIsCutShort()
+    {
+        // Arrange: a tag with a line break, an escape character and far too many characters
+        var tag = "forged\\n\\u001b[31m line " + new string('x', 500);
+        var json = $"{{\"tag_name\":\"{tag}\",\"html_url\":\"https://github.com/demaconsulting/AgentControl/releases/tag/1.2.3\"}}";
+        using var client = new GitHubReleaseClient("1.0.0", handler: FakeHttpMessageHandler.Json(json));
+
+        // Act: ask for the latest release
+        var result = await client.GetLatestReleaseAsync(TestContext.Current.CancellationToken);
+
+        // Assert: a failure whose reason holds no control character and a shortened tag
+        Assert.Equal(ReleaseLookupOutcome.Failed, result.Outcome);
+        var reason = Assert.IsType<string>(result.Reason);
+        Assert.DoesNotContain(reason, char.IsControl);
+        Assert.Contains("forged[31m line", reason, StringComparison.Ordinal);
+        Assert.True(reason.Length < 200);
+    }
+
+    /// <summary>
+    ///     Test that a tag is shown without control characters and at most
+    ///     <see cref="GitHubReleaseClient.MaxTagLength"/> characters long.
+    /// </summary>
+    [Fact]
+    public void GitHubReleaseClient_SanitizeTag_ControlCharactersAndLongTag_RemovedAndCutShort()
+    {
+        // Act
+        var shortTag = GitHubReleaseClient.SanitizeTag("1.2\r\n.3\t");
+        var longTag = GitHubReleaseClient.SanitizeTag(new string('x', 100));
+
+        // Assert
+        Assert.Equal("1.2.3", shortTag);
+        Assert.Equal(new string('x', GitHubReleaseClient.MaxTagLength) + "...", longTag);
     }
 
     /// <summary>

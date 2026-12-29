@@ -650,15 +650,20 @@ Copilot CLI), launched inside a detected shell.
 
 - *Type*: HTTPS request (JSON answer), through the system proxy settings.
 - *Role*: Consumer (`UpdateCheck.GitHubReleaseClient`).
-- *Contract*: AgentControl's only outbound call besides the package sources. One anonymous `GET` with a `User-Agent`
+- *Contract*: AgentControl's only outbound call besides the package sources and the git remotes of the user's
+  repositories (and the certificate revocation checks of signed packages). One anonymous `GET` with a `User-Agent`
   (`AgentControl/<version>`), `Accept: application/vnd.github+json` and the API version header; no `Authorization`,
   no cookies, nothing about the user or their repositories. Reads `tag_name`, `html_url`, `draft` and `prerelease`
   (`AgentControl-System-UpdateNotification`, `AgentControl-System-UpdateCheckOnDemand`).
-- *Constraints*: Made shortly after start-up at most once a day while the setting is on (never for a development
-  build), and whenever the user clicks "Check for updates" in About; 15-second time limit, 1 MiB answer limit; redirects
-  are not followed, so no other host is contacted; every failure (offline, DNS, TLS, a redirect, a 403 or 429 rate
-  limit, malformed JSON) is logged and, for the background check, never shown. The address can be overridden for tests
-  (`--update-check-url`).
+- *Constraints*: Made shortly after start-up at most once a day while the setting is on, and whenever the user clicks
+  "Check for updates" in About - never from a development build, whose About check makes no request and says so;
+  15-second time limit, 1 MiB answer limit; redirects are not followed, so no other host is contacted; every failure
+  (offline, DNS, TLS, a redirect, a 403 or 429 rate limit, malformed JSON) is logged and, for the background check,
+  never shown. The request goes through the system proxy settings, so a proxy that asks for authentication receives the
+  user's Windows credentials (the default proxy credentials), as for any other Windows application; GitHub itself
+  receives none. The address can be overridden for tests (`--update-check-url`), but only with a loopback address, and
+  the running version (`--update-check-version`) only with a readable version; both overrides ship in the product but
+  cannot send the check off the machine.
 
 **The user's default browser**: receives the release page of a newer release.
 
@@ -733,71 +738,65 @@ for the MSI installer) never ship; they are parts of the `Toolchain` in `docs/sy
 
 ## Risk Control Measures
 
-N/A - not a safety-classified software item. The main accepted risk is the blind-delete
-sync trade-off documented in `docs/design/agent-control/repo-sync.md` and architecture.md's
-Open Concerns #3 (local customizations inside the four managed folders are removed on the next upgrade, and at
-launch only after the user chose "Update from package" for files that differ from the pin); this is a disclosed,
-accepted trade-off, not a defect. Package sources are
-untrusted input: a pin names no source, so the user's own configured sources are asked, and one is used only when the
-files it delivers have the identical content identity (`AgentControl-System-SourcePinIntegrity`,
-`AgentControl-System-PortablePin`), NuGet content is read from a private per-source cache
-that rejects links and path traversal, a Git repository's package is never checked out - only the package layout is
-read, blob by blob, from the one fetched commit, after the tree was validated and with nothing from the repository or
-the remote ever run (`AgentControl-System-GitSourceSafety`; see *Design Constraints* and
-`docs/design/agent-control/agent-package-management/git-source-provider.md`), a package version republished with
-different content, or a Git tag moved to other files, is
-detected by the content identity recorded in the pin and is not synced silently
-(`AgentControl-System-PackageContentIntegrity`; the identity detects a changed package, it does not prove who
-published it), and no secret is ever stored (see
-`docs/design/agent-control/agent-package-management.md` and `repo-sync.md`). **Credentials for package
-servers** are the other accepted risk area and are controlled as follows (`AgentControl-System-CredentialSafety`,
+N/A - not a safety-classified software item. The main accepted risk is the blind-delete sync trade-off documented in
+`docs/design/agent-control/repo-sync.md` and architecture.md's Open Concerns #3 (local customizations inside the four
+managed folders are removed on the next upgrade, and at launch only after the user chose "Update from package" for files
+that differ from the pin); this is a disclosed, accepted trade-off, not a defect. Package sources are untrusted input: a
+pin names no source, so the user's own configured sources are asked, and one is used only when the files it delivers
+have the identical content identity (`AgentControl-System-SourcePinIntegrity`, `AgentControl-System-PortablePin`), NuGet
+content is read from a private per-source cache that rejects links and path traversal, a Git repository's package is
+never checked out - only the package layout is read, blob by blob, from the one fetched commit, after the tree was
+validated and with nothing from the repository or the remote ever run (`AgentControl-System-GitSourceSafety`; see
+*Design Constraints* and `docs/design/agent-control/agent-package-management/git-source-provider.md`), a package version
+republished with different content, or a Git tag moved to other files, is detected by the content identity recorded in
+the pin and is not synced silently (`AgentControl-System-PackageContentIntegrity`; the identity detects a changed
+package, it does not prove who published it), and no secret is ever stored (see
+`docs/design/agent-control/agent-package-management.md` and `repo-sync.md`). **Credentials for package servers** are the
+other accepted risk area and are controlled as follows (`AgentControl-System-CredentialSafety`,
 `AgentControl-System-CredentialSessionScope`, `AgentControl-System-SavedSignInLifecycle` and
-`AgentControl-System-CredentialOriginScope`):
-a credential is never persisted by AgentControl (not in the settings file, a pin file, the log or a repo), is kept
-in memory for the session only and cleared at exit, is asked for only through a dialog that shows which server
-receives it, is offered by AgentControl only to the origin (scheme, host and port) of the configured server - a
-redirect target or any other host is answered with no credential and never triggers a dialog - and is only
-sent to a server that challenges it (HTTP 401), never preemptively; plain `http` needs an explicit per-source
-opt-in; and the NuGet client's log output is redacted so secrets, authorization headers and addresses with
-query strings never reach the log - and so is any exception that reaches the process-wide unhandled-exception
-handlers (see `docs/design/agent-control/package-credentials.md` and `logging.md`). The one exception to "in
-memory for the session only" is the user's explicit, per-credential, off-by-default choice "Remember on this
-computer": the credential is then kept by the user's own Git credential helper in the operating system's protected
-store - never by AgentControl - and is used without asking, removed when the server rejects it, and forgettable
-from the source's editor (`AgentControl-PackageCredentials-RememberOnRequest`,
-`AgentControl-GitIntegration-SavedSignIns`; see `docs/design/agent-control/git-integration/git-credential-client.md`).
-**Package authenticity** (`AgentControl-System-PackageAuthenticity`) is controlled per source: a NuGet source can
-require signed packages and pin the publisher's certificate; every acquisition is checked, including of a package
-already cached, the user's own NuGet trust settings cannot widen or narrow the requirement (the source's generated
-configuration clears every inherited trusted signer), and where signatures cannot be verified a source that requires
-them is refused rather than skipped (see `docs/design/agent-control/agent-package-management.md`). **Residual
-risk,
-stated honestly:** the origin scoping is a guarantee about what AgentControl itself supplies. Once a server
-has authenticated, the NuGet client answers HTTP 401 challenges from *other* hosts that the server's own
-service index advertises for package resources with the same credential - observed in testing, where a
-second server named by a feed's index received an `Authorization` header. The index of a feed controls where
-its package resources are, so a user must only add servers they trust; the user guide says so. **A repo's picture**
-(`AgentControl-System-RecentRepos`) is the other untrusted input the card reads from a repo, and `RepoImageLocator`
-treats the repo as hostile: it never lists the repo's folder (it looks up the two candidate names only, so a root with
-huge numbers of files costs nothing extra); it refuses a root that is itself a link; it accepts only a plain file of
-the root (never a link, never a file in a subfolder) of at most 1 MB that starts with a genuine PNG header whose
-declared dimensions are within a limit, checked before any decoder allocates memory; and, because a checked path can
-be swapped for a link before it is opened, it asks the operating system which file the open handle really is - on
-every platform, on macOS through the file-control call with its get-path command - and accepts the file only when that
-final path is a file of
-the same name directly in the root's own final path. Where the platform cannot answer that question, or the answer
-fails, the picture cannot be verified and there is no picture; the path is never resolved again after the open. Any
-failure at all means the card keeps its generated tile, and file contents are never logged (see
-`docs/design/agent-control/launcher-ui/repo-image-locator.md`). The AGENTS.md
-template-offer feature (`AgentControl-System-AgentsMdTemplate`) is gated by an explicit modal
-yes/no confirmation before any write to a repo's working directory, never overwrites a
-pre-existing `AGENTS.md`, and the decline is permanent (never reset) — mitigating the risk of
-an unwanted or repeated file write. **The release check** (`AgentControl-System-UpdateNotification`) is
-AgentControl's only network call that the user did not configure: it contacts only `api.github.com`, anonymously,
-sends nothing about the user or their repositories, treats the answer as untrusted (a draft, a prerelease or a version
-with a prerelease suffix is never announced, and only an https release page on `github.com` is ever handed to the
-browser), downloads and installs nothing, and can be turned off from the notice or in Settings
-(`AgentControl-System-UpdateCheckSetting`); tests never contact GitHub (`AgentControl-System-TestIsolation`).
+`AgentControl-System-CredentialOriginScope`): a credential is never persisted by AgentControl (not in the settings file,
+a pin file, the log or a repo), is kept in memory for the session only and cleared at exit, is asked for only through a
+dialog that shows which server receives it, is offered by AgentControl only to the origin (scheme, host and port) of the
+configured server - a redirect target or any other host is answered with no credential and never triggers a dialog - and
+is only sent to a server that challenges it (HTTP 401), never preemptively; plain `http` needs an explicit per-source
+opt-in; and the NuGet client's log output is redacted so secrets, authorization headers and addresses with query strings
+never reach the log - and so is any exception that reaches the process-wide unhandled-exception handlers (see
+`docs/design/agent-control/package-credentials.md` and `logging.md`). The one exception to "in memory for the session
+only" is the user's explicit, per-credential, off-by-default choice "Remember on this computer": the credential is then
+kept by the user's own Git credential helper in the operating system's protected store - never by AgentControl - and is
+used without asking, removed when the server rejects it, and forgettable from the source's editor
+(`AgentControl-PackageCredentials-RememberOnRequest`, `AgentControl-GitIntegration-SavedSignIns`; see
+`docs/design/agent-control/git-integration/git-credential-client.md`). **Package authenticity**
+(`AgentControl-System-PackageAuthenticity`) is controlled per source: a NuGet source can require signed packages and pin
+the publisher's certificate; every acquisition is checked, including of a package already cached, the user's own NuGet
+trust settings cannot widen or narrow the requirement (the source's generated configuration clears every inherited
+trusted signer), and where signatures cannot be verified a source that requires them is refused rather than skipped (see
+`docs/design/agent-control/agent-package-management.md`). **Residual risk, stated honestly:** the origin scoping is a
+guarantee about what AgentControl itself supplies. Once a server has authenticated, the NuGet client answers HTTP 401
+challenges from *other* hosts that the server's own service index advertises for package resources with the same
+credential - observed in testing, where a second server named by a feed's index received an `Authorization` header. The
+index of a feed controls where its package resources are, so a user must only add servers they trust; the user guide
+says so. **A repo's picture** (`AgentControl-System-RecentRepos`) is the other untrusted input the card reads from a
+repo, and `RepoImageLocator` treats the repo as hostile: it never lists the repo's folder (it looks up the two candidate
+names only, so a root with huge numbers of files costs nothing extra); it refuses a root that is itself a link; it
+accepts only a plain file of the root (never a link, never a file in a subfolder) of at most 1 MB that starts with a
+genuine PNG header whose declared dimensions are within a limit, checked before any decoder allocates memory; and,
+because a checked path can be swapped for a link before it is opened, it asks the operating system which file the open
+handle really is - on every platform, on macOS through the file-control call with its get-path command - and accepts the
+file only when that final path is a file of the same name directly in the root's own final path. Where the platform
+cannot answer that question, or the answer fails, the picture cannot be verified and there is no picture; the path is
+never resolved again after the open. Any failure at all means the card keeps its generated tile, and file contents are
+never logged (see `docs/design/agent-control/launcher-ui/repo-image-locator.md`). The AGENTS.md template-offer feature
+(`AgentControl-System-AgentsMdTemplate`) is gated by an explicit modal yes/no confirmation before any write to a repo's
+working directory, never overwrites a pre-existing `AGENTS.md`, and the decline is permanent (never reset) — mitigating
+the risk of an unwanted or repeated file write. **The release check** (`AgentControl-System-UpdateNotification`) is
+AgentControl's only network call that the user did not configure (besides the certificate revocation checks of signed
+packages): it contacts only `api.github.com`, anonymously, sends nothing about the user or their repositories, treats
+the answer as untrusted (a draft, a prerelease or a version with a prerelease suffix is never announced, only the
+release's own page of the AgentControl repository on `github.com` is ever handed to the browser, and the tag shown in a
+failure reason is stripped of control characters and cut short), downloads and installs nothing, and can be turned off
+from the notice or in Settings (`AgentControl-System-UpdateCheckSetting`); tests never contact GitHub
+(`AgentControl-System-TestIsolation`).
 
 ## Data Flow
 
@@ -950,8 +949,10 @@ browser), downloads and installs nothing, and can be turned off from the notice 
   FlaUI-driven tests to run hermetically against an isolated settings folder, and the release-check overrides
   (`--update-check-url`, `--update-check-version`) let them answer the release check from a local server and keep every
   other test launch away from GitHub (`AgentControl-System-TestIsolation`).
-- Network: besides the package sources the user configures, AgentControl contacts only `api.github.com`, anonymously,
-  for the release check, which the user can turn off (`AgentControl-System-UpdateNotification`,
+- Network: besides the package sources the user configures and the git remotes of the user's repositories (and the
+  certificate revocation checks of signed packages), AgentControl contacts only `api.github.com`, anonymously, for the
+  release check: in the background at most once a day, which the user can turn off, and whenever the user clicks
+  "Check for updates" in About (`AgentControl-System-UpdateNotification`, `AgentControl-System-UpdateCheckOnDemand`,
   `AgentControl-System-UpdateCheckSetting`).
 - Path safety: all caller-supplied path components are validated by `PathHelpers.SafePathCombine`
   before file-system use.

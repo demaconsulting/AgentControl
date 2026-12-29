@@ -51,7 +51,22 @@ sections:
           Skipping a version silences that version only; a later release may matter.
         tests:
           - UpdatePolicy_ShouldNotify_SkippedVersion_ReturnsFalse
+          - UpdatePolicy_ShouldNotify_SkippedOrOlderThanSkipped_ReturnsFalse
+          - UpdatePolicy_ShouldNotify_SkippedVersionWithWhiteSpace_StillSkips
           - UpdatePolicy_ShouldNotify_NewerThanSkippedVersion_ReturnsTrue
+
+      - id: AgentControl-UpdatePolicy-MalformedValues
+        title: >-
+          The UpdatePolicy class shall ignore a stored skipped version that is blank or not a version, and
+          shall refuse a missing running version or release with an ArgumentNullException and a reminder
+          delay that is not a defined value with an ArgumentOutOfRangeException.
+        justification: |
+          A damaged or hand-edited setting must never silence a newer release, and a caller's programming
+          error must fail clearly rather than give a wrong decision.
+        tests:
+          - UpdatePolicy_ShouldNotify_MalformedSkippedVersion_IsIgnored
+          - UpdatePolicy_ShouldNotify_NullRunningOrLatest_ThrowsArgumentNullException
+          - UpdatePolicy_RemindAfter_UndefinedDelay_ThrowsArgumentOutOfRangeException
 
       - id: AgentControl-UpdatePolicy-Reminder
         title: >-

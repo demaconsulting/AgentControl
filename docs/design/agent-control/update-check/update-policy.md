@@ -7,8 +7,8 @@
 `UpdatePolicy` holds the rules of the release notice: which builds check, when a background check is due, whether a
 release is announced, and when a reminder pause ends. It is kept apart from the network and the window so every decision
 is a pure function that can be tested with plain values. Its behavior is specified by
-`AgentControl-UpdatePolicy-DevelopmentBuildNeverChecks`, `-CheckDueOncePerDay`, `-NotifyOnlyNewer`, `-SkippedVersion`
-and `-Reminder`.
+`AgentControl-UpdatePolicy-DevelopmentBuildNeverChecks`, `-CheckDueOncePerDay`, `-NotifyOnlyNewer`, `-SkippedVersion`,
+`-Reminder` and `-MalformedValues`.
 
 #### Data Model
 
@@ -52,7 +52,7 @@ throws `ArgumentOutOfRangeException` (`AgentControl-UpdatePolicy-Reminder`).
 
 `ShouldNotify` throws `ArgumentNullException` for a missing running version or release, and `RemindAfter`
 `ArgumentOutOfRangeException` for an undefined delay; both are programming errors. Unreadable text (the running version,
-a stored skipped version) is never an error: it means "no version".
+a stored skipped version) is never an error: it means "no version" (`AgentControl-UpdatePolicy-MalformedValues`).
 
 #### Dependencies
 

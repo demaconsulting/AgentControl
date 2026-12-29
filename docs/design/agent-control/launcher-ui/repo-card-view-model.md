@@ -526,15 +526,21 @@ directly to their result records, so no result depends on the card's status text
 
 - *Owed upgrade check*: `MarkUpgradeCheckOwed` (internal, UI thread) is called by `MainWindowViewModel`'s background
   upgrade check when it skips the card because `IsBusy` is set; it records `_upgradeCheckOwed` and the current
-  `_upgradeChecksPublished` (a later skip during the same operation records again) and does nothing for a card that is
-  not busy. The runner's `finally`, after `IsBusy` returns to `false`, calls `SettleOwedUpgradeCheck`: when a check is
-  owed it clears the mark and, unless the card was retired or a check published its result since the skip, raises
-  `UpgradeCheckOwed` so the owner checks the card in the background
-  (`AgentControl-MainWindowViewModel-SkippedUpgradeCheckResumed`). Every card operation - Launch, Clean, Refresh, Pull,
-  Upgrade, Select Package, Switch branch and the group actions' card methods - ends in that `finally`, so an operation
-  that ends without a check of its own (refused, canceled, failed, or with nothing to change) still leaves the card with
-  its upgrade state. `NotStarted` returns before the `try`, so a skip while another operation holds the card is settled
-  by that operation's `finally`.
+  `_upgradeCheckGeneration` as `_generationWhenOwed` (a later skip during the same operation records again) and does
+  nothing for a card that is not busy. A check that puts its result on the card records its own generation in
+  `_publishedCheckGeneration`; `InvalidateUpgradeCheck` resets it to 0, because a result the card's new repo state
+  voided settles nothing. The runner's `finally`, after `IsBusy` returns to `false`, calls `SettleOwedUpgradeCheck`:
+  when a check is owed it clears the mark and, unless the card was retired or `_publishedCheckGeneration` is higher than
+  `_generationWhenOwed` (the card shows the result of a check started after the skip - one started before it may have
+  read the sources before the skipped check would have, so it does not count), raises `UpgradeCheckOwed` so the owner
+  checks the card in the background (`AgentControl-RepoCardViewModel-OwedUpgradeCheck`,
+  `AgentControl-MainWindowViewModel-SkippedUpgradeCheckResumed`). The event is raised inside a `try`: a handler that
+  throws is logged and never replaces how the operation ended. `RunOperationAsync` is internal so the unit tests can run
+  an operation whose end they control. Every card operation - Launch, Clean, Refresh, Pull, Upgrade, Select Package,
+  Switch branch and the group actions' card methods - ends in that `finally`, so an operation that ends without a check
+  of its own (refused, canceled, failed, or with nothing to change) still leaves the card with its upgrade state.
+  `NotStarted` returns before the `try`, so a skip while another operation holds the card is settled by that operation's
+  `finally`.
 
 **WhenRepoStateSettledAsync** / **WhenCheapFactsSettledAsync** (internal): Await, without promoting, until no
 cheap-facts and working-tree read (or no cheap-facts read) of the card waits or runs, looping while newer reads start;

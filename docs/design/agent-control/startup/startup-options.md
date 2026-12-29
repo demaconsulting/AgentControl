@@ -29,11 +29,15 @@ subsystem's stored git executable path (if any) takes precedence once settings a
 isolation, or `null`. Same precedence rule as `GitExecutableOverride`.
 
 **UpdateCheckUrl**: `Uri?` — the address the release check asks instead of GitHub's latest-release resource, always an
-absolute http or https address, or `null` to ask GitHub.
+absolute http or https address on a loopback host (`Uri.IsLoopback`: `localhost`, `127.0.0.0/8`, `::1`), or `null` to
+ask GitHub. The override exists only for the end-to-end tests, which answer from a local server or a closed local port;
+restricting it to the machine itself means a launch argument can never send the check, or a forged answer's notice,
+through another host (the release page is in any case checked by `GitHubReleaseClient`).
 
 **UpdateCheckVersion**: `string?` — the version the release check takes the running application to be (a development
-build, version `0.0.0`, never checks, so the tests give a release version), never blank, or `null` for the
-application's own version.
+build, version `0.0.0`, never checks, so the tests give a release version), always a text `PackageVersion.TryParse`
+reads (after trimming, as the release check reads it), or `null` for the application's own version. An unreadable
+version is refused rather than silently turning the check off.
 
 Instances are created exclusively via `Parse`; the private constructor performs no I/O.
 Immutable and thread-safe once constructed.
@@ -52,12 +56,13 @@ Immutable and thread-safe once constructed.
 
 `Parse` throws `ArgumentNullException` for a null `args`, and `ArgumentException` when an
 unsupported argument is encountered or when a recognized option is the last argument (missing
-its required value), when the value of `--update-check-url` is not an absolute http or https address, or when the value
-of `--update-check-version` is blank.
+its required value), when the value of `--update-check-url` is not an absolute http or https address on a loopback
+host, or when the value of `--update-check-version` is not a version `PackageVersion` reads.
 
 #### Dependencies
 
-- **.NET BCL** — none beyond `System.Array`/`string` handling; no filesystem or process access.
+- **.NET BCL** — none beyond `System.Array`/`string`/`Uri` handling; no filesystem or process access.
+- **PackageVersion** — reads the value of `--update-check-version`, the way the release check later reads it.
 
 #### Callers
 

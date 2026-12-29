@@ -8,7 +8,8 @@ The `UpdateCheck` subsystem finds out whether a newer AgentControl release is pu
 told about it. It is a subsystem of its own because nothing else fits: `AgentPackageManagement` reads the agent
 packages from the sources the user configures (its registry, cache and credentials must never see the application's
 own updates), `Settings` only keeps values, and `Utilities` holds generic helpers. The release check is a distinct
-responsibility with AgentControl's only outbound interface besides the package sources: GitHub's REST API.
+responsibility with the only outbound interface AgentControl itself uses besides the package sources and the git remotes
+of the user's repositories (and the certificate revocation checks of signed packages): GitHub's REST API.
 
 The subsystem contains two units:
 
@@ -27,8 +28,9 @@ The notice that shows the decision, its choices and the About window's check are
 
 - *Type*: In-process .NET asynchronous method on a disposable instance.
 - *Role*: Provider (to `LauncherUI`, through the look-up delegate `App` hands to the main window's view model).
-- *Contract*: Returns a `ReleaseLookupResult`: `Found` with the release's version and page, `NoUsableRelease` for a
-  draft or prerelease, or `Failed` with a reason; throws only the caller's cancellation
+- *Contract*: Returns a `ReleaseLookupResult`: `Found` with the release's version and its page (only the release's own
+  page of the AgentControl repository on GitHub is accepted), `NoUsableRelease` for a draft or prerelease (not a
+  failure), or `Failed` with a reason; throws only the caller's cancellation
   (`AgentControl-UpdateCheck-LatestRelease`, `AgentControl-UpdateCheck-FailuresReported`).
 - *Constraints*: Must be called off the UI thread (it refuses a thread the tests guard); safe for concurrent use.
 
@@ -41,10 +43,11 @@ The notice that shows the decision, its choices and the About window's check are
 - *Constraints*: 15-second time limit and a 1 MiB answer limit; anonymous requests are rate limited by GitHub (a 403 or
   429 is a failure like any other). The address can be overridden for tests (`--update-check-url`).
 
-**UpdatePolicy**: `GetCheckableVersion`, `IsCheckDue`, `ShouldNotify`, `RemindAfter`.
+**UpdatePolicy**: `GetCheckableVersion`, `IsCheckDue`, `ShouldNotify`, `IsReminderActive`, `RemindAfter`.
 
 - *Type*: In-process .NET static methods (pure; the clock reading is a parameter).
-- *Role*: Provider (to `UpdateNoticeViewModel`).
+- *Role*: Provider (to `UpdateNoticeViewModel`, which uses all but `IsReminderActive` directly, and to
+  `SettingsWindowViewModel`, which uses `IsReminderActive` to show a reminder in Settings only while it runs).
 - *Contract*: See *UpdatePolicy* (`AgentControl-UpdateCheck-NotifyDecision`, `AgentControl-UpdateCheck-CheckFrequency`).
 - *Constraints*: Stateless and thread-safe.
 

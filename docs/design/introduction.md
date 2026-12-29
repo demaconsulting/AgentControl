@@ -52,11 +52,11 @@ it; the OTS tools are parts of the separate `Toolchain` in `docs/sysml2/model/to
 (credentials for package servers), `RepoSync`, `RepoConfig`, `AgentToolLauncher`, `GitIntegration`, `Settings`,
 `Logging`, `Startup`, `Utilities` and `UpdateCheck` (the check for a newer AgentControl release), plus the top-level
 `Program` unit. `UpdateCheck` is a subsystem of its own because no other fits: it is AgentControl's only outbound
-interface besides the package sources (GitHub's REST API), and the package subsystem's registry, cache and credentials
-must never see the application's own updates; its `GitHubReleaseClient` asks GitHub anonymously for the latest release
-and `UpdatePolicy` holds the pure rules of when to check and what to announce, while `UpdateNoticeViewModel` (in
-`LauncherUI`) shows the notice under the app bar, carries out its choices and answers the About window's "Check for
-updates". Of the units, `GitCredentialClient` (in
+interface besides the package sources and the git remotes of the user's repositories (GitHub's REST API), and the
+package subsystem's registry, cache and credentials must never see the application's own updates; its
+`GitHubReleaseClient` asks GitHub anonymously for the latest release and `UpdatePolicy` holds the pure rules of when to
+check and what to announce, while `UpdateNoticeViewModel` (in `LauncherUI`) shows the notice under the app bar, carries
+out its choices and answers the About window's "Check for updates". Of the units, `GitCredentialClient` (in
 `GitIntegration`) and `SignatureVerificationSupport` (in `AgentPackageManagement`) belong to the package-authenticity
 and saved-sign-in features, and `PackageContentIdentity` (in `AgentPackageManagement`) to the package-content-integrity
 feature. `GitSourceProvider`, `GitRepositoryAddress` and `GitTagPattern` (in `AgentPackageManagement`) and
@@ -80,11 +80,11 @@ operations that act on many repo cards at once - the clean of the selected cards
 Switch branch - with their progress and Cancel in the strip, their shared reading of the package sources and their
 summaries, while `MainWindowViewModel` decides which cards they act on; `PackageSourceReadRound` (in
 `AgentPackageManagement`) is what the reads of one such operation share so that each package source is read once and a
-source's sign-in is asked for at most once; `SettingsWriter` (in `Settings`) writes the
-settings in the background, so the window never waits for the settings file; `BlockingCallGuard` (in `Utilities`) lets
-the tests refuse a git or disk call made on the UI thread; `BackgroundPackageSourceProvider` is a documented supporting
-type of the `PackageSourceRegistry` unit (in `AgentPackageManagement`), not a unit: the registry wraps every built-in
-package source in it so that listing and acquiring a package, and hashing what was delivered, run on the thread pool;
+source's sign-in is asked for at most once; `SettingsWriter` (in `Settings`) writes the settings in the background, so
+the window never waits for the settings file; `BlockingCallGuard` (in `Utilities`) lets the tests refuse a git or disk
+call made on the UI thread; `BackgroundPackageSourceProvider` is a documented supporting type of the
+`PackageSourceRegistry` unit (in `AgentPackageManagement`), not a unit: the registry wraps every built-in package source
+in it so that listing and acquiring a package, and hashing what was delivered, run on the thread pool;
 `PathEllipsisText`, `ColorPalettePanel` (the shared content of the card and group color pop-ups),
 `ThemePreferenceDisplayNameConverter`, `GroupIndentConverter` (turns a nesting depth into the indentation of a header or
 card), `RepoListBox` (the repo list control that keeps a multi-selection while a selected card is pressed to start a
@@ -138,8 +138,10 @@ GitHub REST API's latest AgentControl release), supported by Settings, Logging, 
     - **GitIntegration/** - git status/pull/branch queries, fetching, switching branches and cloning a repository, the
       repository-root check, the user's Git credential helper
       (saved package-feed sign-ins) and hardened git against remote repositories (the Git package source)
-    - **Settings/** - application-wide settings persistence (including the package sources and the user's repo
-      groups and their hierarchy, card colors, group colors, group order and theme; `SettingsStore`, which repairs
+    - **Settings/** - application-wide settings persistence (including the package sources, the user's repo
+      groups and their hierarchy, card colors, group colors, group order and theme, and the release-check choices -
+      whether to check, the time of the last check, the skipped version and the end of a reminder; `SettingsStore`,
+      which repairs
       unusable stored values on load - an unknown card color reads as automatic, unknown or stale group colors and
       positions are dropped, and a damaged group hierarchy is repaired), the `SettingsWriter` unit, which writes the
       settings in the background, the `RepoGroupName` unit, the rules for the names of the user's repo groups, and the

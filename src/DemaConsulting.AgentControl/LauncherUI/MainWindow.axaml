@@ -185,6 +185,7 @@
                                Margin="0,0,6,0" />
                     <Button Name="UpdateNoticeViewReleaseButton"
                             AutomationProperties.AutomationId="UpdateNoticeViewReleaseButton"
+                            AutomationProperties.Name="View release"
                             Command="{Binding UpdateNotice.ViewReleaseCommand}"
                             ToolTip.Tip="Open the release page in your browser; AgentControl downloads and installs nothing"
                             Padding="8,1" FontSize="11">

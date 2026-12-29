@@ -22,7 +22,8 @@ startup-argument behavior. The subsystem contains one unit: `StartupOptions`.
   returned `StartupOptions` (`AgentControl-Startup-ParseArguments`, `AgentControl-Startup-UpdateCheckOverrides`).
 - *Constraints*: Throws `ArgumentNullException` for a null `args` array; throws
   `ArgumentException` for an unsupported argument, a recognized argument missing its
-  required value, a release-check address that is not an absolute http or https address, or a blank version.
+  required value, a release-check address that is not an absolute http or https address on a loopback host, or a
+  version that is not a version.
 
 ### Design
 

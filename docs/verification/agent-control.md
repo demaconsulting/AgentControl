@@ -537,12 +537,15 @@ tested by `windows@AboutButton_Click_OpensAboutWindowShowingVersionAndCopyright`
 `AgentControl-System-AboutVersionRow`. That the full build version is the tooltip of the value is verified in the
 headless window tests of the `LauncherUI` subsystem.
 
-**AgentControl_TestIsolation_StartupOptions_CapturesConfigDirOverride**: The `--config-dir`
-startup argument is parsed; the resulting `StartupOptions.ConfigDirectory` captures the
-supplied path, proving the override needed for hermetic, isolated end-to-end testing is
-correctly parsed. This scenario is tested by
-`StartupOptions_Parse_ConfigDirArgument_CapturesValue` and `StartupOptions_Parse_UpdateCheckUrlArgument_CapturesValue`
-(the release-check address override), covering `AgentControl-System-TestIsolation`.
+**AgentControl_TestIsolation_StartupOptions_CapturesConfigDirOverride**: The `--config-dir` startup argument is parsed;
+the resulting `StartupOptions.ConfigDirectory` captures the supplied path, proving the override needed for hermetic,
+isolated end-to-end testing is correctly parsed. This scenario is tested by
+`StartupOptions_Parse_ConfigDirArgument_CapturesValue`. The release-check overrides are exercised end to end by
+`windows@UpdateCheck_NewerReleasePublished_ShowsNoticeReportsItInAboutAndTurnsOffFromNotice`: the published application,
+launched with an isolated configuration folder, `--update-check-version 1.0.0` and `--update-check-url` pointing at a
+local stand-in for GitHub's latest-release resource, takes itself to be release 1.0.0 and asks only the stand-in, which
+records both of its requests, so the run never contacts GitHub (every other UI test launch points the address at a
+closed loopback port). Both cover `AgentControl-System-TestIsolation`.
 
 **AgentControl_UpdateCheck_NewerReleasePublished_NoticeAboutAndTurnOff**: The application, told it is release 1.0.0 and
 pointed at the local stand-in for GitHub's latest-release resource (release 9.9.9), shows "AgentControl 9.9.9 is

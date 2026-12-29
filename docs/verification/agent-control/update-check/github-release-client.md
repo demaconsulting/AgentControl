@@ -19,7 +19,11 @@ N/A - standard test environment; no network access is needed.
 - The request carries `User-Agent: AgentControl/<version>` and the GitHub JSON media type, and no `Authorization` or
   `Cookie` header.
 - A draft or prerelease flag, or a version with a prerelease suffix, gives no usable release.
-- A release page that is not an https address on `github.com` is a failure.
+- A release page that is not exactly the release's page of the AgentControl repository on GitHub (another host or
+  scheme, another repository, an asset download, `/login`, another tag, a traversal even escaped, a query, a fragment,
+  user information, another port) is a failure; the release's page itself is accepted, with owner and repository in any
+  case, an explicit port 443 or an escaped tag.
+- A tag that is not a version reaches the failure reason without control characters and cut to 64 characters.
 - Error statuses (403, 404, 429, 500), a redirect (not followed: no second request is sent), a network error, a
   time-out, an answer over the size limit and answers that are not a release are failures with a reason (the status is
   named and logged); only the caller's cancellation is thrown. The default handler does not follow redirects.
@@ -40,8 +44,18 @@ checks the recorded request's headers. Covers `AgentControl-GitHubReleaseClient-
 `AgentControl-GitHubReleaseClient-IgnoresPrerelease`.
 
 **GitHub page only**: `GitHubReleaseClient_GetLatestReleaseAsync_PageNotOnGitHub_ReturnsFailure` (plain http, another
-host, a host that only starts with `github.com`, a script address and a relative address). Covers
+host, a host that only starts with `github.com`, a script address, a relative address, another owner, another
+repository, a `/releases/download/...` asset, `/login`, another release's tag, an extra segment, `..` after the tag,
+`..` before the owner, an escaped `%2e%2e`, a query, an empty query, a fragment, user information and port 8443) and
+`GitHubReleaseClient_GetLatestReleaseAsync_ReleaseTagPage_IsAccepted` (the plain page, owner and repository in another
+case with a `v` tag, an explicit port 443, and a tag with build metadata escaped as `%2B`). Cover
 `AgentControl-GitHubReleaseClient-GitHubPageOnly`.
+
+**Safe tag in reason**: `GitHubReleaseClient_GetLatestReleaseAsync_UnsafeTag_ReasonHasNoControlCharactersAndIsCutShort`
+(a tag with a line break, an escape character and 500 more characters gives a failure whose reason has no control
+character and stays short) and `GitHubReleaseClient_SanitizeTag_ControlCharactersAndLongTag_RemovedAndCutShort`
+(`1.2\r\n.3\t` becomes `1.2.3`; 100 characters become 64 followed by "..."). Cover
+`AgentControl-GitHubReleaseClient-SafeTagInReason`.
 
 **Failures as results**: `GitHubReleaseClient_GetLatestReleaseAsync_HttpErrorStatus_ReturnsFailure` (403, 404, 429, 500;
 the status is in the reason and in the log),

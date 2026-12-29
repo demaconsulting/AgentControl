@@ -18,6 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using DemaConsulting.AgentControl.AgentPackageManagement;
+
 namespace DemaConsulting.AgentControl.Startup;
 
 /// <summary>
@@ -72,7 +74,8 @@ internal sealed class StartupOptions
     /// <remarks>
     ///     Lets the end-to-end tests answer the release check from a local server, or point it at a
     ///     closed local port so that no test run ever contacts GitHub. Always an absolute http or https
-    ///     address.
+    ///     address on a loopback host: it exists only for tests, so it can never send the check, or a
+    ///     forged answer's notice, through another machine.
     /// </remarks>
     public Uri? UpdateCheckUrl { get; private init; }
 
@@ -82,7 +85,8 @@ internal sealed class StartupOptions
     /// </summary>
     /// <remarks>
     ///     A development build (version <c>0.0.0</c>) never checks for updates, so the end-to-end tests
-    ///     give it a release version to see the notice.
+    ///     give it a release version to see the notice. Always a version text <see cref="PackageVersion"/>
+    ///     can read.
     /// </remarks>
     public string? UpdateCheckVersion { get; private init; }
 
@@ -102,8 +106,8 @@ internal sealed class StartupOptions
     ///     <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">Thrown when an unsupported argument is encountered, or
     ///     when an option that requires a value is the last argument (missing its value), or when the
-    ///     value of <c>--update-check-url</c> is not an absolute http or https address or the value of
-    ///     <c>--update-check-version</c> is blank.</exception>
+    ///     value of <c>--update-check-url</c> is not an absolute http or https address on a loopback host
+    ///     or the value of <c>--update-check-version</c> is not a version.</exception>
     public static StartupOptions Parse(string[] args)
     {
         // Validate input
@@ -138,16 +142,19 @@ internal sealed class StartupOptions
                     break;
 
                 case "--update-check-url":
-                    updateCheckUrl = ParseHttpAddress(GetRequiredValue(arg, args, ref index))
+                    updateCheckUrl = ParseLoopbackHttpAddress(GetRequiredValue(arg, args, ref index))
                                      ?? throw new ArgumentException(
-                                         $"{arg} requires an absolute http or https address", nameof(args));
+                                         $"{arg} requires an absolute http or https address on a loopback host",
+                                         nameof(args));
                     break;
 
                 case "--update-check-version":
+                    // Read the way the release check reads it, so an unreadable version fails here
+                    // rather than silently turning the check off
                     updateCheckVersion = GetRequiredValue(arg, args, ref index);
-                    if (string.IsNullOrWhiteSpace(updateCheckVersion))
+                    if (!PackageVersion.TryParse(updateCheckVersion.Trim(), out var parsed) || parsed is null)
                     {
-                        throw new ArgumentException($"{arg} requires a version", nameof(args));
+                        throw new ArgumentException($"{arg} requires a version such as 1.2.3", nameof(args));
                     }
 
                     break;
@@ -172,10 +179,11 @@ internal sealed class StartupOptions
     /// </summary>
     /// <param name="value">The value.</param>
     /// <returns>The address, or <see langword="null"/> when <paramref name="value"/> is not an absolute
-    ///     http or https address.</returns>
-    private static Uri? ParseHttpAddress(string value) =>
+    ///     http or https address on a loopback host (<c>localhost</c>, <c>127.0.0.0/8</c>, <c>::1</c>).</returns>
+    private static Uri? ParseLoopbackHttpAddress(string value) =>
         Uri.TryCreate(value, UriKind.Absolute, out var address)
         && (address.Scheme == Uri.UriSchemeHttp || address.Scheme == Uri.UriSchemeHttps)
+        && address.IsLoopback
             ? address
             : null;
 

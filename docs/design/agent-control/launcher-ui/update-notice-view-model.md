@@ -89,6 +89,7 @@ negative start-up delay.
 - `UpdatePolicy` (`UpdateCheck`): every decision.
 - `GitHubReleaseClient` (`UpdateCheck`): its result types (`ReleaseLookupResult`, `LatestRelease`), through the injected
   look-up.
+- `PackageVersion` (`AgentPackageManagement`): the running version it holds and compares releases with.
 - `AppSettings` (`Settings`): `CheckForUpdates`, `LastUpdateCheck`, `SkippedUpdateVersion`, `UpdateRemindAfter`.
 - `AsyncRelayCommand`, `RelayCommand`, `ViewModelBase` (supporting types of `LauncherUI`).
 - `Microsoft.Extensions.Logging.Abstractions` (runtime OTS).

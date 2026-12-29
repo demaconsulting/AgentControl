@@ -36,12 +36,18 @@ sections:
         title: >-
           The StartupOptions class shall capture an optional release-check address and an optional
           running-version override, leaving them null when not given, and shall reject an address that is
-          not an absolute http or https address or a blank version.
+          not an absolute http or https address on a loopback host, a version that is not a version, or
+          either option without its value.
         justification: |
           Both are test-only overrides; an unusable value must fail clearly rather than let a test launch
-          contact GitHub or never check.
+          contact GitHub or never check, and an address off the machine must never be accepted, so the
+          override cannot send the check, or a forged answer's notice, through another host.
         tests:
           - StartupOptions_Parse_NoArguments_AllOverridesNull
           - StartupOptions_Parse_UpdateCheckUrlArgument_CapturesValue
+          - StartupOptions_Parse_UpdateCheckUrlLoopbackHttps_CapturesValue
           - StartupOptions_Parse_UpdateCheckVersionArgument_CapturesValue
-          - StartupOptions_Parse_UpdateCheckUrlNotAbsoluteHttp_ThrowsArgumentException
+          - StartupOptions_Parse_UpdateCheckUrlNotLoopbackHttp_ThrowsArgumentException
+          - StartupOptions_Parse_UpdateCheckVersionNotAVersion_ThrowsArgumentException
+          - StartupOptions_Parse_UpdateCheckOptionMissingValue_ThrowsArgumentException
+          - StartupOptions_Parse_AllArguments_CapturesAllValues

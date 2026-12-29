@@ -455,29 +455,31 @@ public sealed class GroupOperationRunnerTests : IDisposable
     [Fact]
     public async Task GroupOperationRunner_Stop_CancelsRunningOperationsAndReportsNoMoreProgress()
     {
-        // Arrange: two operations going at once
+        // Arrange: two operations going at once on a stand-in UI thread, like the application's
+        // dispatcher, so every continuation runs on that one thread in order
+        using var uiThread = new SingleThreadSynchronizationContext();
         var (runner, strip) = CreateRunner();
-        var first = runner.RunWithProgressAsync(
-            [CreateBareCard("one"), CreateBareCard("two")], TestProgress, WaitForCancelAsync, ex => ex.Message,
-            TestContext.Current.CancellationToken);
-        var second = runner.RunWithProgressAsync(
-            [CreateBareCard("three")], TestProgress, WaitForCancelAsync, ex => ex.Message,
-            TestContext.Current.CancellationToken);
         var textsAfterStop = new List<string>();
 
-        // Act
-        runner.Stop();
-        strip.PropertyChanged += (_, e) =>
+        // Act: the window closes while both operations wait; the strip is watched from the stop on
+        var results = await uiThread.RunAsync(async () =>
         {
-            if (e.PropertyName == nameof(GlobalProgressViewModel.Text))
+            var first = runner.RunWithProgressAsync(
+                [CreateBareCard("one"), CreateBareCard("two")], TestProgress, WaitForCancelAsync, ex => ex.Message,
+                TestContext.Current.CancellationToken);
+            var second = runner.RunWithProgressAsync(
+                [CreateBareCard("three")], TestProgress, WaitForCancelAsync, ex => ex.Message,
+                TestContext.Current.CancellationToken);
+            runner.Stop();
+            strip.PropertyChanged += (_, e) =>
             {
-                lock (textsAfterStop)
+                if (e.PropertyName == nameof(GlobalProgressViewModel.Text))
                 {
                     textsAfterStop.Add(strip.Text);
                 }
-            }
-        };
-        var results = (await first).Concat(await second).ToList();
+            };
+            return (await first).Concat(await second).ToList();
+        });
 
         // Assert: every card's part saw its token canceled, no finished card was counted after the stop,
         // and the strip is idle again
@@ -485,6 +487,43 @@ public sealed class GroupOperationRunnerTests : IDisposable
         Assert.All(results, result => Assert.Equal("canceled", result.Result));
         Assert.DoesNotContain(textsAfterStop, text => text.Contains("(1 of", StringComparison.Ordinal) || text.Contains("(2 of", StringComparison.Ordinal));
         Assert.False(strip.IsActive);
+    }
+
+    /// <summary>
+    ///     Test that operations whose continuations end on different threads at once (a caller without a
+    ///     single-threaded synchronization context) leave the strip and the runner consistent: every
+    ///     operation ends with its cards' results and the strip goes idle, however the ends interleave.
+    /// </summary>
+    [Fact]
+    public async Task GroupOperationRunner_RunWithProgress_OperationsEndOnDifferentThreads_StripStaysConsistent()
+    {
+        // Arrange: many one-card operations whose parts all end together on thread-pool threads
+        var (runner, strip) = CreateRunner();
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var operations = Enumerable.Range(0, 64)
+            .Select(index => Task.Run(
+                () => runner.RunWithProgressAsync(
+                    [CreateBareCard($"card{index}")],
+                    TestProgress,
+                    async (_, _) =>
+                    {
+                        await release.Task.ConfigureAwait(false);
+                        return "done";
+                    },
+                    ex => ex.Message,
+                    TestContext.Current.CancellationToken),
+                TestContext.Current.CancellationToken))
+            .ToList();
+
+        // Act: release every part at once, and stop the runner while the operations end
+        release.SetResult();
+        runner.Stop();
+        var results = await Task.WhenAll(operations);
+
+        // Assert
+        Assert.All(results, result => Assert.Equal("done", Assert.Single(result).Result));
+        Assert.False(strip.IsActive);
+        Assert.False(strip.HasCancelableOperation);
     }
 
     /// <summary>

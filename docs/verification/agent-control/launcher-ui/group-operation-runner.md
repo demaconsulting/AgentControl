@@ -59,15 +59,19 @@ repositories" (`GroupOperationRunner_PullAll_StandInParts_ShowsPullingAndCountsE
 (`GroupOperationRunner_SwitchBranchAll_StandInParts_ShowsSwitchingAndCountsEveryOutcome`), each strip idle at the end. A
 Pull all of three cards started on a stand-in UI thread, whose parts each end on a thread-pool thread, changes the strip
 only on the stand-in UI thread (`GroupOperationRunner_PullAll_PartsFinishOffTheUiThread_ReportsToTheStripOnTheUiThread`;
-it fails when the runner's await of a card's part is given `ConfigureAwait(false)`). This covers
+it fails when the runner's await of a card's part is given `ConfigureAwait(false)`). Sixty-four one-card operations
+begun on thread-pool threads, with no single-threaded context, whose parts are all released at once while the runner is
+stopped, each end with their card's result and leave the strip idle with no cancelable operation
+(`GroupOperationRunner_RunWithProgress_OperationsEndOnDifferentThreads_StripStaysConsistent`; it fails intermittently
+with an `ArgumentOutOfRangeException` when the strip's list of operations is not guarded). This covers
 `AgentControl-GroupOperationRunner-Progress`.
 
 **GroupOperationRunner_Cancel**: Three cards waiting for their token all end canceled when the strip's Cancel is
 pressed, and the strip is idle (`GroupOperationRunner_RunWithProgress_CancelInStrip_CancelsEveryCardsToken`); two cards
 end canceled when the caller's token is canceled
-(`GroupOperationRunner_RunWithProgress_CallerCancels_CancelsEveryCardsToken`); two operations going at once both end
-canceled when the runner is stopped, the strip never shows a finished count after the stop and is idle at the end
-(`GroupOperationRunner_Stop_CancelsRunningOperationsAndReportsNoMoreProgress`). This covers
+(`GroupOperationRunner_RunWithProgress_CallerCancels_CancelsEveryCardsToken`); two operations going at once on a
+stand-in UI thread both end canceled when the runner is stopped, the strip never shows a finished count after the stop
+and is idle at the end (`GroupOperationRunner_Stop_CancelsRunningOperationsAndReportsNoMoreProgress`). This covers
 `AgentControl-GroupOperationRunner-Cancel`.
 
 **GroupOperationRunner_FailureIsolation**: Of three cards, the middle one's part throws "boom": the results are "done",

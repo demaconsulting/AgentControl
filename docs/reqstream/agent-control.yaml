@@ -1817,13 +1817,14 @@ sections:
           - AgentControl-Startup-UpdateCheckOverrides
         tests:
           - StartupOptions_Parse_ConfigDirArgument_CapturesValue
-          - StartupOptions_Parse_UpdateCheckUrlArgument_CapturesValue
+          - windows@UpdateCheck_NewerReleasePublished_ShowsNoticeReportsItInAboutAndTurnsOffFromNotice
 
       - id: AgentControl-System-UpdateNotification
         title: >-
           The tool shall tell the user, without interrupting their work, when a release of AgentControl
-          newer than the one running is published - checking at most once a day, never for a development
-          build or a prerelease, and silently when it cannot check - and shall let the user open the
+          newer than the one running is published - checking at most once a day, never checking from a
+          development build and never announcing a draft or prerelease, and silently when it cannot
+          check - and shall let the user open the
           release page in their browser, be reminded in a day, a week or a month, skip that version, or
           stop checking.
         tags: [system]
@@ -1853,6 +1854,8 @@ sections:
           wants to know now, must be able to ask and get a definite answer.
         children:
           - AgentControl-LauncherUI-AboutUpdateCheck
+          - AgentControl-UpdateCheck-LatestRelease
+          - AgentControl-UpdateCheck-FailuresReported
         tests:
           - windows@UpdateCheck_NewerReleasePublished_ShowsNoticeReportsItInAboutAndTurnsOffFromNotice
 
@@ -1868,6 +1871,7 @@ sections:
         children:
           - AgentControl-LauncherUI-UpdateCheckSetting
           - AgentControl-Settings-UpdateCheckChoices
+          - AgentControl-UpdateCheck-CheckFrequency
         tests:
           - windows@UpdateCheck_NewerReleasePublished_ShowsNoticeReportsItInAboutAndTurnsOffFromNotice
 

@@ -334,9 +334,15 @@ internal sealed class GroupOperationRunner
 
     /// <summary>
     ///     The cancellations of the operations shown in the strip that are going, which <see cref="Stop"/>
-    ///     signals (UI thread only).
+    ///     signals; guarded by <see cref="_runningGate"/>, because an operation that ends removes its own
+    ///     on whatever thread its continuation runs.
     /// </summary>
     private readonly List<CancellationTokenSource> _running = [];
+
+    /// <summary>
+    ///     Guards <see cref="_running"/>.
+    /// </summary>
+    private readonly Lock _runningGate = new();
 
     /// <summary>
     ///     Whether <see cref="Stop"/> was called, after which no progress is reported any more.
@@ -652,9 +658,16 @@ internal sealed class GroupOperationRunner
     public void Stop()
     {
         _stopped = true;
-        foreach (var running in _running.ToArray())
+
+        // Canceled while holding the lock: an operation removes its cancellation under the lock before
+        // disposing it, so none is canceled after its disposal. The copy is walked because a card's
+        // part may end inline, on this thread, and remove its operation's cancellation meanwhile
+        lock (_runningGate)
         {
-            running.Cancel();
+            foreach (var operation in _running.ToArray())
+            {
+                operation.Cancel();
+            }
         }
     }
 
@@ -692,7 +705,11 @@ internal sealed class GroupOperationRunner
 
         // The operation's own cancellation: the strip's Cancel, the caller's token and Stop
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        _running.Add(cancellation);
+        lock (_runningGate)
+        {
+            _running.Add(cancellation);
+        }
+
         var total = cards.Count;
         var done = 0;
         var noun = total == 1 ? "repository" : "repositories";
@@ -718,8 +735,14 @@ internal sealed class GroupOperationRunner
         }
         finally
         {
+            // The caller's context orders these in the application; the strip and the list are guarded
+            // too, so operations whose continuations end on different threads at once (a caller without
+            // a single-threaded context) cannot corrupt them
             progress.Dispose();
-            _running.Remove(cancellation);
+            lock (_runningGate)
+            {
+                _running.Remove(cancellation);
+            }
         }
     }
 

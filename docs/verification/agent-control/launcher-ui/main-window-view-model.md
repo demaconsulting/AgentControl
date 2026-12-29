@@ -712,9 +712,12 @@ present and a pin without a files identity, so no source is read and the tool is
 (`MainWindowViewModel_Startup_CardBusyWithLaunch_IsCheckedWhenLaunchEnds`), and a group Switch branch to `main`, which
 the repo is already on (summary already on 1;
 `MainWindowViewModel_Startup_CardBusyWithGroupSwitchToCurrentBranch_IsCheckedWhenSwitchEnds`). Each fails without the
-owed check. An action that checks the card itself owes nothing: the busy card's own Refresh reads the source exactly
-once (`MainWindowViewModel_Startup_BusyCardSkippedByUpgradeCheck`). These cover
-`AgentControl-MainWindowViewModel-SkippedUpgradeCheckResumed`.
+owed check. An action that checks the card itself owes nothing: the busy card's own Refresh, whose listing is held until
+the window's check has ended, reads the source exactly once, and after the refresh ends and the window's pending work
+has run (`PendingRefresh` awaited) exactly one upgrade check of the card has started - the refresh's own, counted by
+`IsCheckingUpgrade` turning on - so no owed check followed it
+(`MainWindowViewModel_Startup_BusyCardSkippedByUpgradeCheck`; it fails when the refresh leaves the check owed). These
+cover `AgentControl-MainWindowViewModel-SkippedUpgradeCheckResumed`.
 
 **MainWindowViewModel_ConnectionTestProvider_UsesTheSharedCredentialFacilities**: The view model hands out a
 real `NuGetSourceProvider` for the settings window's connection test of a NuGet source,

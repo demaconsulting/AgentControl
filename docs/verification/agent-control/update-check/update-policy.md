@@ -15,9 +15,11 @@ N/A - standard test environment.
   release build checks with its version without build metadata.
 - A check is due when there was none, a day after the last one, or when the last one lies in the future; not less than a
   day after it, and never while checking is off.
-- Only a release version newer than the running one is announced; not the skipped version, but a newer one; nothing
-  before a reminder ends, and a reminder more than a month and a day away is ignored.
+- Only a release version newer than the running one is announced; not the skipped version or one older than it, but a
+  newer one; nothing before a reminder ends, and a reminder more than a month and a day away is ignored.
 - A reminder ends one day, seven days or one calendar month later.
+- A stored skipped version that is blank or not a version is ignored (one with surrounding white space still counts); a
+  missing running version or release and an undefined reminder delay are refused with an argument exception.
 
 #### Test Scenarios
 
@@ -35,7 +37,9 @@ Cover `AgentControl-UpdatePolicy-CheckDueOncePerDay`.
 `UpdatePolicy_ShouldNotify_SameOrOlderRelease_ReturnsFalse` and
 `UpdatePolicy_ShouldNotify_PrereleaseLatest_ReturnsFalse`. Cover `AgentControl-UpdatePolicy-NotifyOnlyNewer`.
 
-**Skipped version**: `UpdatePolicy_ShouldNotify_SkippedVersion_ReturnsFalse` and
+**Skipped version**: `UpdatePolicy_ShouldNotify_SkippedVersion_ReturnsFalse`,
+`UpdatePolicy_ShouldNotify_SkippedOrOlderThanSkipped_ReturnsFalse` (latest 1.3.0 to a running 1.2.3 with 1.3.0 and with
+1.4.0 skipped), `UpdatePolicy_ShouldNotify_SkippedVersionWithWhiteSpace_StillSkips` (`" 1.3.0 "` skipped) and
 `UpdatePolicy_ShouldNotify_NewerThanSkippedVersion_ReturnsTrue`. Cover `AgentControl-UpdatePolicy-SkippedVersion`.
 
 **Reminder**: `UpdatePolicy_RemindAfter_EachDelay_AddsADayAWeekOrAMonth`,
@@ -43,3 +47,9 @@ Cover `AgentControl-UpdatePolicy-CheckDueOncePerDay`.
 `UpdatePolicy_ShouldNotify_ReminderImplausiblyFarAway_IsIgnored` and
 `UpdatePolicy_IsReminderActive_OnlyFutureAndPlausibleReminderRuns` (none, an hour ago, now, an hour, 30 days and a year
 ahead). Cover `AgentControl-UpdatePolicy-Reminder`.
+
+**Error paths and malformed values**: `UpdatePolicy_ShouldNotify_MalformedSkippedVersion_IsIgnored` (an empty, a
+white-space, a non-version and a two-part skipped version each leave latest 1.3.0 announced to a running 1.2.3),
+`UpdatePolicy_ShouldNotify_NullRunningOrLatest_ThrowsArgumentNullException` (a `null` running version, then a `null`
+release) and `UpdatePolicy_RemindAfter_UndefinedDelay_ThrowsArgumentOutOfRangeException` (delay value 99). Cover
+`AgentControl-UpdatePolicy-MalformedValues`.

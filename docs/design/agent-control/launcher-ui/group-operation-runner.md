@@ -24,11 +24,13 @@ All in `GroupOperationRunner.cs`:
 `_packageVersionCache` (`PackageVersionCache`, shared by every card), `_beginSourceReads`
 (`Func<SourceFailureMemo>`) and `_endSourceReads` (`Action<SourceFailureMemo>`), the owner's source-read scope;
 `_running` (`List<CancellationTokenSource>`, the cancellations of the operations shown in the strip that are going;
-UI thread only) and `_stopped` (`bool`, set by `Stop`; volatile, so a read is never cached).
+guarded by the lock `_runningGate`) and `_stopped` (`bool`, set by `Stop`; volatile, so a read is never cached).
 **Threading**: every member is called on the UI thread. A card's part may do its work on another thread, but
 `RunOnEveryCardAsync` awaits each part without `ConfigureAwait(false)`, so the rest of that card's continuation - and
 with it `cardFinished` and its report to the strip - resumes on the caller's synchronization context, the UI thread
-(`GlobalProgressViewModel` may only be changed there).
+(`GlobalProgressViewModel` may only be changed there). Should a caller have no single-threaded context (a test runner
+whose context posts each continuation to the thread pool), two operations can end on different threads at once; the
+strip and `_running` are therefore guarded by locks, so their lists are never corrupted.
 Invariant: an operation's cancellation is in `_running` exactly while its strip entry exists.
 
 **GroupOperationProgress** (record): `Verb` and `CancelDescription` - how an operation shows in the strip. Three
@@ -102,8 +104,10 @@ no runner state.
 throws for a failure of its own, so one repo's failure does not stop another
 (`AgentControl-GroupOperationRunner-CleanRun`).
 
-**Stop**: Sets `_stopped` and cancels every source in `_running`, so the window's closing gives up every card part that
-waits, while a pull or a switch git has started, or a read that has started, finishes.
+**Stop**: Sets `_stopped` and, holding `_runningGate`, cancels every source in a copy of `_running` (an operation
+removes its source under the lock before disposing it, so no disposed source is canceled; a part that ends inline
+removes its source from the list meanwhile, which is why a copy is walked), so the window's closing gives up every card
+part that waits, while a pull or a switch git has started, or a read that has started, finishes.
 
 **CountByKind** (private static): Groups the results by their kind into a dictionary; a kind no card ended with is
 absent and reads as zero.

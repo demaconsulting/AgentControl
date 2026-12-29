@@ -51,10 +51,19 @@ and a short time limit; the composition root (`App`) passes the address override
    request elsewhere, which is not followed (HTTP n)", others "GitHub answered with an error (HTTP n)".
 4. The body is parsed with `JsonDocument`. A `draft` or `prerelease` flag gives `NoUsableRelease`; a missing `tag_name`
    gives `Failed`; the tag, with a leading `v` or `V` removed, is parsed with `PackageVersion.TryParse` (`Failed` when
-   it is not a version, `NoUsableRelease` when it has a prerelease suffix -
+   it is not a version, naming the tag as `SanitizeTag` gives it - control characters removed, at most `MaxTagLength`
+   (64) characters followed by "..." - `AgentControl-GitHubReleaseClient-SafeTagInReason`; `NoUsableRelease` when it has a prerelease suffix -
    `AgentControl-GitHubReleaseClient-IgnoresPrerelease`).
-5. `html_url` must be an absolute `https` address on host `github.com`, default port, no user information; anything
-   else is `Failed` (`AgentControl-GitHubReleaseClient-GitHubPageOnly`).
+5. `html_url` must be exactly the release's page of the AgentControl repository (`TryGetReleasePage`): the text,
+   unescaped, holds no `..` and no backslash, and holds no `?` or `#`; it is an absolute `https` address on host
+   `github.com` with the default port, no user information, no query and no fragment; and its path is
+   `/demaconsulting/AgentControl/releases/tag/{tag}` - owner and repository compared without regard to case, as GitHub
+   does, `releases` and `tag` exactly, and the last segment, unescaped, equal to `tag_name`. Anything else (another
+   repository, a `/releases/download/...` asset, `/login`, another release's tag, a traversal) is `Failed` with "the
+   release page is not the release's page of the AgentControl repository on GitHub"
+   (`AgentControl-GitHubReleaseClient-GitHubPageOnly`). The traversal check runs on the unescaped text because `Uri`
+   resolves `..` segments before the path is compared, which would otherwise let
+   `https://github.com/evil/../demaconsulting/...` pass.
 6. Otherwise `Found` with the version and page (`AgentControl-GitHubReleaseClient-ReadsLatestRelease`).
 7. The outcome is logged at information level.
 

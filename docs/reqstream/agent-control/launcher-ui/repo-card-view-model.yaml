@@ -1978,3 +1978,31 @@ sections:
           - RepoCardViewModel_SwitchBranchAsPartOfGroup_CanceledBeforeGitStarts_ReportsCanceledWithoutError
           - RepoCardViewModel_SwitchBranchAsPartOfGroup_CanceledWhileStateReadWaits_ReportsCanceledWithoutError
           - RepoCardViewModel_SwitchBranchAsPartOfGroup_CanceledDuringLiveRead_SwitchesNothingAndReportsCanceled
+
+      - id: AgentControl-RepoCardViewModel-OwedUpgradeCheck
+        title: >-
+          The RepoCardViewModel class shall, when a background upgrade check skipped the card because it
+          was busy with an operation, raise UpgradeCheckOwed once that operation ends - whether it ran to
+          its end, was canceled, was refused or threw - unless the card then shows the result of an upgrade
+          check started after the skip; and shall raise nothing for a skip recorded while the card was not
+          busy, for an operation that did not start because another held the card, or for a card removed
+          from the list, and shall log a handler of the event that throws without changing how the
+          operation ended.
+        justification: |
+          An action that ends without a check of its own (a pull with nothing to pull, a launch, a refused
+          or canceled action) must not leave the card without its upgrade state until the next periodic
+          round, while an action that checked the card itself must not cause a second check. A check begun
+          before the skip, or one whose result the card's new repo state voided, may not reflect what the
+          skipped check would have found.
+        tests:
+          - RepoCardViewModel_OwedUpgradeCheck_OperationCompletes_RaisesOwedCheck
+          - RepoCardViewModel_OwedUpgradeCheck_OperationCanceled_RaisesOwedCheck
+          - RepoCardViewModel_OwedUpgradeCheck_OperationRefused_RaisesOwedCheck
+          - RepoCardViewModel_OwedUpgradeCheck_OperationThrows_RaisesOwedCheckAndExceptionReachesCaller
+          - RepoCardViewModel_OwedUpgradeCheck_CheckFinishedSinceSkip_NotRaised
+          - RepoCardViewModel_OwedUpgradeCheck_CheckStartedBeforeSkip_StillRaised
+          - RepoCardViewModel_OwedUpgradeCheck_CheckVoidedAfterSkip_StillRaised
+          - RepoCardViewModel_OwedUpgradeCheck_CardRetired_NotRaised
+          - RepoCardViewModel_OwedUpgradeCheck_MarkedWhileNotBusy_NotRaised
+          - RepoCardViewModel_OwedUpgradeCheck_OperationNotStarted_NotRaisedUntilHolderEnds
+          - RepoCardViewModel_OwedUpgradeCheck_HandlerThrows_OperationStillEndsNormally

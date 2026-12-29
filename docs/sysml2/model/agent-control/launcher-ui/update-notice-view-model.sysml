@@ -1,6 +1,7 @@
 package AgentControl_UpdateNoticeViewModel {
     private import AgentControl_UpdatePolicy::*;
     private import AgentControl_GitHubReleaseClient::*;
+    private import AgentControl_PackageVersion::*;
     private import SoftwareItemMetadata::*;
 
     part def UpdateNoticeViewModel {
@@ -20,6 +21,9 @@ package AgentControl_UpdateNoticeViewModel {
 
     // The look-up it is given returns the client's results (ReleaseLookupResult, LatestRelease)
     dependency UpdateNoticeViewModel to GitHubReleaseClient;
+
+    // Holds the running version releases are compared with (from UpdatePolicy.GetCheckableVersion)
+    dependency UpdateNoticeViewModel to PackageVersion;
 
     // Logs what the checks did through the Microsoft.Extensions.Logging contract
     dependency UpdateNoticeViewModel to OtsDependencies::LoggingAbstractions;
