@@ -3153,9 +3153,9 @@ sections:
           - AgentControl-RepoCardViewModel-CleanRequest
           - AgentControl-RepoCardViewModel-CleanPreview
           - AgentControl-RepoCardViewModel-Clean
-          - AgentControl-MainWindowViewModel-CleanPlan
+          - AgentControl-GroupOperationRunner-CleanPlan
           - AgentControl-MainWindowViewModel-CleanConfirmation
-          - AgentControl-MainWindowViewModel-CleanRun
+          - AgentControl-GroupOperationRunner-CleanRun
           - AgentControl-RepoRefreshQueue-MaintenanceJobs
         tests:
           - MainWindow_CardMenu_CleanItemAfterSwitchBranch_TextCountsTheSelection
@@ -3176,6 +3176,10 @@ sections:
           - AgentControl-MainWindowViewModel-PullAll
           - AgentControl-MainWindowViewModel-PullAllOutcomes
           - AgentControl-MainWindowViewModel-PullAllCancel
+          - AgentControl-GroupOperationRunner-Progress
+          - AgentControl-GroupOperationRunner-Cancel
+          - AgentControl-GroupOperationRunner-FailureIsolation
+          - AgentControl-GroupOperationRunner-Summaries
           - AgentControl-RepoRefreshQueue-MaintenanceJobs
         tests:
           - MainWindow_GroupMenu_PullAllItemAfterNewSubgroup_HasTooltipAndIsAvailable
@@ -3200,6 +3204,11 @@ sections:
           - AgentControl-MainWindowViewModel-RefreshAllRelistsOnce
           - AgentControl-MainWindowViewModel-RefreshAllOutcomes
           - AgentControl-MainWindowViewModel-RefreshAllCancel
+          - AgentControl-GroupOperationRunner-Progress
+          - AgentControl-GroupOperationRunner-Cancel
+          - AgentControl-GroupOperationRunner-FailureIsolation
+          - AgentControl-GroupOperationRunner-SharedSourceReads
+          - AgentControl-GroupOperationRunner-Summaries
           - AgentControl-RepoRefreshQueue-Priority
         tests:
           - MainWindow_GroupMenu_RefreshItemAfterPullAll_HasTooltipAndIsAvailable
@@ -3230,6 +3239,11 @@ sections:
           - AgentControl-MainWindowViewModel-SwitchBranchAllOutcomes
           - AgentControl-MainWindowViewModel-SwitchBranchAllCancel
           - AgentControl-MainWindowViewModel-SwitchBranchAllRelistsOnce
+          - AgentControl-GroupOperationRunner-Progress
+          - AgentControl-GroupOperationRunner-Cancel
+          - AgentControl-GroupOperationRunner-FailureIsolation
+          - AgentControl-GroupOperationRunner-SharedSourceReads
+          - AgentControl-GroupOperationRunner-Summaries
           - AgentControl-GroupBranchCoverage-SwitchDecision
           - AgentControl-RepoRefreshQueue-MaintenanceJobs
         tests:

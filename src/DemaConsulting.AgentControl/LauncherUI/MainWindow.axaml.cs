@@ -701,7 +701,7 @@ internal sealed partial class MainWindow : Window
         }
 
         var cards = viewModel.GetDragCards(card);
-        var plan = await MainWindowViewModel.PrepareCleanAsync(cards);
+        var plan = await GroupOperationRunner.PrepareCleanAsync(cards);
         if (plan.IsEmpty)
         {
             await new MessageBoxWindow(MainWindowViewModel.BuildNothingToCleanMessage(plan)).ShowDialog(this);
@@ -712,7 +712,7 @@ internal sealed partial class MainWindow : Window
             .ShowDialog<bool>(this);
         if (confirmed)
         {
-            await MainWindowViewModel.RunCleanAsync(plan);
+            await GroupOperationRunner.RunCleanAsync(plan);
         }
     }
 

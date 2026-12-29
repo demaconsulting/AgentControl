@@ -13,27 +13,34 @@ check without package access and the launch command's answer to each) `RepoCardL
 repo picture, `RepoCardImageTests.cs`, and for switching branches `RepoCardSwitchBranchTests.cs` (a stub git for the
 commands, the refusal and the guard against blocking calls; a real clone, built by `GitRepositoryFixture`, for what only
 git can show - the pin file following the branch, a switch that git refuses because an edit would be overwritten, a
-detached HEAD). Every test substitutes a stub script for the git executable (via `GitStub`, mirroring `GitClientTests`)
-and uses real temporary directories/zip fixtures for package-source and pin-file checks, so these tests never depend on
-a real git installation, a real repository, or a real package source. The exception is `RepoCardCommittedFilesTests.cs`,
-which builds a real temporary git repository (`GitRepositoryFixture`; skipped where git is not installed and failed when
-the environment variable `CI` is set), so that what git tracks before and after is observed rather than assumed, and
-serves its packages from an in-memory source that counts how often a package is acquired, so "before anything is
-downloaded" is checked directly; the question to the user is answered by a handler subscribed to the card's event.
-`RepoCardLaunchVerificationTests.cs` works the same way: it builds real repo trees from real zip, NuGet-folder and
-(where git is available, via `GitRepositoryFixture.CreateOrSkip`) Git packages, applies the package through the card so
-the pin records its real identity, then damages the tree (deletes half the files, changes a byte, adds a file, makes a
-managed folder a junction or symbolic link) and calls the launch check with a handler that answers the
-`AgentFilesChoiceRequest` and a source-registry factory that counts, or throws on, any package access. The tests that
-must control exactly when a package source answers (stale and retired upgrade checks, the busy guard) give the card an
-in-memory source whose answer a test releases, or that signals when it is read and then never answers, so no timing
-assumption is needed. The background cheap refresh and the background working-tree check are verified the same way: the
-card is given a `GatedBackgroundWorkRunner` (a test helper of the `LauncherUI` tests) through its `backgroundWork`
-constructor parameter, which holds the read until the test releases it, so a test asserts the state while the read is
-outstanding and after it ran, and whether a superseded or retired read applies anything. One test gives the card an
-owner callback that accepts the first change and refuses the rest; the other tests build cards without an owner. The
-server-source tests start the in-process `MockNuGetFeed` (Kestrel, plain HTTP on a fresh loopback port, optionally
-requiring a Basic sign-in) and a `FakeCredentialPrompt`, with the NuGet HTTP cache isolated per test process
+detached HEAD), for the badges `RepoCardBadgeTests.cs` (a stub git, with the background reads held at a
+`GatedBackgroundWorkRunner` the test opens), for Clean `RepoCardCleanTests.cs` (a stub git answering `clean -n` and
+`clean -f` with canned text, with the background work held at a gate), and for the fast-forward-only pull of a group's
+Pull all `RepoCardPullFastForwardTests.cs` (real clones of a local bare remote). Every other test substitutes a stub
+script for the git executable (via `GitStub`, mirroring `GitClientTests`) and uses real temporary directories/zip
+fixtures for package-source and pin-file checks, so these tests never depend on a real git installation, a real
+repository, or a real package source. The exceptions are `RepoCardPullFastForwardTests.cs`, which runs against real
+clones of a local bare remote built by `GitRepositoryFixture.CreateOrSkip` (skipped where git is not installed and
+failed when the environment variable `CI` is set), so that what a fast-forward, a diverged history or a missing upstream
+does to the repo is observed rather than assumed, the real clones of `RepoCardSwitchBranchTests.cs` named above, and
+`RepoCardCommittedFilesTests.cs`, which builds a real temporary git repository (`GitRepositoryFixture`; skipped where
+git is not installed and failed when the environment variable `CI` is set), so that what git tracks before and after is
+observed rather than assumed, and serves its packages from an in-memory source that counts how often a package is
+acquired, so "before anything is downloaded" is checked directly; the question to the user is answered by a handler
+subscribed to the card's event. `RepoCardLaunchVerificationTests.cs` works the same way: it builds real repo trees from
+real zip, NuGet-folder and (where git is available, via `GitRepositoryFixture.CreateOrSkip`) Git packages, applies the
+package through the card so the pin records its real identity, then damages the tree (deletes half the files, changes a
+byte, adds a file, makes a managed folder a junction or symbolic link) and calls the launch check with a handler that
+answers the `AgentFilesChoiceRequest` and a source-registry factory that counts, or throws on, any package access. The
+tests that must control exactly when a package source answers (stale and retired upgrade checks, the busy guard) give
+the card an in-memory source whose answer a test releases, or that signals when it is read and then never answers, so no
+timing assumption is needed. The background cheap refresh and the background working-tree check are verified the same
+way: the card is given a `GatedBackgroundWorkRunner` (a test helper of the `LauncherUI` tests) through its
+`backgroundWork` constructor parameter, which holds the read until the test releases it, so a test asserts the state
+while the read is outstanding and after it ran, and whether a superseded or retired read applies anything. One test
+gives the card an owner callback that accepts the first change and refuses the rest; the other tests build cards without
+an owner. The server-source tests start the in-process `MockNuGetFeed` (Kestrel, plain HTTP on a fresh loopback port,
+optionally requiring a Basic sign-in) and a `FakeCredentialPrompt`, with the NuGet HTTP cache isolated per test process
 (`HttpCacheIsolation`). Apart from the picture tests (`RepoCardImageTests.cs`), which show a card in a headless Avalonia
 window (using the `RepoImageLocator` unit with small generated PNG files or an injected decoder, and checking that
 replaced, cleared and overtaken bitmaps are disposed), no Avalonia `Window` is constructed; only the view-model class
@@ -1258,7 +1265,11 @@ start git, changes nothing and shows no error
 (`RepoCardPullFastForward_CanceledBeforeGitStarts_ChangesNothingAndShowsNoError`); a pull canceled while the card still
 waits for its held background read, before the pull is queued, is `Canceled` from the operation's outcome with "The
 operation was canceled.", pulls nothing and shows no error, skipped or busy badge
-(`RepoCardPullFastForward_CanceledWhileStateReadWaits_ReportsCanceledAndPullsNothing`). This covers
+(`RepoCardPullFastForward_CanceledWhileStateReadWaits_ReportsCanceledAndPullsNothing`); a pull the card refuses because
+its folder is missing is `Skipped` with "This repo's folder could not be found; nothing was done." on the skipped badge
+and no error (`RepoCardPullFastForward_FolderMissing_IsSkippedWithTheReason`), and one refused because the card was
+removed from the list is `Skipped` with "This repo was removed from the list; nothing was done." and pulls nothing
+(`RepoCardPullFastForward_CardRemoved_IsSkippedWithTheReasonAndPullsNothing`). This covers
 `AgentControl-RepoCardViewModel-PullFastForwardOnly`.
 
 **RepoCardViewModel_RefreshAsPartOfGroup**: With three cards on a one-slot queue whose first card's background read
@@ -1321,3 +1332,20 @@ the stub's branch listing (the branch exists locally, so the job would switch on
 "Switch canceled.", no error badge, and the stub logged no switch
 (`..._CanceledDuringLiveRead_SwitchesNothingAndReportsCanceled`); each name is prefixed
 `RepoCardViewModel_SwitchBranchAsPartOfGroup`. This covers `AgentControl-RepoCardViewModel-SwitchBranchAsPartOfGroup`.
+
+**RepoCardViewModel_SwitchBranchAsPartOfGroup_OtherEndings**: The remaining ways a card's part of a group's switch can
+end, each mapped from the shared switch execution or the operation's outcome (corner cases with no requirement of their
+own): a card whose folder is missing is `Skipped` with "This repo's folder could not be found; nothing was done." on the
+skipped badge, and the stub logged neither a branch listing nor a switch
+(`..._FolderMissing_SkipsWithReasonWithoutGit`); a card removed from the list is `Skipped` with "This repo was removed
+from the list; nothing was done." and the stub logged neither (`..._CardRemoved_SkipsWithReasonWithoutGit`); a switch
+the stub does not finish within a one-second switch limit is `Failed` with "Switching to 'other' did not finish within 1
+second and was stopped; the result is unknown. The card shows what is on disk now." as the error badge's text, no
+`ErrorOccurred`, and the stub was asked for the branch and the working tree after the switch
+(`..._TimesOut_FailsSayingResultIsUnknown`); with a git executable that does not exist the job's live read cannot run,
+so the switch is `Failed` with "Reading the branches failed: ..." on the error badge and no `ErrorOccurred`
+(`..._GitCannotBeStarted_FailsWithErrorBadge`); a stub whose branch listing fails is `Failed` with "Reading the branches
+failed: ..." naming git's message, and no switch is logged (`..._BranchesCannotBeRead_FailsWithoutSwitching`); a branch
+named `-bad`, which git's client refuses to pass, is `Failed` with "Could not switch to '-bad': the branch name is not
+valid. Nothing was changed." and no switch is logged (`..._InvalidBranchName_FailsWithoutSwitching`); each name is
+prefixed `RepoCardViewModel_SwitchBranchAsPartOfGroup`.

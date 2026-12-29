@@ -275,6 +275,58 @@ public sealed class RepoCardPullFastForwardTests
     }
 
     /// <summary>
+    ///     Test that a pull refused because the repo's folder is missing is reported as skipped with the
+    ///     card's reason on its skipped badge, not as an error.
+    /// </summary>
+    [Fact]
+    public async Task RepoCardPullFastForward_FolderMissing_IsSkippedWithTheReason()
+    {
+        // Arrange: a card whose folder does not exist, its state read
+        var missing = Path.Combine(Path.GetTempPath(), "agentcontrol_pull_missing_" + Guid.NewGuid().ToString("N")[..12]);
+        var settings = new AppSettings();
+        var card = new RepoCardViewModel(new RecentRepo { Path = missing }, () => settings, new PackageVersionCache());
+        await card.RefreshAsync(TestContext.Current.CancellationToken);
+        Assert.True(card.IsMissing);
+
+        // Act
+        var result = await card.PullFastForwardOnlyAsync(TestContext.Current.CancellationToken);
+
+        // Assert: skipped with the card's reason, shown on the skipped badge; no error
+        Assert.Equal(
+            new PullAllCardResult(PullAllCardKind.Skipped, "This repo's folder could not be found; nothing was done."),
+            result);
+        Assert.True(card.ShowSkippedBadge);
+        Assert.Equal(result.Reason, card.SkipReason);
+        Assert.False(card.ShowErrorBadge);
+        Assert.False(card.IsBusy);
+    }
+
+    /// <summary>
+    ///     Test that a pull refused because the card was removed from the list is reported as skipped with
+    ///     the card's reason, and pulls nothing.
+    /// </summary>
+    [Fact]
+    public async Task RepoCardPullFastForward_CardRemoved_IsSkippedWithTheReasonAndPullsNothing()
+    {
+        // Arrange: a clone behind its remote whose card was removed from the list
+        using var fixture = GitRepositoryFixture.CreateOrSkip();
+        var clone = CloneBehind(fixture);
+        var card = await CreateRefreshedCardAsync(clone);
+        card.Retire();
+
+        // Act
+        var result = await card.PullFastForwardOnlyAsync(TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(
+            new PullAllCardResult(PullAllCardKind.Skipped, "This repo was removed from the list; nothing was done."),
+            result);
+        Assert.Equal(result.Reason, card.SkipReason);
+        Assert.False(card.ShowErrorBadge);
+        Assert.False(File.Exists(Path.Combine(clone, "second.txt")));
+    }
+
+    /// <summary>
     ///     Clones a fresh remote into a folder, then pushes one more commit to the remote, so the clone is
     ///     one commit behind its upstream.
     /// </summary>

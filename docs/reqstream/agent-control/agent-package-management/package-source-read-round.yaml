@@ -1,0 +1,44 @@
+---
+# Software Unit Requirements for the PackageSourceReadRound Class
+#
+# PackageSourceReadRound is what the reads of one operation over many repos share so that each package
+# source is read once for the whole operation: the reads take turns, and a sign-in canceled or rejected
+# on a source is given to the reads of every package of that source. The failure memo it uses is the
+# PackageVersionCache unit's (SourceFailureMemo); which operation creates a round is the caller's.
+
+sections:
+  - title: PackageSourceReadRound Unit Requirements
+    requirements:
+      - id: AgentControl-PackageSourceReadRound-OneReadAtATime
+        title: >-
+          The PackageSourceReadRound class shall let the reads of a round reach the package sources one at
+          a time, a read waiting until the read before it has ended however it ended, and shall not run a
+          read whose wait for its turn was canceled.
+        justification: |
+          Two reads of the same package at the same moment would both read the source instead of the
+          second being answered from the first, and two reads of a protected server at the same moment
+          would each ask for a sign-in.
+        tests:
+          - PackageSourceReadRound_RunInSourceTurn_TwoReads_SecondStartsOnlyAfterFirstEnds
+          - PackageSourceReadRound_RunInSourceTurn_CanceledWhileWaiting_ThrowsWithoutRunningTheRead
+          - PackageSourceReadRound_RunInSourceTurn_ReadThrows_PropagatesAndReleasesTheTurn
+          - PackageSourceReadRound_RunInSourceTurn_NoPackage_RunsTheReadOnly
+
+      - id: AgentControl-PackageSourceReadRound-SignInPerSource
+        title: >-
+          The PackageSourceReadRound class shall give a sign-in that was canceled or rejected on a source,
+          met by the read of one package, to the reads of the other packages of that source that follow in
+          the round - not to other sources, not for any other kind of failure, not from a read that ended by
+          throwing, and not after the round's failures were forgotten, a sign-in failure met after that being
+          given again.
+        justification: |
+          A sign-in is asked for the source, not for one package, so a user who declined it must not be
+          asked again by the next repo that pins another package from the same server; once the user has
+          signed in (the failures were forgotten) the source must be read again.
+        tests:
+          - PackageSourceReadRound_RunInSourceTurn_SignInCanceledOnSource_IsGivenToOtherPackagesOfThatSource
+          - PackageSourceReadRound_RunInSourceTurn_SignInRejected_IsGivenToOtherPackages
+          - PackageSourceReadRound_RunInSourceTurn_UnreachableSource_IsNotGivenToOtherPackages
+          - PackageSourceReadRound_RunInSourceTurn_MemoClearedAfterSignInFailure_IsNotGivenAnyMore
+          - PackageSourceReadRound_RunInSourceTurn_NewSignInFailureAfterMemoCleared_IsGivenAgain
+          - PackageSourceReadRound_RunInSourceTurn_ReadThrowsAfterSignInFailure_RemembersNothing

@@ -1906,6 +1906,8 @@ sections:
           - RepoCardPullFastForward_Held_ShowsBusyBadgeWhileQueuedAndRunning
           - RepoCardPullFastForward_CanceledBeforeGitStarts_ChangesNothingAndShowsNoError
           - RepoCardPullFastForward_CanceledWhileStateReadWaits_ReportsCanceledAndPullsNothing
+          - RepoCardPullFastForward_FolderMissing_IsSkippedWithTheReason
+          - RepoCardPullFastForward_CardRemoved_IsSkippedWithTheReasonAndPullsNothing
 
       - id: AgentControl-RepoCardViewModel-RefreshAsPartOfGroup
         title: >-

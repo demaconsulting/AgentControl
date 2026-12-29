@@ -1,0 +1,118 @@
+---
+# Software Unit Requirements for the GroupOperationRunner Class
+#
+# GroupOperationRunner runs the operations that act on many repo cards at once - the clean of the
+# selected cards and a group's Pull all, Refresh and Switch branch - so their shared orchestration is
+# written once: every card's part at once with one card's failure isolated, the progress with Cancel in
+# the global progress strip, the cancellation every card is given, the shared reading of the package
+# sources of an operation whose cards read them, and the counting and wording of the summaries. Which
+# cards an operation acts on and how its summary is presented is the MainWindowViewModel unit's; what
+# each card does is the RepoCardViewModel unit's.
+
+sections:
+  - title: GroupOperationRunner Unit Requirements
+    requirements:
+      - id: AgentControl-GroupOperationRunner-CleanPlan
+        title: >-
+          The GroupOperationRunner class shall find out, by dry runs through the cards, what a clean would
+          remove from each of the cards it is asked about, and sort them into the repos that have
+          something to remove, those that were busy with another operation and those that could not be
+          checked.
+        justification: |
+          A clean of several selected repos is one decision; the user sees one list, and a repo that
+          cannot be checked must be known rather than silently left out.
+        tests:
+          - GroupOperationRunner_PrepareClean_SelectedCards_PlansEveryRepoWithEntries
+          - GroupOperationRunner_PrepareClean_NothingToClean_ReturnsEmptyPlanAndCardsSaySo
+          - GroupOperationRunner_PrepareClean_GitRefuses_ListsCardsAsUncheckedWithErrorBadge
+          - GroupOperationRunner_PrepareClean_BusyCard_IsListedAsBusy
+
+      - id: AgentControl-GroupOperationRunner-CleanRun
+        title: >-
+          The GroupOperationRunner class shall clean every repo of a confirmed plan through its card, one
+          repo's failure not stopping the others.
+        justification: |
+          The selection is cleaned as one action, but each repo succeeds or fails on its own and shows
+          its own outcome.
+        tests:
+          - GroupOperationRunner_RunClean_SelectionOfCards_CleansAll
+          - GroupOperationRunner_RunClean_OneRepoFails_OthersStillClean
+
+      - id: AgentControl-GroupOperationRunner-Progress
+        title: >-
+          The GroupOperationRunner class shall start a group's Pull all, Refresh or Switch branch on every
+          card at once and, while it runs, show in the global progress strip how many repositories it acts
+          on and how many have finished ("Pulling 4 repositories... (1 of 4)"), with a Cancel button named
+          after the operation, removing the operation from the strip when every card has finished, and
+          updating the strip only on the UI thread.
+        justification: |
+          A group operation over many repos takes time; the user must see that it is working and how far it
+          has come, and must be able to stop it from the same place. The strip is bound to the window, so it
+          may only be changed on the UI thread, wherever a card's work finished.
+        tests:
+          - GroupOperationRunner_RunWithProgress_ShowsCountWithCancelAndEndsWhenEveryCardFinished
+          - GroupOperationRunner_PullAll_StandInParts_ShowsPullingAndCountsEveryOutcome
+          - GroupOperationRunner_RefreshAll_StandInParts_ShowsRefreshingAndCountsEveryOutcome
+          - GroupOperationRunner_SwitchBranchAll_StandInParts_ShowsSwitchingAndCountsEveryOutcome
+          - GroupOperationRunner_PullAll_PartsFinishOffTheUiThread_ReportsToTheStripOnTheUiThread
+
+      - id: AgentControl-GroupOperationRunner-Cancel
+        title: >-
+          The GroupOperationRunner class shall cancel what every card of a group operation is doing when
+          the user presses Cancel in the strip, when the caller cancels, or when it is stopped because the
+          window closes, and shall show no more progress for an operation after it was stopped.
+        justification: |
+          Every way of stopping a group operation must reach each of its repos, and a window that is gone
+          must not be updated.
+        tests:
+          - GroupOperationRunner_RunWithProgress_CancelInStrip_CancelsEveryCardsToken
+          - GroupOperationRunner_RunWithProgress_CallerCancels_CancelsEveryCardsToken
+          - GroupOperationRunner_Stop_CancelsRunningOperationsAndReportsNoMoreProgress
+
+      - id: AgentControl-GroupOperationRunner-FailureIsolation
+        title: >-
+          The GroupOperationRunner class shall report a card whose part of a group operation failed
+          unexpectedly as failed with the reason, any secret removed from it, and still run every other
+          card's part to its end and count that card as finished.
+        justification: |
+          One broken repo must not stop the rest of a group operation, nor leave the progress unfinished.
+        tests:
+          - GroupOperationRunner_RunWithProgress_OneCardThrows_GetsDescribedFailureAndOthersComplete
+          - GroupOperationRunner_PullAll_StandInParts_ShowsPullingAndCountsEveryOutcome
+          - GroupOperationRunner_RefreshAll_StandInParts_ShowsRefreshingAndCountsEveryOutcome
+          - GroupOperationRunner_SwitchBranchAll_StandInParts_ShowsSwitchingAndCountsEveryOutcome
+
+      - id: AgentControl-GroupOperationRunner-SharedSourceReads
+        title: >-
+          The GroupOperationRunner class shall, for a group's Refresh or Switch branch, drop the cached
+          package listings once before the cards start - not when the operation has no repo - give every
+          card of the operation the same shared reading of the package sources, and tell its owner when
+          that shared reading begins and ends, however the operation ends.
+        justification: |
+          A group operation exists to show what is true now, but must not cost one listing, or one sign-in
+          prompt, per repo; the owner must know while it runs so that no periodic check drops the listings
+          it has just read and a Settings save can make it forget the failures it met before.
+        tests:
+          - GroupOperationRunner_RunWithSharedSourceReads_BeginsOneScopeDropsListingsOnceAndEndsIt
+          - GroupOperationRunner_RunWithSharedSourceReads_NoCards_KeepsTheCachedListings
+          - GroupOperationRunner_RunWithSharedSourceReads_OperationThrows_StillEndsTheScope
+
+      - id: AgentControl-GroupOperationRunner-Summaries
+        title: >-
+          The GroupOperationRunner class shall word the summary of a group's Pull all, Refresh or Switch
+          branch as the count of each outcome (the canceled ones only when there are any, and the branch for
+          Switch branch), followed by at most ten repos that were skipped, failed or canceled, one per line
+          with the reason, and how many more there are.
+        justification: |
+          The summary must tell the user what became of the group at a glance and which repos need
+          attention, while staying readable for a large group.
+        tests:
+          - GroupOperationRunner_PullAllSummary_ToText_ListsAtMostTenProblems
+          - GroupOperationRunner_RefreshAllSummary_ToText_ListsAtMostTenProblems
+          - GroupOperationRunner_SwitchBranchAllSummary_ToText_ListsCountsAndAtMostTenProblems
+          - GroupOperationRunner_PullAll_StandInParts_ShowsPullingAndCountsEveryOutcome
+          - GroupOperationRunner_RefreshAll_StandInParts_ShowsRefreshingAndCountsEveryOutcome
+          - GroupOperationRunner_SwitchBranchAll_StandInParts_ShowsSwitchingAndCountsEveryOutcome
+          - GroupOperationRunner_PullAll_TwelveSkipped_SummaryListsFirstTen
+          - GroupOperationRunner_RefreshAll_TwelveFailed_SummaryListsFirstTen
+          - GroupOperationRunner_SwitchBranchAll_TwelveSkipped_SummaryListsFirstTen

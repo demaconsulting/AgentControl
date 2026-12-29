@@ -126,33 +126,6 @@ public sealed class MainWindowViewModelSwitchBranchAllTests : IDisposable
     }
 
     /// <summary>
-    ///     Test that the summary text gives the branch and every count, lists at most ten repos that were
-    ///     not switched with their reasons, and names the canceled ones only when there are some.
-    /// </summary>
-    [Fact]
-    public void MainWindowViewModel_SwitchBranchAll_SummaryText_ListsCountsAndAtMostTenProblems()
-    {
-        // Arrange
-        var problems = Enumerable.Range(1, 12)
-            .Select(i => new SwitchBranchAllProblem($"repo{i}", SwitchBranchAllCardKind.Skipped, "Uncommitted changes."))
-            .ToList();
-        var summary = new SwitchBranchAllSummary("feature", 3, 5, 12, 0, 0, problems);
-        var canceled = new SwitchBranchAllSummary("feature", 0, 0, 0, 0, 2, []);
-
-        // Act
-        var text = summary.ToText();
-
-        // Assert
-        Assert.StartsWith("Switched 3 to 'feature', already on 5, skipped 12, failed 0.", text, StringComparison.Ordinal);
-        Assert.Contains("- repo10: Uncommitted changes.", text, StringComparison.Ordinal);
-        Assert.DoesNotContain("repo11", text, StringComparison.Ordinal);
-        Assert.EndsWith("... and 2 more.", text, StringComparison.Ordinal);
-        Assert.Equal(20, summary.Total);
-        Assert.True(summary.HasProblems);
-        Assert.Equal("Switched 0 to 'feature', already on 0, skipped 0, failed 0, canceled 2.", canceled.ToText());
-    }
-
-    /// <summary>
     ///     Test that in a group of mixed repos the safe ones are switched - to a local branch or with
     ///     tracking from the remote - a repo on the branch is left as it is, and a repo without the branch
     ///     or with uncommitted changes is skipped with the reason on its skipped badge, changing nothing;

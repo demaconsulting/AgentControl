@@ -5,7 +5,8 @@
 # - Define requirements for the AgentControl AgentPackageManagement subsystem
 # - AgentPackageManagement spans PackageSource.cs (discovers packages/versions at a zip source
 #   folder), PackageVersion.cs (parses/compares version strings), PackageVersionCache.cs
-#   (caches per-source results), the source providers (ZipFolderSourceProvider.cs,
+#   (caches per-source results), PackageSourceReadRound.cs (lets the reads of one operation over many
+#   repos share each source), the source providers (ZipFolderSourceProvider.cs,
 #   NuGetSourceProvider.cs) behind the IPackageSourceProvider contract, PackageSourceRegistry.cs
 #   (resolves a source alias to its provider) and SignatureVerificationSupport.cs (tells whether
 #   the platform can verify package signatures); the supporting
@@ -539,6 +540,25 @@ sections:
           - AgentControl-PackageVersionCache-NewestAcrossSources
         tests:
           - AgentPackageManagementSubsystem_AcrossSources_ListsOffersInConfigurationOrderAndNewestWins
+
+      - id: AgentControl-AgentPackageManagement-SharedSourceReads
+        title: >-
+          The AgentPackageManagement subsystem shall let an operation that checks many repos read the package
+          sources so that each source is read once per package for the whole operation, and a sign-in that was
+          canceled or rejected on a source is not asked for again in the operation, whatever packages of that
+          source its repos pin, until the operation's owner makes it forget the source's failures (as a
+          Settings save does).
+        justification: |
+          Refreshing a whole group, or refreshing the repos a group's Switch branch has switched, must not cost
+          one listing, or one sign-in prompt, per repo, nor one prompt per package when the repos pin several
+          packages from the same protected server. Once the user may have signed in or changed the source in
+          Settings, asking again is right.
+        children:
+          - AgentControl-PackageSourceReadRound-OneReadAtATime
+          - AgentControl-PackageSourceReadRound-SignInPerSource
+          - AgentControl-PackageVersionCache-RoundFailureMemo
+        tests:
+          - AgentPackageManagementSubsystem_SharedSourceReads_ReadEachPackageOnceAndAskForASignInOncePerSource
 
       - id: AgentControl-AgentPackageManagement-GitSourceDefinition
         title: >-

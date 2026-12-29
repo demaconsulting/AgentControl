@@ -4089,7 +4089,7 @@ public sealed class RepoCardViewModelTests : IDisposable
         var settings = new AppSettings { GitExecutablePath = stub.Path };
         var runner = new SteppedBackgroundWorkRunner();
         using var queue = new RepoRefreshQueue(runner, maxConcurrentReads: 1);
-        using var round = new RefreshAllRound(new SourceFailureMemo());
+        using var round = new PackageSourceReadRound(new SourceFailureMemo());
         var running = CreateQueuedCard(CreateTempDirectory(), settings, queue);
         var waiting = CreateQueuedCard(CreateTempDirectory(), settings, queue);
         var refreshed = CreateQueuedCard(CreateTempDirectory(), settings, queue);
@@ -4149,7 +4149,7 @@ public sealed class RepoCardViewModelTests : IDisposable
         var refresh = card.RefreshAsync(TestContext.Current.CancellationToken);
         await gate.FirstCall;
         var calls = gate.Calls;
-        using var round = new RefreshAllRound(new SourceFailureMemo());
+        using var round = new PackageSourceReadRound(new SourceFailureMemo());
 
         // Act
         var result = await card.RefreshAsPartOfGroupAsync(round, TestContext.Current.CancellationToken);
@@ -4186,7 +4186,7 @@ public sealed class RepoCardViewModelTests : IDisposable
             () => settings,
             new PackageVersionCache(),
             gitTimeouts: new GitClientTimeouts(TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(10)));
-        using var round = new RefreshAllRound(new SourceFailureMemo());
+        using var round = new PackageSourceReadRound(new SourceFailureMemo());
 
         // Act
         var result = await card.RefreshAsPartOfGroupAsync(round, TestContext.Current.CancellationToken);
@@ -4225,7 +4225,7 @@ public sealed class RepoCardViewModelTests : IDisposable
             new PackageVersionCache(),
             registryFactory: _ => new PackageSourceRegistry(settings.Sources, _ => provider),
             backgroundWork: gate);
-        using var round = new RefreshAllRound(new SourceFailureMemo());
+        using var round = new PackageSourceReadRound(new SourceFailureMemo());
         using var cancellation = new CancellationTokenSource();
         var refresh = card.RefreshAsPartOfGroupAsync(round, cancellation.Token);
         await gate.FirstCall;

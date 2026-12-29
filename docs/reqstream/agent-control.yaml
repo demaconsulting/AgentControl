@@ -1901,6 +1901,7 @@ sections:
           repos to show what is true now; refreshing each card by hand is slow, and reading a package
           source (and asking for a sign-in) once per repo would be slower still and noisy.
         children:
+          - AgentControl-AgentPackageManagement-SharedSourceReads
           - AgentControl-LauncherUI-RefreshAllGroup
         tests:
           - windows@GroupRefreshMenuItem_VersionPublishedAfterLaunch_ShowsUpgradeChip
@@ -1911,13 +1912,17 @@ sections:
           selected group, to a branch that all or only some of those repos have, from the group's menu,
           showing how many repos have each branch (optionally after fetching), switching only the repos where
           that is safe - never touching uncommitted work, forcing, merging, stashing or creating a branch from
-          scratch - asking first when the branch is not in every repo, and explaining the repos it left where
-          they were.
+          scratch - asking first when the branch is not in every repo, refreshing each switched repo with
+          each package source read once for the whole switch rather than once per repo, and explaining the
+          repos it left where they were.
         tags: [system]
         justification: |
           Related repos often move to the same release or feature branch together; doing that one repo at a
-          time is slow, while a bulk switch must never put a developer's uncommitted work at risk.
+          time is slow, while a bulk switch must never put a developer's uncommitted work at risk. A switched
+          repo may pin another package version, so its card is refreshed, and reading a package source (and
+          asking for a sign-in) once per switched repo would be slow and noisy.
         children:
+          - AgentControl-AgentPackageManagement-SharedSourceReads
           - AgentControl-GitIntegration-ListBranches
           - AgentControl-GitIntegration-SwitchBranch
           - AgentControl-GitIntegration-FetchRemotes

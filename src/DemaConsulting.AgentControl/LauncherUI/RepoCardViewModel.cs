@@ -224,163 +224,6 @@ internal enum SwitchBranchAllCardKind
 internal sealed record SwitchBranchAllCardResult(SwitchBranchAllCardKind Kind, string Reason);
 
 /// <summary>
-///     What the cards of one group action that reads package sources - a group's "Refresh" or a
-///     group's "Switch branch" - share so that each package source is read once for the whole action
-///     rather than once per card.
-/// </summary>
-/// <remarks>
-///     <para>
-///     The owner drops what the shared <see cref="PackageVersionCache"/> holds once before the cards
-///     start; each card then checks its upgrade status without relisting, inside its turn
-///     (<see cref="RunInSourceTurnAsync"/>). The turns are taken one card at a time, so the first card
-///     of each package reads the sources and fills the cache, and every later card is answered from
-///     what it read. Concurrent checks could both miss the cache and read the same source twice, and a
-///     server that needs a sign-in would ask once per concurrent read, which is why the turns are not
-///     taken side by side.
-///     </para>
-///     <para>
-///     A source that could not be read - unreachable, or a sign-in the user canceled or the server
-///     rejected - is not cached; <see cref="Failures"/> remembers it for the length of the refresh, so
-///     the cards that follow end in the same state without reading the source or asking again. The
-///     memo is kept per source and package, so on its own a canceled sign-in would be asked for again
-///     by the first card of every other package of the same source. A sign-in is asked for the source,
-///     not for one package, so the round also remembers a sign-in failure per source and gives it to
-///     the cards of every package of that source before they read (see
-///     <see cref="RunInSourceTurnAsync"/>): the user is asked at most once per source for the whole
-///     refresh.
-///     </para>
-///     <para>
-///     Safe for concurrent use: the turn gate is a <see cref="SemaphoreSlim"/>, the memo is
-///     thread-safe, and the per-source sign-in failures are only touched inside a turn. Disposed by
-///     its owner once every card has finished.
-///     </para>
-/// </remarks>
-internal sealed class RefreshAllRound : IDisposable
-{
-    /// <summary>
-    ///     Lets one card at a time read the package sources (see the class remarks).
-    /// </summary>
-    private readonly SemaphoreSlim _sourceTurn = new(1, 1);
-
-    /// <summary>
-    ///     The first sign-in failure of each source in this refresh (by alias, case-insensitive), with
-    ///     the <see cref="SourceFailureMemo.Generation"/> of <see cref="Failures"/> it was found in, so a
-    ///     failure from before the memo was cleared is not given to later cards. Only touched inside a
-    ///     turn (see <see cref="RunInSourceTurnAsync"/>), so one card at a time.
-    /// </summary>
-    private readonly Dictionary<string, (Exception Failure, long Generation)> _signInFailures =
-        new(StringComparer.OrdinalIgnoreCase);
-
-    /// <summary>
-    ///     Initializes a new round.
-    /// </summary>
-    /// <param name="failures">The memo of the source failures of this refresh; the owner registers it
-    ///     so that a Settings save, or closing Settings without saving, makes it forget (and with it
-    ///     the per-source sign-in failures, which are tied to its generation). Must not be
-    ///     <see langword="null"/>.</param>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="failures"/> is
-    ///     <see langword="null"/>.</exception>
-    public RefreshAllRound(SourceFailureMemo failures)
-    {
-        ArgumentNullException.ThrowIfNull(failures);
-        Failures = failures;
-    }
-
-    /// <summary>
-    ///     Gets the source failures recorded during this refresh, replayed to the cards that follow.
-    /// </summary>
-    public SourceFailureMemo Failures { get; }
-
-    /// <summary>
-    ///     Runs a card's reading of the package sources in its turn: waits until no other card of the
-    ///     round is reading, gives the card the sign-in failures earlier cards met on any source, runs
-    ///     <paramref name="read"/>, remembers the sign-in failures it met per source, then lets the next
-    ///     card go.
-    /// </summary>
-    /// <remarks>
-    ///     A source that asked for a sign-in the user canceled, or whose sign-in the server rejected,
-    ///     still needs one for every package it serves: the failure is recorded in <see cref="Failures"/>
-    ///     for <paramref name="packageId"/> on that source before <paramref name="read"/> runs, so the
-    ///     card ends in the same "Sign-in needed" state without reading the source or asking again. A
-    ///     failure found before the memo was cleared (the user signed in meanwhile) is not given.
-    /// </remarks>
-    /// <param name="packageId">The package the card checks, or <see langword="null"/> when it has
-    ///     none (nothing is given or remembered then).</param>
-    /// <param name="getSourceAliases">Gets the aliases of the configured sources, asked after
-    ///     <paramref name="read"/> for the sign-in failures it met. Must not be
-    ///     <see langword="null"/>.</param>
-    /// <param name="read">The card's upgrade check. Must not be <see langword="null"/>.</param>
-    /// <param name="cancellationToken">Gives up the wait for the turn.</param>
-    /// <returns>A task that completes when <paramref name="read"/> has finished.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="getSourceAliases"/> or
-    ///     <paramref name="read"/> is <see langword="null"/>.</exception>
-    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is
-    ///     canceled while the card waits for its turn; <paramref name="read"/> then does not run.</exception>
-    public async Task RunInSourceTurnAsync(
-        string? packageId,
-        Func<IEnumerable<string>> getSourceAliases,
-        Func<Task> read,
-        CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(getSourceAliases);
-        ArgumentNullException.ThrowIfNull(read);
-
-        await _sourceTurn.WaitAsync(cancellationToken);
-        try
-        {
-            if (string.IsNullOrWhiteSpace(packageId))
-            {
-                await read();
-                return;
-            }
-
-            // A sign-in an earlier card's package met on a source is the answer for this package too
-            foreach (var (alias, known) in _signInFailures)
-            {
-                Failures.Record(alias, packageId, known.Failure, known.Generation);
-            }
-
-            await read();
-            RememberSignInFailures(packageId, getSourceAliases());
-        }
-        finally
-        {
-            _sourceTurn.Release();
-        }
-    }
-
-    /// <summary>
-    ///     Releases the turn gate.
-    /// </summary>
-    public void Dispose() => _sourceTurn.Dispose();
-
-    /// <summary>
-    ///     Remembers, per source, a sign-in failure that a card's read of a package met (or was given),
-    ///     for the cards of the other packages that follow.
-    /// </summary>
-    /// <param name="packageId">The package the card checked.</param>
-    /// <param name="sourceAliases">The aliases of the configured sources.</param>
-    private void RememberSignInFailures(string packageId, IEnumerable<string> sourceAliases)
-    {
-        // The generation is taken before the memo is read: a failure read before a clear that happens
-        // afterwards then carries the old generation, and Record drops it
-        var generation = Failures.Generation;
-        foreach (var alias in sourceAliases)
-        {
-            if (Failures.TryGetFailure(alias, packageId, out var failure)
-                && failure is PackageSourceAccessException
-                {
-                    Kind: PackageSourceFailureKind.AuthenticationFailed or PackageSourceFailureKind.SignInCanceled
-                }
-                && (!_signInFailures.TryGetValue(alias, out var known) || known.Generation != generation))
-            {
-                _signInFailures[alias] = (failure, generation);
-            }
-        }
-    }
-}
-
-/// <summary>
 ///     View model for a single card in the main window's recent-repos list: describes the repo
 ///     with a row of chips (agent package and its source, available upgrade, branch, status
 ///     warnings) and exposes the Launch/Git Pull/Upgrade/Select Package actions.
@@ -2911,7 +2754,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
     ///     refresh, so the check takes its turn with the round's other cards and is answered from the
     ///     listing the first card of its package read, with the round's memo replaying a source that
     ///     failed for that package, and a sign-in failure of a source for every package of that source
-    ///     (see <see cref="RefreshAllRound"/>). Either way a server that needs a sign-in may ask
+    ///     (see <see cref="PackageSourceReadRound"/>). Either way a server that needs a sign-in may ask
     ///     for it, because the user asked for the refresh.
     /// </remarks>
     /// <param name="token">Cancels the refresh (see <see cref="RefreshAsync"/>).</param>
@@ -2921,7 +2764,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="token"/> is
     ///     canceled (also while the card waits for its turn); the card keeps whatever was already
     ///     applied.</exception>
-    private async Task RefreshCoreAsync(CancellationToken token, RefreshAllRound? round)
+    private async Task RefreshCoreAsync(CancellationToken token, PackageSourceReadRound? round)
     {
         // The repo state is read through the queue, ahead of the background reads; the upgrade check
         // that follows needs the pin it reads
@@ -4333,11 +4176,11 @@ internal sealed class RepoCardViewModel : ViewModelBase
     ///     the full refresh was canceled.</param>
     /// <param name="token">Cancels the package-source part of the refresh.</param>
     /// <param name="round">The group action this refresh is part of, whose cards read each package
-    ///     source once between them (see <see cref="RefreshAllRound"/>), or <see langword="null"/> (the
+    ///     source once between them (see <see cref="PackageSourceReadRound"/>), or <see langword="null"/> (the
     ///     default) for a card acting alone, which reads every source again.</param>
     /// <returns>A task that completes when the refresh has finished.</returns>
     private async Task RefreshKeepingOutcomeAsync(
-        string outcome, bool failed, bool cheapFacts, CancellationToken token, RefreshAllRound? round = null)
+        string outcome, bool failed, bool cheapFacts, CancellationToken token, PackageSourceReadRound? round = null)
     {
         StatusMessage = outcome;
         LastActionFailed = failed;
@@ -4684,7 +4527,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
     ///     The repo state is read through the shared queue at the priority of a user action while the
     ///     card shows its busy badge; then the upgrade check runs, which may ask for a sign-in, in the
     ///     card's turn with the other cards of <paramref name="round"/> and answered from the listing the
-    ///     first card of its package read (see <see cref="RefreshAllRound"/>). Source problems show on
+    ///     first card of its package read (see <see cref="PackageSourceReadRound"/>). Source problems show on
     ///     the card's source-problem chip exactly as after its own Refresh and are not a failure of the
     ///     refresh.
     ///     </para>
@@ -4705,7 +4548,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="round"/> is
     ///     <see langword="null"/>.</exception>
     internal async Task<RefreshAllCardResult> RefreshAsPartOfGroupAsync(
-        RefreshAllRound round, CancellationToken cancellationToken = default)
+        PackageSourceReadRound round, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(round);
 
@@ -4993,7 +4836,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
     /// <param name="Round">The group action whose round the refresh after a switch reads the package sources
     ///     in, or <see langword="null"/> for the card alone, which reads every source again.</param>
     private sealed record SwitchRequest(
-        string Name, string LoggedName, Func<CancellationToken, Task<SwitchJobResult>> RunJob, RefreshAllRound? Round);
+        string Name, string LoggedName, Func<CancellationToken, Task<SwitchJobResult>> RunJob, PackageSourceReadRound? Round);
 
     /// <summary>
     ///     How <see cref="ExecuteSwitchAsync"/> ended.
@@ -5287,7 +5130,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="round"/> is
     ///     <see langword="null"/>.</exception>
     internal async Task<SwitchBranchAllCardResult> SwitchBranchAsPartOfGroupAsync(
-        string branchName, RefreshAllRound round, CancellationToken cancellationToken = default)
+        string branchName, PackageSourceReadRound round, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(branchName);
         ArgumentNullException.ThrowIfNull(round);
@@ -5346,7 +5189,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
     ///     live read); cancels the package-source part of the refresh that follows a switch.</param>
     /// <returns>How it ended.</returns>
     private async Task<SwitchBranchAllCardResult> SwitchBranchAsPartOfGroupCoreAsync(
-        string branchName, RefreshAllRound round, CancellationToken token)
+        string branchName, PackageSourceReadRound round, CancellationToken token)
     {
         if (_logger.IsEnabled(LogLevel.Information))
         {

@@ -375,226 +375,6 @@ internal sealed record RepoDropTarget(RepoGroupKind Kind, string Name, RepoCardV
 }
 
 /// <summary>
-///     What Clean would remove from one repo of a clean plan.
-/// </summary>
-/// <param name="Card">The repo's card.</param>
-/// <param name="Entries">The files and folders that would be removed (a folder ends with <c>/</c>),
-///     relative to the repo's root; never empty.</param>
-/// <param name="SkippedRepositories">The nested repositories that are left alone.</param>
-internal sealed record CleanPlanItem(
-    RepoCardViewModel Card, IReadOnlyList<string> Entries, IReadOnlyList<string> SkippedRepositories);
-
-/// <summary>
-///     What Clean would do for the cards the user chose, found by dry runs that changed nothing.
-/// </summary>
-/// <param name="Items">The repos that have something to remove.</param>
-/// <param name="Busy">The repos that were busy with another operation, so were not checked.</param>
-/// <param name="Unchecked">The repos whose dry run failed or did not run; each shows why on its card.</param>
-/// <param name="CheckedCount">How many cards were asked.</param>
-internal sealed record CleanPlan(
-    IReadOnlyList<CleanPlanItem> Items,
-    IReadOnlyList<RepoCardViewModel> Busy,
-    IReadOnlyList<RepoCardViewModel> Unchecked,
-    int CheckedCount)
-{
-    /// <summary>
-    ///     Gets a value indicating whether there is nothing to remove from any repo.
-    /// </summary>
-    public bool IsEmpty => Items.Count == 0;
-
-    /// <summary>
-    ///     Gets the total number of entries Clean would remove.
-    /// </summary>
-    public int EntryCount => Items.Sum(item => item.Entries.Count);
-}
-
-/// <summary>
-///     One repo's part of a "Pull all" that was not simply pulled or up to date.
-/// </summary>
-/// <param name="RepoName">The repo's name.</param>
-/// <param name="Kind"><see cref="PullAllCardKind.Skipped"/>, <see cref="PullAllCardKind.Failed"/> or
-///     <see cref="PullAllCardKind.Canceled"/>.</param>
-/// <param name="Reason">Why.</param>
-internal sealed record PullAllProblem(string RepoName, PullAllCardKind Kind, string Reason);
-
-/// <summary>
-///     How a "Pull all" ended.
-/// </summary>
-/// <param name="Pulled">How many repos were fast-forwarded.</param>
-/// <param name="UpToDate">How many had nothing to take.</param>
-/// <param name="Skipped">How many were left alone for a reason.</param>
-/// <param name="Failed">How many failed.</param>
-/// <param name="Canceled">How many were not started because the pull was canceled.</param>
-/// <param name="Problems">The skipped, failed and canceled repos with their reasons, in list order.</param>
-internal sealed record PullAllSummary(
-    int Pulled, int UpToDate, int Skipped, int Failed, int Canceled, IReadOnlyList<PullAllProblem> Problems)
-{
-    /// <summary>
-    ///     Gets the number of repos the pull covered.
-    /// </summary>
-    public int Total => Pulled + UpToDate + Skipped + Failed + Canceled;
-
-    /// <summary>
-    ///     Words the summary for the user: the counts, then up to ten repos that were skipped or failed,
-    ///     each with its reason.
-    /// </summary>
-    /// <returns>The text.</returns>
-    public string ToText()
-    {
-        var counts = $"Pulled {Pulled}, up to date {UpToDate}, skipped {Skipped}, failed {Failed}";
-        var text = new System.Text.StringBuilder(Canceled > 0 ? $"{counts}, canceled {Canceled}." : $"{counts}.");
-        GroupActionSummaryText.AppendProblems(text, Problems.Select(problem => (problem.RepoName, problem.Reason)));
-        return text.ToString();
-    }
-}
-
-/// <summary>
-///     One repo's part of a group's "Refresh" that was not simply refreshed.
-/// </summary>
-/// <param name="RepoName">The repo's name.</param>
-/// <param name="Kind"><see cref="RefreshAllCardKind.Skipped"/>, <see cref="RefreshAllCardKind.Failed"/> or
-///     <see cref="RefreshAllCardKind.Canceled"/>.</param>
-/// <param name="Reason">Why.</param>
-internal sealed record RefreshAllProblem(string RepoName, RefreshAllCardKind Kind, string Reason);
-
-/// <summary>
-///     How a group's "Refresh" ended.
-/// </summary>
-/// <param name="Refreshed">How many repos were refreshed.</param>
-/// <param name="Skipped">How many were left alone because they were busy.</param>
-/// <param name="Failed">How many failed.</param>
-/// <param name="Canceled">How many were not refreshed to the end because the refresh was canceled.</param>
-/// <param name="Problems">The skipped, failed and canceled repos with their reasons, in list order.</param>
-internal sealed record RefreshAllSummary(
-    int Refreshed, int Skipped, int Failed, int Canceled, IReadOnlyList<RefreshAllProblem> Problems)
-{
-    /// <summary>
-    ///     Gets the number of repos the refresh covered.
-    /// </summary>
-    public int Total => Refreshed + Skipped + Failed + Canceled;
-
-    /// <summary>
-    ///     Gets a value indicating whether a repo was skipped, failed or canceled - the only case in which
-    ///     the user is shown the summary; a refresh where every repo was refreshed shows its result on the
-    ///     cards alone.
-    /// </summary>
-    public bool HasProblems => Skipped + Failed + Canceled > 0;
-
-    /// <summary>
-    ///     Words the summary for the user: the counts, then up to ten repos that were skipped, failed or
-    ///     canceled, each with its reason.
-    /// </summary>
-    /// <returns>The text.</returns>
-    public string ToText()
-    {
-        var counts = $"Refreshed {Refreshed}, skipped {Skipped}, failed {Failed}";
-        var text = new System.Text.StringBuilder(Canceled > 0 ? $"{counts}, canceled {Canceled}." : $"{counts}.");
-        GroupActionSummaryText.AppendProblems(text, Problems.Select(problem => (problem.RepoName, problem.Reason)));
-        return text.ToString();
-    }
-}
-
-/// <summary>
-///     One repo's part of a group's "Switch branch" that was not switched or already on the branch.
-/// </summary>
-/// <param name="RepoName">The repo's name.</param>
-/// <param name="Kind"><see cref="SwitchBranchAllCardKind.Skipped"/>, <see cref="SwitchBranchAllCardKind.Failed"/>
-///     or <see cref="SwitchBranchAllCardKind.Canceled"/>.</param>
-/// <param name="Reason">Why.</param>
-internal sealed record SwitchBranchAllProblem(string RepoName, SwitchBranchAllCardKind Kind, string Reason);
-
-/// <summary>
-///     How a group's "Switch branch" ended.
-/// </summary>
-/// <param name="BranchName">The branch the group was switched to.</param>
-/// <param name="Switched">How many repos were switched.</param>
-/// <param name="AlreadyOn">How many were on the branch already.</param>
-/// <param name="Skipped">How many were left alone (busy, uncommitted changes, no such branch, the branch
-///     on several remotes).</param>
-/// <param name="Failed">How many failed.</param>
-/// <param name="Canceled">How many were not switched because the switch was canceled.</param>
-/// <param name="Problems">The skipped, failed and canceled repos with their reasons, in list order.</param>
-internal sealed record SwitchBranchAllSummary(
-    string BranchName,
-    int Switched,
-    int AlreadyOn,
-    int Skipped,
-    int Failed,
-    int Canceled,
-    IReadOnlyList<SwitchBranchAllProblem> Problems)
-{
-    /// <summary>
-    ///     Gets the number of repos the switch covered.
-    /// </summary>
-    public int Total => Switched + AlreadyOn + Skipped + Failed + Canceled;
-
-    /// <summary>
-    ///     Gets a value indicating whether a repo was skipped, failed or canceled - the only case in which
-    ///     the user is shown the summary; a switch where every repo ended on the branch shows its result on
-    ///     the cards alone.
-    /// </summary>
-    public bool HasProblems => Skipped + Failed + Canceled > 0;
-
-    /// <summary>
-    ///     Words the summary for the user: the counts, then up to ten repos that were skipped, failed or
-    ///     canceled, each with its reason.
-    /// </summary>
-    /// <returns>The text.</returns>
-    public string ToText()
-    {
-        var counts = $"Switched {Switched} to '{BranchName}', already on {AlreadyOn}, skipped {Skipped}, failed {Failed}";
-        var text = new System.Text.StringBuilder(Canceled > 0 ? $"{counts}, canceled {Canceled}." : $"{counts}.");
-        GroupActionSummaryText.AppendProblems(text, Problems.Select(problem => (problem.RepoName, problem.Reason)));
-        return text.ToString();
-    }
-}
-
-/// <summary>
-///     Words the per-repo problems of a group action's summary (Pull all, Refresh, Switch branch) the same
-///     way for every group action.
-/// </summary>
-internal static class GroupActionSummaryText
-{
-    /// <summary>
-    ///     The most problems a summary lists by name, so a large group's summary stays readable.
-    /// </summary>
-    private const int MaximumListedProblems = 10;
-
-    /// <summary>
-    ///     Appends up to ten problems, one per line as <c>- repo: reason</c>, then <c>... and n more.</c>
-    ///     when there are more.
-    /// </summary>
-    /// <param name="text">The summary text being built; the counts are already in it. Must not be
-    ///     <see langword="null"/>.</param>
-    /// <param name="problems">The problems in list order; enumerated once. Must not be
-    ///     <see langword="null"/>.</param>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="text"/> or
-    ///     <paramref name="problems"/> is <see langword="null"/>.</exception>
-    public static void AppendProblems(
-        System.Text.StringBuilder text, IEnumerable<(string RepoName, string Reason)> problems)
-    {
-        ArgumentNullException.ThrowIfNull(text);
-        ArgumentNullException.ThrowIfNull(problems);
-
-        var count = 0;
-        foreach (var (repoName, reason) in problems)
-        {
-            if (count < MaximumListedProblems)
-            {
-                text.Append("\n- ").Append(repoName).Append(": ").Append(reason);
-            }
-
-            count++;
-        }
-
-        if (count > MaximumListedProblems)
-        {
-            text.Append("\n... and ").Append(count - MaximumListedProblems).Append(" more.");
-        }
-    }
-}
-
-/// <summary>
 ///     View model for the main launcher window: owns the user-ordered repo list and the settings///     persistence lifecycle.
 /// </summary>
 /// <remarks>
@@ -811,7 +591,7 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     /// <summary>
     ///     How many launch-time (or settings-change, or added-repo) upgrade checks are still running,
     ///     superseded and canceled ones included until they have unwound, and the group Refreshes and
-    ///     group Switch branches running (<see cref="RunWithSharedSourceReadsAsync"/>). A periodic round
+    ///     group Switch branches running (<see cref="BeginSharedSourceReads"/>). A periodic round
     ///     does not start while this is above zero.
     /// </summary>
     private int _launchChecksInFlight;
@@ -855,6 +635,14 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     ///     architecture.md's repo-fact caching strategy; its entries expire after five minutes.
     /// </summary>
     private readonly PackageVersionCache _packageVersionCache;
+
+    /// <summary>
+    ///     Runs the operations on many cards - Pull all, Refresh and Switch branch of groups - with their
+    ///     progress and Cancel in the strip, their shared reading of the package sources and their
+    ///     summaries; this view model resolves the cards and presents the summaries. Stopped by
+    ///     <see cref="Dispose"/>.
+    /// </summary>
+    private readonly GroupOperationRunner _groupOperations;
 
     /// <summary>
     ///     The current filter text typed into the recent-repos search box, or
@@ -995,6 +783,8 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
         _settingsWriter.WriteFailed += OnSettingsWriteFailed;
         _upgradeRecheckInterval = upgradeRecheckInterval ?? DefaultUpgradeRecheckInterval;
         _packageVersionCache = new PackageVersionCache(_timeProvider);
+        _groupOperations = new GroupOperationRunner(
+            GlobalProgress, _packageVersionCache, BeginSharedSourceReads, EndSharedSourceReads);
         Credentials = credentials;
 
         RepoCards = [];
@@ -1459,75 +1249,6 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     private const int MaximumListedCleanPaths = 5;
 
     /// <summary>
-    ///     How the strip's Cancel button is named while a "Pull all" is shown.
-    /// </summary>
-    private static readonly GlobalProgressCancelDescription PullAllCancelDescription = new(
-        "Cancel pulling repositories",
-        "Stop pulling; repositories already pulled stay pulled, and a pull that has started finishes");
-
-    /// <summary>
-    ///     How the strip's Cancel button is named while a group's "Refresh" is shown.
-    /// </summary>
-    private static readonly GlobalProgressCancelDescription RefreshAllCancelDescription = new(
-        "Cancel refreshing repositories",
-        "Stop refreshing; repositories already refreshed keep their new state, a package source being read stops, " +
-        "and a repository read that has started finishes");
-
-    /// <summary>
-    ///     How the strip's Cancel button is named while a group's "Switch branch" is shown.
-    /// </summary>
-    private static readonly GlobalProgressCancelDescription SwitchBranchAllCancelDescription = new(
-        "Cancel switching repositories",
-        "Stop switching; repositories already switched stay on the new branch, a switch that has started " +
-        "finishes, and the others stay on their branch");
-
-    /// <summary>
-    ///     The cancellations of the group actions ("Pull all", "Refresh", "Switch branch") that are going,
-    ///     which <see cref="Dispose"/> signals (UI thread only).
-    /// </summary>
-    private readonly List<CancellationTokenSource> _groupActionCancellations = [];
-
-    /// <summary>
-    ///     Asks every one of the cards what Clean would remove, without removing anything (dry runs, run
-    ///     through the shared queue), and sorts the answers into what there is to remove, what was busy
-    ///     and what could not be checked.
-    /// </summary>
-    /// <remarks>
-    ///     Every card shows its busy badge while its dry run waits or runs; a card whose dry run failed
-    ///     shows its error badge. A card that has nothing to clean says so as its status and drops out
-    ///     of the plan.
-    /// </remarks>
-    /// <param name="cards">The cards to clean (the selection, or the card the menu belongs to).</param>
-    /// <param name="cancellationToken">Gives up the dry runs that have not started.</param>
-    /// <returns>The plan.</returns>
-    internal static async Task<CleanPlan> PrepareCleanAsync(
-        IReadOnlyList<RepoCardViewModel> cards, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(cards);
-
-        var answers = await Task.WhenAll(cards.Select(async card => (Card: card, Result: await card.PreviewCleanAsync(cancellationToken))));
-        var items = new List<CleanPlanItem>();
-        var busy = new List<RepoCardViewModel>();
-        var unchecked_ = new List<RepoCardViewModel>();
-        foreach (var (card, result) in answers)
-        {
-            if (result is { Kind: CleanPreviewKind.Ready, Preview: { Entries.Count: > 0 } preview })
-            {
-                items.Add(new CleanPlanItem(card, preview.Entries, preview.SkippedRepositories));
-            }
-            else if (result.Kind == CleanPreviewKind.Busy)
-            {
-                busy.Add(card);
-            }
-            else if (result.Kind != CleanPreviewKind.Ready)
-            {
-                unchecked_.Add(card);
-            }
-        }
-        return new CleanPlan(items, busy, unchecked_, cards.Count);
-    }
-
-    /// <summary>
     ///     Lists the cards a clean plan leaves out, each with its reason, and says that only the repos
     ///     listed in the confirmation will be cleaned.
     /// </summary>
@@ -1658,31 +1379,17 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>
-    ///     Cleans the repos of a confirmed plan, each through its card (so each card shows its busy
-    ///     badge, its error badge when git refuses, and is refreshed afterwards). One repo failing does
-    ///     not stop the others.
-    /// </summary>
-    /// <param name="plan">The confirmed plan.</param>
-    /// <param name="cancellationToken">Gives up the cleans that have not started.</param>
-    /// <returns>A task that completes when every repo has been cleaned or has failed.</returns>
-    internal static async Task RunCleanAsync(CleanPlan plan, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(plan);
-
-        await Task.WhenAll(plan.Items.Select(item => item.Card.CleanAsync(cancellationToken)));
-    }
-
-    /// <summary>
     ///     Pulls the current branch of every repo in the groups, and the groups inside them,
     ///     fast-forward only, through the shared queue, and reports what happened.
     /// </summary>
     /// <remarks>
     ///     Each card shows its own outcome (busy badge while it waits or runs; skipped badge with the
     ///     reason for uncommitted changes, no upstream, a detached <c>HEAD</c> or a branch that is not a
-    ///     fast-forward; error badge for a failure), and one repo's failure never stops another. The
-    ///     queue, not this loop, limits how many git processes run. The strip shows the progress with a
-    ///     Cancel button: waiting pulls are given up, a pull git has started finishes.
-    ///     <see cref="PullAllCompleted"/> is raised at the end.
+    ///     fast-forward; error badge for a failure), and one repo's failure never stops another. The pull
+    ///     itself, with the progress and Cancel in the strip, is run by <see cref="GroupOperationRunner"/>
+    ///     (see <see cref="GroupOperationRunner.PullAllAsync"/>): waiting pulls are given up, a pull git has
+    ///     started finishes. <see cref="PullAllCompleted"/> is raised at the end, unless the groups had no
+    ///     repo or the window has closed.
     /// </remarks>
     /// <param name="groupNames">The groups to pull (see <see cref="GetActionGroups"/>); letter case is
     ///     ignored.</param>
@@ -1694,25 +1401,7 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
         ArgumentNullException.ThrowIfNull(groupNames);
 
         var cards = GetGroupCards(groupNames);
-        var results = await RunOnCardsAsync(
-            cards,
-            "Pulling",
-            PullAllCancelDescription,
-            (card, token) => card.PullFastForwardOnlyAsync(token),
-            ex => new PullAllCardResult(PullAllCardKind.Failed, SecretRedactor.SafeMessage(ex)),
-            cancellationToken);
-
-        var summary = new PullAllSummary(
-            results.Count(r => r.Result.Kind == PullAllCardKind.Pulled),
-            results.Count(r => r.Result.Kind == PullAllCardKind.UpToDate),
-            results.Count(r => r.Result.Kind == PullAllCardKind.Skipped),
-            results.Count(r => r.Result.Kind == PullAllCardKind.Failed),
-            results.Count(r => r.Result.Kind == PullAllCardKind.Canceled),
-            [
-                .. results
-                    .Where(r => r.Result.Kind is PullAllCardKind.Skipped or PullAllCardKind.Failed or PullAllCardKind.Canceled)
-                    .Select(r => new PullAllProblem(r.Card.RepoName, r.Result.Kind, r.Result.Reason))
-            ]);
+        var summary = await _groupOperations.PullAllAsync(cards, cancellationToken);
         if (!_disposed && cards.Count > 0)
         {
             PullAllCompleted?.Invoke(this, summary);
@@ -1741,105 +1430,29 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>
-    ///     Runs a group action on every card at once and shows its progress, with a Cancel button, in the
-    ///     global progress strip - the part Pull all, Refresh and Switch branch share.
-    /// </summary>
-    /// <remarks>
-    ///     All cards are started together: the shared queue, not this loop, limits how many git processes
-    ///     run. The strip shows <c>{verb} {n} repositories... ({k} of {n})</c>, counting each card as it
-    ///     finishes; its Cancel button, and <see cref="Dispose"/>, cancel the token every card was given.
-    ///     A card whose action throws gets <paramref name="describeFailure"/>'s result, so one card's
-    ///     failure never stops another. The strip entry is removed when every card has finished.
-    /// </remarks>
-    /// <typeparam name="TResult">How one card's part ended.</typeparam>
-    /// <param name="cards">The cards, in the order the results are returned.</param>
-    /// <param name="verb">The strip's verb, for example <c>Pulling</c>.</param>
-    /// <param name="cancelDescription">How the strip's Cancel button is named.</param>
-    /// <param name="runOnCard">Runs the action on one card with the run's token.</param>
-    /// <param name="describeFailure">Describes an exception that escaped <paramref name="runOnCard"/>.</param>
-    /// <param name="cancellationToken">Cancels the run, like the strip's Cancel button.</param>
-    /// <returns>Each card with its result, in the order of <paramref name="cards"/>.</returns>
-    private async Task<(RepoCardViewModel Card, TResult Result)[]> RunOnCardsAsync<TResult>(
-        IReadOnlyList<RepoCardViewModel> cards,
-        string verb,
-        GlobalProgressCancelDescription cancelDescription,
-        Func<RepoCardViewModel, CancellationToken, Task<TResult>> runOnCard,
-        Func<Exception, TResult> describeFailure,
-        CancellationToken cancellationToken)
-    {
-        // The run's own cancellation: the strip's Cancel, the caller's token and closing the window
-        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        _groupActionCancellations.Add(cancellation);
-        var total = cards.Count;
-        var done = 0;
-        var noun = total == 1 ? "repository" : "repositories";
-        var progress = GlobalProgress.Begin($"{verb} {total} {noun}...", () => cancellation.Cancel(), cancelDescription);
-        try
-        {
-            // Every card starts at once; each one counts towards the strip as it finishes, however it ended
-            progress.Report(0, total, $"{verb} {total} {noun}... (0 of {total})");
-            return await Task.WhenAll(cards.Select(async card =>
-            {
-                TResult result;
-                try
-                {
-                    result = await runOnCard(card, cancellation.Token);
-                }
-                catch (Exception ex) when (ex is not OutOfMemoryException)
-                {
-                    result = describeFailure(ex);
-                }
-
-                var finished = Interlocked.Increment(ref done);
-                if (!_disposed)
-                {
-                    progress.Report(finished, total, $"{verb} {total} {noun}... ({finished} of {total})");
-                }
-
-                return (Card: card, Result: result);
-            }));
-        }
-        finally
-        {
-            progress.Dispose();
-            _groupActionCancellations.Remove(cancellation);
-        }
-    }
-
-    /// <summary>
     ///     Refreshes every repo in the groups, and the groups inside them, the way each card's own Refresh
     ///     does - its repo state through the shared queue, then its upgrade status - reading each package
     ///     source once for the whole refresh, and reports what did not go well.
     /// </summary>
     /// <remarks>
     ///     <para>
-    ///     The cached package listings are dropped once, before the cards start, and the cards then check
-    ///     their upgrades in one <see cref="RefreshAllRound"/>: one card at a time reads the sources, the
-    ///     first card of each package fills the cache with a fresh listing and every later card is
-    ///     answered from it, so N cards cost one listing (and at most one sign-in) rather than N. A source
-    ///     that failed, a sign-in the user canceled included, is replayed to the cards of the same package
-    ///     that follow from the round's memo, and a sign-in the user canceled or the server rejected is
-    ///     replayed per source, to the cards of every package of that source, so a source that needs a
-    ///     sign-in asks at most once for the whole refresh. The memo is registered, so a Settings save
-    ///     (which does not cancel this refresh) or closing Settings without saving makes it, and the
-    ///     per-source replay, forget what was recorded before: the user may have signed in or pointed a
-    ///     source elsewhere, and the cards that follow read that source again. The run is counted in
-    ///     <see cref="_launchChecksInFlight"/>, so no periodic round starts meanwhile and drops the
-    ///     listings this refresh has just read. A periodic round that is already running when the refresh
-    ///     starts is not stopped: it skips the cards the refresh holds busy, but a card outside the groups
-    ///     that pins the same package may read a source again after the listings were dropped (one more
-    ///     listing; a periodic round never asks for a sign-in). Another action the user starts meanwhile
-    ///     that reads the sources again (a card's own Refresh, Select Package, saving Settings) may still
-    ///     cost one more listing.
+    ///     The refresh itself - every card at once, each package source read once for the whole refresh in
+    ///     one <see cref="PackageSourceReadRound"/>, at most one sign-in per source, the progress and Cancel
+    ///     in the strip and the counting of the outcomes - is run by <see cref="GroupOperationRunner"/>
+    ///     (see <see cref="GroupOperationRunner.RefreshAllAsync"/>). Its source-read scope is counted in
+    ///     <see cref="_launchChecksInFlight"/> and its memo registered here (see
+    ///     <see cref="BeginSharedSourceReads"/>), so no periodic round starts meanwhile and drops the
+    ///     listings the refresh has just read, and a Settings save (which does not cancel this refresh) or
+    ///     closing Settings without saving makes it forget the failures recorded before. A periodic round
+    ///     that is already running when the refresh starts is not stopped: it skips the cards the refresh
+    ///     holds busy, but a card outside the groups that pins the same package may read a source again
+    ///     after the listings were dropped (one more listing; a periodic round never asks for a sign-in).
     ///     </para>
     ///     <para>
     ///     Each card shows its own outcome (busy badge while it waits or runs; skipped badge with the
-    ///     reason for a card busy with another operation, which reads nothing; error badge for a failure),
-    ///     and one repo's failure never stops another. The strip shows the progress with a Cancel button:
-    ///     repo reads that have not started are given up, the sources of a card that has not had its turn
-    ///     are not read, and a package-source read in progress is canceled; a git read of a repo's state
-    ///     that has started finishes. <see cref="RefreshAllCompleted"/> is raised at the end only when
-    ///     a repo was skipped, failed or canceled.
+    ///     reason for a card busy with another operation, which reads nothing; error badge for a failure).
+    ///     <see cref="RefreshAllCompleted"/> is raised at the end only when a repo was skipped, failed or
+    ///     canceled, and not after the window has closed.
     ///     </para>
     /// </remarks>
     /// <param name="groupNames">The groups to refresh (see <see cref="GetActionGroups"/>); letter case is
@@ -1853,84 +1466,39 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     {
         ArgumentNullException.ThrowIfNull(groupNames);
 
-        return await RunWithSharedSourceReadsAsync(groupNames, async (cards, round) =>
+        var summary = await _groupOperations.RefreshAllAsync(GetGroupCards(groupNames), cancellationToken);
+
+        // A refresh where every repo was refreshed shows its result on the cards; only one that left
+        // something out tells the user what and why
+        if (!_disposed && summary.HasProblems)
         {
-            var results = await RunOnCardsAsync(
-                cards,
-                "Refreshing",
-                RefreshAllCancelDescription,
-                (card, token) => card.RefreshAsPartOfGroupAsync(round, token),
-                ex => new RefreshAllCardResult(RefreshAllCardKind.Failed, SecretRedactor.SafeMessage(ex)),
-                cancellationToken);
+            RefreshAllCompleted?.Invoke(this, summary);
+        }
 
-            var summary = new RefreshAllSummary(
-                results.Count(r => r.Result.Kind == RefreshAllCardKind.Refreshed),
-                results.Count(r => r.Result.Kind == RefreshAllCardKind.Skipped),
-                results.Count(r => r.Result.Kind == RefreshAllCardKind.Failed),
-                results.Count(r => r.Result.Kind == RefreshAllCardKind.Canceled),
-                [
-                    .. results
-                        .Where(r => r.Result.Kind != RefreshAllCardKind.Refreshed)
-                        .Select(r => new RefreshAllProblem(r.Card.RepoName, r.Result.Kind, r.Result.Reason))
-                ]);
-
-            // A refresh where every repo was refreshed shows its result on the cards; only one that left
-            // something out tells the user what and why
-            if (!_disposed && summary.HasProblems)
-            {
-                RefreshAllCompleted?.Invoke(this, summary);
-            }
-
-            return summary;
-        });
+        return summary;
     }
 
     /// <summary>
-    ///     Runs a group action whose cards may read the package sources (Refresh, and the refresh after
-    ///     each switch of Switch branch) so that each source is read once for the whole action: the part
-    ///     those group actions share.
+    ///     Begins a group operation's shared source-read scope for the <see cref="GroupOperationRunner"/>:
+    ///     counts it in <see cref="_launchChecksInFlight"/>, so no periodic round starts meanwhile and drops
+    ///     the listings the operation reads, and registers its failure memo, so a Settings save or closing
+    ///     Settings without saving makes it forget the source failures recorded before.
     /// </summary>
-    /// <remarks>
-    ///     The run is counted in <see cref="_launchChecksInFlight"/> before the first await, so no periodic
-    ///     round starts meanwhile and drops the listings the action reads; its
-    ///     <see cref="SourceFailureMemo"/> is registered, so a Settings save or closing Settings without
-    ///     saving makes it forget the source failures recorded before. The cached package listings are
-    ///     dropped once, before the cards start, when the groups have a card - never once per card. The
-    ///     round is disposed, the memo unregistered and the count released however the action ends.
-    /// </remarks>
-    /// <typeparam name="TSummary">What the action reports.</typeparam>
-    /// <param name="groupNames">The groups (see <see cref="GetActionGroups"/>); letter case is ignored.</param>
-    /// <param name="run">Runs the action on the groups' cards (see <see cref="GetGroupCards"/>) with the
-    ///     round they share.</param>
-    /// <returns>What <paramref name="run"/> returned.</returns>
-    private async Task<TSummary> RunWithSharedSourceReadsAsync<TSummary>(
-        IReadOnlyList<string> groupNames,
-        Func<IReadOnlyList<RepoCardViewModel>, RefreshAllRound, Task<TSummary>> run)
+    /// <returns>The scope's new, registered memo; handed back to <see cref="EndSharedSourceReads"/>.</returns>
+    private SourceFailureMemo BeginSharedSourceReads()
     {
-        // Counted before the first await, so a periodic round cannot start and drop the listings this
-        // action reads; the failures are registered so that a Settings save, or closing Settings without
-        // saving, can make them forgotten
         Interlocked.Increment(ref _launchChecksInFlight);
-        var failures = RegisterFailureMemo();
-        try
-        {
-            using var round = new RefreshAllRound(failures);
-            var cards = GetGroupCards(groupNames);
+        return RegisterFailureMemo();
+    }
 
-            // The action exists to see what is true now: what an earlier listing cached is dropped once
-            // for the whole action, never once per card
-            if (cards.Count > 0)
-            {
-                _packageVersionCache.Invalidate();
-            }
-
-            return await run(cards, round);
-        }
-        finally
-        {
-            UnregisterFailureMemo(failures);
-            Interlocked.Decrement(ref _launchChecksInFlight);
-        }
+    /// <summary>
+    ///     Ends a group operation's shared source-read scope begun by <see cref="BeginSharedSourceReads"/>.
+    /// </summary>
+    /// <param name="memo">The scope's memo.</param>
+    private void EndSharedSourceReads(SourceFailureMemo memo)
+    {
+        UnregisterFailureMemo(memo);
+        Interlocked.Decrement(ref _launchChecksInFlight);
     }
 
     /// <summary>
@@ -2000,9 +1568,10 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     ///     </para>
     ///     <para>
     ///     After a switch each card is refreshed like after its own switch, so its branch and the pin of
-    ///     the new branch show, but the package sources are read once for the whole switch (see
-    ///     <see cref="RunWithSharedSourceReadsAsync"/>), so a source that needs a sign-in asks at most
-    ///     once. The strip shows the progress with a Cancel button: switches still waiting in the queue
+    ///     the new branch show, but the package sources are read once for the whole switch, so a source
+    ///     that needs a sign-in asks at most once; the switch, with that shared reading, is run by
+    ///     <see cref="GroupOperationRunner"/> (see <see cref="GroupOperationRunner.SwitchBranchAllAsync"/>).
+    ///     The strip shows the progress with a Cancel button: switches still waiting in the queue
     ///     are given up, a switch git has started finishes. <see cref="SwitchBranchAllCompleted"/> is
     ///     raised at the end only when a repo was skipped, failed or canceled.
     ///     </para>
@@ -2023,38 +1592,16 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
         ArgumentNullException.ThrowIfNull(groupNames);
         ArgumentException.ThrowIfNullOrWhiteSpace(branchName);
 
-        return await RunWithSharedSourceReadsAsync(groupNames, async (cards, round) =>
+        var summary = await _groupOperations.SwitchBranchAllAsync(GetGroupCards(groupNames), branchName, cancellationToken);
+
+        // A switch where every repo ended on the branch shows its result on the cards; only one that
+        // left something out tells the user what and why
+        if (!_disposed && summary.HasProblems)
         {
-            var results = await RunOnCardsAsync(
-                cards,
-                "Switching",
-                SwitchBranchAllCancelDescription,
-                (card, token) => card.SwitchBranchAsPartOfGroupAsync(branchName, round, token),
-                ex => new SwitchBranchAllCardResult(SwitchBranchAllCardKind.Failed, SecretRedactor.SafeMessage(ex)),
-                cancellationToken);
+            SwitchBranchAllCompleted?.Invoke(this, summary);
+        }
 
-            var summary = new SwitchBranchAllSummary(
-                branchName,
-                results.Count(r => r.Result.Kind == SwitchBranchAllCardKind.Switched),
-                results.Count(r => r.Result.Kind == SwitchBranchAllCardKind.AlreadyOn),
-                results.Count(r => r.Result.Kind == SwitchBranchAllCardKind.Skipped),
-                results.Count(r => r.Result.Kind == SwitchBranchAllCardKind.Failed),
-                results.Count(r => r.Result.Kind == SwitchBranchAllCardKind.Canceled),
-                [
-                    .. results
-                        .Where(r => r.Result.Kind is SwitchBranchAllCardKind.Skipped or SwitchBranchAllCardKind.Failed or SwitchBranchAllCardKind.Canceled)
-                        .Select(r => new SwitchBranchAllProblem(r.Card.RepoName, r.Result.Kind, r.Result.Reason))
-                ]);
-
-            // A switch where every repo ended on the branch shows its result on the cards; only one that
-            // left something out tells the user what and why
-            if (!_disposed && summary.HasProblems)
-            {
-                SwitchBranchAllCompleted?.Invoke(this, summary);
-            }
-
-            return summary;
-        });
+        return summary;
     }
 
     /// <summary>
@@ -4327,10 +3874,7 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
         // A Pull all, Refresh or Switch branch of a group that runs stops giving out new work; a pull or
         // a switch git has started, or a read that has started, finishes
-        foreach (var running in _groupActionCancellations.ToArray())
-        {
-            running.Cancel();
-        }
+        _groupOperations.Stop();
 
         // Adds that have not saved yet stop: nothing more is added after the window closed
         CancelAddRepos();

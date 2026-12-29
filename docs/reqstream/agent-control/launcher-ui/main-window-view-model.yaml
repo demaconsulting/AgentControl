@@ -1538,21 +1538,6 @@ sections:
           - MainWindowViewModel_Constructor_ReadsComplete_CardsFillInAndProgressClears
           - MainWindowViewModel_Dispose_StartupReadsHeld_GivesThemUpAndAppliesNothing
 
-      - id: AgentControl-MainWindowViewModel-CleanPlan
-        title: >-
-          The MainWindowViewModel class shall find out, by dry runs through the cards, what a clean would
-          remove from each of the cards it is asked about, and sort them into the repos that have
-          something to remove, those that were busy with another operation and those that could not be
-          checked.
-        justification: |
-          A clean of several selected repos is one decision; the user sees one list, and a repo that
-          cannot be checked must be known rather than silently left out.
-        tests:
-          - MainWindowViewModelClean_Prepare_SelectedCards_PlansEveryRepoWithEntries
-          - MainWindowViewModelClean_Prepare_NothingToClean_ReturnsEmptyPlanAndCardsSaySo
-          - MainWindowViewModelClean_Prepare_GitRefuses_ListsCardsAsUncheckedWithErrorBadge
-          - MainWindowViewModelClean_Prepare_BusyCard_IsListedAsBusy
-
       - id: AgentControl-MainWindowViewModel-CleanConfirmation
         title: >-
           The MainWindowViewModel class shall word the confirmation of a clean so that it says the clean
@@ -1574,17 +1559,6 @@ sections:
           - MainWindowViewModelClean_Confirmation_OmittedCards_ListsThemWithReasonsAndSaysOnlyListedAreCleaned
           - MainWindowViewModelClean_NothingToCleanMessage_OmittedCards_GivesReasons
 
-      - id: AgentControl-MainWindowViewModel-CleanRun
-        title: >-
-          The MainWindowViewModel class shall clean every repo of a confirmed plan through its card, one
-          repo's failure not stopping the others.
-        justification: |
-          The selection is cleaned as one action, but each repo succeeds or fails on its own and shows
-          its own outcome.
-        tests:
-          - MainWindowViewModelClean_Run_SelectionOfCards_CleansAll
-          - MainWindowViewModelClean_Run_OneRepoFails_OthersStillClean
-
       - id: AgentControl-MainWindowViewModel-PullAll
         title: >-
           The MainWindowViewModel class shall pull, fast-forward only, every repo of the groups it is
@@ -1597,7 +1571,7 @@ sections:
           that it is working and what became of each repo without opening every card.
         tests:
           - MainWindowViewModelPullAll_Group_PullsSubgroupsAndNothingElse
-          - MainWindowViewModelPullAll_SummaryText_ListsAtMostTenProblems
+          - MainWindowViewModelPullAll_SkipReasons_ShowSkippedBadgeWithReasonAndChangeNothing
 
       - id: AgentControl-MainWindowViewModel-PullAllOutcomes
         title: >-
@@ -1639,7 +1613,7 @@ sections:
         tests:
           - MainWindowViewModel_RefreshAll_Group_RefreshesSubgroupsAndNothingElse
           - MainWindowViewModel_RefreshAll_HeaderOfSeveralSelectedGroups_RefreshesEverySelectedGroup
-          - MainWindowViewModel_RefreshAll_SummaryText_ListsAtMostTenProblems
+          - MainWindowViewModel_RefreshAll_BusyCard_IsSkippedWithReason
 
       - id: AgentControl-MainWindowViewModel-RefreshAllRelistsOnce
         title: >-
@@ -1717,7 +1691,7 @@ sections:
           to see that it is working and which repos it left where they were.
         tests:
           - MainWindowViewModel_SwitchBranchAll_Group_SwitchesSubgroupsAndNothingElse
-          - MainWindowViewModel_SwitchBranchAll_SummaryText_ListsCountsAndAtMostTenProblems
+          - MainWindowViewModel_SwitchBranchAll_MixedRepos_SwitchesSafeOnesAndSkipsOthersWithReasons
 
       - id: AgentControl-MainWindowViewModel-SwitchBranchAllOutcomes
         title: >-

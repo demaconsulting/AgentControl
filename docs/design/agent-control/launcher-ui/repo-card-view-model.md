@@ -1025,12 +1025,12 @@ missing folder, a removed card) is a skip with the refusal's reason, and `NotSta
 card) is the busy skip (`AgentControl-RepoCardViewModel-PullFastForwardOnly`). The busy skip is shared with
 `RefreshAsPartOfGroupAsync` and `SwitchBranchAsPartOfGroupAsync` through `SkipBecauseBusy` (the `BusyReason` constant).
 
-**RefreshAsPartOfGroupAsync** (internal, `RefreshAllRound`, `CancellationToken`): The card's part of a group's Refresh;
-returns `RefreshAllCardResult(Kind, Reason)` with `Refreshed`, `Skipped`, `Failed` or `Canceled`, and never throws (a
-null round is an `ArgumentNullException`, a programming error). A busy card is skipped at once through `SkipBecauseBusy`
-and reads nothing. Otherwise it is an operation of the card (`"Refreshing..."`, cancelable, no state check - the same as
-`RefreshAsync`) running `RefreshCoreAsync(token, round)`: the same repo-state read as the card's own Refresh
-(`RefreshRepoStateForUserAsync`, through the queue at `UserAction` priority), then, instead of
+**RefreshAsPartOfGroupAsync** (internal, `PackageSourceReadRound`, `CancellationToken`): The card's part of a group's
+Refresh; returns `RefreshAllCardResult(Kind, Reason)` with `Refreshed`, `Skipped`, `Failed` or `Canceled`, and never
+throws (a null round is an `ArgumentNullException`, a programming error). A busy card is skipped at once through
+`SkipBecauseBusy` and reads nothing. Otherwise it is an operation of the card (`"Refreshing..."`, cancelable, no state
+check - the same as `RefreshAsync`) running `RefreshCoreAsync(token, round)`: the same repo-state read as the card's own
+Refresh (`RefreshRepoStateForUserAsync`, through the queue at `UserAction` priority), then, instead of
 `RefreshUpgradeStatusAsync(relistSources: true)`, the check
 `RefreshUpgradeStatusAsync(allowPrompt: true, failureMemo: round.Failures)` inside `round.RunInSourceTurnAsync`, so the
 round's cards read the package sources one after the other and are answered from the listing the first card of the
@@ -1040,29 +1040,18 @@ given to this card's package too. The operation's body returns what the refresh 
 record as the card's git problem - `Failed` with `ErrorDetail`; otherwise `Refreshed`), and the runner's outcome tells
 the rest directly: `Canceled` is `Canceled` (the runner also shows the status "The operation was canceled."; the source
 was not read when the cancel came before the check), and `NotStarted` is the busy skip. Source problems stay on the
-source-problem chip, as after the card's
-own Refresh, and are not failures. An exception that escapes the operation is logged and becomes
-`FailQuietly("Refresh failed: ...")` - the error badge, no message box, since the group's summary reports it - and a
-`Failed` result (`AgentControl-RepoCardViewModel-RefreshAsPartOfGroup`). `RefreshCoreAsync(token)` is
+source-problem chip, as after the card's own Refresh, and are not failures. An exception that escapes the operation is
+logged and becomes `FailQuietly("Refresh failed: ...")` - the error badge, no message box, since the group's summary
+reports it - and a `Failed` result (`AgentControl-RepoCardViewModel-RefreshAsPartOfGroup`). `RefreshCoreAsync(token)` is
 `RefreshCoreAsync(token, null)`, so `RefreshAsync` and the refresh after a pull are unchanged.
 
-**RefreshAllRound** (internal sealed class in the same file, `IDisposable`): What the cards of one group action that
-reads package sources - a group's Refresh or a group's Switch branch - share (`MainWindowViewModel` creates and owns
-one per action in `RunWithSharedSourceReadsAsync`):
-`Failures` (the `SourceFailureMemo` the owner registered), a `SemaphoreSlim(1, 1)` source-turn gate and, per source
-alias (case-insensitive), the first sign-in failure of the refresh with the memo `Generation` it was found in.
-`RunInSourceTurnAsync(packageId, getSourceAliases, read, token)` waits for the gate (an `OperationCanceledException`
-when canceled while waiting; `read` then does not run), records each kept sign-in failure in `Failures` for
-`packageId` on its source (`Record` with the kept generation, so one from before a `Clear` is dropped), runs `read`,
-then keeps every `AuthenticationFailed` or `SignInCanceled` failure the memo holds for `packageId` on one of the
-`getSourceAliases()` sources (the configured sources, read after `read`) and releases the gate; a card with no package
-only runs `read`. The card passes its `PinnedPackageName` and the aliases of `GetEffectiveSources()`. Keeping the
-sign-in failures per source is what makes "asked once" hold across packages: the memo is keyed by source and package
-and each card builds its own credential callback, whose "no" lasts one operation, so without it a canceled sign-in
-would be asked for again by the first card of every other package of that source. The per-source failures are only
-touched inside a turn, so they need no lock. One turn at a time is what makes the reads "once": two
-concurrent cache misses for one package would both read, and two concurrent reads of a protected server would each
-ask for a sign-in. Disposing releases the gate; the owner disposes it after every card has finished.
+**The group's source-read round** (`PackageSourceReadRound`, an explicit dependency for the operation): What the cards
+of one group action that reads package sources - a group's Refresh or a group's Switch branch - share is a
+`PackageSourceReadRound` (a unit of the `AgentPackageManagement` subsystem, see its own design), created and owned for
+the action by the `GroupOperationRunner` and handed to each card's `RefreshAsPartOfGroupAsync` or
+`SwitchBranchAsPartOfGroupAsync`. The card only uses it: `RefreshCoreAsync` runs its upgrade check through
+`round.RunInSourceTurnAsync`, passing its `PinnedPackageName`, the aliases of `GetEffectiveSources()` and the check with
+`failureMemo: round.Failures`. The turns, the memo replay and the per-source sign-in failures are the round's.
 `RefreshAllCardKind` / `RefreshAllCardResult` are the result types, next to `PullAllCardKind` / `PullAllCardResult`.
 `RefreshKeepingOutcomeAsync` takes an optional round too, which it passes to `RefreshCoreAsync`, so the refresh after a
 group's switch reads the sources in the group's round while a pull or a clean still relists on its own.
@@ -1077,8 +1066,8 @@ through `RunJobThroughQueueAsync` at `UserAction` priority, first - when `fetchF
 the queue's and the caller's (`RunWithLinkedCancellation`), so closing the dialog kills a running fetch or read; a job
 given up while it waits starts no git. The card is not held busy and nothing is cached: every call reads git again.
 
-**SwitchBranchAsPartOfGroupAsync** (internal, `branchName`, `RefreshAllRound`, `CancellationToken`): The card's part of
-a group's Switch branch (`AgentControl-RepoCardViewModel-SwitchBranchAsPartOfGroup`); returns
+**SwitchBranchAsPartOfGroupAsync** (internal, `branchName`, `PackageSourceReadRound`, `CancellationToken`): The card's
+part of a group's Switch branch (`AgentControl-RepoCardViewModel-SwitchBranchAsPartOfGroup`); returns
 `SwitchBranchAllCardResult(Kind, Reason)` with `Switched`, `AlreadyOn`, `Skipped`, `Failed` or `Canceled`, and never
 throws for a failure. A busy card is skipped through `SkipBecauseBusy` (the runner's `NotStarted`) and starts no git.
 Otherwise it is an operation of the card ("Switching to {branch}...", cancelable, `NoFurtherStateCheck`) through
@@ -1086,29 +1075,28 @@ Otherwise it is an operation of the card ("Switching to {branch}...", cancelable
 (canceled while the card waited for its pending state reads) is `Canceled`, and `Refused` (a missing folder, a removed
 card) is a skip with the refusal's reason. The operation runs `SwitchBranchAsPartOfGroupCoreAsync`, the group's thin
 wrapper around the shared switch execution (`ExecuteSwitchAsync`, see **Switch execution** below): its job
-(`RunGroupSwitchJobThroughQueueAsync`) is one `RepoRefreshKind.SwitchBranch` job at
-`Visible` priority (`RunGroupSwitchJob`) that reads `GetBranches` and `IsWorkingTreeClean` again, decides with
+(`RunGroupSwitchJobThroughQueueAsync`) is one `RepoRefreshKind.SwitchBranch` job at `Visible` priority
+(`RunGroupSwitchJob`) that reads `GetBranches` and `IsWorkingTreeClean` again, decides with
 `GroupBranchCoverage.PlanSwitch`, and only for `SwitchLocal`/`SwitchRemote` runs `GitClient.SwitchBranch` (with
 `CancellationToken.None`, so a started switch is never interrupted). The job runs with a token linked from the queue's
-shutdown and the operation's token (`RunWithLinkedCancellation`), so Cancel stops the live read, and the job checks
-that token once more immediately before it asks git to switch: a group's switch canceled while the job waits, while it
-reads or between the read and the switch switches nothing and ends `Canceled`; once git has been asked to switch, Cancel
-no longer reaches it. A read that fails or times out inside the job is
-returned as the job's problem, nothing changed, and a branch name the git client refuses (`ArgumentException`) is the
-problem "Could not switch to 'x': the branch name is not valid. Nothing was changed.". The wrapper maps the
-execution's outcome, every problem on the error badge only (no `ErrorOccurred`, since the group's summary reports it):
-`NotAttempted` goes to `DescribeGroupSwitchNotAttempted` - `AlreadyOn` sets the status "Already on 'x'." only; a skip
-plan is `MarkSkipped` with the plan's reason ("Uncommitted changes.", "No branch 'x' in this repository.", "'x' is on
-several remotes (...); switch this repository from its card."), and a job problem is `FailSwitch` with the problem; a
-refusal or a time-out is `FailSwitch` with the execution's message (the error badge through `FailQuietly`); git that
-cannot be started is
+shutdown and the operation's token (`RunWithLinkedCancellation`), so Cancel stops the live read, and the job checks that
+token once more immediately before it asks git to switch: a group's switch canceled while the job waits, while it reads
+or between the read and the switch switches nothing and ends `Canceled`; once git has been asked to switch, Cancel no
+longer reaches it. A read that fails or times out inside the job is returned as the job's problem, nothing changed, and
+a branch name the git client refuses (`ArgumentException`) is the problem "Could not switch to 'x': the branch name is
+not valid. Nothing was changed.". The wrapper maps the execution's outcome, every problem on the error badge only (no
+`ErrorOccurred`, since the group's summary reports it): `NotAttempted` goes to `DescribeGroupSwitchNotAttempted` -
+`AlreadyOn` sets the status "Already on 'x'." only; a skip plan is `MarkSkipped` with the plan's reason ("Uncommitted
+changes.", "No branch 'x' in this repository.", "'x' is on several remotes (...); switch this repository from its
+card."), and a job problem is `FailSwitch` with the problem; a refusal or a time-out is `FailSwitch` with the
+execution's message (the error badge through `FailQuietly`); git that cannot be started for the switch itself is
 `FailSwitch(DescribeJobFailure("Switch", ...))`; a switch that was made is `Switched` with "Switched to branch 'x'.",
 after the execution's refresh in the group's round, so the branch chip, the pin of the new branch and the launch that
 follows that pin are current (`AgentControl-RepoCardViewModel-SwitchBranchFollowsPin`); a job given up before git was
 asked to switch is `Canceled` with the status "Switch canceled.". Every text of git that reaches the badge, the result
 or the log (a refusal, a fetch or read problem) is redacted (`FirstNonBlank`, `DescribeJobFailure`), because git's
-output can carry a credential. `SwitchBranchAllCardKind` / `SwitchBranchAllCardResult` are
-the result types, next to `RefreshAllCardKind`.
+output can carry a credential. `SwitchBranchAllCardKind` / `SwitchBranchAllCardResult` are the result types, next to
+`RefreshAllCardKind`.
 
 **RunJobThroughQueueAsync** (private): Runs one git job of the card through the shared `RepoRefreshQueue` without
 `IsRefreshing` (these jobs show the operation's own busy text instead). The queue lets a requester leave a job that
@@ -1340,6 +1328,9 @@ for a read that failed (the dialog names the repo), but never for a fetch that f
   across all configured sources, acquisition, upgrade-availability checks, the invalidation of Git sources on
   Refresh, and
   the failure cause that distinguishes "needs a sign-in" from other failures.
+- **PackageSourceReadRound** (`AgentPackageManagement` subsystem) — the source-read round of a group's Refresh or
+  Switch branch, given to `RefreshAsPartOfGroupAsync` and `SwitchBranchAsPartOfGroupAsync`: the card's upgrade check
+  takes its turn in it and reads with its `Failures` memo.
 - **PackageCredentialContext** (`PackageCredentials` subsystem) — the session credentials and sign-in prompt
   handed to server sources; `WithoutPrompt` for background work.
 - **PackageContentExtractor**, **PackageZipExtractor** (`RepoSync` subsystem) — extracts a
@@ -1393,9 +1384,13 @@ for a read that failed (the dialog names the repo), but never for a fetch that f
   limits to every card, creates the card of a repo being added from the facts read in the background
   (`ApplyCheapFacts`), and after a settings save refreshes every card with `RefreshRepoStateAsync` (background priority,
   counted; and, where needed, its working tree). For a group's actions it calls `PullFastForwardOnlyAsync` (Pull all),
-  `RefreshAsPartOfGroupAsync` (Refresh) and `SwitchBranchAsPartOfGroupAsync` (Switch branch) on every card of the
-  groups, passing the `RefreshAllRound` it owns for the action to the last two, and builds the group branch dialog with
-  one `GroupBranchRepo` per card whose read is the card's `ReadBranchesForGroupAsync`.
+  `RefreshAsPartOfGroupAsync` (Refresh) and `SwitchBranchAsPartOfGroupAsync` (Switch branch) on every card of the groups
+  through the `GroupOperationRunner`, and builds the group branch dialog with one `GroupBranchRepo` per card whose read
+  is the card's `ReadBranchesForGroupAsync`.
+- **GroupOperationRunner** (`LauncherUI`) — runs the group actions and the clean of the selected cards on the cards:
+  `PreviewCleanAsync` and `CleanAsync` (Clean), `PullFastForwardOnlyAsync` (Pull all), `RefreshAsPartOfGroupAsync`
+  (Refresh) and `SwitchBranchAsPartOfGroupAsync` (Switch branch), passing the `PackageSourceReadRound` it owns for the
+  action to the last two, with a token that its Cancel button, the caller and the window's closing cancel.
 - **GroupSwitchBranchViewModel** — calls each card's `ReadBranchesForGroupAsync` through the `GroupBranchRepo` delegate
   `MainWindowViewModel` built, reading the branches (after a fetch when **Fetch first** is checked) for the dialog.
 - **MainWindow** (code-behind) — the first time a card's row is attached to the visual tree, promotes its waiting reads

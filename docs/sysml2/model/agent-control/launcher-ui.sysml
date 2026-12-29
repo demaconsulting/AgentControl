@@ -15,6 +15,7 @@ package AgentControl_LauncherUISubsystem {
     public import AgentControl_DialogBehavior::*;
     public import AgentControl_GlobalProgressViewModel::*;
     public import AgentControl_RepoRefreshQueue::*;
+    public import AgentControl_GroupOperationRunner::*;
     private import SoftwareItemMetadata::*;
 
     part def LauncherUISubsystem {
@@ -62,8 +63,10 @@ package AgentControl_LauncherUISubsystem {
          * (the group branch dialog opened from a group header's menu, with its GroupSwitchBranchWindow view),
          * GroupBranchCoverage (the pure rules of a group's Switch branch), CloneRepositoryViewModel
          * (the clone dialog opened from the app bar, with its CloneRepositoryWindow view), DialogBehavior,
-         * GlobalProgressViewModel and RepoRefreshQueue (the one queue, two reads at a time, every
-         * lazy read of a repo's state goes through).
+         * GlobalProgressViewModel, RepoRefreshQueue (the one queue, two reads at a time, every
+         * lazy read of a repo's state goes through) and GroupOperationRunner (runs the clean of the
+         * selected cards and a group's Pull all, Refresh and Switch branch on the cards, with their
+         * progress, cancellation, shared package-source reading and summaries).
          */
 
         metadata info : SoftwareInfo {
@@ -89,6 +92,7 @@ package AgentControl_LauncherUISubsystem {
         part dialogBehavior : DialogBehavior;
         part globalProgressViewModel : GlobalProgressViewModel;
         part repoRefreshQueue : RepoRefreshQueue;
+        part groupOperationRunner : GroupOperationRunner;
     }
 
     // The windows, dialogs and controls of the subsystem (outside its units) are Avalonia views

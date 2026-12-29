@@ -28,11 +28,13 @@ flowchart TD
         GlobalProgressViewModel
         GroupSwitchBranchViewModel
         GroupBranchCoverage
+        GroupOperationRunner
     end
     subgraph AgentPackageManagement
         PackageSource
         PackageVersion
         PackageVersionCache
+        PackageSourceReadRound
         PackageSourceRegistry
         ZipFolderSourceProvider
         NuGetSourceProvider
@@ -96,6 +98,11 @@ flowchart TD
     MainWindowViewModel -.->|MainWindow view shows the group branch dialog| GroupSwitchBranchViewModel
     GroupSwitchBranchViewModel -->|coverage and switch preview| GroupBranchCoverage
     RepoCardViewModel -->|per-repo group switch decision| GroupBranchCoverage
+    MainWindowViewModel -->|runs group operations on the cards| GroupOperationRunner
+    GroupOperationRunner -->|each card's part| RepoCardViewModel
+    GroupOperationRunner -->|one shared round per Refresh or Switch branch| PackageSourceReadRound
+    RepoCardViewModel -->|upgrade check in its turn| PackageSourceReadRound
+    PackageSourceReadRound -->|failure memo| PackageVersionCache
     MainWindowViewModel -.->|MainWindow view shows| GroupNameViewModel
     RepoCardViewModel --> RepoImageLocator
     RepoCardViewModel --> RepoGroupName
@@ -328,8 +335,9 @@ draws it, and - for what must persist - `Settings`. Nothing here touches a repo.
   `GetActionGroups` and `GetGroupCards`). Each runs every card's part at once, and the one shared `RepoRefreshQueue`
   bounds the git processes (two at a time); the global progress strip shows "{verb} n repositories... (k of n)" with
   Cancel, which gives up the cards whose git has not started. A group Refresh or Switch branch reads each package source
-  once for the whole operation (one `PackageVersionCache` invalidation, a shared `RefreshAllRound` that takes turns per
-  source and replays a sign-in failure, so a protected source asks at most once). Every repo is judged on a live read
+  once for the whole operation (one `PackageVersionCache` invalidation, a shared `PackageSourceReadRound` that takes
+  turns per source and replays a sign-in failure, so a protected source asks at most once); the `GroupOperationRunner`
+  runs the three operations on the cards `MainWindowViewModel` resolves. Every repo is judged on a live read
   and skipped, with the reason on its card's Skipped badge, when acting would not be safe: a card busy with another
   operation for all three; a missing folder for Pull all and Switch branch; uncommitted changes (untracked files
   included), no upstream, a detached `HEAD` or a history that is not a fast-forward for Pull all (`git merge --ff-only`
@@ -797,14 +805,15 @@ an unwanted or repeated file write.
    genuinely occurs, `RepoCardViewModel` decides whether to offer the package's optional root-level `AGENTS.md` template
    (`PackageContentExtractor.ReadAgentsMdTemplate`), writes it via `AcceptAgentsMdTemplateAsync`, or persists a decline
    via `RepoPinStore.Save` (`AgentControl-System-AgentsMdTemplate`). A group header's **Pull all**, **Refresh** and
-   **Switch branch...** go to `MainWindowViewModel`, which resolves the groups once (`GetActionGroups`), shows the
-   operation in the global progress strip with Cancel and runs every card's part at once through the shared queue: Pull
-   all to `GitClient.PullFastForwardOnly`; Refresh to the card's own refresh with the package sources read once in a
-   shared `RefreshAllRound`; Switch branch first to the `GroupSwitchBranchViewModel` dialog, which reads each repo's
-   branches live through its card (`GitClient.GetBranches`, after `GitClient.Fetch` when **Fetch first** is checked)
-   and merges them with `GroupBranchCoverage`, then, for the chosen branch, to each card, which reads the repo again,
-   decides with `GroupBranchCoverage.PlanSwitch` and runs `GitClient.SwitchBranch` only where that is safe, refreshing
-   its branch and pin in the same shared round. A summary lists the repos that were skipped, failed or canceled
+   **Switch branch...** go to `MainWindowViewModel`, which resolves the groups once (`GetActionGroups`) and hands their
+   cards to the `GroupOperationRunner`, which shows the operation in the global progress strip with Cancel and runs
+   every card's part at once through the shared queue: Pull all to `GitClient.PullFastForwardOnly`; Refresh to the
+   card's own refresh with the package sources read once in a shared `PackageSourceReadRound`; Switch branch first to
+   the `GroupSwitchBranchViewModel` dialog, which reads each repo's branches live through its card
+   (`GitClient.GetBranches`, after `GitClient.Fetch` when **Fetch first** is checked) and merges them with
+   `GroupBranchCoverage`, then, for the chosen branch, to each card, which reads the repo again, decides with
+   `GroupBranchCoverage.PlanSwitch` and runs `GitClient.SwitchBranch` only where that is safe, refreshing its branch and
+   pin in the same shared round. A summary lists the repos that were skipped, failed or canceled
    (`AgentControl-System-PullAllGroup`, `AgentControl-System-RefreshAllGroup`, `AgentControl-System-SwitchBranchGroup`).
 5. **Git repository source.** The normal flow of a Git source (`AgentControl-System-GitSources`) is: (a) the user adds
    the source in Settings; `SourceEditorViewModel` validates the address, tag pattern, sub-folder and package name
