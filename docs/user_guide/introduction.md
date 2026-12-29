@@ -66,7 +66,8 @@ runtime.
 ![The AgentControl main window in the dark theme: the app bar, then repo cards in the Favorites section and in the
 Internal and Client Work groups, listed in the user's own order; the Client Work header has a teal color bar, and the
 repos of that group without a card color of their own, including the favorite payments-api, have teal
-tiles](images/main-window-dark.png)
+tiles; each card's Launch Copilot button has an arrow for launching with another launch
+profile](images/main-window-dark.png)
 
 The top of the main window is one compact **app bar** below the window's normal title bar. From left to right it
 holds:
@@ -108,9 +109,10 @@ The picture below shows the window a moment after it opened: the first two cards
 are still being read.
 
 ![The main window while AgentControl starts: the progress strip under the app bar reads "Refreshing repositories 2 of
-4..."; payments-api and docs-site have been read and show their branch main, while web-portal and mobile-app still
-show a dimmed "..." branch chip, a grey status bar and a small spinning busy badge at the right of the path
-row](images/startup-refreshing.png)
+4..."; payments-api and docs-site have been read and show their branch main and a green status bar, while web-portal
+and mobile-app still show a dimmed "..." branch chip and a grey status bar; every card still shows a small spinning
+busy badge at the right of the path row, as the check of its working tree is still to
+come](images/startup-refreshing.png)
 
 The upgrade check of a card follows once it has been read. A card that is busy with an action when its check comes
 (for example a **Launch** or **Git Pull** you started while it was still being read) is checked as soon as that action
@@ -224,12 +226,14 @@ Each repo card shows:
   Several Repos*).
 
 ![A card with the repo's own picture and an up-to-date package, a group header with its teal color bar, and a card
-with a teal tile from its group, an upgrade chip and an uncommitted-changes warning](images/repo-card-anatomy.png)
+with a teal tile from its group, an upgrade chip and an uncommitted-changes warning; each card has the Launch Copilot
+button with its arrow for another launch profile, and a "..." menu button](images/repo-card-anatomy.png)
 
-![The open "..." menu of a card: Git Pull (disabled, as the working tree has uncommitted changes) and Refresh under
-Repository, Change package... and Upgrade to 1.1.0 under Agent files, Move to group, Reorder (its submenu open, with
-Move to top and Move up disabled, as the card is the first of its group, and Move down and Move to bottom) and Card
-color... under Organize, and Remove from list](images/card-menu.png)
+![The open "..." menu of a card: Git Pull (disabled, as the working tree has uncommitted changes), Switch branch...,
+Clean... and Refresh under Repository, Change package... and Upgrade to 1.1.0 under Agent files, Move to group,
+Reorder (its submenu open, with Move to top and Move up disabled, as the card is the first of its group, and Move down
+and Move to bottom), Card color... and Default launch profile (with a submenu) under Organize, and Remove from
+list](images/card-menu.png)
 
 Removing a repo from the list prompts for confirmation first, since it is a destructive
 action against AgentControl's own repo list state (it does not touch the repository
@@ -354,10 +358,10 @@ group...** (the same prompt; another group's name is refused) and the two ways t
 contents** and **Delete group and its contents** (see *Deleting a Group*). Nothing on disk changes. The built-in
 **Favorites** and **Ungrouped** headers have no menu.
 
-![The open "..." menu of the Client Work group header, which has a teal color bar: Add repository... and New
-subgroup..., then Move up, Move down (disabled, as Client Work is the last group), Move into group (with a submenu),
-Sort by name and Group color..., then Rename group..., Delete group, keep contents and Delete group and its
-contents](images/group-menu.png)
+![The open "..." menu of the Client Work group header, which has a teal color bar: Add repository..., New
+subgroup..., Pull all, Refresh and Switch branch..., then Move up and Move down (both disabled, as Client Work is the
+only group), Move into group (with a submenu), Sort by name, Group color... and Default launch profile (with a
+submenu), then Rename group..., Delete group, keep contents and Delete group and its contents](images/group-menu.png)
 
 The **filter box** always searches all repos: while it has text, every section is shown expanded and a section
 without a match disappears, so a repo is never hidden inside a collapsed group; clear the filter and your collapsed
@@ -1622,6 +1626,10 @@ profile breaks a rule the problem is shown and **OK** is unavailable. **OK** kee
 stores them; **Cancel** or **Esc** changes nothing. Removing the profile chosen as the Settings **Launch profile** sets
 that choice back to **Default (*tool*)**, which takes effect when you **Save**.
 
+![The Launch profiles window: on the left the list of profiles, Review (Claude Code, selected) and Long session (GitHub
+Copilot CLI), with the add, remove, move up and move down buttons under it; on the right the selected profile's Name
+Review, Agent tool Claude Code and Arguments --agent reviewer; Cancel and OK at the bottom](images/launch-profiles.png)
+
 A profile's arguments **replace** the arguments typed next to the agent tool in Settings: those apply only to
 **Default (*tool*)**. Like them, a profile's arguments are stored and logged as typed, so reference a secret through an
 environment variable (see *Settings*).
@@ -1857,8 +1865,9 @@ the About dialog (see *About*), whatever these choices say.
 
 Open Settings from the **Settings** button (the gear icon) in the main window's app bar to configure:
 
-![The Settings window in the dark theme: the package sources, the Appearance section, the Tools section and the
-Updates section](images/settings-dark.png)
+![The Settings window in the dark theme: the package sources, the Appearance section, the Tools section (Git
+executable, the agent tool with its Arguments box, the default Launch profile with the Profiles... button, the shell and
+Keep the shell open) and the Updates section](images/settings-dark.png)
 
 - **Package sources** — the list of configured package sources, with one **Add** button (a menu of
   **Zip-package folder**, **NuGet-package folder**, **NuGet-package server** and **Git repository**), **Edit** and
