@@ -1,8 +1,9 @@
 package AgentControl_LaunchProfileRules {
+    private import AgentControl_AgentToolCatalog::*;
     private import SoftwareItemMetadata::*;
 
     part def LaunchProfileRules {
-        doc /* The rules for agent tool arguments and launch profiles: arguments kept on one line, profile names cleaned up and checked (not empty, at most 40 characters, not Default, unique ignoring letter case), stable profile identifiers, and the repair of stored per-tool arguments, profiles and references to profiles, so a damaged settings file never keeps the application from starting. Pure. */
+        doc /* The rules for launch profiles: arguments kept on one line, profile names cleaned up and checked (not empty, at most 40 characters, unique ignoring letter case), stable profile identifiers, the profile named after an agent tool (made from the agent tool older settings stored, or when there is none), and the repair of stored profiles and references to profiles (the implicit default of earlier development builds reading as unset), so a damaged settings file never keeps the application from starting. Pure. */
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.AgentControl/Settings/LaunchProfileRules.cs");
@@ -12,4 +13,7 @@ package AgentControl_LaunchProfileRules {
             requirementFiles = ("docs/reqstream/agent-control/settings/launch-profile-rules.yaml");
         }
     }
+
+    // Names the profile made for an agent tool after the tool's friendly name
+    dependency LaunchProfileRules to AgentToolCatalog;
 }

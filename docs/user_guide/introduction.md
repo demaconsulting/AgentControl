@@ -36,9 +36,10 @@ This user guide covers:
   and upgrading an already-pinned repo
 - Launch behavior, including how the agent files are checked against the pin before launch
 - Pulling the latest commits for a repo, and switching a repo to another branch
-- Configuring per-user settings (package sources, git executable, agent tool and its arguments, shell, the check for
+- Configuring per-user settings (package sources, git executable, the default launch profile, shell, the check for
   updates)
-- Launch profiles: named agent tool and arguments combinations chosen per repo, per group or in Settings
+- Launch profiles: named agent tool and arguments combinations - the only way to choose what Launch runs - chosen per
+  repo, per group or in Settings, and how the agent tool you chose in an earlier version becomes your first profile
 - Staying up to date: the notice of a newer AgentControl release and its choices
 - The About dialog, including checking for updates on demand
 - Authoring agent packages (zip files, NuGet packages and tagged Git repositories) so AgentControl can discover and
@@ -1245,11 +1246,11 @@ in its own folder under your user profile.
 | A Git repository's sign-in (https credentials, SSH keys) | **Never by AgentControl** - your Git setup holds it |
 | Secrets in the log, the settings, a pin file or the repo | **Never** - redacted (arguments: see below) |
 | Release check: on or off, time of the last check, skipped version, end of a reminder | In `settings.json` only |
-| Agent tool arguments and launch profile arguments | Plain text in `settings.json` and **in the log, as typed** |
+| Launch profile arguments | Plain text in `settings.json` and **in the log, as typed** |
 | Launch profiles and every default launch profile | In `settings.json` only, never in a repo |
 
-**Secrets in the log: never** - the log redacts the secrets AgentControl handles. The agent tool arguments you type
-(in Settings and in launch profiles) are different: they are your own text, stored as plain text in `settings.json`,
+**Secrets in the log: never** - the log redacts the secrets AgentControl handles. The arguments you type in a launch
+profile are different: they are your own text, stored as plain text in `settings.json`,
 never in a repo, and written to the log as typed, so a launch can be diagnosed. Do not type a secret into them; keep it
 in an environment variable and reference it from the arguments - `$env:NAME` in PowerShell, `%NAME%` in `cmd`,
 `$NAME` in a POSIX shell. AgentControl never expands the reference: the settings and the log hold `$env:NAME`, and only
@@ -1547,8 +1548,8 @@ Click **Launch** on a repo card (the button names the agent tool of the repo's l
 Copilot**, or just **Launch** when the tool has a long or unknown name) to start your configured agentic CLI tool in
 that repo's working directory, with the repo's **launch profile** (its tool and arguments; see *Launch Profiles*). The
 Launch button's tooltip names the profile and where it was chosen, for example "with the launch profile Review (from the
-group Client A)". Launch is a **split button**: the small arrow next to it opens a list of **Default (*tool*)** and all
-your launch profiles, the repo's own checked; choosing one launches **once** with it and changes no default.
+group Client A)". Launch is a **split button**: the small arrow next to it opens a list of all your launch profiles, the
+repo's own checked; choosing one launches **once** with it and changes no default.
 Agent-package state does **not block** a launch — an agentic CLI tool remains useful whether or not any agent files are
 present, and may even help you migrate away from agent files you've committed to the repo. The one thing that can stop a
 launch is your own **Cancel** when agent files that were needed could not be installed (see below). If the card is still
@@ -1617,35 +1618,66 @@ nothing and records no launch. If you cancel the wait itself while the check is 
 
 A **launch profile** is a name, an agent tool (one of the well-known tools or a custom command line of its own) and its
 arguments - for example **Review** = Claude Code with `--agent reviewer`, or **Long session** = GitHub Copilot CLI
-with `--context long_context`. Open **Settings** > **Profiles...** to manage them: **+** adds a profile, **-** removes
-the selected one (asking first when repos, groups or the Settings default use it), the arrows change the order (the
-order of the menus), and on the right you change the selected profile's name (unique ignoring letter case, up to 40
-characters, not **Default**; **+** names a new profile "New profile", "New profile (2)"...), tool, custom command (a
-custom-command profile needs one) and arguments (point at the arguments to see the tool's common flags). While a
-profile breaks a rule the problem is shown and **OK** is unavailable. **OK** keeps the changes and **Save** in Settings
-stores them; **Cancel** or **Esc** changes nothing. Removing the profile chosen as the Settings **Launch profile** sets
-that choice back to **Default (*tool*)**, which takes effect when you **Save**.
+with `--context long_context`. Launch profiles are the **only** place where you choose what **Launch** runs: Settings
+has no separate agent tool or arguments, only the default **Launch profile**. There is **always at least one** profile.
+
+Open **Settings** > **Profiles...** to manage them: **+** adds a profile, **-** removes the selected one (asking first
+when repos, groups or the Settings default use it; it is unavailable while only one profile is left, and its tooltip
+says why), the arrows change the order (the order of the menus), and on the right you change the selected profile's:
+
+- **Name** - unique ignoring letter case, up to 40 characters; **+** names a new profile "New profile",
+  "New profile (2)"...
+- **Agent tool** - **GitHub Copilot CLI**, **Cursor**, **Claude Code**, or a **Custom command** line that you supply
+  yourself (a custom-command profile needs one). In a custom command line, quote the executable path if it contains
+  spaces, for example `"C:\Program Files\My Tool\tool.exe" --flag`. Double quotes work in every shell; single quotes
+  (`'C:\Program Files\My Tool\tool.exe' --flag`) work in PowerShell and POSIX shells but not in `cmd`, which only
+  understands double quotes (AgentControl hands `cmd` the command exactly as typed, quotes included). When the launch
+  shell is PowerShell, AgentControl automatically adds the PowerShell call operator (`&`) in front of a command that
+  starts with a quote, so you do not need to type it yourself (a command you already start with `&` is left alone).
+  Commands launched through `cmd` or a POSIX shell are used exactly as typed.
+- **Arguments** - flags added after the tool's command each time the profile is launched, for example
+  `--model claude-opus-5.5 --reasoning-effort high`. Point at the box to see the chosen tool's common flags with an
+  example (the help follows the tool when you change it): GitHub Copilot CLI's `--model <id>`,
+  `--context default|long_context`, `--reasoning-effort none|minimal|low|medium|high|xhigh|max` and `--agent <name>`;
+  Claude Code's `--model <alias or id>` (add `[1m]` for the long context, for example `opus[1m]`), `--effort
+  low|medium|high|xhigh|max` and `--agent <name>`; Cursor's `--model <id>`; for a custom command, the arguments are
+  appended to it. The arguments are **yours, like a custom command line**: AgentControl adds them after a space and
+  passes them to the shell **as typed**, without quoting or checking them, so the shell's own rules apply (PowerShell
+  treats `$`, backticks and `;` specially; `cmd` treats `&`, `|`, `^` and `%` specially). They are kept on one line: a
+  line break you paste shows as a space at once. The arguments are saved as plain text in `settings.json` and written
+  to the log as typed, so **do not type a secret** (a token, a password) here: keep it in an environment variable and
+  reference it - `$env:NAME` in PowerShell, `%NAME%` in `cmd`, `$NAME` in a POSIX shell. AgentControl never expands
+  the reference itself; only the shell puts in the value, after AgentControl has logged the text, so the log and the
+  settings show `$env:NAME`, not the secret.
+
+While a profile breaks a rule the problem is shown and **OK** is unavailable. **OK** keeps the changes and **Save** in
+Settings stores them; **Cancel** or **Esc** changes nothing. Removing the profile chosen as the Settings **Launch
+profile** makes the first remaining profile the default, which takes effect when you **Save**.
 
 ![The Launch profiles window: on the left the list of profiles, Review (Claude Code, selected) and Long session (GitHub
 Copilot CLI), with the add, remove, move up and move down buttons under it; on the right the selected profile's Name
 Review, Agent tool Claude Code and Arguments --agent reviewer; Cancel and OK at the bottom](images/launch-profiles.png)
-
-A profile's arguments **replace** the arguments typed next to the agent tool in Settings: those apply only to
-**Default (*tool*)**. Like them, a profile's arguments are stored and logged as typed, so reference a secret through an
-environment variable (see *Settings*).
 
 Each repo launches with the profile chosen nearest to it:
 
 1. the repo's own choice - card menu **...** > **Default launch profile**;
 2. otherwise the choice of the repo's group, or of the nearest group it is inside (see *Nested Groups*) - group
    header menu **...** > **Default launch profile**;
-3. otherwise the **Launch profile** chosen in Settings;
-4. otherwise **Default (*tool*)**: the agent tool and arguments chosen in Settings.
+3. otherwise the **Launch profile** chosen in Settings, which always names one of your profiles.
 
 Both menus offer **Inherit (now: *profile*)**, which removes the choice at that level and shows what you would get,
-**Default (*tool*)**, which uses the Settings tool and arguments even when a group or Settings chose a profile, and
-every profile; the current choice is checked. Renaming a profile keeps every choice of it; removing a profile makes the
-repos and groups that chose it inherit again. Renaming a group keeps its choice; deleting a group forgets it.
+then every profile; the current choice is checked. The Launch button's arrow and the Settings **Launch profile** list
+only your profiles. Renaming a profile keeps every choice of it; removing a profile makes the repos and groups that
+chose it inherit again. Renaming a group keeps its choice; deleting a group forgets it.
+
+**Your first launch profile.** The first time this version of AgentControl starts with settings from an earlier
+version, which stored one agent tool (and, in some development builds, arguments for each tool) in Settings, it turns
+them into one launch profile: the agent tool you had chosen, its custom command line if you used one, and the arguments
+you had typed for that tool, named after the tool - for example **GitHub Copilot CLI** or **Custom command** - and
+chosen as the Settings **Launch profile**. Every repo and group launches with it exactly as before until you choose
+otherwise; rename it or add more profiles like any other. A first run with no settings starts with a **GitHub Copilot
+CLI** profile. If you go back to an earlier version, it no longer finds the agent tool it stored and uses its own
+default, GitHub Copilot CLI with no arguments.
 
 # Pulling Changes
 
@@ -1866,8 +1898,8 @@ the About dialog (see *About*), whatever these choices say.
 Open Settings from the **Settings** button (the gear icon) in the main window's app bar to configure:
 
 ![The Settings window in the dark theme: the package sources, the Appearance section, the Tools section (Git
-executable, the agent tool with its Arguments box, the default Launch profile with the Profiles... button, the shell and
-Keep the shell open) and the Updates section](images/settings-dark.png)
+executable, the default Launch profile with the Profiles... button, the shell and Keep the shell open) and the Updates
+section](images/settings-dark.png)
 
 - **Package sources** — the list of configured package sources, with one **Add** button (a menu of
   **Zip-package folder**, **NuGet-package folder**, **NuGet-package server** and **Git repository**), **Edit** and
@@ -1886,38 +1918,9 @@ Keep the shell open) and the Updates section](images/settings-dark.png)
 - **Git executable** — an override: a specific `git` executable to use instead of resolving
   `git` from the process `PATH` (used for everything AgentControl asks Git: the repo card's state, **Git Pull**,
   **Switch branch...**, **Clone repository** and the Git repository sources; see *Git on Your Computer*).
-- **Agent tool selection** — which agentic CLI tool Launch starts for **Default (*tool*)**, the launch profile of every
-  repo for which neither the repo, its groups nor Settings chose another profile (see *Launch Profiles*):
-  **GitHub Copilot CLI**, **Cursor**, **Claude Code**, or a **Custom command** line that you supply yourself. In a
-  custom command line, quote the executable path if it contains spaces, for example
-  `"C:\Program Files\My Tool\tool.exe" --flag`. Double quotes work in every shell; single quotes
-  (`'C:\Program Files\My Tool\tool.exe' --flag`) work in PowerShell and POSIX shells but not in
-  `cmd`, which only understands double quotes (AgentControl hands `cmd` the command exactly as typed, quotes
-  included). When the launch shell
-  is PowerShell, AgentControl automatically adds the PowerShell call operator (`&`) in front of
-  a command that starts with a quote, so you do not need to type it yourself (a command you
-  already start with `&` is left alone). Commands launched through `cmd` or a POSIX shell are
-  used exactly as typed.
-- **Arguments** — a box on the same row as the agent tool, for flags added after the tool's command each time it is
-  launched, for example `--model claude-opus-5.5 --reasoning-effort high`. The arguments are remembered **separately
-  for each agent tool**, so switching between GitHub Copilot CLI and Claude Code never gives one tool the other's flags,
-  and switching back shows what you typed before. Point at the box to see the chosen tool's common flags with an
-  example: GitHub Copilot CLI's `--model <id>`, `--context default|long_context`,
-  `--reasoning-effort none|minimal|low|medium|high|xhigh|max` and `--agent <name>`; Claude Code's
-  `--model <alias or id>` (add `[1m]` for the long context, for example `opus[1m]`), `--effort
-  low|medium|high|xhigh|max` and `--agent <name>`; Cursor's `--model <id>`; for a custom command, the arguments are
-  appended to it. The arguments are **yours, like a custom command line**: AgentControl adds them after a space and
-  passes them to the shell **as typed**, without quoting or checking them, so the shell's own rules apply (PowerShell
-  treats `$`, backticks and `;` specially; `cmd` treats `&`, `|`, `^` and `%` specially). They are kept on one line: a
-  line break you paste shows as a space at once. These arguments belong to **Default (*tool*)** only: a repo whose
-  launch profile is another profile runs that profile's tool and arguments instead (see *Launch Profiles*). The
-  arguments are saved as plain text in `settings.json` and written to the log as typed, so **do not type a secret**
-  (a token, a password) here: keep it in an environment variable and reference it - `$env:NAME` in PowerShell,
-  `%NAME%` in `cmd`, `$NAME` in a POSIX shell. AgentControl never expands the reference itself; only the shell puts in
-  the value, after AgentControl has logged the text, so the log and the settings show `$env:NAME`, not the secret.
 - **Launch profile** — the default launch profile, used for every repo and group that has not chosen one (see *Launch
-  Profiles*). **Default (GitHub Copilot CLI)** - named after the agent tool above - means the agent tool and arguments
-  above. **Profiles...** next to it opens the launch profile editor.
+  Profiles*). The list holds only your launch profiles, which are the only place where you choose the agent tool and
+  its arguments. **Profiles...** next to it opens the launch profile editor.
 - **Shell/terminal preference** — the shell AgentControl launches the agent tool in, chosen
   from an editable dropdown of OS-appropriate presets (`pwsh`/`powershell`/`cmd` on Windows,
   `bash`/`zsh`/`sh` on macOS/Linux) or a custom path you type in. Leave this unset (the blank

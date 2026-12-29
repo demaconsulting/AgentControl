@@ -23,8 +23,8 @@ using DemaConsulting.AgentControl.Settings;
 namespace DemaConsulting.AgentControl.Tests.Settings;
 
 /// <summary>
-///     Unit tests for <see cref="LaunchProfileRules"/>: the rules for agent tool arguments and launch
-///     profiles, and the repair of their stored values.
+///     Unit tests for <see cref="LaunchProfileRules"/>: the rules for launch profiles and their arguments,
+///     the repair of their stored values, and the profile named after an agent tool.
 /// </summary>
 public class LaunchProfileRulesTests
 {
@@ -73,60 +73,9 @@ public class LaunchProfileRulesTests
     }
 
     /// <summary>
-    ///     Test that the stored arguments map keeps one cleaned-up entry per known tool, spelled as the
-    ///     member is declared, dropping unknown keys, numbers and blank values; the first of two keys
-    ///     naming the same tool wins.
-    /// </summary>
-    [Fact]
-    public void LaunchProfileRules_RepairArgumentsMap_DamagedMap_KeepsKnownToolsOnly()
-    {
-        // Arrange: a map as a hand-edited file might hold it
-        var stored = new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["copilotCli"] = "--model a\n--agent b",
-            ["CopilotCli"] = "--model second",
-            ["ClaudeCode"] = "   ",
-            ["0"] = "--number",
-            ["Unknown"] = "--unknown",
-            [" Cursor "] = "--model c"
-        };
-
-        // Act
-        var repaired = LaunchProfileRules.RepairArgumentsMap(stored);
-
-        // Assert
-        Assert.Multiple(
-            () => Assert.Equal(2, repaired.Count),
-            () => Assert.Equal("--model a --agent b", repaired["CopilotCli"]),
-            () => Assert.Equal("--model c", repaired["Cursor"]),
-            () => Assert.Contains("CopilotCli", repaired.Keys),
-            () => Assert.False(repaired.ContainsKey("ClaudeCode")));
-    }
-
-    /// <summary>
-    ///     Test that repairing the arguments map twice gives the same map as repairing it once, and
-    ///     that a missing map repairs to an empty one.
-    /// </summary>
-    [Fact]
-    public void LaunchProfileRules_RepairArgumentsMap_RepairedMap_IsUnchanged()
-    {
-        // Arrange
-        var once = LaunchProfileRules.RepairArgumentsMap(
-            new Dictionary<string, string> { ["claudeCode"] = " --effort high " });
-
-        // Act
-        var twice = LaunchProfileRules.RepairArgumentsMap(once);
-
-        // Assert
-        Assert.Multiple(
-            () => Assert.Equal(once, twice),
-            () => Assert.Equal("--effort high", twice["ClaudeCode"]),
-            () => Assert.Empty(LaunchProfileRules.RepairArgumentsMap(null)));
-    }
-
-    /// <summary>
-    ///     Test that a stored key names a tool by its member name ignoring letter case and surrounding
-    ///     white space, and that numbers and other text name none.
+    ///     Test that a stored name (a profile's tool, or a key of the per-tool arguments earlier development
+    ///     builds stored) names a tool by its member name ignoring letter case and surrounding white space,
+    ///     and that numbers and other text name none.
     /// </summary>
     /// <param name="key">The stored key.</param>
     /// <param name="expected">The expected tool's member name, or null for none.</param>
@@ -166,8 +115,8 @@ public class LaunchProfileRulesTests
     }
 
     /// <summary>
-    ///     Test the name rules: a name must not be empty, too long, the reserved name or another
-    ///     profile's name (all ignoring letter case).
+    ///     Test the name rules: a name must not be empty, too long or another profile's name (ignoring
+    ///     letter case); no name is reserved.
     /// </summary>
     [Fact]
     public void LaunchProfileRules_ValidateName_EachRule_ReportsProblem()
@@ -181,14 +130,15 @@ public class LaunchProfileRulesTests
             () => Assert.Equal(LaunchProfileNameProblem.Empty, LaunchProfileRules.ValidateName("  ", others)),
             () => Assert.Equal(LaunchProfileNameProblem.TooLong, LaunchProfileRules.ValidateName(new string('a', 41), others)),
             () => Assert.Equal(LaunchProfileNameProblem.None, LaunchProfileRules.ValidateName(new string('a', 40), others)),
-            () => Assert.Equal(LaunchProfileNameProblem.Reserved, LaunchProfileRules.ValidateName("default", others)),
+            () => Assert.Equal(LaunchProfileNameProblem.None, LaunchProfileRules.ValidateName("Default", others)),
             () => Assert.Equal(LaunchProfileNameProblem.Duplicate, LaunchProfileRules.ValidateName(" REVIEW ", others)));
     }
 
     /// <summary>
     ///     Test that the profile repair drops profiles without a known tool, a name or (for the custom
-    ///     tool) a command, numbers repeated and reserved names, gives new ids only to unusable ids (blank,
-    ///     reserved or longer than 64 characters - a 64-character id is kept) or repeated ids, keeps the
+    ///     tool) a command, numbers repeated names, gives new ids only to unusable ids (blank, the legacy
+    ///     implicit-default reference or longer than 64 characters - a 64-character id is kept) or repeated
+    ///     ids, keeps the
     ///     custom command only for the custom tool and cleans up the arguments.
     /// </summary>
     [Fact]
@@ -219,7 +169,7 @@ public class LaunchProfileRulesTests
         Assert.Multiple(
             () => Assert.Equal(["a", "new1", "new2", new string('k', 64), "new3"], repaired.Select(profile => profile.Id)),
             () => Assert.Equal(
-                ["Review", "review (2)", "Default (2)", "Longest id", new string('x', 40)],
+                ["Review", "review (2)", "Default", "Longest id", new string('x', 40)],
                 repaired.Select(profile => profile.Name)),
             () => Assert.Equal("--agent r", repaired[0].Arguments),
             () => Assert.Null(repaired[1].CustomCommand),
@@ -251,8 +201,9 @@ public class LaunchProfileRulesTests
     }
 
     /// <summary>
-    ///     Test that a reference to the implicit default or an existing profile is kept (spelled as stored
-    ///     on the profile), and anything else - including a removed profile - reads as unset.
+    ///     Test that a reference to an existing profile is kept (spelled as stored on the profile), and
+    ///     anything else - including a removed profile and the implicit default of earlier development
+    ///     builds - reads as unset (inherit).
     /// </summary>
     [Fact]
     public void LaunchProfileRules_RepairReference_Reference_KeptOnlyWhenItNamesSomething()
@@ -262,7 +213,7 @@ public class LaunchProfileRulesTests
 
         // Act / Assert
         Assert.Multiple(
-            () => Assert.Equal("default", LaunchProfileRules.RepairReference(" DEFAULT ", profiles)),
+            () => Assert.Null(LaunchProfileRules.RepairReference(" DEFAULT ", profiles)),
             () => Assert.Equal("abc", LaunchProfileRules.RepairReference("ABC", profiles)),
             () => Assert.Null(LaunchProfileRules.RepairReference("removed", profiles)),
             () => Assert.Null(LaunchProfileRules.RepairReference("  ", profiles)),
@@ -270,7 +221,7 @@ public class LaunchProfileRulesTests
     }
 
     /// <summary>
-    ///     Test that new ids are distinct and not the reserved reference.
+    ///     Test that new ids are distinct and not the legacy implicit-default reference.
     /// </summary>
     [Fact]
     public void LaunchProfileRules_CreateId_TwoCalls_ReturnDistinctIds()
@@ -282,7 +233,28 @@ public class LaunchProfileRulesTests
         // Assert
         Assert.Multiple(
             () => Assert.NotEqual(first, second),
-            () => Assert.NotEqual(LaunchProfileRules.DefaultProfileId, first),
+            () => Assert.NotEqual(LaunchProfileRules.LegacyImplicitDefaultId, first),
             () => Assert.InRange(first.Length, 1, LaunchProfileRules.MaxIdLength));
+    }
+
+    /// <summary>
+    ///     Test that the profile made for an agent tool is named after the tool's display name, keeps the
+    ///     custom command (trimmed) only for the custom tool and cleans up the arguments.
+    /// </summary>
+    [Fact]
+    public void LaunchProfileRules_CreateToolProfile_Tool_IsNamedAfterTool()
+    {
+        // Act
+        var copilot = LaunchProfileRules.CreateToolProfile(AgentToolKind.CopilotCli, "ignored", " --model m\n", "a");
+        var custom = LaunchProfileRules.CreateToolProfile(AgentToolKind.Custom, "  my-agent --x  ", null, "b");
+
+        // Assert
+        Assert.Multiple(
+            () => Assert.Equal(("a", "GitHub Copilot CLI", AgentToolKind.CopilotCli), (copilot.Id, copilot.Name, copilot.AgentTool!.Value)),
+            () => Assert.Null(copilot.CustomCommand),
+            () => Assert.Equal("--model m", copilot.Arguments),
+            () => Assert.Equal(("b", "Custom command", AgentToolKind.Custom), (custom.Id, custom.Name, custom.AgentTool!.Value)),
+            () => Assert.Equal("my-agent --x", custom.CustomCommand),
+            () => Assert.Null(custom.Arguments));
     }
 }

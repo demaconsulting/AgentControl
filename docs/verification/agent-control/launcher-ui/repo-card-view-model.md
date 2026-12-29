@@ -271,9 +271,9 @@ tested by `RepoCardViewModel_Refresh_NewerVersionAtSource_SetsUpgradeAvailableTr
 `RepoCardViewModel_UpgradeChip_NewerVersionAtSource_ShowsTargetVersionAndTooltipWithBothVersions`,
 covering `AgentControl-RepoCardViewModel-UpgradeBadge`.
 
-**RepoCardViewModel_LaunchLabel_NamesToolOrFallsBack**: The Launch label names the configured
-agent tool when it has a short display name, falls back to "Launch" for an unknown or long
-name, and follows a change of the configured tool after a cheap refresh. This scenario is tested
+**RepoCardViewModel_LaunchLabel_NamesToolOrFallsBack**: The Launch label names the agent tool
+of the launch profile when it has a short display name, falls back to "Launch" for an unknown or long
+name, and follows a change of the profile's tool after a cheap refresh. This scenario is tested
 by `RepoCardViewModel_LaunchButtonText_ConfiguredTool_NamesToolOrFallsBack` and
 `RepoCardViewModel_LaunchButtonText_AgentToolChanged_UpdatesAfterRefreshCheap`, covering
 `AgentControl-RepoCardViewModel-LaunchLabel`.
@@ -1373,9 +1373,10 @@ cover `AgentControl-RepoCardViewModel-OwedUpgradeCheck`.
 `RepoCardLaunchProfileTests.cs` with a `FakeAgentToolProcessStarter` and the deterministic shell detector (the Command
 shell that ends with the tool), over repos with no pin, so no package is read and no shell is opened.
 
-- **RepoCardViewModel_LaunchCommand_ToolArguments_AppendsArgumentsOfChosenTool** and
-  **RepoCardViewModel_LaunchCommand_CustomCommandWithArguments_AppendsArguments**: the Settings tool's arguments follow
-  its command, and another tool's after the tool changes; a custom command gets the custom tool's arguments. Cover
+- **RepoCardViewModel_LaunchCommand_DefaultProfile_AppendsItsArguments** and
+  **RepoCardViewModel_LaunchCommand_CustomCommandWithArguments_AppendsArguments**: the default launch profile's
+  arguments follow its tool's command, and another profile's after the default changes; a custom-command profile's
+  arguments follow its command. Cover
   `AgentControl-RepoCardViewModel-LaunchArguments`.
 - **RepoCardViewModel_LaunchCommand_EnvironmentVariableInArguments_LoggedUnexpanded**: with an environment variable set
   in the test process, arguments referencing it as `$env:NAME` reach PowerShell and the log as the reference, and its
@@ -1384,8 +1385,9 @@ shell that ends with the tool), over repos with no pin, so no package is read an
   profile, a repo in a nested group whose outer group chose a profile, and a repo in no group with a Settings default
   each launch their resolved profile. Covers `AgentControl-RepoCardViewModel-LaunchProfile`.
 - **RepoCardViewModel_LaunchWithProfileAsync_OtherProfile_UsedOnceDefaultUnchanged**: launching once with another
-  profile and once with the implicit default, then plainly, launches each once and then the stored default, which never
-  changed. Covers `AgentControl-RepoCardViewModel-LaunchOnceWithProfile`.
+  profile and once with a profile that was removed meanwhile (which launches the resolved profile), then plainly,
+  launches each once and then the stored default, which never changed. Covers
+  `AgentControl-RepoCardViewModel-LaunchOnceWithProfile`.
 - **RepoCardViewModel_SetLaunchProfile_ChoiceStoredAndLabelFollows**: a profile chosen in other letter case is stored,
   the label and the exact tooltip follow and change notifications are raised; an unknown profile is refused; Inherit
   clears it. Covers `AgentControl-RepoCardViewModel-RepoDefaultProfile` and `-LaunchProfile`.

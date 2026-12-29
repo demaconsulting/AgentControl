@@ -1492,7 +1492,8 @@ sections:
       - id: AgentControl-System-Settings
         title: >-
           The tool shall let the user configure the package sources, a git executable
-          override, the agent tool selection, and a shell/terminal preference.
+          override, the default launch profile (the agent tool being chosen in launch profiles),
+          and a shell/terminal preference.
         tags: [system]
         justification: |
           The package source locations, git installation, preferred agentic CLI tool, and
@@ -1516,7 +1517,7 @@ sections:
           - windows@SettingsWindow_AddZipPackageFolderViaDialog_ListsSourceAndPersistsIt
           - windows@SettingsWindow_AddNuGetPackageFolderViaDialog_RequiresPackageIdAndPersistsIt
           - windows@SettingsWindow_AddNuGetServerWithSignIn_SelectPackagePinsServerSourceAndStoresNoPassword
-          # Git executable, agent tool and shell preference are verified only through the
+          # Git executable, default launch profile and shell preference are verified only through the
           # view-model's own unit test (a disclosed pre-existing granularity limitation).
           - SettingsWindowViewModel_SaveCommand_Execute_InvokesOnSaveWithCurrentValuesAndRaisesSaved
 
@@ -1994,27 +1995,28 @@ sections:
 
       - id: AgentControl-System-AgentToolArguments
         title: >-
-          The tool shall let the user enter, in Settings, arguments for the chosen agent tool, remember
-          them separately for each agent tool, and pass them to the tool, after its command and as typed,
-          when it launches the tool.
+          The tool shall let the user enter, in each launch profile, arguments for the profile's agent
+          tool and pass them to the tool, after its command and as typed, when it launches the tool with
+          that profile.
         tags: [system]
         justification: |
           Agentic CLI tools choose their model, reasoning effort and agent with command-line flags; typing
-          them in a shell for every launch defeats a one-click launcher, and flags of one tool must never
-          reach another.
+          them in a shell for every launch defeats a one-click launcher, and the flags belong with the tool
+          they are for.
         children:
           - AgentControl-LauncherUI-AgentToolArguments
           - AgentControl-AgentToolLauncherSubsystem-CommandArguments
-          - AgentControl-Settings-AgentToolArguments
+          - AgentControl-Settings-LaunchProfiles
           - AgentControl-Settings-AgentToolFacts
         tests:
-          - MainWindow_LaunchButton_AppendsArgumentsOfSettingsTool
+          - MainWindow_LaunchButton_AppendsArgumentsOfDefaultProfile
           - windows@LaunchProfileMenuButton_ChooseProfile_LaunchesOnceWithItsArgumentsAndKeepsDefault
 
       - id: AgentControl-System-AgentToolArgumentsHelp
         title: >-
-          The tool shall show, when the user points at the arguments of an agent tool, that tool's common
-          flags with a short example, or for a custom command that the arguments are appended to it.
+          The tool shall show, when the user points at the arguments of a launch profile, the common flags
+          of the profile's agent tool with a short example, or for a custom command that the arguments are
+          appended to it, following the tool when it changes.
         tags: [system]
         justification: |
           Users rarely remember each tool's flags and values; showing them where the arguments are typed
@@ -2023,28 +2025,61 @@ sections:
           - AgentControl-LauncherUI-AgentToolArguments
           - AgentControl-Settings-AgentToolFacts
         tests:
-          - SettingsWindow_ToolsRows_ArgumentsAndLaunchProfileShareRows
+          - LaunchProfilesWindow_ArgumentsHelpAndLastProfile_FollowToolAndExplainRemove
 
       - id: AgentControl-System-LaunchProfiles
         title: >-
           The tool shall let the user create, name, edit, reorder and remove launch profiles, each an agent
-          tool (or a custom command) with its arguments.
+          tool (or a custom command) with its arguments, as the only way to choose what a launch runs.
         tags: [system]
         justification: |
           Developers switch between a few ways of working (a review agent, a quick fix with a small model,
-          a long-context session); naming them once saves configuring the tool every time.
+          a long-context session); naming them once saves configuring the tool every time, and a single
+          place to choose the tool avoids a second setting that contradicts the profiles.
+        children:
+          - AgentControl-LauncherUI-LaunchProfilesEditor
+          - AgentControl-LauncherUI-Settings
+          - AgentControl-Settings-LaunchProfiles
+        tests:
+          - SettingsWindow_ManageLaunchProfiles_EditorAddsProfile
+          - SettingsWindow_ToolsRows_LaunchProfileRowOnly
+
+      - id: AgentControl-System-AtLeastOneLaunchProfile
+        title: >-
+          The tool shall always keep at least one launch profile: it shall refuse to remove the last one,
+          saying why, and give settings that hold none (a first run, or a file whose profiles are all
+          unusable) a launch profile.
+        tags: [system]
+        justification: |
+          Every launch runs a launch profile, so a repo without one could not be launched.
         children:
           - AgentControl-LauncherUI-LaunchProfilesEditor
           - AgentControl-Settings-LaunchProfiles
         tests:
+          - LaunchProfilesWindow_ArgumentsHelpAndLastProfile_FollowToolAndExplainRemove
           - SettingsWindow_ManageLaunchProfiles_EditorAddsProfile
+
+      - id: AgentControl-System-LaunchProfileMigration
+        title: >-
+          The tool shall, the first time it loads settings written before launch profiles existed, turn
+          the agent tool, custom command and arguments they hold into one launch profile named after the
+          tool and make it the default launch profile, every repo and group inheriting it.
+        tags: [system]
+        justification: |
+          Users upgrading from an earlier version must keep launching exactly what they chose, without
+          doing anything, and can then rename the profile or add others.
+        children:
+          - AgentControl-Settings-LaunchProfileMigration
+        tests:
+          - Settings_LaunchProfileMigration_LegacyAgentToolBecomesOneProfileOnce
 
       - id: AgentControl-System-DefaultLaunchProfile
         title: >-
           The tool shall let the user choose a default launch profile in Settings, for each group and for
           each repo, and launch each repo with its own choice, else that of the nearest group it is in,
-          else the Settings default, else the agent tool and arguments from Settings, treating a removed
-          profile as no choice, and shall name the profile in the Launch button's tooltip.
+          else the Settings default, which always names a launch profile, treating a removed profile as no
+          choice; shall offer in those menus only the user's launch profiles (and, for a group or a repo,
+          Inherit); and shall name the profile in the Launch button's tooltip.
         tags: [system]
         justification: |
           A customer or project often needs its own model or agent; choosing it once for a group, with
@@ -2073,15 +2108,14 @@ sections:
 
       - id: AgentControl-System-LaunchProfilesSettingsOnly
         title: >-
-          The tool shall store the agent tool arguments, the launch profiles and the default launch
-          profiles only in the user's own AgentControl settings and never in a repository.
+          The tool shall store the launch profiles (with their arguments) and the default launch profiles
+          only in the user's own AgentControl settings and never in a repository.
         tags: [system]
         justification: |
           How a developer launches their tool is personal; written into a repository it would be committed
           and imposed on other people.
         children:
           - AgentControl-Settings-LaunchProfiles
-          - AgentControl-Settings-AgentToolArguments
         tests:
           - MainWindow_CardDefaultLaunchProfileMenu_SetsRepoDefault
           - windows@LaunchProfileMenuButton_ChooseProfile_LaunchesOnceWithItsArgumentsAndKeepsDefault

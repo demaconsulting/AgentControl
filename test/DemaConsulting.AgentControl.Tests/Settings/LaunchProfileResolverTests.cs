@@ -87,30 +87,37 @@ public class LaunchProfileResolverTests
     }
 
     /// <summary>
-    ///     Test that without a repo or group choice the global default applies, and without one either the
-    ///     implicit default.
+    ///     Test that without a repo or group choice the global default applies; a global default that names
+    ///     no profile resolves to the first profile, and settings without any profile to the GitHub Copilot
+    ///     CLI profile a load would make (no implicit default).
     /// </summary>
     [Fact]
-    public void LaunchProfileResolver_Resolve_NoRepoOrGroupChoice_GlobalThenImplicitDefault()
+    public void LaunchProfileResolver_Resolve_NoRepoOrGroupChoice_GlobalThenFirstProfile()
     {
         // Arrange
         var none = new Dictionary<string, string>();
 
         // Act
         var global = LaunchProfileResolver.Resolve(Profiles, null, ["Child"], none, "global");
-        var implicitDefault = LaunchProfileResolver.Resolve(Profiles, null, [], none, null);
+        var unset = LaunchProfileResolver.Resolve(Profiles, null, [], none, null);
+        var noProfiles = LaunchProfileResolver.Resolve([], null, [], none, null);
 
         // Assert
         Assert.Multiple(
             () => Assert.Equal(new LaunchProfileResolution(GlobalProfile, LaunchProfileOrigin.Global, null), global),
-            () => Assert.Equal(new LaunchProfileResolution(null, LaunchProfileOrigin.ImplicitDefault, null), implicitDefault));
+            () => Assert.Equal(new LaunchProfileResolution(RepoProfile, LaunchProfileOrigin.Global, null), unset),
+            () => Assert.Equal(LaunchProfileOrigin.Global, noProfiles.Origin),
+            () => Assert.Equal(
+                ("GitHub Copilot CLI", AgentToolKind.CopilotCli, (string?)null),
+                (noProfiles.Profile.Name, noProfiles.Profile.AgentTool!.Value, noProfiles.Profile.Id)));
     }
 
     /// <summary>
-    ///     Test that an explicit choice of the implicit default stops the walk at its level.
+    ///     Test that the implicit default earlier development builds stored (<c>default</c>) names no profile,
+    ///     so at the repo and group levels it reads as inherit and as the global default as the first profile.
     /// </summary>
     [Fact]
-    public void LaunchProfileResolver_Resolve_ExplicitDefault_StopsTheWalk()
+    public void LaunchProfileResolver_Resolve_LegacyImplicitDefault_ReadsAsInherit()
     {
         // Arrange
         var groups = new Dictionary<string, string> { ["Child"] = "default", ["Parent"] = "group" };
@@ -122,11 +129,10 @@ public class LaunchProfileResolverTests
 
         // Assert
         Assert.Multiple(
-            () => Assert.Equal(new LaunchProfileResolution(null, LaunchProfileOrigin.Repo, null), forRepo),
-            () => Assert.Equal(new LaunchProfileResolution(null, LaunchProfileOrigin.Group, "Child"), forGroup),
-            () => Assert.Equal(new LaunchProfileResolution(null, LaunchProfileOrigin.ImplicitDefault, null), forGlobal));
+            () => Assert.Equal(new LaunchProfileResolution(GlobalProfile, LaunchProfileOrigin.Global, null), forRepo),
+            () => Assert.Equal(new LaunchProfileResolution(GroupProfile, LaunchProfileOrigin.Group, "Parent"), forGroup),
+            () => Assert.Equal(new LaunchProfileResolution(RepoProfile, LaunchProfileOrigin.Global, null), forGlobal));
     }
-
     /// <summary>
     ///     Test that a reference to a profile that does not exist is skipped as if unset at every level,
     ///     and that references and group names are compared ignoring letter case.
@@ -144,7 +150,7 @@ public class LaunchProfileResolverTests
         // Assert
         Assert.Multiple(
             () => Assert.Equal(new LaunchProfileResolution(GroupProfile, LaunchProfileOrigin.Group, "Parent"), resolution),
-            () => Assert.Equal(LaunchProfileOrigin.ImplicitDefault, allMissing.Origin));
+            () => Assert.Equal(new LaunchProfileResolution(RepoProfile, LaunchProfileOrigin.Global, null), allMissing));
     }
 
     /// <summary>
@@ -206,28 +212,23 @@ public class LaunchProfileResolverTests
     }
 
     /// <summary>
-    ///     Test that what a profile launches comes from the profile itself, and the implicit default from the
-    ///     Settings tool with that tool's arguments.
+    ///     Test that what a profile launches comes from the profile itself: its tool, custom command and
+    ///     cleaned-up arguments.
     /// </summary>
     [Fact]
-    public void LaunchProfileResolver_GetLaunchSpec_ProfileOrImplicitDefault_ReturnsWhatTheLaunchRuns()
+    public void LaunchProfileResolver_GetLaunchSpec_Profile_ReturnsWhatTheLaunchRuns()
     {
         // Arrange
-        var settings = new AppSettings
-        {
-            AgentTool = AgentToolKind.ClaudeCode,
-            CustomAgentCommand = "unused",
-            AgentToolArguments = new Dictionary<string, string> { ["ClaudeCode"] = "--effort low", ["CopilotCli"] = "--x" }
-        };
+        var untrimmed = new LaunchProfile { Id = "x", Name = "X", AgentTool = AgentToolKind.ClaudeCode, Arguments = " --effort low\n" };
 
         // Act
-        var forProfile = LaunchProfileResolver.GetLaunchSpec(settings, GlobalProfile);
-        var forDefault = LaunchProfileResolver.GetLaunchSpec(settings, null);
+        var forCustom = LaunchProfileResolver.GetLaunchSpec(GlobalProfile);
+        var forClaude = LaunchProfileResolver.GetLaunchSpec(untrimmed);
 
         // Assert
         Assert.Multiple(
-            () => Assert.Equal(new LaunchSpec(AgentToolKind.Custom, "my-agent", null), forProfile),
-            () => Assert.Equal(new LaunchSpec(AgentToolKind.ClaudeCode, "unused", "--effort low"), forDefault));
+            () => Assert.Equal(new LaunchSpec(AgentToolKind.Custom, "my-agent", null), forCustom),
+            () => Assert.Equal(new LaunchSpec(AgentToolKind.ClaudeCode, null, "--effort low"), forClaude));
     }
 
     /// <summary>
@@ -238,84 +239,78 @@ public class LaunchProfileResolverTests
     {
         // Act / Assert
         Assert.Multiple(
-            () => Assert.Equal("Default (GitHub Copilot CLI)", LaunchProfileResolver.GetImplicitDefaultLabel(AgentToolKind.CopilotCli)),
-            () => Assert.Equal("Default (Claude Code)", LaunchProfileResolver.GetLabel(AgentToolKind.ClaudeCode, null)),
-            () => Assert.Equal("Review", LaunchProfileResolver.GetLabel(AgentToolKind.ClaudeCode, RepoProfile)),
-            () => Assert.Equal("from the group Client", LaunchProfileResolver.DescribeOrigin(new(null, LaunchProfileOrigin.Group, "Client"))),
-            () => Assert.Equal("set for this repo", LaunchProfileResolver.DescribeOrigin(new(null, LaunchProfileOrigin.Repo, null))),
+            () => Assert.Equal("from the group Client", LaunchProfileResolver.DescribeOrigin(new(RepoProfile, LaunchProfileOrigin.Group, "Client"))),
+            () => Assert.Equal("set for this repo", LaunchProfileResolver.DescribeOrigin(new(RepoProfile, LaunchProfileOrigin.Repo, null))),
+            () => Assert.Equal("the default launch profile", LaunchProfileResolver.DescribeOrigin(new(RepoProfile, LaunchProfileOrigin.Global, null))),
             () => Assert.Equal("Claude Code (claude --effort high)", LaunchProfileResolver.DescribeSpec(new(AgentToolKind.ClaudeCode, null, "--effort high"))),
             () => Assert.Equal("Custom command", LaunchProfileResolver.DescribeSpec(new(AgentToolKind.Custom, null, null))));
     }
 
     /// <summary>
-    ///     Test that the Launch drop-down lists the implicit default and every profile, marking the
+    ///     Test that the Launch drop-down lists only the real profiles (no implicit default), marking the
     ///     resolved one.
     /// </summary>
     [Fact]
-    public void LaunchProfileResolver_GetLaunchOnceChoices_ListsDefaultAndProfilesMarkingCurrent()
+    public void LaunchProfileResolver_GetLaunchOnceChoices_ListsProfilesMarkingCurrent()
     {
-        // Arrange
-        var implicitSpec = new LaunchSpec(AgentToolKind.CopilotCli, null, null);
-
         // Act
         var choices = LaunchProfileResolver.GetLaunchOnceChoices(
-            Profiles, implicitSpec, new LaunchProfileResolution(GroupProfile, LaunchProfileOrigin.Group, "Child"));
+            Profiles, new LaunchProfileResolution(GroupProfile, LaunchProfileOrigin.Group, "Child"));
 
         // Assert
         Assert.Multiple(
-            () => Assert.Equal(["default", "repo", "group", "global"], choices.Select(choice => choice.ProfileId)),
-            () => Assert.Equal(["Default (GitHub Copilot CLI)", "Review", "Quick fix", "Everyday"], choices.Select(choice => choice.Label)),
-            () => Assert.Equal([false, false, true, false], choices.Select(choice => choice.IsCurrent)),
+            () => Assert.Equal(["repo", "group", "global"], choices.Select(choice => choice.ProfileId)),
+            () => Assert.Equal(["Review", "Quick fix", "Everyday"], choices.Select(choice => choice.Label)),
+            () => Assert.Equal([false, true, false], choices.Select(choice => choice.IsCurrent)),
             () => Assert.All(choices, choice => Assert.Contains("stays as it is", choice.ToolTip, StringComparison.Ordinal)));
     }
 
     /// <summary>
     ///     Test that a repo or group default picker starts with "Inherit" naming what applies without a
-    ///     choice, marks the stored choice, and treats a removed profile as unset.
+    ///     choice, then lists only the real profiles (no implicit default), marks the stored choice, and
+    ///     treats a removed profile and the legacy implicit default as unset.
     /// </summary>
     [Fact]
     public void LaunchProfileResolver_GetDefaultChoices_WithInherit_MarksStoredChoice()
     {
         // Arrange
-        var implicitSpec = new LaunchSpec(AgentToolKind.Cursor, null, null);
         var inherited = new LaunchProfileResolution(GlobalProfile, LaunchProfileOrigin.Global, null);
 
         // Act
-        var inherit = LaunchProfileResolver.GetDefaultChoices(Profiles, implicitSpec, null, inherited);
-        var removed = LaunchProfileResolver.GetDefaultChoices(Profiles, implicitSpec, "removed", inherited);
-        var explicitDefault = LaunchProfileResolver.GetDefaultChoices(Profiles, implicitSpec, "default", inherited);
-        var profile = LaunchProfileResolver.GetDefaultChoices(Profiles, implicitSpec, "GROUP", inherited);
+        var inherit = LaunchProfileResolver.GetDefaultChoices(Profiles, null, inherited);
+        var removed = LaunchProfileResolver.GetDefaultChoices(Profiles, "removed", inherited);
+        var legacyDefault = LaunchProfileResolver.GetDefaultChoices(Profiles, "default", inherited);
+        var profile = LaunchProfileResolver.GetDefaultChoices(Profiles, "GROUP", inherited);
 
         // Assert
         Assert.Multiple(
-            () => Assert.Equal([null, "default", "repo", "group", "global"], inherit.Select(choice => choice.ProfileId)),
-            () => Assert.Equal("Inherit (now: Everyday)", inherit[0].Label),
-            () => Assert.Equal("Default (Cursor)", inherit[1].Label),
+            () => Assert.Equal([null, "repo", "group", "global"], inherit.Select(choice => choice.ProfileId)),
+            () => Assert.Equal(["Inherit (now: Everyday)", "Review", "Quick fix", "Everyday"], inherit.Select(choice => choice.Label)),
             () => Assert.True(inherit[0].IsCurrent),
             () => Assert.True(removed[0].IsCurrent),
-            () => Assert.True(explicitDefault[1].IsCurrent),
-            () => Assert.True(profile[3].IsCurrent),
+            () => Assert.True(legacyDefault[0].IsCurrent),
+            () => Assert.True(profile[2].IsCurrent),
             () => Assert.Single(profile, choice => choice.IsCurrent));
     }
 
     /// <summary>
-    ///     Test that the Settings default picker has no "Inherit" entry and marks the implicit default when
-    ///     nothing (or a removed profile) is chosen.
+    ///     Test that the Settings default picker lists only the real profiles (no "Inherit", no implicit
+    ///     default) and marks the first profile when nothing (or a removed profile) is chosen.
     /// </summary>
     [Fact]
-    public void LaunchProfileResolver_GetDefaultChoices_WithoutInherit_UnsetIsImplicitDefault()
+    public void LaunchProfileResolver_GetDefaultChoices_WithoutInherit_UnsetIsFirstProfile()
     {
-        // Arrange
-        var implicitSpec = new LaunchSpec(AgentToolKind.CopilotCli, null, null);
-
         // Act
-        var unset = LaunchProfileResolver.GetDefaultChoices(Profiles, implicitSpec, null, null);
-        var removed = LaunchProfileResolver.GetDefaultChoices(Profiles, implicitSpec, "removed", null);
+        var unset = LaunchProfileResolver.GetDefaultChoices(Profiles, null, null);
+        var removed = LaunchProfileResolver.GetDefaultChoices(Profiles, "removed", null);
+        var chosen = LaunchProfileResolver.GetDefaultChoices(Profiles, "global", null);
 
         // Assert
         Assert.Multiple(
-            () => Assert.Equal(["default", "repo", "group", "global"], unset.Select(choice => choice.ProfileId)),
+            () => Assert.Equal(["repo", "group", "global"], unset.Select(choice => choice.ProfileId)),
             () => Assert.True(unset[0].IsCurrent),
-            () => Assert.True(removed[0].IsCurrent));
+            () => Assert.True(removed[0].IsCurrent),
+            () => Assert.True(chosen[2].IsCurrent),
+            () => Assert.Single(chosen, choice => choice.IsCurrent));
     }
 }

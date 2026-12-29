@@ -1026,8 +1026,8 @@ internal sealed partial class MainWindow : Window
     }
 
     /// <summary>
-    ///     Fills a card's Launch drop-down just before it opens: the implicit default and every launch
-    ///     profile, the card's own marked; choosing one launches once with it (see
+    ///     Fills a card's Launch drop-down just before it opens: every launch profile, the card's own
+    ///     marked; choosing one launches once with it (see
     ///     <see cref="RepoCardViewModel.LaunchWithProfileAsync"/>) without changing any stored default. The
     ///     entries are disabled while the card cannot launch.
     /// </summary>
@@ -1042,7 +1042,13 @@ internal sealed partial class MainWindow : Window
 
         LaunchProfileMenus.Fill(
             flyout.Items, card.GetLaunchOnceChoices(), "LaunchWithProfileItem",
-            choice => _ = card.LaunchWithProfileAsync(choice.ProfileId ?? LaunchProfileRules.DefaultProfileId),
+            choice =>
+            {
+                if (choice.ProfileId is { } profileId)
+                {
+                    _ = card.LaunchWithProfileAsync(profileId);
+                }
+            },
             card.LaunchCommand.CanExecute(null));
     }
 

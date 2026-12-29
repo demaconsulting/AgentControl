@@ -102,6 +102,6 @@ with a space, which echoes `--prompt "fix the build" --model m` exactly.
 
 **AgentToolLauncher_BuildProcessStartInfo_EnvironmentVariableReference_PassedUnexpanded** and
 **AgentToolLauncher_Launch_EnvironmentVariableReference_LoggedUnexpanded**: With an environment variable set in the test
-process, arguments referencing it as ``(PowerShell), `%NAME%` (cmd) and`` (POSIX) are composed and
-handed to the shell as the reference; a real, windowless shell launched with such a command logs the reference and
+process, arguments referencing it as `$env:NAME` (PowerShell), `%NAME%` (cmd) and `$NAME` (POSIX shells) are composed
+and handed to the shell as the reference; a real, windowless shell launched with such a command logs the reference and
 never the value. Cover `AgentControl-AgentToolLauncher-EnvironmentNotExpanded`.

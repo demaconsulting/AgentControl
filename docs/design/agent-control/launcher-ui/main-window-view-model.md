@@ -1340,7 +1340,7 @@ change needs no re-ordering and so has no subscription here. A header's collapse
 where the header is created.
 
 **Group launch profiles**: `GetGroupLaunchProfileChoices(group)` returns the group header menu's entries
-(`LaunchProfileResolver.GetDefaultChoices`, Inherit resolved from the group's parent).
+(`LaunchProfileResolver.GetDefaultChoices`: Inherit, resolved from the group's parent, then only the launch profiles).
 `SetGroupLaunchProfile(group, reference)` refuses a group that does not exist or a reference that names no profile,
 stores the choice under the group's own spelling in `AppSettings.GroupLaunchProfiles` through `CommitSettingsChange`,
 and calls `FinishGroupEdit`, whose `RaiseGroupPropertiesChanged` refreshes every card's Launch label and tooltip. A
@@ -1352,7 +1352,8 @@ every change. Moving a group into or out of another group (`PlaceGroups`, used b
 live `GroupLaunchProfiles` like the other organizing values (`WithOrganizingFrom`, `AdoptSettings`);
 `WithOrganizingFrom` copies the repos before it repairs the candidate, so the settings the repos came from (and, after a
 failed save, the live defaults) are never changed. It repairs the candidate and, after the adoption, the live settings,
-so the defaults of a profile the save removed are forgotten; the describe-changes log names repo launch profile changes
+so the group and repo defaults of a profile the save removed are forgotten (a global default that named it moves to the
+first profile); the describe-changes log names repo launch profile changes
 and group launch profile changes (`AgentControl-MainWindowViewModel-GroupDefaultProfile`, `-LaunchProfileDefaultsKept`).
 
 #### Error Handling

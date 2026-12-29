@@ -535,7 +535,7 @@ public sealed class UsabilityWindowTests : IDisposable
 
     /// <summary>
     ///     Test that Settings has its own Appearance section, before Tools, holding the Theme picker, and
-    ///     that Tools holds the git, agent tool and shell settings.
+    ///     that Tools holds the git, launch profile and shell settings.
     /// </summary>
     [Fact]
     public void SettingsWindow_Layout_AppearanceIsItsOwnSectionBeforeTools() => HeadlessTestApp.Run(() =>
@@ -550,7 +550,7 @@ public sealed class UsabilityWindowTests : IDisposable
             var tools = window.FindControl<TextBlock>("ToolsHeadingText")!;
             var theme = window.FindControl<ComboBox>("ThemeComboBox")!;
             var git = window.FindControl<TextBox>("GitExecutablePathTextBox")!;
-            var agentTool = window.FindControl<ComboBox>("AgentToolComboBox")!;
+            var launchProfile = window.FindControl<ComboBox>("DefaultLaunchProfileComboBox")!;
 
             // Assert: headings and their order on the page
             Assert.Equal("Appearance", appearance.Text);
@@ -559,7 +559,7 @@ public sealed class UsabilityWindowTests : IDisposable
             Assert.True(Top(appearance) < Top(theme));
             Assert.True(Top(theme) < Top(tools), "the theme picker belongs to Appearance, above the Tools heading");
             Assert.True(Top(tools) < Top(git));
-            Assert.True(Top(tools) < Top(agentTool));
+            Assert.True(Top(tools) < Top(launchProfile));
             Assert.Equal("Theme", AutomationProperties.GetName(theme));
             Assert.DoesNotContain(
                 window.GetVisualDescendants().OfType<TextBlock>(),

@@ -45,30 +45,30 @@ public sealed class RepoCardLaunchProfileTests : IDisposable
     private readonly List<string> _tempPaths = [];
 
     /// <summary>
-    ///     Test that a launch appends the arguments of the tool chosen in Settings after its command, and
-    ///     that switching the tool uses that tool's own arguments.
+    ///     Test that a launch appends the arguments of the default launch profile after its tool's command,
+    ///     and that choosing another default launch profile uses that profile's own tool and arguments.
     /// </summary>
     [Fact]
-    public async Task RepoCardViewModel_LaunchCommand_ToolArguments_AppendsArgumentsOfChosenTool()
+    public async Task RepoCardViewModel_LaunchCommand_DefaultProfile_AppendsItsArguments()
     {
-        // Arrange: arguments stored for two tools
+        // Arrange: a profile for each of two tools, the first the default
         var settings = new AppSettings
         {
-            AgentTool = AgentToolKind.CopilotCli,
             ShellPreference = "cmd",
             KeepShellOpen = false,
-            AgentToolArguments = new Dictionary<string, string>
-            {
-                ["CopilotCli"] = "--model m --agent a",
-                ["ClaudeCode"] = "--effort high"
-            }
+            LaunchProfiles =
+            [
+                LaunchProfileRules.CreateToolProfile(AgentToolKind.CopilotCli, null, "--model m --agent a", "copilot"),
+                LaunchProfileRules.CreateToolProfile(AgentToolKind.ClaudeCode, null, "--effort high", "claude")
+            ],
+            DefaultLaunchProfileId = "copilot"
         };
         var starter = new FakeAgentToolProcessStarter();
         var card = CreateCard(new RecentRepo { Path = CreateTempDirectory() }, settings, starter);
 
-        // Act: launch, switch the tool, launch again
+        // Act: launch, choose the other default, launch again
         await card.LaunchCommand.ExecuteAsync();
-        settings.AgentTool = AgentToolKind.ClaudeCode;
+        settings.DefaultLaunchProfileId = "claude";
         await card.LaunchCommand.ExecuteAsync();
 
         // Assert
@@ -79,7 +79,7 @@ public sealed class RepoCardLaunchProfileTests : IDisposable
     }
 
     /// <summary>
-    ///     Test that the custom command gets the arguments stored for the custom tool appended.
+    ///     Test that a custom-command launch profile gets its arguments appended to its command.
     /// </summary>
     [Fact]
     public async Task RepoCardViewModel_LaunchCommand_CustomCommandWithArguments_AppendsArguments()
@@ -87,11 +87,9 @@ public sealed class RepoCardLaunchProfileTests : IDisposable
         // Arrange
         var settings = new AppSettings
         {
-            AgentTool = AgentToolKind.Custom,
-            CustomAgentCommand = "my-agent --flag",
             ShellPreference = "pwsh",
             KeepShellOpen = false,
-            AgentToolArguments = new Dictionary<string, string> { ["Custom"] = "--profile-marker" }
+            LaunchProfiles = LaunchProfileTestData.Tool(AgentToolKind.Custom, "my-agent --flag", "--profile-marker")
         };
         var starter = new FakeAgentToolProcessStarter();
         var card = CreateCard(new RecentRepo { Path = CreateTempDirectory() }, settings, starter);
@@ -136,7 +134,8 @@ public sealed class RepoCardLaunchProfileTests : IDisposable
 
     /// <summary>
     ///     Test that launching once with another profile uses that profile for that launch only: the stored
-    ///     default is unchanged and the next plain launch uses the resolved profile again.
+    ///     default is unchanged, a profile removed in the meantime launches the resolved profile, and the next
+    ///     plain launch uses the resolved profile again.
     /// </summary>
     [Fact]
     public async Task RepoCardViewModel_LaunchWithProfileAsync_OtherProfile_UsedOnceDefaultUnchanged()
@@ -147,16 +146,16 @@ public sealed class RepoCardLaunchProfileTests : IDisposable
         var starter = new FakeAgentToolProcessStarter();
         var card = CreateCard(recent, settings, starter);
 
-        // Act: once with Review, once with the implicit default, then a plain launch
+        // Act: once with Review, once with a profile that was removed, then a plain launch
         await card.LaunchWithProfileAsync("review");
-        await card.LaunchWithProfileAsync(LaunchProfileRules.DefaultProfileId);
+        await card.LaunchWithProfileAsync("removed");
         await card.LaunchCommand.ExecuteAsync();
 
         // Assert
         Assert.Equal(3, starter.Started.Count);
         Assert.Multiple(
             () => Assert.Equal("/S /C \"claude --agent reviewer\"", starter.Started[0].Arguments),
-            () => Assert.Equal("/S /C \"copilot --reasoning-effort low\"", starter.Started[1].Arguments),
+            () => Assert.Equal("/S /C \"copilot --model m\"", starter.Started[1].Arguments),
             () => Assert.Equal("/S /C \"copilot --model m\"", starter.Started[2].Arguments),
             () => Assert.Equal("quick", recent.LaunchProfileId),
             () => Assert.Equal("quick", card.LaunchProfileId));
@@ -176,7 +175,7 @@ public sealed class RepoCardLaunchProfileTests : IDisposable
         var changed = new List<string?>();
         card.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
         Assert.Equal("Launch Copilot", card.LaunchButtonText);
-        Assert.Contains("the agent tool and arguments from Settings", card.LaunchTooltip, StringComparison.Ordinal);
+        Assert.Equal("Launch Copilot in this repo with the launch profile Quick fix (the default launch profile)", card.LaunchTooltip);
 
         // Act
         var chosen = card.SetLaunchProfile("REVIEW");
@@ -237,10 +236,10 @@ public sealed class RepoCardLaunchProfileTests : IDisposable
         {
             var settings = new AppSettings
             {
-                AgentTool = AgentToolKind.CopilotCli,
                 ShellPreference = "pwsh",
                 KeepShellOpen = false,
-                AgentToolArguments = new Dictionary<string, string> { ["CopilotCli"] = "--token $env:AGENTCONTROL_TEST_TOKEN --model m" }
+                LaunchProfiles = LaunchProfileTestData.Tool(
+                    AgentToolKind.CopilotCli, arguments: "--token $env:AGENTCONTROL_TEST_TOKEN --model m")
             };
             var starter = new FakeAgentToolProcessStarter();
             var logger = new ListLogger();
@@ -287,16 +286,15 @@ public sealed class RepoCardLaunchProfileTests : IDisposable
 
     /// <summary>
     ///     Creates settings with three launch profiles (Review: Claude Code; Quick fix: GitHub Copilot CLI;
-    ///     My script: a custom command), Copilot arguments for the implicit default, and the Command shell
-    ///     that ends with the tool.
+    ///     My script: a custom command), Quick fix the global default, and the Command shell that ends with
+    ///     the tool.
     /// </summary>
     /// <returns>The settings, with no repo yet.</returns>
     private static AppSettings CreateProfileSettings() => new()
     {
-        AgentTool = AgentToolKind.CopilotCli,
         ShellPreference = "cmd",
         KeepShellOpen = false,
-        AgentToolArguments = new Dictionary<string, string> { ["CopilotCli"] = "--reasoning-effort low" },
+        DefaultLaunchProfileId = "quick",
         LaunchProfiles =
         [
             new LaunchProfile { Id = "review", Name = "Review", AgentTool = AgentToolKind.ClaudeCode, Arguments = "--agent reviewer" },

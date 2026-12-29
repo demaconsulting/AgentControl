@@ -84,15 +84,14 @@ detected shell.
 - *Parameters*: `ProcessStartInfo startInfo`, `ILogger? logger = null`.
 - *Returns*: `Process` — the caller owns its lifetime (`AgentToolProcessStarter` disposes it at
   once, releasing only the handle).
-- *Postconditions*: Logs the launch at `Debug` before starting and `Information` after a
-  successful start, including the elapsed time and PID. The shell's file name and arguments are logged as typed
-  (`ProcessStartInfo.Arguments` for cmd, the joined `ArgumentList` otherwise), through a `SecretRedactingLogger`,
-  which removes `key=value` secrets and the like. AgentControl never expands an environment variable (no
-  `Environment.ExpandEnvironmentVariables` or similar on a command or arguments): a secret the user references as
-  `$env:NAME` (PowerShell), `%NAME%` (cmd) or `$NAME` (POSIX) is logged as that reference, and only the shell puts
-  in its value after the text was logged (`AgentControl-AgentToolLauncher-EnvironmentNotExpanded`). Isolated from
-  `BuildProcessStartInfo` specifically so unit tests can verify the constructed
-  `ProcessStartInfo` without invoking this method, which spawns a real OS process.
+- *Postconditions*: Logs the launch at `Debug` before starting and `Information` after a successful start, including the
+  elapsed time and PID. The shell's file name and arguments are logged as typed (`ProcessStartInfo.Arguments` for cmd,
+  the joined `ArgumentList` otherwise), through a `SecretRedactingLogger`, which removes `key=value` secrets and the
+  like. AgentControl never expands an environment variable (no `Environment.ExpandEnvironmentVariables` or similar on a
+  command or arguments): a secret the user references as `$env:NAME` (PowerShell), `%NAME%` (cmd) or `$NAME` (POSIX
+  shells) is logged as that reference, and only the shell puts in its value after the text was logged
+  (`AgentControl-AgentToolLauncher-EnvironmentNotExpanded`). Isolated from `BuildProcessStartInfo` specifically so unit
+  tests can verify the constructed `ProcessStartInfo` without invoking this method, which spawns a real OS process.
 
 #### Error Handling
 

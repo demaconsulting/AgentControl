@@ -34,8 +34,8 @@ namespace DemaConsulting.AgentControl.LauncherUI;
 ///     The entries depend on the profiles that exist when the menu opens, so the view builds them in
 ///     code; this helper keeps that to one call per menu. Each entry's header is a <see cref="TextBlock"/>
 ///     so an underscore in a profile name is not taken as an access key; the current entry carries a check
-///     mark; every entry has the given AutomationId and its label as its automation name. The implicit
-///     default is set apart from the profiles by a separator. View code; UI thread only.
+///     mark; every entry has the given AutomationId and its label as its automation name. "Inherit" (in
+///     the repo and group menus) is set apart from the profiles by a separator. View code; UI thread only.
 /// </remarks>
 internal static class LaunchProfileMenus
 {
@@ -77,8 +77,8 @@ internal static class LaunchProfileMenus
             entry.Click += (_, _) => chosen(choice);
             items.Add(entry);
 
-            // The profiles follow the implicit default, set apart from it
-            if (choice.ProfileId == LaunchProfileRules.DefaultProfileId && index < choices.Count - 1)
+            // The profiles follow "Inherit", set apart from it
+            if (choice.ProfileId is null && index < choices.Count - 1)
             {
                 items.Add(new Separator());
             }

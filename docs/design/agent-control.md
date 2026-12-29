@@ -439,18 +439,22 @@ draws it, and - for what must persist - `Settings`. Nothing here touches a repo.
   macOS and Linux no terminal window is opened (an existing limitation, unchanged), so the choice has no effect there.
   The card hands the resulting start information to an injected process starter (the real one by default), which is
   what lets tests verify a launch without opening a shell.
-- *Agent tool arguments and launch profiles* (`AgentControl-System-AgentToolArguments`,
-  `AgentControl-System-AgentToolArgumentsHelp`, `AgentControl-System-LaunchProfiles`,
-  `AgentControl-System-DefaultLaunchProfile`, `AgentControl-System-LaunchOnceWithProfile`,
-  `AgentControl-System-LaunchProfilesSettingsOnly`): Settings has an Arguments box on the agent tool's row, remembered
-  per tool in `AppSettings.AgentToolArguments`, whose tooltip is the tool's help from `AgentToolCatalog`. A launch
-  profile (`LaunchProfile`: name, tool or custom command, arguments) is edited in the launch profile editor
-  (`LaunchProfilesViewModel`) opened from Settings; the default launch profile is chosen in Settings
-  (`AppSettings.DefaultLaunchProfileId`), for a group from its header's menu (`AppSettings.GroupLaunchProfiles`) and
-  for a repo from its card's menu (`RecentRepo.LaunchProfileId`), all referring to a profile by a stable id and stored
-  only in the settings file. `LaunchProfileResolver` decides what a card launches - the repo's choice, the nearest
-  group's, the Settings default, else the Settings tool with its arguments - and `LaunchProfileRules` repairs damaged
-  values on load and forgets references to removed profiles after every change. The card composes the command line with
+- *Launch profiles* (`AgentControl-System-AgentToolArguments`, `AgentControl-System-AgentToolArgumentsHelp`,
+  `AgentControl-System-LaunchProfiles`, `AgentControl-System-AtLeastOneLaunchProfile`,
+  `AgentControl-System-LaunchProfileMigration`, `AgentControl-System-DefaultLaunchProfile`,
+  `AgentControl-System-LaunchOnceWithProfile`, `AgentControl-System-LaunchProfilesSettingsOnly`): launch profiles are
+  the only way to choose what a launch runs. A launch profile (`LaunchProfile`: name, tool or custom command,
+  arguments) is edited in the launch profile editor (`LaunchProfilesViewModel`) opened from Settings, whose Arguments
+  box has the profile tool's help from `AgentToolCatalog` as its tooltip and which never removes the last profile; the
+  default launch profile is chosen in Settings (`AppSettings.DefaultLaunchProfileId`, always naming a profile), for a
+  group from its header's menu (`AppSettings.GroupLaunchProfiles`) and for a repo from its card's menu
+  (`RecentRepo.LaunchProfileId`), all referring to a profile by a stable id and stored only in the settings file; the
+  menus list only the profiles (plus Inherit for a group or a repo). `LaunchProfileResolver` decides what a card
+  launches - the repo's choice, the nearest group's, else the Settings default - and `LaunchProfileRules` repairs
+  damaged values on load and forgets references to removed profiles after every change. Settings written before
+  launch profiles existed (the agent tool, custom command and per-tool arguments of a released version or an earlier
+  development build) get one profile made from them on load, named after the tool and chosen as the default
+  (`AppSettings.EnsureLaunchProfile`); those values are never written again. The card composes the command line with
   `AgentToolLauncher.ComposeCommandLine` (command, a space, the arguments as typed - user-authored, like the custom
   command, never quoted or escaped) and launches through the unchanged shell path. The Launch button is a split button:
   its drop-down launches once with another profile without changing any default.
@@ -660,14 +664,14 @@ Copilot CLI), launched inside a detected shell.
   `docs/design/agent-control/agent-tool-launcher.md`), after the repo's agent files were verified against the pinned
   package; the only thing that stops a launch is the user's own Cancel when agent files that were needed could not be
   installed. The command line is the tool's command (or the custom command), one space and the user's arguments - those
-  of the repo's resolved launch profile, of a profile chosen once from the Launch drop-down, or, for the implicit
-  default, those typed for the Settings tool - as one line of unquoted, unescaped script text that the shell interprets
+  of the repo's resolved launch profile or of a profile chosen once from the Launch drop-down - as one line of unquoted,
+  unescaped script text that the shell interprets
   by its own rules; nothing in it, environment variable references included, is expanded by AgentControl. `cmd.exe`
   receives it inside a raw `/S /K` or `/S /C` command line, so the user's own quotes reach it unchanged
   (`AgentControl-System-AgentToolArguments`, `AgentControl-System-LaunchProfiles`,
   `AgentControl-System-DefaultLaunchProfile`, `AgentControl-System-LaunchOnceWithProfile`).
-- *Constraints*: Configurable per Settings (well-known tool picker or custom command, arguments per tool) and per launch
-  profile; arguments with a line break are refused.
+- *Constraints*: Configurable only through launch profiles (a well-known tool or a custom command, with arguments);
+  arguments with a line break are refused.
 
 **Diagnostic Log File**: A rolling log file under `<config-dir>\logs\`.
 
@@ -724,11 +728,14 @@ override for hermetic testing).
   `AgentControl-System-RepoGroups`, `AgentControl-System-CardColor`, `AgentControl-System-RepoOrderRemembered`,
   `AgentControl-System-GroupColor`, `AgentControl-System-GroupReorder`, `AgentControl-System-NestedGroups`), and the
   release-check choices: whether to check for updates (on when absent), the time of the last check, the skipped version
-  and the end of a reminder pause (`AgentControl-System-UpdateCheckSetting`); the arguments typed for each agent tool,
-  the user's launch profiles in order (id, name, tool, custom command, arguments), and the default launch profile chosen
-  in Settings, for each group and for each repo, each a reference to a profile's stable id (or to the implicit default)
-  (`AgentControl-System-AgentToolArguments`, `AgentControl-System-LaunchProfiles`,
-  `AgentControl-System-DefaultLaunchProfile`, `AgentControl-System-LaunchProfilesSettingsOnly`);
+  and the end of a reminder pause (`AgentControl-System-UpdateCheckSetting`); the user's launch profiles in order (id,
+  name, tool, custom command, arguments; at least one), and the default launch profile chosen in Settings, for each
+  group and for each repo, each a reference to a profile's stable id (`AgentControl-System-AgentToolArguments`,
+  `AgentControl-System-LaunchProfiles`, `AgentControl-System-DefaultLaunchProfile`,
+  `AgentControl-System-LaunchProfilesSettingsOnly`); the agent tool, custom command and per-tool arguments of a file
+  written before launch profiles existed are read once, to make the first profile, and never written again
+  (`AgentControl-System-LaunchProfileMigration`); an older released version reading a file this version wrote finds no
+  agent tool and uses its own default, GitHub Copilot CLI;
   a legacy single package-folder path is carried forward
   as the source named `Default`. Contains no password, token or other secret. Returns default
   settings when no file exists yet (first-ever run); a value that is unusable is repaired as the file is read and
@@ -837,7 +844,7 @@ the answer as untrusted (a draft, a prerelease or a version with a prerelease su
 release's own page of the AgentControl repository on `github.com` is ever handed to the browser, and the tag shown in a
 failure reason is stripped of control characters and cut short), downloads and installs nothing, and can be turned off
 from the notice or in Settings (`AgentControl-System-UpdateCheckSetting`); tests never contact GitHub
-(`AgentControl-System-TestIsolation`). **Agent tool arguments and launch profiles**
+(`AgentControl-System-TestIsolation`). **Launch profile arguments**
 (`AgentControl-System-AgentToolArguments`, `AgentControl-System-LaunchProfiles`,
 `AgentControl-System-LaunchProfilesSettingsOnly`) are user-authored shell script text, like the custom command: they are
 appended to the tool's command unquoted and unescaped and run by the shell with the user's own rights. They come only
@@ -884,7 +891,7 @@ only the shell puts in its value.
    with the pin's identity - no package access when the files match; a silent install, a keep-or-update question or a
    launch-anyway-or-cancel question otherwise, re-extracting via `PackageContentExtractor` only when files must be
    installed or updated) followed by the launch profile - the one chosen once from the Launch drop-down, or else the one
-   `LaunchProfileResolver` resolves (repo, nearest group, Settings default, implicit default) - whose tool, custom
+   `LaunchProfileResolver` resolves (repo, nearest group, Settings default) - whose tool, custom
    command and arguments `AgentToolLauncher.ComposeCommandLine` makes one command line, then
    `AgentToolLauncher.BuildProcessStartInfo` (with the keep-shell-open setting) and an injected process starter
    (`AgentControl-System-Launch`, `AgentControl-System-VerifyAgentFiles`, `AgentControl-System-LaunchProfiles`,
@@ -898,9 +905,9 @@ only the shell puts in its value.
    (`AgentControl-System-SelectPackage`, `AgentControl-System-PinFile`); Upgrade to the newest version across all the
    configured sources that offer the package, followed by the same extract/pin/`ReleaseNotesViewerViewModel` display
    sequence (`AgentControl-System-Upgrade`); Settings to `SettingsWindowViewModel.Save` (sources are added and edited
-   through `SourceEditorViewModel`, which can test a server's connection before it is saved; the arguments box keeps
-   each tool's arguments on one line, and the launch profiles are edited in `LaunchProfilesViewModel` on the window's
-   working copy and saved, through `LaunchProfileRules`, with the Settings default launch profile), applied back through
+   through `SourceEditorViewModel`, which can test a server's connection before it is saved; the launch profiles, each
+   with its arguments on one line, are edited in `LaunchProfilesViewModel` on the window's working copy and saved,
+   through `LaunchProfileRules`, with the Settings default launch profile), applied back through
    `MainWindowViewModel.ApplySettingsAsync`, which saves them on a worker thread through `SettingsWriter`
    (`AgentControl-System-Settings`); every change the user makes to the list (favorite, group, colors, order, collapse,
    removal, a launch time) is applied at once and written in the background by `SettingsWriter` through

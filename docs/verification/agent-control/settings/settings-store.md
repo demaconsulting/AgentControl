@@ -47,7 +47,13 @@ N/A - standard test environment.
   eight attempts and about 0.9 s of waiting), also for the write-back made by a load; a lock that outlasts the retries
   fails the save as before, leaving the old file and no temporary file; a failure that is not a lock is not retried.
 - Settings saved and then loaded again return every field unchanged.
-- Loading with no settings file present returns default settings rather than throwing.
+- Loading with no settings file present returns default settings rather than throwing, with the GitHub Copilot CLI
+  launch profile as the global default.
+- A settings file without launch profiles (released or earlier development format) loads with one profile made from
+  the agent tool, custom command and that tool's arguments it stored, named after the tool and chosen as the global
+  default; references to the implicit default of earlier builds inherit; a file whose profiles are all unusable gets
+  one too; a file that has profiles gets none and an unset or unknown global default names the first; once saved, the
+  file holds none of the stored agent tool values and a second load makes no second profile.
 - Saving creates the configuration directory when it does not yet exist.
 - A null settings value passed to save is rejected.
 - A save on a thread guarded against blocking calls is refused and recorded, and writes nothing.
@@ -310,23 +316,38 @@ white space and build metadata loads as `1.3.0`
 (`SettingsStore_Load_SkippedVersionWithMetadata_KeepsCanonicalVersion`). These cover
 `AgentControl-SettingsStore-UpdateCheckInvalidRepaired`.
 
-**SettingsStore_SaveThenLoad_AgentToolArguments_RoundTrip** and
-**SettingsStore_Load_FileWithoutArguments_HasNoArguments**: The arguments of two tools survive a save and a load, a
-third has none; a file without arguments loads with none. Cover `AgentControl-SettingsStore-AgentToolArguments`.
+**SettingsStore_Load_ReleasedFormatFile_MigratesToOneProfileNamedAfterTool**: A theory over files a released version
+wrote - Claude Code; GitHub Copilot CLI with a `null` custom command; a custom tool with a padded, quoted command; a
+custom tool with a blank command; an unknown tool number with a custom command that is a number; an object as tool; a
+tool given by name - each loads with one profile named after the tool (GitHub Copilot CLI for the unusable ones), the
+custom command trimmed, chosen as the global default, the repo and its group inheriting, the value after them still
+read and the legacy values cleared.
 
-**SettingsStore_Load_DamagedArguments_LoadsAndRepairs**: A theory over `null`, a number, an array, an object of
-non-strings and an object with an unknown key and a multi-line value in other letter case: the load never fails, the
-value after them is read, unknown keys are gone and the known tool's arguments are one line. Covers
-`AgentControl-SettingsStore-AgentToolArgumentsRepaired`.
+**SettingsStore_Load_EarlierBuildFormatWithArguments_MigratesArgumentsOfItsTool**: A file an earlier development build
+wrote, with per-tool arguments (an unknown key, the tool's own over two lines in other letter case, another tool's), an
+empty profile list and `default` as the global, a group and a repo reference: one GitHub Copilot CLI profile with its
+own arguments on one line, chosen as the global default; the group and the repo inherit.
 
-**SettingsStore_SaveThenLoad_LaunchProfilesAndDefaults_RoundTrip** and
-**SettingsStore_Load_FileWithoutLaunchProfiles_HasNoneAndNoDefaults**: Two profiles (one with a quoted custom command),
-the Settings default, two group defaults and a repo default survive a save and a load; the tool is written as a number
-and a repo that inherits writes no `LaunchProfileId`; a file without profiles loads with none and nothing chosen. Cover
-`AgentControl-SettingsStore-LaunchProfiles`.
+**SettingsStore_SaveAfterMigration_WritesNoLegacyAgentToolValues**: A migrated custom-command file, saved and loaded
+again, has no top-level `AgentTool`, `CustomAgentCommand` or `AgentToolArguments`, keeps the same profile (same id,
+command and arguments) and its default, and makes no second profile. These three cover
+`AgentControl-SettingsStore-LaunchProfileMigration`.
 
+**SettingsStore_Load_NoFile_HasOneCopilotProfileAsDefault**,
+**SettingsStore_Load_NoUsableProfiles_RepairMakesOne** and
+**SettingsStore_Load_EarlierBuildFormatWithProfiles_GlobalDefaultIsFirstProfile**: A first run gets the GitHub Copilot
+CLI profile as the global default without writing a file; a file whose three profiles are all unusable gets one made
+from its stored tool (Cursor) as the global default; a theory over files that already hold two profiles and an unset,
+`default` or removed global default keeps the two profiles (no profile made from the stored tool, which is ignored),
+points the global default at the first and lets the group and repo references to `default` inherit. Cover
+`AgentControl-SettingsStore-AlwaysAProfile`.
+
+**SettingsStore_SaveThenLoad_LaunchProfilesAndDefaults_RoundTrip**: Two profiles (one with a quoted custom command), the
+Settings default, a group default and a repo default survive a save and a load; the tool is written as a number and a
+repo that inherits writes no `LaunchProfileId`. Covers `AgentControl-SettingsStore-LaunchProfiles`.
 **SettingsStore_Load_DamagedLaunchProfiles_LoadsAndRepairs**: A file with non-object entries, a tool given by name, a
 member of the wrong type, an unknown tool number, an object as id, a Settings default and group and repo defaults naming
 the dropped profile, a group that does not exist and a number as a repo's default loads without failing: the two usable
-profiles are kept (the one without an id gets one) and every reference to the dropped profile or to the missing group is
-forgotten. Covers `AgentControl-SettingsStore-LaunchProfilesRepaired`.
+profiles are kept (the one without an id gets one), every repo and group reference to the dropped profile or to the
+missing group is forgotten, and the global default names the first profile. Covers
+`AgentControl-SettingsStore-LaunchProfilesRepaired`.

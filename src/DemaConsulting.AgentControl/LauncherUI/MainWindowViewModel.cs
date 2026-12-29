@@ -5468,7 +5468,7 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
     /// <summary>
     ///     Gets the entries of a group header's "Default launch profile" submenu: Inherit (what the group
-    ///     gets from the group it is inside, or from Settings), the implicit default, then each profile.
+    ///     gets from the group it is inside, or from Settings), then each profile.
     /// </summary>
     /// <param name="groupName">The group's name; letter case is ignored.</param>
     /// <returns>The entries, the group's stored choice marked current (see
@@ -5476,7 +5476,6 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public IReadOnlyList<LaunchProfileChoice> GetGroupLaunchProfileChoices(string groupName) =>
         LaunchProfileResolver.GetDefaultChoices(
             _settings.LaunchProfiles,
-            LaunchProfileResolver.GetLaunchSpec(_settings, null),
             _settings.FindGroupLaunchProfile(groupName),
             LaunchProfileResolver.Resolve(_settings, null, GetGroupParent(groupName)));
 
@@ -5485,8 +5484,7 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     ///     groups inside it that chose none) and saves the choice, only in the per-user settings.
     /// </summary>
     /// <param name="groupName">The group's name; letter case is ignored.</param>
-    /// <param name="reference">A profile id, <see cref="LaunchProfileRules.DefaultProfileId"/> for the
-    ///     implicit default, or <see langword="null"/> to inherit.</param>
+    /// <param name="reference">A profile id, or <see langword="null"/> to inherit.</param>
     /// <returns><see langword="true"/> when the group now has the choice; <see langword="false"/> when the
     ///     group does not exist or <paramref name="reference"/> names no profile - nothing changed then.</returns>
     public bool SetGroupLaunchProfile(string groupName, string? reference)

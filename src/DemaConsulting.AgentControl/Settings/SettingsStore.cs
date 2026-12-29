@@ -115,8 +115,9 @@ internal static class SettingsStore
     /// <param name="delay">Test seam: waits between replace attempts; <see langword="null"/> to
     ///     really sleep.</param>
     /// <returns>
-    ///     The persisted settings, or a fresh default <see cref="AppSettings"/> instance if no
-    ///     settings file exists yet (first run) — this is expected, not an error. A legacy
+    ///     The persisted settings, or a fresh default <see cref="AppSettings"/> instance (holding one
+    ///     launch profile, GitHub Copilot CLI) if no settings file exists yet (first run) — this is
+    ///     expected, not an error. A legacy
     ///     <c>PackageSourcePath</c> in the file is migrated into <c>Sources</c> as the
     ///     <c>Default</c> zip source when no sources are configured. A file without the repo-order
     ///     marker has its repos arranged once as favorites first, then the most recently launched,
@@ -127,7 +128,11 @@ internal static class SettingsStore
     ///     normalized to empty collections. A file without <c>GroupParents</c> (every file written
     ///     before groups nested) loads with an empty hierarchy, so every group is top level, and a
     ///     damaged hierarchy is repaired in memory (see <see cref="AppSettings.RepairGroupSettings"/>);
-    ///     the repair is written back by the next save (or by the one-time repo-order write-back).
+    ///     the repair is written back by the next save (or by the one-time repo-order write-back). A file
+    ///     without launch profiles (every file written before they existed) gets one made from the agent
+    ///     tool, custom command and arguments it stored, which becomes the global default (see
+    ///     <see cref="AppSettings.EnsureLaunchProfile"/>); like the other repairs it is written by the next
+    ///     save, and the stored agent tool values are never written again.
     /// </returns>
     /// <exception cref="InvalidOperationException">Thrown when the settings file exists but
     ///     cannot be read or contains invalid JSON.</exception>
@@ -139,11 +144,13 @@ internal static class SettingsStore
         var directory = configDirectory ?? GetDefaultConfigDirectory();
         var filePath = Path.Combine(directory, SettingsFileName);
 
-        // A missing settings file means first run; return defaults rather than treating it as
-        // an error condition.
+        // A missing settings file means first run; return defaults (with the launch profile every
+        // settings hold, see AppSettings.EnsureLaunchProfile) rather than treating it as an error condition.
         if (!File.Exists(filePath))
         {
-            return new AppSettings();
+            var defaults = new AppSettings();
+            defaults.NormalizeNulls();
+            return defaults;
         }
 
         try

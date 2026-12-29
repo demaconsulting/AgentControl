@@ -191,8 +191,7 @@ public sealed class MainWindowViewModelPersistenceTests : IDisposable
         var fixture = CreateFixture(
             new AppSettings
             {
-                AgentTool = AgentToolKind.Custom,
-                CustomAgentCommand = "my-agent"
+                LaunchProfiles = LaunchProfileTestData.CustomCommand("my-agent")
             },
             "alpha");
         var alpha = fixture.Card("alpha");

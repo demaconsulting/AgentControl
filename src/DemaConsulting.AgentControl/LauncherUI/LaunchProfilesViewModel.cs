@@ -199,8 +199,13 @@ internal sealed class LaunchProfileItemViewModel : ViewModelBase
 ///     editor itself never touches the settings and does no I/O. Every profile must have a usable name (see
 ///     <see cref="LaunchProfileRules.ValidateName"/>) and a custom-command profile a command; OK is
 ///     unavailable until they do, with the first problem shown. Removing a profile that repos, groups or
-///     the Settings default chose asks first (<see cref="RemoveRequested"/>); they fall back as unset once
-///     the settings are saved.
+///     the Settings default chose asks first (<see cref="RemoveRequested"/>); once the settings are saved
+///     the repos and groups inherit and the Settings default becomes the first profile.
+///     </para>
+///     <para>
+///     Launch profiles are the only way to choose what a launch runs, so there is always at least one: the
+///     last profile cannot be removed (see <see cref="RemoveToolTip"/>), and an editor given none starts
+///     with the GitHub Copilot CLI profile (see <see cref="LaunchProfileRules.CreateToolProfile"/>).
 ///     </para>
 ///     <para>
 ///     Not thread-safe; used on the UI thread.
@@ -245,6 +250,12 @@ internal sealed class LaunchProfilesViewModel : ViewModelBase
 
         _createId = createId ?? LaunchProfileRules.CreateId;
         Profiles = [];
+        AddCommand = new RelayCommand(Add);
+        RemoveCommand = new RelayCommand(RequestRemove, () => _selectedProfile is not null && Profiles.Count > 1);
+        MoveUpCommand = new RelayCommand(() => Move(-1), () => CanMove(-1));
+        MoveDownCommand = new RelayCommand(() => Move(1), () => CanMove(1));
+        AcceptCommand = new RelayCommand(Accept, () => _errorText is null);
+        CancelCommand = new RelayCommand(Cancel);
         foreach (var profile in profiles.Where(profile => profile?.AgentTool is not null && profile.Id is not null))
         {
             AddItem(new LaunchProfileItemViewModel(
@@ -252,12 +263,13 @@ internal sealed class LaunchProfilesViewModel : ViewModelBase
                 referenceCount?.Invoke(profile.Id!) ?? 0));
         }
 
-        AddCommand = new RelayCommand(Add);
-        RemoveCommand = new RelayCommand(RequestRemove, () => _selectedProfile is not null);
-        MoveUpCommand = new RelayCommand(() => Move(-1), () => CanMove(-1));
-        MoveDownCommand = new RelayCommand(() => Move(1), () => CanMove(1));
-        AcceptCommand = new RelayCommand(Accept, () => _errorText is null);
-        CancelCommand = new RelayCommand(Cancel);
+        // There is always at least one profile to launch with
+        if (Profiles.Count == 0)
+        {
+            var profile = LaunchProfileRules.CreateToolProfile(AgentToolKind.CopilotCli, null, null, _createId());
+            AddItem(new LaunchProfileItemViewModel(profile.Id!, profile.Name, AgentToolKind.CopilotCli, null, null, 0));
+        }
+
         SelectedProfile = Profiles.FirstOrDefault();
         Validate();
     }
@@ -280,9 +292,29 @@ internal sealed class LaunchProfilesViewModel : ViewModelBase
     public event EventHandler<LaunchProfileItemViewModel>? RemoveRequested;
 
     /// <summary>
-    ///     Gets the agent tool choices of a profile (the same as the Settings window's).
+    ///     The tooltip of the Remove button while it removes the selected profile.
     /// </summary>
-    public static IReadOnlyList<AgentToolKind> AvailableAgentTools => SettingsWindowViewModel.AvailableAgentTools;
+    public const string RemoveToolTipText =
+        "Remove the selected launch profile; repos and groups that chose it use the profile they inherit";
+
+    /// <summary>
+    ///     The tooltip of the Remove button while only one profile is left, saying why it cannot be removed.
+    /// </summary>
+    public const string LastProfileToolTipText =
+        "The last launch profile cannot be removed: AgentControl launches every repo with a launch profile. " +
+        "Add another profile first, or change this one.";
+
+    /// <summary>
+    ///     Gets the agent tool choices of a profile, in the order defined by architecture.md's
+    ///     "Configurable agent tool and shell" decision.
+    /// </summary>
+    public static IReadOnlyList<AgentToolKind> AvailableAgentTools { get; } =
+    [
+        AgentToolKind.CopilotCli,
+        AgentToolKind.Cursor,
+        AgentToolKind.ClaudeCode,
+        AgentToolKind.Custom
+    ];
 
     /// <summary>
     ///     Gets the profiles, in the order they are saved and listed.
@@ -290,9 +322,10 @@ internal sealed class LaunchProfilesViewModel : ViewModelBase
     public ObservableCollection<LaunchProfileItemViewModel> Profiles { get; }
 
     /// <summary>
-    ///     Gets a value indicating whether there is no profile, which the editor answers with an explanation.
+    ///     Gets the tooltip of the Remove button: what it does, or, while only one profile is left, why it
+    ///     cannot remove it.
     /// </summary>
-    public bool HasNoProfiles => Profiles.Count == 0;
+    public string RemoveToolTip => Profiles.Count > 1 ? RemoveToolTipText : LastProfileToolTipText;
 
     /// <summary>
     ///     Gets or sets the profile selected in the list, the one the fields edit and the buttons act on.
@@ -344,7 +377,7 @@ internal sealed class LaunchProfilesViewModel : ViewModelBase
 
     /// <summary>
     ///     Gets the command of the Remove button: removes the selected profile, asking first when it is
-    ///     chosen somewhere.
+    ///     chosen somewhere; unavailable while only one profile is left.
     /// </summary>
     public RelayCommand RemoveCommand { get; }
 
@@ -385,7 +418,8 @@ internal sealed class LaunchProfilesViewModel : ViewModelBase
     }
 
     /// <summary>
-    ///     Removes a profile from the working list and selects its neighbor.
+    ///     Removes a profile from the working list and selects its neighbor; the last profile is never
+    ///     removed.
     /// </summary>
     /// <param name="profile">The profile to remove.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="profile"/> is
@@ -395,15 +429,15 @@ internal sealed class LaunchProfilesViewModel : ViewModelBase
         ArgumentNullException.ThrowIfNull(profile);
 
         var index = Profiles.IndexOf(profile);
-        if (index < 0)
+        if (index < 0 || Profiles.Count <= 1)
         {
             return;
         }
 
         profile.Edited -= OnItemEdited;
         Profiles.RemoveAt(index);
-        OnPropertyChanged(nameof(HasNoProfiles));
-        SelectedProfile = Profiles.Count == 0 ? null : Profiles[Math.Min(index, Profiles.Count - 1)];
+        OnProfileCountChanged();
+        SelectedProfile = Profiles[Math.Min(index, Profiles.Count - 1)];
         Validate();
     }
 
@@ -511,8 +545,17 @@ internal sealed class LaunchProfilesViewModel : ViewModelBase
     {
         item.Edited += OnItemEdited;
         Profiles.Add(item);
-        OnPropertyChanged(nameof(HasNoProfiles));
+        OnProfileCountChanged();
         return item;
+    }
+
+    /// <summary>
+    ///     Refreshes what depends on how many profiles there are: the Remove button and its tooltip.
+    /// </summary>
+    private void OnProfileCountChanged()
+    {
+        OnPropertyChanged(nameof(RemoveToolTip));
+        RemoveCommand.RaiseCanExecuteChanged();
     }
 
     /// <summary>
@@ -536,8 +579,6 @@ internal sealed class LaunchProfilesViewModel : ViewModelBase
                 LaunchProfileNameProblem.Empty => "Every launch profile needs a name.",
                 LaunchProfileNameProblem.TooLong =>
                     $"The name '{item.DisplayName}' is longer than {LaunchProfileRules.MaxNameLength} characters.",
-                LaunchProfileNameProblem.Reserved =>
-                    $"'{LaunchProfileRules.ReservedName}' names the agent tool and arguments from Settings; choose another name.",
                 LaunchProfileNameProblem.Duplicate => $"Two launch profiles are named '{item.DisplayName}'.",
                 _ => item.IsCustomTool && string.IsNullOrWhiteSpace(item.CustomCommand)
                     ? $"The launch profile '{item.DisplayName}' runs a custom command: enter the command."

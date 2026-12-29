@@ -112,8 +112,8 @@ public class LaunchProfilesViewModelTests
     }
 
     /// <summary>
-    ///     Test the validation: an empty, reserved or repeated name, or a custom profile without a command,
-    ///     shows a problem and makes OK unavailable; fixing it makes OK available again.
+    ///     Test the validation: an empty or repeated name, or a custom profile without a command, shows a
+    ///     problem and makes OK unavailable; fixing it makes OK available again. No name is reserved.
     /// </summary>
     [Fact]
     public void LaunchProfilesViewModel_Validation_ProblemsDisableAccept()
@@ -128,8 +128,8 @@ public class LaunchProfilesViewModelTests
         Assert.Contains("needs a name", editor.ErrorText, StringComparison.Ordinal);
         Assert.False(editor.AcceptCommand.CanExecute(null));
 
-        review.Name = "default";
-        Assert.Contains("choose another name", editor.ErrorText, StringComparison.Ordinal);
+        review.Name = "Default";
+        Assert.Null(editor.ErrorText);
 
         review.Name = "QUICK FIX";
         Assert.Contains("Two launch profiles", editor.ErrorText, StringComparison.Ordinal);
@@ -151,15 +151,17 @@ public class LaunchProfilesViewModelTests
     [Fact]
     public void LaunchProfilesViewModel_Remove_ReferencedProfileAsksFirst()
     {
-        // Arrange: Review is chosen in two places
-        var editor = new LaunchProfilesViewModel(Profiles(), id => id == "review" ? 2 : 0);
+        // Arrange: Review is chosen in two places; a third profile is chosen nowhere
+        var profiles = Profiles();
+        profiles.Add(new LaunchProfile { Id = "spare", Name = "Spare", AgentTool = AgentToolKind.Cursor });
+        var editor = new LaunchProfilesViewModel(profiles, id => id == "review" ? 2 : 0);
         LaunchProfileItemViewModel? asked = null;
         editor.RemoveRequested += (_, profile) => asked = profile;
 
-        // Act: remove Review (asks), then Quick fix (removed at once)
+        // Act: remove Review (asks), then Spare (removed at once)
         editor.RemoveCommand.Execute(null);
         var askedAbout = asked;
-        editor.SelectedProfile = editor.Profiles[1];
+        editor.SelectedProfile = editor.Profiles[2];
         editor.RemoveCommand.Execute(null);
 
         // Assert
@@ -167,15 +169,65 @@ public class LaunchProfilesViewModelTests
         Assert.Multiple(
             () => Assert.Equal("review", askedAbout.Id),
             () => Assert.Contains("2 repos, groups or defaults use it", LaunchProfilesViewModel.GetRemovalWarning(askedAbout), StringComparison.Ordinal),
-            () => Assert.Equal(["Review"], editor.Profiles.Select(item => item.DisplayName)));
+            () => Assert.Equal(["Review", "Quick fix"], editor.Profiles.Select(item => item.DisplayName)));
 
         // Act: the user agreed
         editor.Remove(askedAbout);
 
         // Assert
-        Assert.True(editor.HasNoProfiles);
-        Assert.Null(editor.SelectedProfile);
+        Assert.Equal(["Quick fix"], editor.Profiles.Select(item => item.DisplayName));
+        Assert.Same(editor.Profiles[0], editor.SelectedProfile);
+    }
+
+    /// <summary>
+    ///     Test that the last profile cannot be removed: Remove is unavailable with a tooltip that says why,
+    ///     and a removal asked for directly changes nothing; adding a profile makes Remove available again.
+    /// </summary>
+    [Fact]
+    public void LaunchProfilesViewModel_Remove_LastProfile_IsKeptWithReason()
+    {
+        // Arrange: one profile, chosen nowhere
+        var editor = new LaunchProfilesViewModel([Profiles()[0]]);
+        var changed = new List<string?>();
+        editor.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        var canExecuteChanged = 0;
+        editor.RemoveCommand.CanExecuteChanged += (_, _) => canExecuteChanged++;
+
+        // Act / Assert: the last profile stays
         Assert.False(editor.RemoveCommand.CanExecute(null));
+        Assert.Equal(LaunchProfilesViewModel.LastProfileToolTipText, editor.RemoveToolTip);
+        editor.RemoveCommand.Execute(null);
+        editor.Remove(editor.Profiles[0]);
+        Assert.Equal(["Review"], editor.Profiles.Select(item => item.DisplayName));
+
+        // Act: another profile makes Remove available again
+        editor.AddCommand.Execute(null);
+
+        // Assert
+        Assert.Multiple(
+            () => Assert.True(editor.RemoveCommand.CanExecute(null)),
+            () => Assert.Equal(LaunchProfilesViewModel.RemoveToolTipText, editor.RemoveToolTip),
+            () => Assert.Contains(nameof(LaunchProfilesViewModel.RemoveToolTip), changed),
+            () => Assert.True(canExecuteChanged > 0));
+    }
+
+    /// <summary>
+    ///     Test that an editor given no profile starts with the GitHub Copilot CLI profile, so there is always
+    ///     at least one profile.
+    /// </summary>
+    [Fact]
+    public void LaunchProfilesViewModel_Constructor_NoProfiles_StartsWithCopilotProfile()
+    {
+        // Act
+        var editor = new LaunchProfilesViewModel([], createId: () => "new");
+
+        // Assert
+        var item = Assert.Single(editor.Profiles);
+        Assert.Multiple(
+            () => Assert.Equal(("new", "GitHub Copilot CLI", AgentToolKind.CopilotCli), (item.Id, item.Name, item.AgentTool)),
+            () => Assert.Same(item, editor.SelectedProfile),
+            () => Assert.False(editor.RemoveCommand.CanExecute(null)),
+            () => Assert.Null(editor.ErrorText));
     }
 
     /// <summary>

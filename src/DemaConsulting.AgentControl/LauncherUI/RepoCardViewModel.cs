@@ -963,9 +963,8 @@ internal sealed class RepoCardViewModel : ViewModelBase
     private string? _launchOnceProfileId;
 
     /// <summary>
-    ///     Gets the default launch profile chosen for this repo: a profile id,
-    ///     <see cref="LaunchProfileRules.DefaultProfileId"/>, or <see langword="null"/> to inherit from its
-    ///     group. Change it with <see cref="SetLaunchProfile"/>.
+    ///     Gets the default launch profile chosen for this repo: a profile id, or <see langword="null"/> to
+    ///     inherit from its group. Change it with <see cref="SetLaunchProfile"/>.
     /// </summary>
     public string? LaunchProfileId => _recentRepo.LaunchProfileId;
 
@@ -973,8 +972,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
     ///     Chooses this repo's default launch profile and saves the choice (only in the per-user settings,
     ///     through the owner).
     /// </summary>
-    /// <param name="reference">A profile id, <see cref="LaunchProfileRules.DefaultProfileId"/> for the
-    ///     implicit default, or <see langword="null"/> to inherit from the group.</param>
+    /// <param name="reference">A profile id, or <see langword="null"/> to inherit from the group.</param>
     /// <returns><see langword="true"/> when the repo now has the choice (including when it already had);
     ///     <see langword="false"/> when <paramref name="reference"/> names no profile or the owner refused
     ///     the change, and nothing changed.</returns>
@@ -1019,8 +1017,8 @@ internal sealed class RepoCardViewModel : ViewModelBase
     ///     Launches once with another launch profile, without changing any stored default; otherwise
     ///     exactly the Launch command (the same busy state, agent file check and error reporting).
     /// </summary>
-    /// <param name="reference">The profile's id, or <see cref="LaunchProfileRules.DefaultProfileId"/> for
-    ///     the implicit default; a profile removed in the meantime launches the implicit default.</param>
+    /// <param name="reference">The profile's id; a profile removed in the meantime launches the profile the
+    ///     repo resolves to.</param>
     /// <returns>A task that completes when the launch has ended; nothing happens while the Launch command
     ///     cannot run.</returns>
     public async Task LaunchWithProfileAsync(string reference)
@@ -2128,7 +2126,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
         get
         {
             var settings = _getSettings();
-            var spec = LaunchProfileResolver.GetLaunchSpec(settings, ResolveLaunchProfile(settings).Profile);
+            var spec = LaunchProfileResolver.GetLaunchSpec(ResolveLaunchProfile(settings).Profile);
             var toolName = AgentToolCatalog.GetShortName(spec.Tool, spec.CustomCommand);
             return toolName is null ? "Launch" : $"Launch {toolName}";
         }
@@ -2143,13 +2141,10 @@ internal sealed class RepoCardViewModel : ViewModelBase
         {
             var settings = _getSettings();
             var resolution = ResolveLaunchProfile(settings);
-            var spec = LaunchProfileResolver.GetLaunchSpec(settings, resolution.Profile);
+            var spec = LaunchProfileResolver.GetLaunchSpec(resolution.Profile);
             var toolName = AgentToolCatalog.GetShortName(spec.Tool, spec.CustomCommand) ?? "the configured agent tool";
-            return resolution.Origin == LaunchProfileOrigin.ImplicitDefault
-                ? $"Launch {toolName} in this repo (the agent tool and arguments from Settings)"
-                : $"Launch {toolName} in this repo with the launch profile " +
-                  $"{LaunchProfileResolver.GetLabel(settings.AgentTool, resolution.Profile)} " +
-                  $"({LaunchProfileResolver.DescribeOrigin(resolution)})";
+            return $"Launch {toolName} in this repo with the launch profile {resolution.Profile.Name} " +
+                   $"({LaunchProfileResolver.DescribeOrigin(resolution)})";
         }
     }
 
@@ -3696,26 +3691,24 @@ internal sealed class RepoCardViewModel : ViewModelBase
     ///     over the start is not canceled. The launch is recorded, and a failure reported, back on
     ///     the UI thread.
     /// </remarks>
-    /// <param name="onceProfileId">A profile to launch with once instead of the resolved one (a profile id
-    ///     or <see cref="LaunchProfileRules.DefaultProfileId"/>), or <see langword="null"/>.</param>
+    /// <param name="onceProfileId">The id of a profile to launch with once instead of the resolved one, or
+    ///     <see langword="null"/>; a profile removed in the meantime launches the resolved one.</param>
     /// <returns>A task that completes when the tool has been started or the failure reported.</returns>
     private async Task LaunchAgentToolAsync(string? onceProfileId)
     {
         try
         {
             var settings = _getSettings();
-            var profile = onceProfileId is null
-                ? ResolveLaunchProfile(settings).Profile
-                : settings.FindLaunchProfile(onceProfileId);
-            var spec = LaunchProfileResolver.GetLaunchSpec(settings, profile);
+            var profile = settings.FindLaunchProfile(onceProfileId) ?? ResolveLaunchProfile(settings).Profile;
+            var spec = LaunchProfileResolver.GetLaunchSpec(profile);
             var command = ResolveAgentCommand(spec.Tool, spec.CustomCommand);
             if (string.IsNullOrWhiteSpace(command))
             {
-                ErrorOccurred?.Invoke(this, "No agentic CLI tool command is configured. Set one in Settings.");
+                ErrorOccurred?.Invoke(this, "No agentic CLI tool command is configured. Enter one in the launch profile (Settings, Profiles...).");
                 return;
             }
 
-            // The arguments of the profile (or of the Settings tool) follow its command, as typed
+            // The arguments of the profile follow its command, as typed
             command = AgentLauncher.ComposeCommandLine(command, spec.Arguments);
 
             // Logged as typed: an environment variable the arguments reference is never expanded by
@@ -3724,7 +3717,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
             {
                 _logger.LogInformation(
                     "Launching agent tool for repo '{RepoName}' ('{RepoPath}') with launch profile '{LaunchProfile}' and command '{Command}'",
-                    RepoName, RepoPath, profile?.Name ?? LaunchProfileRules.DefaultProfileId, command);
+                    RepoName, RepoPath, profile.Name, command);
             }
 
             var shellPreference = settings.ShellPreference;

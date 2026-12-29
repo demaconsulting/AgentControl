@@ -23,87 +23,32 @@ using DemaConsulting.AgentControl.Settings;
 namespace DemaConsulting.AgentControl.Tests.Settings;
 
 /// <summary>
-///     Tests of how <see cref="SettingsStore"/> persists and reads the agent tool arguments and the
-///     launch profiles, including that damaged or unexpected values never fail the load.
+///     Tests of how <see cref="SettingsStore"/> persists and reads the launch profiles, including the
+///     one-time migration of the agent tool settings older versions stored, and that damaged or unexpected
+///     values never fail the load.
 /// </summary>
 public class SettingsStoreLaunchProfileTests
 {
     /// <summary>
-    ///     Test that the arguments of each tool survive a save and a load.
+    ///     Test that a settings file written by a released version (an agent tool, no launch profiles) loads
+    ///     with one launch profile made from it, named after the tool and chosen as the global default, every
+    ///     repo and group inheriting; and that a custom tool keeps its command, while a custom tool without a
+    ///     command (which could launch nothing) and an unknown or damaged tool become GitHub Copilot CLI.
     /// </summary>
-    [Fact]
-    public void SettingsStore_SaveThenLoad_AgentToolArguments_RoundTrip()
-    {
-        // Arrange
-        var configDir = CreateTempDirectory();
-        try
-        {
-            var settings = new AppSettings
-            {
-                AgentToolArguments = new Dictionary<string, string>
-                {
-                    ["CopilotCli"] = "--model m --reasoning-effort high",
-                    ["ClaudeCode"] = "--model opus[1m]"
-                }
-            };
-
-            // Act
-            SettingsStore.Save(settings, configDir);
-            var loaded = SettingsStore.Load(configDir);
-
-            // Assert
-            Assert.Multiple(
-                () => Assert.Equal("--model m --reasoning-effort high", loaded.GetAgentToolArguments(AgentToolKind.CopilotCli)),
-                () => Assert.Equal("--model opus[1m]", loaded.GetAgentToolArguments(AgentToolKind.ClaudeCode)),
-                () => Assert.Null(loaded.GetAgentToolArguments(AgentToolKind.Cursor)));
-        }
-        finally
-        {
-            Directory.Delete(configDir, recursive: true);
-        }
-    }
-
-    /// <summary>
-    ///     Test that a settings file written before arguments existed loads with no arguments for any
-    ///     tool.
-    /// </summary>
-    [Fact]
-    public void SettingsStore_Load_FileWithoutArguments_HasNoArguments()
-    {
-        // Arrange
-        var configDir = CreateTempDirectory();
-        try
-        {
-            File.WriteAllText(Path.Combine(configDir, "settings.json"), "{ \"AgentTool\": 2 }");
-
-            // Act
-            var loaded = SettingsStore.Load(configDir);
-
-            // Assert
-            Assert.Multiple(
-                () => Assert.Equal(AgentToolKind.ClaudeCode, loaded.AgentTool),
-                () => Assert.Empty(loaded.AgentToolArguments),
-                () => Assert.Null(loaded.GetAgentToolArguments(AgentToolKind.ClaudeCode)));
-        }
-        finally
-        {
-            Directory.Delete(configDir, recursive: true);
-        }
-    }
-
-    /// <summary>
-    ///     Test that damaged arguments (a value that is not an object, entries that are not strings,
-    ///     keys that name no tool, arguments over several lines) load without failing and are repaired.
-    /// </summary>
-    /// <param name="argumentsJson">The JSON text of the damaged value.</param>
-    /// <param name="expectedCopilot">The expected Copilot arguments after the load, or null.</param>
+    /// <param name="legacyJson">The released version's agent tool members.</param>
+    /// <param name="expectedName">The expected profile name.</param>
+    /// <param name="expectedTool">The expected profile tool's member name.</param>
+    /// <param name="expectedCommand">The expected custom command, or null.</param>
     [Theory]
-    [InlineData("null", null)]
-    [InlineData("42", null)]
-    [InlineData("[ \"--model m\" ]", null)]
-    [InlineData("{ \"CopilotCli\": 5, \"Cursor\": { \"a\": 1 } }", null)]
-    [InlineData("{ \"Unknown\": \"--x\", \"copilotCli\": \"--model m\\n--agent a\" }", "--model m --agent a")]
-    public void SettingsStore_Load_DamagedArguments_LoadsAndRepairs(string argumentsJson, string? expectedCopilot)
+    [InlineData("\"AgentTool\": 2", "Claude Code", "ClaudeCode", null)]
+    [InlineData("\"AgentTool\": 0, \"CustomAgentCommand\": null", "GitHub Copilot CLI", "CopilotCli", null)]
+    [InlineData("\"AgentTool\": 3, \"CustomAgentCommand\": \"  \\\"C:\\\\tools\\\\agent.exe\\\" --x  \"", "Custom command", "Custom", "\"C:\\tools\\agent.exe\" --x")]
+    [InlineData("\"AgentTool\": 3, \"CustomAgentCommand\": \" \"", "GitHub Copilot CLI", "CopilotCli", null)]
+    [InlineData("\"AgentTool\": 99, \"CustomAgentCommand\": 5", "GitHub Copilot CLI", "CopilotCli", null)]
+    [InlineData("\"AgentTool\": { \"x\": 1 }", "GitHub Copilot CLI", "CopilotCli", null)]
+    [InlineData("\"AgentTool\": \"cursor\"", "Cursor", "Cursor", null)]
+    public void SettingsStore_Load_ReleasedFormatFile_MigratesToOneProfileNamedAfterTool(
+        string legacyJson, string expectedName, string expectedTool, string? expectedCommand)
     {
         // Arrange
         var configDir = CreateTempDirectory();
@@ -111,16 +56,27 @@ public class SettingsStoreLaunchProfileTests
         {
             File.WriteAllText(
                 Path.Combine(configDir, "settings.json"),
-                "{ \"AgentToolArguments\": " + argumentsJson + ", \"KeepShellOpen\": false }");
+                "{ " + legacyJson + ", \"KeepShellOpen\": false, \"HasUserRepoOrder\": true," +
+                " \"RecentRepos\": [ { \"Path\": \"C:\\\\repos\\\\a\", \"GroupName\": \"Work\" } ] }");
 
             // Act
             var loaded = SettingsStore.Load(configDir);
 
-            // Assert: the value after the damaged one is still read
+            // Assert
+            var profile = Assert.Single(loaded.LaunchProfiles);
             Assert.Multiple(
                 () => Assert.False(loaded.KeepShellOpen),
-                () => Assert.Equal(expectedCopilot, loaded.GetAgentToolArguments(AgentToolKind.CopilotCli)),
-                () => Assert.DoesNotContain("Unknown", loaded.AgentToolArguments.Keys));
+                () => Assert.Equal(expectedName, profile.Name),
+                () => Assert.Equal(expectedTool, profile.AgentTool?.ToString()),
+                () => Assert.Equal(expectedCommand, profile.CustomCommand),
+                () => Assert.Null(profile.Arguments),
+                () => Assert.False(string.IsNullOrEmpty(profile.Id)),
+                () => Assert.Equal(profile.Id, loaded.DefaultLaunchProfileId),
+                () => Assert.Empty(loaded.GroupLaunchProfiles),
+                () => Assert.Null(Assert.Single(loaded.RecentRepos).LaunchProfileId),
+                () => Assert.Null(loaded.LegacyAgentTool),
+                () => Assert.Null(loaded.LegacyCustomAgentCommand),
+                () => Assert.Null(loaded.LegacyAgentToolArguments));
         }
         finally
         {
@@ -128,6 +84,194 @@ public class SettingsStoreLaunchProfileTests
         }
     }
 
+    /// <summary>
+    ///     Test that a settings file written by an earlier development build (an agent tool with arguments
+    ///     stored per tool, references to the implicit default, no launch profiles) loads with one profile
+    ///     holding the arguments of its tool, and every reference to the implicit default inheriting.
+    /// </summary>
+    [Fact]
+    public void SettingsStore_Load_EarlierBuildFormatWithArguments_MigratesArgumentsOfItsTool()
+    {
+        // Arrange
+        var configDir = CreateTempDirectory();
+        try
+        {
+            File.WriteAllText(
+                Path.Combine(configDir, "settings.json"),
+                """
+                {
+                  "AgentTool": 0,
+                  "AgentToolArguments": { "Unknown": "--x", "copilotCli": "--model m\n--agent a", "ClaudeCode": "--effort high" },
+                  "LaunchProfiles": [],
+                  "DefaultLaunchProfileId": "default",
+                  "GroupLaunchProfiles": { "Work": "default" },
+                  "HasUserRepoOrder": true,
+                  "RecentRepos": [ { "Path": "C:\\repos\\a", "GroupName": "Work", "LaunchProfileId": "default" } ]
+                }
+                """);
+
+            // Act
+            var loaded = SettingsStore.Load(configDir);
+
+            // Assert
+            var profile = Assert.Single(loaded.LaunchProfiles);
+            Assert.Multiple(
+                () => Assert.Equal("GitHub Copilot CLI", profile.Name),
+                () => Assert.Equal(AgentToolKind.CopilotCli, profile.AgentTool),
+                () => Assert.Equal("--model m --agent a", profile.Arguments),
+                () => Assert.Equal(profile.Id, loaded.DefaultLaunchProfileId),
+                () => Assert.Null(loaded.FindGroupLaunchProfile("Work")),
+                () => Assert.Null(Assert.Single(loaded.RecentRepos).LaunchProfileId));
+        }
+        finally
+        {
+            Directory.Delete(configDir, recursive: true);
+        }
+    }
+
+    /// <summary>
+    ///     Test that a settings file written by an earlier development build that already holds launch
+    ///     profiles gets no new profile: the stored agent tool is ignored, an unset or implicit global default
+    ///     becomes the first profile, and references to the implicit default inherit.
+    /// </summary>
+    /// <param name="defaultJson">The stored global default member, or empty for none.</param>
+    [Theory]
+    [InlineData("")]
+    [InlineData("\"DefaultLaunchProfileId\": \"default\",")]
+    [InlineData("\"DefaultLaunchProfileId\": \"removed\",")]
+    public void SettingsStore_Load_EarlierBuildFormatWithProfiles_GlobalDefaultIsFirstProfile(string defaultJson)
+    {
+        // Arrange
+        var configDir = CreateTempDirectory();
+        try
+        {
+            File.WriteAllText(
+                Path.Combine(configDir, "settings.json"),
+                "{ \"AgentTool\": 2, \"AgentToolArguments\": { \"ClaudeCode\": \"--effort high\" }, " + defaultJson +
+                " \"LaunchProfiles\": [ { \"Id\": \"q\", \"Name\": \"Quick\", \"AgentTool\": 0 }," +
+                " { \"Id\": \"r\", \"Name\": \"Review\", \"AgentTool\": 2 } ]," +
+                " \"GroupLaunchProfiles\": { \"Work\": \"default\" }, \"HasUserRepoOrder\": true," +
+                " \"RecentRepos\": [ { \"Path\": \"C:\\\\repos\\\\a\", \"GroupName\": \"Work\", \"LaunchProfileId\": \"DEFAULT\" } ] }");
+
+            // Act
+            var loaded = SettingsStore.Load(configDir);
+
+            // Assert
+            Assert.Multiple(
+                () => Assert.Equal(["Quick", "Review"], loaded.LaunchProfiles.Select(profile => profile.Name)),
+                () => Assert.Null(loaded.LaunchProfiles[1].Arguments),
+                () => Assert.Equal("q", loaded.DefaultLaunchProfileId),
+                () => Assert.Empty(loaded.GroupLaunchProfiles),
+                () => Assert.Null(Assert.Single(loaded.RecentRepos).LaunchProfileId));
+        }
+        finally
+        {
+            Directory.Delete(configDir, recursive: true);
+        }
+    }
+
+    /// <summary>
+    ///     Test that a first run (no settings file) starts with the GitHub Copilot CLI launch profile as the
+    ///     global default, so there is always a profile to launch with.
+    /// </summary>
+    [Fact]
+    public void SettingsStore_Load_NoFile_HasOneCopilotProfileAsDefault()
+    {
+        // Arrange
+        var configDir = CreateTempDirectory();
+        try
+        {
+            // Act
+            var loaded = SettingsStore.Load(configDir);
+
+            // Assert
+            var profile = Assert.Single(loaded.LaunchProfiles);
+            Assert.Multiple(
+                () => Assert.Equal("GitHub Copilot CLI", profile.Name),
+                () => Assert.Equal(AgentToolKind.CopilotCli, profile.AgentTool),
+                () => Assert.Equal(profile.Id, loaded.DefaultLaunchProfileId),
+                () => Assert.False(File.Exists(Path.Combine(configDir, "settings.json"))));
+        }
+        finally
+        {
+            Directory.Delete(configDir, recursive: true);
+        }
+    }
+
+    /// <summary>
+    ///     Test that a settings file whose launch profiles are all unusable (no tool, no name, a custom tool
+    ///     without a command) loads with one profile made from the stored agent tool as the global default,
+    ///     so there is always a profile to launch with.
+    /// </summary>
+    [Fact]
+    public void SettingsStore_Load_NoUsableProfiles_RepairMakesOne()
+    {
+        // Arrange
+        var configDir = CreateTempDirectory();
+        try
+        {
+            File.WriteAllText(
+                Path.Combine(configDir, "settings.json"),
+                "{ \"AgentTool\": 1, \"HasUserRepoOrder\": true, \"DefaultLaunchProfileId\": \"b\"," +
+                " \"LaunchProfiles\": [ { \"Id\": \"a\", \"Name\": \"No tool\" }, { \"Id\": \"b\", \"Name\": \" \", \"AgentTool\": 0 }," +
+                " { \"Id\": \"c\", \"Name\": \"No command\", \"AgentTool\": 3 } ] }");
+
+            // Act
+            var loaded = SettingsStore.Load(configDir);
+
+            // Assert
+            var profile = Assert.Single(loaded.LaunchProfiles);
+            Assert.Multiple(
+                () => Assert.Equal(("Cursor", AgentToolKind.Cursor), (profile.Name, profile.AgentTool!.Value)),
+                () => Assert.Equal(profile.Id, loaded.DefaultLaunchProfileId));
+        }
+        finally
+        {
+            Directory.Delete(configDir, recursive: true);
+        }
+    }
+
+    /// <summary>
+    ///     Test that the migrated settings, once saved, hold the launch profile and none of the agent tool
+    ///     values older versions stored (no top-level <c>AgentTool</c>, <c>CustomAgentCommand</c> or
+    ///     <c>AgentToolArguments</c>), and load again unchanged without a second migration.
+    /// </summary>
+    [Fact]
+    public void SettingsStore_SaveAfterMigration_WritesNoLegacyAgentToolValues()
+    {
+        // Arrange
+        var configDir = CreateTempDirectory();
+        try
+        {
+            File.WriteAllText(
+                Path.Combine(configDir, "settings.json"),
+                "{ \"AgentTool\": 3, \"CustomAgentCommand\": \"my-agent\", \"AgentToolArguments\": { \"Custom\": \"--x\" }," +
+                " \"HasUserRepoOrder\": true }");
+            var migrated = SettingsStore.Load(configDir);
+
+            // Act
+            SettingsStore.Save(migrated, configDir);
+            var json = File.ReadAllText(Path.Combine(configDir, "settings.json"));
+            var reloaded = SettingsStore.Load(configDir);
+
+            // Assert
+            using var document = System.Text.Json.JsonDocument.Parse(json);
+            var names = document.RootElement.EnumerateObject().Select(member => member.Name).ToList();
+            var profile = Assert.Single(reloaded.LaunchProfiles);
+            Assert.Multiple(
+                () => Assert.DoesNotContain("AgentTool", names),
+                () => Assert.DoesNotContain("CustomAgentCommand", names),
+                () => Assert.DoesNotContain("AgentToolArguments", names),
+                () => Assert.Contains("LaunchProfiles", names),
+                () => Assert.Equal(migrated.LaunchProfiles[0].Id, profile.Id),
+                () => Assert.Equal(("Custom command", "my-agent", "--x"), (profile.Name, profile.CustomCommand, profile.Arguments)),
+                () => Assert.Equal(profile.Id, reloaded.DefaultLaunchProfileId));
+        }
+        finally
+        {
+            Directory.Delete(configDir, recursive: true);
+        }
+    }
     /// <summary>
     ///     Test that the launch profiles, the global default, the group defaults and a repo's default
     ///     survive a save and a load, with the tool written as a number and nothing written for a repo that
@@ -148,10 +292,10 @@ public class SettingsStoreLaunchProfileTests
                     new LaunchProfile { Id = "p2", Name = "My script", AgentTool = AgentToolKind.Custom, CustomCommand = "\"C:\\tools\\agent.exe\"" }
                 ],
                 DefaultLaunchProfileId = "p1",
-                GroupLaunchProfiles = new Dictionary<string, string> { ["Client"] = "p2", ["Sandbox"] = "default" },
+                GroupLaunchProfiles = new Dictionary<string, string> { ["Client"] = "p2" },
                 RecentRepos =
                 [
-                    new RecentRepo { Path = @"C:\repos\a", GroupName = "Client", LaunchProfileId = "default" },
+                    new RecentRepo { Path = @"C:\repos\a", GroupName = "Client", LaunchProfileId = "p1" },
                     new RecentRepo { Path = @"C:\repos\b", GroupName = "Sandbox" }
                 ]
             };
@@ -170,8 +314,8 @@ public class SettingsStoreLaunchProfileTests
                 () => Assert.Equal("--agent reviewer", loaded.LaunchProfiles[0].Arguments),
                 () => Assert.Equal("p1", loaded.DefaultLaunchProfileId),
                 () => Assert.Equal("p2", loaded.FindGroupLaunchProfile("client")),
-                () => Assert.Equal("default", loaded.FindGroupLaunchProfile("Sandbox")),
-                () => Assert.Equal("default", loaded.RecentRepos[0].LaunchProfileId),
+                () => Assert.Null(loaded.FindGroupLaunchProfile("Sandbox")),
+                () => Assert.Equal("p1", loaded.RecentRepos[0].LaunchProfileId),
                 () => Assert.Null(loaded.RecentRepos[1].LaunchProfileId),
                 () => Assert.Contains("\"AgentTool\": 2", json, StringComparison.Ordinal),
                 () => Assert.Equal(1, CountOccurrences(json, "\"LaunchProfileId\"")));
@@ -183,41 +327,10 @@ public class SettingsStoreLaunchProfileTests
     }
 
     /// <summary>
-    ///     Test that a settings file written before launch profiles existed loads with none, every level
-    ///     inheriting.
-    /// </summary>
-    [Fact]
-    public void SettingsStore_Load_FileWithoutLaunchProfiles_HasNoneAndNoDefaults()
-    {
-        // Arrange
-        var configDir = CreateTempDirectory();
-        try
-        {
-            File.WriteAllText(
-                Path.Combine(configDir, "settings.json"),
-                "{ \"RecentRepos\": [ { \"Path\": \"C:\\\\repos\\\\a\", \"GroupName\": \"Work\" } ] }");
-
-            // Act
-            var loaded = SettingsStore.Load(configDir);
-
-            // Assert
-            Assert.Multiple(
-                () => Assert.Empty(loaded.LaunchProfiles),
-                () => Assert.Null(loaded.DefaultLaunchProfileId),
-                () => Assert.Empty(loaded.GroupLaunchProfiles),
-                () => Assert.Null(Assert.Single(loaded.RecentRepos).LaunchProfileId));
-        }
-        finally
-        {
-            Directory.Delete(configDir, recursive: true);
-        }
-    }
-
-    /// <summary>
     ///     Test that damaged launch profile values load without failing: a profile list that is not a list,
     ///     entries that are not objects, members of the wrong type and a tool given by name or by an unknown
     ///     number; and that references to profiles that were dropped, and group defaults of groups that do not
-    ///     exist, are forgotten.
+    ///     exist, are forgotten, the global default then naming the first profile.
     /// </summary>
     [Fact]
     public void SettingsStore_Load_DamagedLaunchProfiles_LoadsAndRepairs()
@@ -254,7 +367,7 @@ public class SettingsStoreLaunchProfileTests
                 () => Assert.Equal(AgentToolKind.ClaudeCode, loaded.LaunchProfiles[0].AgentTool),
                 () => Assert.Null(loaded.LaunchProfiles[0].Arguments),
                 () => Assert.False(string.IsNullOrEmpty(loaded.LaunchProfiles[1].Id)),
-                () => Assert.Null(loaded.DefaultLaunchProfileId),
+                () => Assert.Equal("a", loaded.DefaultLaunchProfileId),
                 () => Assert.Equal("a", loaded.FindGroupLaunchProfile("Work")),
                 () => Assert.Null(loaded.FindGroupLaunchProfile("Gone")),
                 () => Assert.Null(loaded.FindGroupLaunchProfile("Other")),

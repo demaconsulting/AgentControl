@@ -1,10 +1,10 @@
 ---
 # Software Unit Requirements for the LaunchProfileRules Class
 #
-# LaunchProfileRules holds the rules for the agent tool arguments the user types and for launch
-# profiles: how arguments and names are cleaned up, which profile names can be used, and how stored
-# arguments, profiles and references to profiles are repaired so a damaged settings file never keeps
-# the application from starting. Each requirement states one observable behavior.
+# LaunchProfileRules holds the rules for launch profiles: how their arguments and names are cleaned up,
+# which profile names can be used, how the profile named after an agent tool is made, and how stored
+# profiles and references to profiles are repaired so a damaged settings file never keeps the
+# application from starting. Each requirement states one observable behavior.
 
 sections:
   - title: LaunchProfileRules Unit Requirements
@@ -26,34 +26,34 @@ sections:
           arguments being typed into a space without trimming them, so an arguments box never holds
           more than one line.
         justification: |
-          The Settings window and the launch profile editor show a pasted line break as a space at
-          once, rather than keeping text that would be changed only when it is saved.
+          The launch profile editor shows a pasted line break as a space at once, rather than keeping
+          text that would be changed only when it is saved.
         tests:
           - LaunchProfileRules_ToOneLine_TypedText_ReplacesLineBreaksWithoutTrimming
 
-      - id: AgentControl-LaunchProfileRules-RepairArgumentsMap
+      - id: AgentControl-LaunchProfileRules-ToolProfile
         title: >-
-          The LaunchProfileRules class shall repair stored per-tool arguments to one entry per known
-          agent tool, named by the tool's name in any letter case, dropping entries that name no tool,
-          numbers and blank arguments, keeping the first of entries that name the same tool, and
-          changing nothing in arguments it has repaired before.
+          The LaunchProfileRules class shall make the launch profile for an agent tool named after the
+          tool's friendly name, keeping a trimmed custom command only for the custom tool and cleaning up
+          the arguments, and shall read a stored agent tool name in any letter case, numbers naming no
+          tool.
         justification: |
-          A hand-edited or damaged settings file must never keep the application from starting or
-          give one tool's flags to another.
+          The profile a settings load makes from the agent tool older versions stored, and the one the
+          editor starts with, must be recognizable by name and able to launch; older files name the tool
+          by name or number.
         tests:
-          - LaunchProfileRules_RepairArgumentsMap_DamagedMap_KeepsKnownToolsOnly
-          - LaunchProfileRules_RepairArgumentsMap_RepairedMap_IsUnchanged
+          - LaunchProfileRules_CreateToolProfile_Tool_IsNamedAfterTool
           - LaunchProfileRules_ParseToolName_Key_ReturnsNamedTool
 
       - id: AgentControl-LaunchProfileRules-NameRules
         title: >-
           The LaunchProfileRules class shall clean up a profile name (each run of white space or
           control characters becomes one space, the ends trimmed) and refuse a name that is empty,
-          longer than 40 characters, the reserved name Default, or another profile's name, ignoring
-          letter case.
+          longer than 40 characters or another profile's name, ignoring letter case; no name is
+          reserved.
         justification: |
-          Profiles are chosen by name in menus, so names must be unique and must not be confused with
-          the implicit default, which is shown as "Default (tool)".
+          Profiles are chosen by name in menus, so names must be unique; there is no implicit default
+          whose name a profile could be confused with.
         tests:
           - LaunchProfileRules_NormalizeName_TypedName_IsCleanedUp
           - LaunchProfileRules_ValidateName_EachRule_ReportsProblem
@@ -62,8 +62,9 @@ sections:
         title: >-
           The LaunchProfileRules class shall repair stored launch profiles by dropping a profile with
           no known agent tool, no name, or (for the custom tool) no custom command, cutting a name to
-          40 characters, numbering a repeated or reserved name, giving a new identifier to a profile
-          whose identifier is missing, longer than 64 characters, reserved or repeated, keeping a
+          40 characters, numbering a repeated name, giving a new identifier to a profile whose
+          identifier is missing, longer than 64 characters, the implicit default reference of earlier
+          development builds or repeated, keeping a
           custom command only for the custom tool and cleaning up the arguments, without changing the
           stored profiles or a list it has repaired before.
         justification: |
@@ -75,12 +76,13 @@ sections:
 
       - id: AgentControl-LaunchProfileRules-RepairReferences
         title: >-
-          The LaunchProfileRules class shall keep a stored reference to the implicit default or to an
-          existing profile (ignoring letter case) and read any other reference, including one to a
-          removed profile, as unset.
+          The LaunchProfileRules class shall keep a stored reference to an existing profile (ignoring
+          letter case) and read any other reference, including one to a removed profile or to the
+          implicit default of earlier development builds, as unset.
         justification: |
-          A repo or group default that names a removed profile must fall back as if nothing had been
-          chosen rather than fail or launch something unexpected.
+          A repo or group default that names a removed profile, or the implicit default that no longer
+          exists, must fall back as if nothing had been chosen rather than fail or launch something
+          unexpected.
         tests:
           - LaunchProfileRules_RepairReference_Reference_KeptOnlyWhenItNamesSomething
 

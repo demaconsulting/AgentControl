@@ -20,7 +20,7 @@
          Settings window, which saves it with its other settings; Cancel and Escape change nothing. -->
     <Grid Margin="16" RowDefinitions="Auto,*,Auto,Auto" ColumnDefinitions="240,*" ColumnSpacing="16" RowSpacing="8">
         <TextBlock Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="2"
-                    Text="A launch profile is a name, an agent tool and its arguments. Choose a default for all repos in Settings, or for a group or a repo from its &quot;...&quot; menu. Profiles are stored only in your AgentControl settings."
+                    Text="A launch profile is a name, an agent tool and its arguments; every launch uses one, so there is always at least one. Choose a default for all repos in Settings, or for a group or a repo from its &quot;...&quot; menu. Profiles are stored only in your AgentControl settings."
                     TextWrapping="Wrap" FontSize="12" Opacity="0.8" />
 
         <!-- The list and its buttons -->
@@ -40,10 +40,6 @@
                     </DataTemplate>
                 </ListBox.ItemTemplate>
             </ListBox>
-            <TextBlock Grid.Row="0"
-                        Text="No launch profiles yet. Add one to launch with other arguments or another tool."
-                        IsVisible="{Binding HasNoProfiles}"
-                        TextWrapping="Wrap" Margin="8" Opacity="0.7" />
             <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="4">
                 <Button Name="AddLaunchProfileButton"
                          AutomationProperties.AutomationId="AddLaunchProfileButton"
@@ -55,7 +51,7 @@
                 <Button Name="RemoveLaunchProfileButton"
                          AutomationProperties.AutomationId="RemoveLaunchProfileButton"
                          AutomationProperties.Name="Remove launch profile"
-                         ToolTip.Tip="Remove the selected launch profile; repos and groups that chose it use the profile they inherit"
+                         ToolTip.Tip="{Binding RemoveToolTip}"
                          ToolTip.ShowOnDisabled="True"
                          Command="{Binding RemoveCommand}">
                     <materialIcons:MaterialIcon Kind="Minus" Width="16" Height="16" />

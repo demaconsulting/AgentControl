@@ -26,9 +26,9 @@ using DemaConsulting.AgentControl.Settings;
 namespace DemaConsulting.AgentControl.LauncherUI;
 
 /// <summary>
-///     Converts an <see cref="AgentToolKind"/> into the friendly name the Settings window's agent tool
+///     Converts an <see cref="AgentToolKind"/> into the friendly name the launch profile editor's agent tool
 ///     picker shows (for example <c>GitHub Copilot CLI</c> instead of <c>CopilotCli</c>), so the picker
-///     reads as plain words while the persisted value stays the enum's name.
+///     reads as plain words while the persisted value stays the enum's value.
 /// </summary>
 internal sealed class AgentToolKindDisplayNameConverter : IValueConverter
 {

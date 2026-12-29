@@ -16,13 +16,15 @@ N/A - standard test environment (no files, windows or processes are involved).
 
 - All unit tests pass with zero failures.
 - The repo's choice wins; without it the nearest group that chose wins, an outer group applying when the nearer chose
-  nothing; then the Settings default; then the implicit default.
-- A choice of the implicit default stops the walk at its level; a choice of a missing profile is skipped; references
-  and group names are compared ignoring letter case.
+  nothing; then the Settings default; then, when that names no profile, the first profile, and with no profile at all
+  the GitHub Copilot CLI profile a load would make - never an implicit default.
+- A choice of a missing profile, or of the implicit default earlier development builds stored, is skipped as if
+  unset; references and group names are compared ignoring letter case.
 - Over the settings, the group hierarchy is walked outward and a cycle ends the walk.
-- A profile launches its own tool, command and arguments; the implicit default the Settings tool with its arguments.
-- The labels, origins and descriptions read as specified; the menus list the implicit default and every profile, with
-  Inherit first for a repo or group, the current choice marked once.
+- A profile launches its own tool, command and cleaned-up arguments.
+- The origins and descriptions read as specified; the menus list only the user's profiles, with Inherit first for a
+  repo or group, the current choice marked once, and the Settings picker marking the first profile when nothing is
+  chosen.
 
 #### Test Scenarios
 
@@ -33,26 +35,28 @@ N/A - standard test environment (no files, windows or processes are involved).
 over the settings the parent of a nested group is reached and a damaged two-group cycle is walked once. Cover
 `AgentControl-LaunchProfileResolver-NearestGroup`.
 
-**LaunchProfileResolver_Resolve_NoRepoOrGroupChoice_GlobalThenImplicitDefault**: Covers
-`AgentControl-LaunchProfileResolver-GlobalThenImplicit`.
+**LaunchProfileResolver_Resolve_NoRepoOrGroupChoice_GlobalThenFirstProfile**: The global default; an unset global
+default (the first profile, origin global); no profile at all (a GitHub Copilot CLI profile with no id). Covers
+`AgentControl-LaunchProfileResolver-GlobalThenFirstProfile`.
 
-**LaunchProfileResolver_Resolve_ExplicitDefault_StopsTheWalk**: The implicit default chosen for the repo, for the
-nearer group, and globally. Covers `AgentControl-LaunchProfileResolver-ExplicitDefaultStops`.
+**LaunchProfileResolver_Resolve_LegacyImplicitDefault_ReadsAsInherit**: `default` chosen for the repo (the global
+default applies), for the nearer group (the outer group applies) and globally (the first profile). Covers
+`AgentControl-LaunchProfileResolver-LegacyImplicitDefaultInherits`.
 
 **LaunchProfileResolver_Resolve_MissingProfileAndLetterCase_SkippedAndIgnored**: Missing profiles at every level, a
 case-sensitive dictionary and references in other letter cases. Covers
 `AgentControl-LaunchProfileResolver-MissingProfileSkipped`.
 
-**LaunchProfileResolver_GetLaunchSpec_ProfileOrImplicitDefault_ReturnsWhatTheLaunchRuns**: Covers
+**LaunchProfileResolver_GetLaunchSpec_Profile_ReturnsWhatTheLaunchRuns**: Covers
 `AgentControl-LaunchProfileResolver-LaunchSpec`.
 
 **LaunchProfileResolver_Labels_DescribeProfilesAndOrigins**: Covers `AgentControl-LaunchProfileResolver-Labels`.
 
-**LaunchProfileResolver_GetLaunchOnceChoices_ListsDefaultAndProfilesMarkingCurrent** and
+**LaunchProfileResolver_GetLaunchOnceChoices_ListsProfilesMarkingCurrent** and
 **LaunchProfileResolver_RepoHelpers_ResolveAndListChoices**: Cover
 `AgentControl-LaunchProfileResolver-LaunchOnceChoices` (the latter also `-RepoFirst` and `-DefaultChoices` through the
 repo helpers).
 
 **LaunchProfileResolver_GetDefaultChoices_WithInherit_MarksStoredChoice** and
-**LaunchProfileResolver_GetDefaultChoices_WithoutInherit_UnsetIsImplicitDefault**: Cover
+**LaunchProfileResolver_GetDefaultChoices_WithoutInherit_UnsetIsFirstProfile**: Cover
 `AgentControl-LaunchProfileResolver-DefaultChoices`.

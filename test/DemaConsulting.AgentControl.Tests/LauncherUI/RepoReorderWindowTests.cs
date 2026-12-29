@@ -988,11 +988,11 @@ public sealed class RepoReorderWindowTests : IDisposable
             Dispatcher.UIThread.RunJobs();
             Assert.Equal(["Work", "Alpha"], HeaderNames(window));
 
-            // Act: open Settings, change the agent command (not the theme, which is application-wide) and save
+            // Act: open Settings, change the shell preference (not the theme, which is application-wide) and save
             DialogWindowTests.Click(window, "OpenSettingsButton");
             Dispatcher.UIThread.RunJobs();
             var settingsWindow = Assert.Single(window.OwnedWindows.OfType<SettingsWindow>());
-            Assert.IsType<SettingsWindowViewModel>(settingsWindow.DataContext).CustomAgentCommand = "other-agent";
+            Assert.IsType<SettingsWindowViewModel>(settingsWindow.DataContext).ShellPreference = "other-shell";
             DialogWindowTests.Click(settingsWindow, "SaveSettingsButton");
             await WaitUntilAsync(() => window.OwnedWindows.Count == 0 && viewModel.PendingRefresh.IsCompleted);
             Dispatcher.UIThread.RunJobs();
@@ -1001,7 +1001,7 @@ public sealed class RepoReorderWindowTests : IDisposable
             Assert.Equal(["Work", "Alpha"], HeaderNames(window));
             Assert.Equal("Group color: Teal", GroupAccentName(window, "Work"));
             var saved = SettingsStore.Load(configDirectory);
-            Assert.Equal("other-agent", saved.CustomAgentCommand);
+            Assert.Equal("other-shell", saved.ShellPreference);
             Assert.Equal("Teal", saved.GroupColors["Work"]);
             Assert.Equal(["Work"], saved.GroupOrder);
         }
@@ -1961,8 +1961,7 @@ public sealed class RepoReorderWindowTests : IDisposable
         var settings = new AppSettings
         {
             GroupOrder = [.. groupOrder],
-            AgentTool = AgentToolKind.Custom,
-            CustomAgentCommand = "my-agent",
+            LaunchProfiles = LaunchProfileTestData.CustomCommand("my-agent"),
             ShellPreference = "pwsh",
             HasUserRepoOrder = true,
             RecentRepos =

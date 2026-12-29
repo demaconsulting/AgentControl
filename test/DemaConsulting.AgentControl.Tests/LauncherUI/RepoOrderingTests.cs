@@ -52,7 +52,7 @@ public sealed class RepoOrderingTests : IDisposable
     {
         // Arrange: three repos in the user's order, the last one about to be launched
         var fixture = CreateFixture(
-            new AppSettings { AgentTool = AgentToolKind.Custom, CustomAgentCommand = "my-agent", ShellPreference = "pwsh" },
+            new AppSettings { LaunchProfiles = LaunchProfileTestData.CustomCommand("my-agent"), ShellPreference = "pwsh" },
             Spec("a"), Spec("b"), Spec("c"));
         var launched = fixture.Card("c");
 
@@ -225,7 +225,7 @@ public sealed class RepoOrderingTests : IDisposable
         // Arrange: launch times in the opposite order of the stored one, and no group yet
         var now = DateTimeOffset.UtcNow;
         var fixture = CreateFixture(
-            new AppSettings { AgentTool = AgentToolKind.Custom, CustomAgentCommand = "my-agent", ShellPreference = "pwsh" },
+            new AppSettings { LaunchProfiles = LaunchProfileTestData.CustomCommand("my-agent"), ShellPreference = "pwsh" },
             Spec("a", lastLaunched: now.AddDays(-9)), Spec("b", lastLaunched: now.AddDays(-5)),
             Spec("c", lastLaunched: now));
 

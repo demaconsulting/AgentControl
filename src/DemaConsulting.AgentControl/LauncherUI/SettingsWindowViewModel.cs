@@ -103,24 +103,9 @@ internal sealed class SettingsWindowViewModel : ViewModelBase, IDisposable
     private string? _gitExecutablePath;
 
     /// <summary>
-    ///     Backing field for <see cref="AgentTool"/>.
-    /// </summary>
-    private AgentToolKind _agentTool;
-
-    /// <summary>
-    ///     Backing field for <see cref="CustomAgentCommand"/>.
-    /// </summary>
-    private string? _customAgentCommand;
-
-    /// <summary>
-    ///     The arguments typed for each agent tool, kept while the window is open so switching the tool
-    ///     back and forth never loses or mixes them; backs <see cref="AgentToolArguments"/>.
-    /// </summary>
-    private readonly Dictionary<AgentToolKind, string?> _agentToolArguments = [];
-
-    /// <summary>
     ///     The working copy of the launch profiles, replaced by the launch profile editor's OK; saved by
-    ///     <see cref="SaveCommand"/>.
+    ///     <see cref="SaveCommand"/>. Never empty: launch profiles are the only way to choose what a launch
+    ///     runs.
     /// </summary>
     private List<LaunchProfile> _launchProfiles;
 
@@ -216,16 +201,17 @@ internal sealed class SettingsWindowViewModel : ViewModelBase, IDisposable
             .GroupBy(repo => repo.PinnedSource!, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(group => group.Key, group => group.Count(), StringComparer.OrdinalIgnoreCase);
         _gitExecutablePath = initial.GitExecutablePath;
-        _agentTool = initial.AgentTool;
-        _customAgentCommand = initial.CustomAgentCommand;
-        foreach (var tool in Enum.GetValues<AgentToolKind>())
-        {
-            _agentToolArguments[tool] = initial.GetAgentToolArguments(tool);
-        }
 
         // The launch profiles and the Settings default, and how often the repos and groups chose each
-        // profile (the Settings default is counted as it is chosen when the editor opens)
+        // profile (the Settings default is counted as it is chosen when the editor opens). Loaded settings
+        // always hold a profile; settings that hold none get the one a load would make
         _launchProfiles = [.. (initial.LaunchProfiles ?? []).Where(profile => profile is not null).Select(profile => profile.Clone())];
+        if (_launchProfiles.Count == 0)
+        {
+            _launchProfiles.Add(LaunchProfileRules.CreateToolProfile(
+                AgentToolKind.CopilotCli, null, null, LaunchProfileRules.CreateId()));
+        }
+
         _profileReferenceCounts = initial.RecentRepos.Select(repo => repo.LaunchProfileId)
             .Concat((initial.GroupLaunchProfiles ?? new Dictionary<string, string>()).Values)
             .OfType<string>()
@@ -267,18 +253,6 @@ internal sealed class SettingsWindowViewModel : ViewModelBase, IDisposable
         ManageLaunchProfilesCommand = new RelayCommand(
             () => LaunchProfilesEditorRequested?.Invoke(this, CreateLaunchProfilesEditor()));
     }
-
-    /// <summary>
-    ///     Gets the agent tool choices offered by the picker, in the order defined by
-    ///     architecture.md's "Configurable agent tool and shell" decision.
-    /// </summary>
-    public static IReadOnlyList<AgentToolKind> AvailableAgentTools { get; } =
-    [
-        AgentToolKind.CopilotCli,
-        AgentToolKind.Cursor,
-        AgentToolKind.ClaudeCode,
-        AgentToolKind.Custom
-    ];
 
     /// <summary>
     ///     Gets the appearance choices offered by the picker: follow the system first (the
@@ -374,34 +348,12 @@ internal sealed class SettingsWindowViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>
-    ///     Gets or sets which agentic CLI tool to launch.
-    /// </summary>
-    public AgentToolKind AgentTool
-    {
-        get => _agentTool;
-        set
-        {
-            if (SetField(ref _agentTool, value))
-            {
-                OnPropertyChanged(nameof(IsCustomAgentToolSelected));
-
-                // The arguments box shows the arguments (and the help) of the tool now chosen, and the
-                // implicit default is named after it
-                OnPropertyChanged(nameof(AgentToolArguments));
-                OnPropertyChanged(nameof(AgentToolArgumentsHelp));
-                RebuildDefaultLaunchProfileChoices(_selectedDefaultLaunchProfile?.ProfileId);
-            }
-        }
-    }
-
-    /// <summary>
     ///     Gets the launch profiles as they will be saved (the working copy).
     /// </summary>
     public IReadOnlyList<LaunchProfile> LaunchProfiles => _launchProfiles;
 
     /// <summary>
-    ///     Gets the entries of the default launch profile picker: the implicit default (named after the
-    ///     chosen agent tool, for example "Default (GitHub Copilot CLI)"), then each profile.
+    ///     Gets the entries of the default launch profile picker: each profile, in the user's order.
     /// </summary>
     public IReadOnlyList<LaunchProfileChoice> DefaultLaunchProfileChoices
     {
@@ -411,7 +363,7 @@ internal sealed class SettingsWindowViewModel : ViewModelBase, IDisposable
 
     /// <summary>
     ///     Gets or sets the default launch profile: the one used where no repo or group chose one. Saved
-    ///     with the other settings; a <see langword="null"/> value is treated as the implicit default.
+    ///     with the other settings; a <see langword="null"/> value saves the first profile.
     /// </summary>
     public LaunchProfileChoice? SelectedDefaultLaunchProfile
     {
@@ -436,8 +388,8 @@ internal sealed class SettingsWindowViewModel : ViewModelBase, IDisposable
     ///     Creates the launch profile editor over the working copy of the profiles.
     /// </summary>
     /// <returns>An editor whose OK replaces the working copy (saved with the other settings by
-    ///     <see cref="SaveCommand"/>); a default that names a removed profile goes back to the implicit
-    ///     default. Its Cancel changes nothing.</returns>
+    ///     <see cref="SaveCommand"/>); a default that names a removed profile goes to the first profile.
+    ///     Its Cancel changes nothing.</returns>
     public LaunchProfilesViewModel CreateLaunchProfilesEditor()
     {
         // A profile is chosen by the repos and groups that chose it when the window opened, and by the
@@ -456,71 +408,14 @@ internal sealed class SettingsWindowViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>
-    ///     Rebuilds the default launch profile picker's entries after the tool or the profiles changed,
-    ///     keeping the chosen profile selected (or the implicit default when it was removed).
+    ///     Rebuilds the default launch profile picker's entries after the profiles changed, keeping the
+    ///     chosen profile selected (or the first profile when it was removed).
     /// </summary>
     /// <param name="selectedReference">The reference to keep selected.</param>
     private void RebuildDefaultLaunchProfileChoices(string? selectedReference)
     {
-        var implicitSpec = new LaunchSpec(
-            _agentTool, _customAgentCommand, LaunchProfileRules.NormalizeArguments(_agentToolArguments.GetValueOrDefault(_agentTool)));
-        DefaultLaunchProfileChoices = LaunchProfileResolver.GetDefaultChoices(_launchProfiles, implicitSpec, selectedReference, null);
-        SelectedDefaultLaunchProfile = _defaultLaunchProfileChoices.First(choice => choice.IsCurrent);
-    }
-
-    /// <summary>
-    ///     Gets or sets the arguments added after the command of the chosen <see cref="AgentTool"/>.
-    /// </summary>
-    /// <remarks>
-    ///     Remembered separately for every tool: choosing another tool shows that tool's arguments, and
-    ///     choosing the first one again shows its arguments as they were typed. Saved with the other
-    ///     settings, one line each (see <see cref="LaunchProfileRules.NormalizeArguments"/>).
-    /// </remarks>
-    public string? AgentToolArguments
-    {
-        get => _agentToolArguments.GetValueOrDefault(_agentTool);
-        set
-        {
-            // One line: a pasted line break shows at once as a space
-            value = LaunchProfileRules.ToOneLine(value);
-            if (!string.Equals(_agentToolArguments.GetValueOrDefault(_agentTool), value, StringComparison.Ordinal))
-            {
-                _agentToolArguments[_agentTool] = value;
-                OnPropertyChanged();
-
-                // The implicit default's entry in the picker describes these arguments
-                RebuildDefaultLaunchProfileChoices(_selectedDefaultLaunchProfile?.ProfileId);
-            }
-        }
-    }
-
-    /// <summary>
-    ///     Gets the tooltip of the arguments box: the chosen tool's common flags and an example (see
-    ///     <see cref="AgentToolCatalog.GetArgumentsHelp"/>).
-    /// </summary>
-    public string AgentToolArgumentsHelp => AgentToolCatalog.GetArgumentsHelp(_agentTool);
-
-    /// <summary>
-    ///     Gets a value indicating whether the custom-command textbox should be shown, i.e.
-    ///     whether <see cref="AgentTool"/> is currently <see cref="AgentToolKind.Custom"/>.
-    /// </summary>
-    public bool IsCustomAgentToolSelected => AgentTool == AgentToolKind.Custom;
-
-    /// <summary>
-    ///     Gets or sets the custom command line used when <see cref="AgentTool"/> is
-    ///     <see cref="AgentToolKind.Custom"/>.
-    /// </summary>
-    public string? CustomAgentCommand
-    {
-        get => _customAgentCommand;
-        set
-        {
-            if (SetField(ref _customAgentCommand, value))
-            {
-                // The implicit default's entry in the picker describes the custom command
-                RebuildDefaultLaunchProfileChoices(_selectedDefaultLaunchProfile?.ProfileId);
-            }
-        }
+        DefaultLaunchProfileChoices = LaunchProfileResolver.GetDefaultChoices(_launchProfiles, selectedReference, null);
+        SelectedDefaultLaunchProfile = _defaultLaunchProfileChoices.FirstOrDefault(choice => choice.IsCurrent);
     }
 
     /// <summary>
@@ -839,15 +734,8 @@ internal sealed class SettingsWindowViewModel : ViewModelBase, IDisposable
         {
             Sources = sources,
             GitExecutablePath = GitExecutablePath,
-            AgentTool = AgentTool,
-            CustomAgentCommand = CustomAgentCommand,
-            AgentToolArguments = LaunchProfileRules.RepairArgumentsMap(
-                _agentToolArguments.Where(entry => entry.Value is not null)
-                    .ToDictionary(entry => entry.Key.ToString(), entry => entry.Value!)),
             LaunchProfiles = LaunchProfileRules.RepairProfiles(_launchProfiles),
-            DefaultLaunchProfileId = _selectedDefaultLaunchProfile?.ProfileId is { } chosen && chosen != LaunchProfileRules.DefaultProfileId
-                ? chosen
-                : null,
+            DefaultLaunchProfileId = _selectedDefaultLaunchProfile?.ProfileId,
             ShellPreference = ShellPreference,
             KeepShellOpen = KeepShellOpen,
             Theme = Theme,

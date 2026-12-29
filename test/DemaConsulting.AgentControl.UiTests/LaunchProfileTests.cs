@@ -51,19 +51,18 @@ public sealed class LaunchProfileTests
             return;
         }
 
-        // Arrange: a Review profile that runs the stub with an extra marker argument
+        // Arrange: a Review profile, after the seeded default profile, that runs the stub with an extra
+        // marker argument
+        var stubCommand = TestSettingsWriter.AgentStubCommand(TestPaths.ResolveArgLoggerStubExe());
         using var context = new AgentControlTestContext(
-            customizeSettings: (settings, _) => settings["LaunchProfiles"] = new[]
+            customizeSettings: (settings, _) => ((List<object>)settings["LaunchProfiles"]!).Add(new
             {
-                new
-                {
-                    Id = "review",
-                    Name = "Review",
-                    AgentTool = 3, // AgentToolKind.Custom
-                    CustomCommand = settings["CustomAgentCommand"],
-                    Arguments = ProfileMarkerArgument
-                }
-            });
+                Id = "review",
+                Name = "Review",
+                AgentTool = 3, // AgentToolKind.Custom
+                CustomCommand = stubCommand,
+                Arguments = ProfileMarkerArgument
+            }));
         var mainWindow = context.Launch();
         var launchButton = Find(mainWindow, "LaunchButton").AsButton();
         Assert.True(Retry.WhileFalse(() => launchButton.IsEnabled, TimeSpan.FromSeconds(30), TimeSpan.FromMilliseconds(200)).Result);

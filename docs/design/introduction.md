@@ -64,10 +64,11 @@ feature. `GitSourceProvider`, `GitRepositoryAddress` and `GitTagPattern` (in `Ag
 the unit holding the rules for the names of the user's repo groups, `RepoGroupHierarchy` (in `Settings`) the unit
 holding the rules for how those groups nest (which group is inside which, the order within a level, which moves keep the
 tree a tree and how a stored tree is repaired), `AgentToolCatalog`, `LaunchProfileRules` and `LaunchProfileResolver` (in
-`Settings`) belong to the agent-tool-arguments and launch-profile features - the one place of each agent tool's facts
-(command, names, the help of its arguments), the rules and repair of arguments and launch profiles, and the decision
-which profile a repo launches with (its own, its nearest group's, the Settings default, else the agent tool and
-arguments from Settings) - with `LaunchProfilesViewModel` (in `LauncherUI`, with its `LaunchProfilesWindow` view, a
+`Settings`) belong to the launch-profile feature, the only way to choose what a launch runs - the one place of each
+agent tool's facts (command, names, the help of its arguments), the rules and repair of launch profiles (including the
+profile made from the agent tool older settings stored), and the decision which profile a repo launches with (its own,
+its nearest group's, else the Settings default) - with `LaunchProfilesViewModel` (in `LauncherUI`, with its
+`LaunchProfilesWindow` view, a
 supporting type) the view model of the launch profile editor opened from Settings, and `RepoImageLocator`,
 `RepoGroupHeaderViewModel`, `GroupNameViewModel` and `DialogBehavior` (in `LauncherUI`) belong to the repo-picture,
 repo-group and dialog features; `SwitchBranchViewModel` (in `LauncherUI`, with its `SwitchBranchWindow` view, a
@@ -152,9 +153,9 @@ GitHub REST API's latest AgentControl release), supported by Settings, Logging, 
       unusable stored values on load - an unknown card color reads as automatic, unknown or stale group colors and
       positions are dropped, and a damaged group hierarchy is repaired), the `SettingsWriter` unit, which writes the
       settings in the background, the `RepoGroupName` unit, the rules for the names of the user's repo groups, and the
-      `RepoGroupHierarchy` unit, the rules for how those groups nest; the agent tool arguments and launch profiles: the
+      `RepoGroupHierarchy` unit, the rules for how those groups nest; the launch profiles: the
       `LaunchProfile` data type, the `AgentToolCatalog` unit (each agent tool's command, names and arguments help),
-      the `LaunchProfileRules` unit (rules and repair of arguments and profiles) and the `LaunchProfileResolver` unit
+      the `LaunchProfileRules` unit (rules and repair of profiles) and the `LaunchProfileResolver` unit
       (which profile a repo launches with)
     - **Logging/** - diagnostic file logging setup
     - **Startup/** - startup-argument parsing

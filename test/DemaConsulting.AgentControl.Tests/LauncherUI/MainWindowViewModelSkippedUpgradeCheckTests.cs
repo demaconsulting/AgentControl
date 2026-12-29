@@ -264,8 +264,7 @@ public sealed class MainWindowViewModelSkippedUpgradeCheckTests : IDisposable
         var settings = new AppSettings
         {
             HasUserRepoOrder = true,
-            AgentTool = AgentToolKind.Custom,
-            CustomAgentCommand = "my-agent",
+            LaunchProfiles = LaunchProfileTestData.CustomCommand("my-agent"),
             Sources = [new PackageSourceDefinition { Alias = feed.Alias, Type = PackageSourceType.Zip, Location = "unused" }],
             RecentRepos = [new RecentRepo { Path = repo, GroupName = GroupName }]
         };

@@ -55,7 +55,8 @@ internal sealed class LaunchProfile
     ///     entry, which the repair drops.
     /// </summary>
     /// <remarks>
-    ///     Written as the member's number, like <see cref="AppSettings.AgentTool"/>; read from a number or
+    ///     Written as the member's number, like the agent tool versions before launch profiles stored
+    ///     (<see cref="AppSettings.LegacyAgentTool"/>); read from a number or
     ///     a member's name, anything else reading as <see langword="null"/>.
     /// </remarks>
     [JsonConverter(typeof(OptionalAgentToolKindJsonConverter))]

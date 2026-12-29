@@ -402,7 +402,7 @@ session credentials and the user's saved sign-in (read without any dialog) but c
   `SetSourceProblem` raises the last three again when only the kind of problem changed
   (`AgentControl-RepoCardViewModel-SignInNeededChip`).
 - *Launch label* — `LaunchButtonText` is "Launch" followed by the short display name of the
-  configured agent tool, or plain "Launch" when the name is unknown or longer than ten characters
+  agent tool of the repo's launch profile, or plain "Launch" when the name is unknown or longer than ten characters
   (`AgentControl-RepoCardViewModel-LaunchLabel`).
 
 **AgentFilesChoiceRequested**: `EventHandler<AgentFilesChoiceRequest>?` — raised when the pre-launch check has a
@@ -1279,11 +1279,13 @@ presents as "sign-in needed" (`AgentControl-RepoCardViewModel-GitSourceOptions`,
 **Launch profiles**: `LaunchButtonText` and `LaunchTooltip` resolve the repo's launch profile with
 `LaunchProfileResolver.Resolve(settings, recentRepo)` and take the short name of the tool it runs from
 `AgentToolCatalog`; the tooltip names the profile and where it was chosen ("set for this repo", "from the group *X*",
-"the default launch profile"), or says the agent tool and arguments from Settings are used. `LaunchAsync` takes (and
-clears) the launch-once reference before the operation starts and passes it to `LaunchAgentToolAsync`, which - on the
-UI thread - takes that profile (`AppSettings.FindLaunchProfile`; the implicit default for `default` or a profile removed
-meanwhile) or the resolved one, gets its `LaunchSpec`, resolves the command (`AgentToolCatalog.GetCommand`, falling back
-to the startup override for a blank custom command) and composes it with the spec's arguments
+"the default launch profile"); every repo launches with a launch profile, there being no implicit default.
+`LaunchAsync` takes (and clears) the launch-once reference before the operation starts and passes it to
+`LaunchAgentToolAsync`, which - on the UI thread - takes that profile (`AppSettings.FindLaunchProfile`; the resolved
+one when it was removed meanwhile) or the resolved one, gets its `LaunchSpec`, resolves the command
+(`AgentToolCatalog.GetCommand`, falling back to the `--agent-tool-command` startup override only for a custom-command
+profile without a command, which stored settings never hold, so the stored profile always wins) and composes it with
+the spec's arguments
 (`AgentToolLauncher.ComposeCommandLine`) and logs the profile's name and the composed command line as typed (through the
 redacting logger; an environment variable the arguments reference is never expanded by AgentControl, so the log shows
 the reference and only the shell puts in its value); shell detection and the start still run on the background worker

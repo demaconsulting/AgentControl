@@ -75,7 +75,9 @@ None beyond the .NET base class library (`System.IO.Path` for the program name).
 
 #### Callers
 
-- **LaunchProfileResolver** (same subsystem) — names the implicit default and describes what a choice runs.
-- **AgentToolKindDisplayNameConverter** (`LauncherUI`) — delegates the friendly names of the agent tool pickers.
+- **LaunchProfileResolver** (same subsystem) — describes what a choice runs.
+- **LaunchProfileRules** (same subsystem) — names the profile made for an agent tool after the tool.
+- **AgentToolKindDisplayNameConverter** (`LauncherUI`) — delegates the friendly names of the launch profile editor's
+  agent tool picker.
 - **RepoCardViewModel** (`LauncherUI`) — the command to launch and the Launch button's short name.
-- **SettingsWindowViewModel** and **LaunchProfilesViewModel** (`LauncherUI`) — the tooltip of the Arguments boxes.
+- **LaunchProfilesViewModel** (`LauncherUI`) — the tooltip of the editor's Arguments box, following the profile's tool.

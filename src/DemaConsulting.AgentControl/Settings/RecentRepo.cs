@@ -135,8 +135,7 @@ internal sealed class RecentRepo
     public string? CardColor { get; set; }
 
     /// <summary>
-    ///     Gets or sets the default launch profile the user chose for this repo: a profile id,
-    ///     <see cref="LaunchProfileRules.DefaultProfileId"/> for the implicit default, or
+    ///     Gets or sets the default launch profile the user chose for this repo: a profile id, or
     ///     <see langword="null"/> to inherit from the repo's group (see <see cref="LaunchProfileResolver"/>).
     /// </summary>
     /// <remarks>

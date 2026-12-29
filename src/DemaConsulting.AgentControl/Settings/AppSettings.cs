@@ -85,8 +85,8 @@ internal sealed class AppSettings
     ///     Replaces every collection (and source text field) that an explicit JSON <c>null</c> may
     ///     have left <see langword="null"/> with an empty value, drops null list entries, and
     ///     repairs the organizing values (group names, unknown card colors, and the group hierarchy,
-    ///     group colors and group order - see <see cref="RepairGroupSettings"/>), the launch profiles and
-    ///     the references to them, and the skipped release
+    ///     group colors and group order - see <see cref="RepairGroupSettings"/>), the launch profiles (at
+    ///     least one, see <see cref="EnsureLaunchProfile"/>) and the references to them, and the skipped release
     ///     version (see <see cref="NormalizeSkippedUpdateVersion"/>).
     /// </summary>
     /// <remarks>
@@ -117,9 +117,11 @@ internal sealed class AppSettings
             repo.CardColor = RecentRepo.NormalizeCardColor(repo.CardColor);
         }
 
-        // Launch profiles that cannot be launched, named or referred to are repaired or dropped before
-        // the references to them are repaired with the groups
+        // Launch profiles that cannot be launched, named or referred to are repaired or dropped, and
+        // settings left without one (every file written before launch profiles existed) get one made from
+        // the agent tool they stored, before the references to them are repaired with the groups
         LaunchProfiles = LaunchProfileRules.RepairProfiles(LaunchProfiles);
+        EnsureLaunchProfile();
 
         NormalizeGroups();
 
@@ -186,11 +188,11 @@ internal sealed class AppSettings
     ///     entries naming a group that does not exist (favorites count as members) are dropped; entries
     ///     that differ only in letter case are merged, the first one winning. Deterministic and
     ///     idempotent, as <c>MainWindowViewModel.CommitSettingsChange</c> requires; replaces the
-    ///     collections with new instances. Also repairs the agent tool arguments (see
-    ///     <see cref="LaunchProfileRules.RepairArgumentsMap"/>) and the launch profile defaults (a group's
+    ///     collections with new instances. Also repairs the launch profile defaults (a group's
     ///     only for a group that exists, every reference naming a profile that exists - see
-    ///     <see cref="LaunchProfileRules.RepairReference"/>), so they are repaired on load and after
-    ///     every change by the same call. Not thread-safe, like the rest of this type.
+    ///     <see cref="LaunchProfileRules.RepairReference"/> - and the global default always naming one),
+    ///     so they are repaired on load and after every change by the same call. Not thread-safe, like the
+    ///     rest of this type.
     /// </remarks>
     internal void RepairGroupSettings()
     {
@@ -231,11 +233,8 @@ internal sealed class AppSettings
                 .Distinct(RepoGroupName.Comparer)
         ];
 
-        // The arguments of each agent tool: known tools only, one line each
-        AgentToolArguments = LaunchProfileRules.RepairArgumentsMap(AgentToolArguments);
-
         // Launch profile defaults: a group's only for a group that exists, every reference naming a
-        // profile that exists (or the implicit default)
+        // profile that exists
         LaunchProfiles ??= [];
         var groupProfiles = new Dictionary<string, string>(RepoGroupName.Comparer);
         foreach (var (key, value) in GroupLaunchProfiles ?? new Dictionary<string, string>())
@@ -319,7 +318,9 @@ internal sealed class AppSettings
 
     /// <summary>
     ///     Creates the copy of these settings that is written to disk: the same values, but with the
-    ///     effective sources in <see cref="Sources"/> and no legacy <see cref="PackageSourcePath"/>.
+    ///     effective sources in <see cref="Sources"/>, no legacy <see cref="PackageSourcePath"/> and none of
+    ///     the legacy agent tool values (<see cref="LegacyAgentTool"/>, <see cref="LegacyCustomAgentCommand"/>
+    ///     and <see cref="LegacyAgentToolArguments"/>).
     /// </summary>
     /// <returns>A shallow copy that shares the recent-repos list and source definition objects
     ///     with this instance and is intended only for serialization. This instance is left
@@ -330,6 +331,9 @@ internal sealed class AppSettings
         var copy = (AppSettings)MemberwiseClone();
         copy.Sources = [.. GetEffectiveSources()];
         copy.PackageSourcePath = null;
+        copy.LegacyAgentTool = null;
+        copy.LegacyCustomAgentCommand = null;
+        copy.LegacyAgentToolArguments = null;
         return copy;
     }
 
@@ -340,10 +344,10 @@ internal sealed class AppSettings
     /// <remarks>
     ///     The writer serializes the copy on another thread while the window keeps changing the live
     ///     settings, so nothing it reads may be shared with them: the repos, the sources, the collapsed
-    ///     sections, the group colors, the group order, the agent tool arguments, the launch profiles and
+    ///     sections, the group colors, the group order, the launch profiles and
     ///     the group launch profiles are copied (the repos, sources and profiles entry by entry); the
     ///     remaining values are immutable. Like <see cref="CreatePersistedCopy"/>, the copy
-    ///     holds the effective sources and no legacy <see cref="PackageSourcePath"/>. Reads only; call it
+    ///     holds the effective sources and no legacy values. Reads only; call it
     ///     on the thread that changes these settings.
     /// </remarks>
     /// <returns>The copy; this instance is left unchanged.</returns>
@@ -366,12 +370,6 @@ internal sealed class AppSettings
             snapshot.GroupParents.TryAdd(child, parent);
         }
 
-        snapshot.AgentToolArguments = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (tool, arguments) in AgentToolArguments ?? new Dictionary<string, string>())
-        {
-            snapshot.AgentToolArguments.TryAdd(tool, arguments);
-        }
-
         snapshot.LaunchProfiles = [.. (LaunchProfiles ?? []).Where(profile => profile is not null).Select(profile => profile.Clone())];
         snapshot.GroupLaunchProfiles = new Dictionary<string, string>(RepoGroupName.Comparer);
         foreach (var (group, profile) in GroupLaunchProfiles ?? new Dictionary<string, string>())
@@ -389,51 +387,114 @@ internal sealed class AppSettings
     public string? GitExecutablePath { get; set; }
 
     /// <summary>
-    ///     Gets or sets which agentic CLI tool AgentControl launches after a repo is synced.
-    /// </summary>
-    public AgentToolKind AgentTool { get; set; } = AgentToolKind.CopilotCli;
-
-    /// <summary>
-    ///     Gets or sets the custom command line used when <see cref="AgentTool"/> is
-    ///     <see cref="AgentToolKind.Custom"/>; ignored for the other <see cref="AgentToolKind"/>
-    ///     values.
-    /// </summary>
-    public string? CustomAgentCommand { get; set; }
-
-    /// <summary>
-    ///     Gets or sets the arguments the user added for each agent tool: the name of an
-    ///     <see cref="AgentToolKind"/> member mapped to the arguments appended to that tool's command
-    ///     when it is launched.
+    ///     Gets or sets the agent tool that versions before launch profiles stored (<c>AgentTool</c>), read
+    ///     only to make the first launch profile (see <see cref="EnsureLaunchProfile"/>); never written.
     /// </summary>
     /// <remarks>
-    ///     Remembered separately for every tool, so switching <see cref="AgentTool"/> never carries one
-    ///     tool's flags over to another. The arguments are user-authored and treated exactly like the
-    ///     custom command: appended after a space and passed to the shell as typed (see
-    ///     <see cref="LaunchProfileRules.NormalizeArguments"/>, which keeps them on one line). A per-user
-    ///     choice stored only in the settings file, never in a repository. Keyed ignoring letter case;
-    ///     anything in the file that is not an object of strings reads as empty or loses the offending
-    ///     entries, and <see cref="RepairGroupSettings"/> drops keys that name no tool and blank values
-    ///     (see <see cref="LaunchProfileRules.RepairArgumentsMap"/>), so the value can never keep the
-    ///     application from starting. Always written.
+    ///     Read from a number or a member's name; anything else reads as <see langword="null"/>, so the
+    ///     value can never keep the application from starting. Cleared by <see cref="EnsureLaunchProfile"/>
+    ///     and left out of the written copy (see <see cref="CreatePersistedCopy"/>). An older version that
+    ///     reads a file this version wrote finds no <c>AgentTool</c> and uses its own default, GitHub
+    ///     Copilot CLI.
     /// </remarks>
-    [JsonConverter(typeof(StringMapJsonConverter))]
-    public Dictionary<string, string> AgentToolArguments { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    [JsonPropertyName("AgentTool")]
+    [JsonConverter(typeof(LaunchProfile.OptionalAgentToolKindJsonConverter))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AgentToolKind? LegacyAgentTool { get; set; }
 
     /// <summary>
-    ///     Gets the arguments the user added for an agent tool.
+    ///     Gets or sets the custom command line that versions before launch profiles stored
+    ///     (<c>CustomAgentCommand</c>) for <see cref="LegacyAgentTool"/> <see cref="AgentToolKind.Custom"/>;
+    ///     read only to make the first launch profile, never written.
+    /// </summary>
+    /// <remarks>
+    ///     A value that is not a string reads as <see langword="null"/>. Cleared like
+    ///     <see cref="LegacyAgentTool"/>.
+    /// </remarks>
+    [JsonPropertyName("CustomAgentCommand")]
+    [JsonConverter(typeof(RecentRepo.OptionalStringJsonConverter))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? LegacyCustomAgentCommand { get; set; }
+
+    /// <summary>
+    ///     Gets or sets the arguments for each agent tool that earlier development builds stored
+    ///     (<c>AgentToolArguments</c>: the name of an <see cref="AgentToolKind"/> member mapped to its
+    ///     arguments); read only to give the first launch profile the arguments of its tool, never written.
+    /// </summary>
+    /// <remarks>
+    ///     Anything in the file that is not an object of strings reads as empty or loses the offending
+    ///     entries. Cleared like <see cref="LegacyAgentTool"/>.
+    /// </remarks>
+    [JsonPropertyName("AgentToolArguments")]
+    [JsonConverter(typeof(StringMapJsonConverter))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, string>? LegacyAgentToolArguments { get; set; }
+
+    /// <summary>
+    ///     Makes sure the settings hold at least one launch profile, making one from the legacy agent tool
+    ///     values when they hold none, and forgets the legacy values.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///     The one-time migration of a settings file written before launch profiles existed (by a released
+    ///     version, or by an earlier development build that stored the agent tool beside its profiles):
+    ///     when there is no profile, one is made from <see cref="LegacyAgentTool"/> (GitHub Copilot CLI when
+    ///     unset or unknown), its <see cref="LegacyCustomAgentCommand"/> for
+    ///     <see cref="AgentToolKind.Custom"/>, and that tool's entry in
+    ///     <see cref="LegacyAgentToolArguments"/>, named after the tool (see
+    ///     <see cref="LaunchProfileRules.CreateToolProfile"/>), and becomes the global default. A custom tool
+    ///     without a command could launch nothing, so it becomes GitHub Copilot CLI. Settings that already
+    ///     hold a profile keep their profiles unchanged; a global default that names none of them is
+    ///     pointed at the first profile by <see cref="RepairGroupSettings"/>.
+    ///     </para>
+    ///     <para>
+    ///     Called by <see cref="NormalizeNulls"/> on every load (also when there is no settings file, so a
+    ///     first run starts with the GitHub Copilot CLI profile). The migration lives in the loaded settings
+    ///     and is written by the next save, like the other load repairs; until then each load makes it
+    ///     again from the legacy values, still in the file. Idempotent once a profile exists.
+    ///     </para>
+    /// </remarks>
+    /// <param name="createId">Creates the new profile's id; <see langword="null"/> for
+    ///     <see cref="LaunchProfileRules.CreateId"/>. Injected so tests are deterministic.</param>
+    /// <returns><see langword="true"/> when a profile was made.</returns>
+    internal bool EnsureLaunchProfile(Func<string>? createId = null)
+    {
+        LaunchProfiles ??= [];
+        var created = false;
+        if (LaunchProfiles.Count == 0)
+        {
+            var tool = LegacyAgentTool is { } stored && Enum.IsDefined(stored) ? stored : AgentToolKind.CopilotCli;
+            var command = LegacyCustomAgentCommand?.Trim();
+            if (tool == AgentToolKind.Custom && string.IsNullOrEmpty(command))
+            {
+                tool = AgentToolKind.CopilotCli;
+            }
+
+            var profile = LaunchProfileRules.CreateToolProfile(
+                tool, command, GetLegacyAgentToolArguments(tool), (createId ?? LaunchProfileRules.CreateId)());
+            LaunchProfiles.Add(profile);
+            DefaultLaunchProfileId = profile.Id;
+            created = true;
+        }
+
+        LegacyAgentTool = null;
+        LegacyCustomAgentCommand = null;
+        LegacyAgentToolArguments = null;
+        return created;
+    }
+
+    /// <summary>
+    ///     Gets the arguments <see cref="LegacyAgentToolArguments"/> holds for an agent tool.
     /// </summary>
     /// <param name="tool">The tool.</param>
-    /// <returns>The tool's arguments, cleaned up (see <see cref="LaunchProfileRules.NormalizeArguments"/>),
-    ///     or <see langword="null"/> when it has none. Looked up ignoring letter case even when
-    ///     <see cref="AgentToolArguments"/> was built in memory with a case-sensitive comparer. Pure;
-    ///     reads only.</returns>
-    internal string? GetAgentToolArguments(AgentToolKind tool)
-    {
-        var name = tool.ToString();
-        var match = (AgentToolArguments ?? new Dictionary<string, string>())
-            .FirstOrDefault(entry => string.Equals(entry.Key?.Trim(), name, StringComparison.OrdinalIgnoreCase));
-        return LaunchProfileRules.NormalizeArguments(match.Value);
-    }
+    /// <returns>The arguments of the first entry whose key names the tool (letter case ignored) and whose
+    ///     value is not blank, cleaned up (see <see cref="LaunchProfileRules.NormalizeArguments"/>), or
+    ///     <see langword="null"/>.</returns>
+    private string? GetLegacyAgentToolArguments(AgentToolKind tool) =>
+        (LegacyAgentToolArguments ?? new Dictionary<string, string>())
+            .Where(entry => LaunchProfileRules.ParseToolName(entry.Key) == tool)
+            .Select(entry => LaunchProfileRules.NormalizeArguments(entry.Value))
+            .FirstOrDefault(arguments => arguments is not null);
 
     /// <summary>
     ///     Gets or sets the user's launch profiles, in the order they arranged them: each a name, an agent
@@ -446,18 +507,21 @@ internal sealed class AppSettings
     ///     <see cref="RecentRepo.LaunchProfileId"/>). Anything in the file that is not a list of objects
     ///     reads as empty or loses the offending entries, and <see cref="NormalizeNulls"/> repairs the rest
     ///     (see <see cref="LaunchProfileRules.RepairProfiles(IEnumerable{LaunchProfile?}?)"/>), so the value
-    ///     can never keep the application from starting. Always written.
+    ///     can never keep the application from starting. Once loaded the list always holds at least one
+    ///     profile (see <see cref="EnsureLaunchProfile"/>): launch profiles are the only way to choose what
+    ///     a launch runs. Always written.
     /// </remarks>
     [JsonConverter(typeof(LaunchProfile.ListJsonConverter))]
     public List<LaunchProfile> LaunchProfiles { get; set; } = [];
 
     /// <summary>
-    ///     Gets or sets the id of the launch profile used where no repo or group chose one, or
-    ///     <see langword="null"/> for the implicit default: <see cref="AgentTool"/> with its arguments.
+    ///     Gets or sets the id of the launch profile used where no repo or group chose one (the global
+    ///     default launch profile).
     /// </summary>
     /// <remarks>
-    ///     Persisted only when set; a value that is not a string, or that names no profile, reads as the
-    ///     implicit default (see <see cref="RepairGroupSettings"/>).
+    ///     Always names a profile once the settings are repaired: a value that is not a string, is unset or
+    ///     names no profile is pointed at the first profile (see <see cref="RepairGroupSettings"/>).
+    ///     Persisted only when set.
     /// </remarks>
     [JsonConverter(typeof(RecentRepo.OptionalStringJsonConverter))]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -465,7 +529,7 @@ internal sealed class AppSettings
 
     /// <summary>
     ///     Gets or sets the default launch profile each of the user's groups chose: the group's name mapped
-    ///     to a profile id, or to <see cref="LaunchProfileRules.DefaultProfileId"/> for the implicit default.
+    ///     to a profile id.
     /// </summary>
     /// <remarks>
     ///     A group without an entry inherits from the group it is inside (see
@@ -482,8 +546,8 @@ internal sealed class AppSettings
     /// </summary>
     /// <param name="id">The id; letter case and surrounding white space are ignored. May be
     ///     <see langword="null"/>.</param>
-    /// <returns>The profile, or <see langword="null"/> when no profile has the id (including
-    ///     <see cref="LaunchProfileRules.DefaultProfileId"/>, which is no profile). Pure; reads only.</returns>
+    /// <returns>The profile, or <see langword="null"/> when no profile has the id. Pure; reads
+    ///     only.</returns>
     internal LaunchProfile? FindLaunchProfile(string? id)
     {
         var trimmed = id?.Trim();
@@ -497,8 +561,8 @@ internal sealed class AppSettings
     ///     Finds the default launch profile a group chose.
     /// </summary>
     /// <param name="groupName">The group's name; letter case is ignored.</param>
-    /// <returns>The stored reference (a profile id or <see cref="LaunchProfileRules.DefaultProfileId"/>),
-    ///     or <see langword="null"/> when the group inherits. Pure; reads only.</returns>
+    /// <returns>The stored reference (a profile id), or <see langword="null"/> when the group inherits.
+    ///     Pure; reads only.</returns>
     internal string? FindGroupLaunchProfile(string? groupName)
     {
         var name = RepoGroupName.Sanitize(groupName);
@@ -537,16 +601,17 @@ internal sealed class AppSettings
     ///     each repo's default.
     /// </summary>
     /// <remarks>
-    ///     A reference that names no profile (a profile was removed, or the value was edited by hand) is
-    ///     forgotten, so the repo or the global default falls back as unset (see
-    ///     <see cref="LaunchProfileRules.RepairReference"/>). The global default naming the implicit default
-    ///     is the same as no global default and is stored as <see langword="null"/>. Deterministic and
-    ///     idempotent; called by <see cref="RepairGroupSettings"/>.
+    ///     A repo's reference that names no profile (a profile was removed, the value was edited by hand, or
+    ///     an earlier development build stored <see cref="LaunchProfileRules.LegacyImplicitDefaultId"/>) is
+    ///     forgotten, so the repo inherits (see <see cref="LaunchProfileRules.RepairReference"/>). The global
+    ///     default always names a profile: one that names none (or is unset) is pointed at the first
+    ///     profile, and is unset only while there is no profile at all. Deterministic and idempotent; called
+    ///     by <see cref="RepairGroupSettings"/>.
     /// </remarks>
     private void RepairLaunchProfileReferences()
     {
-        var reference = LaunchProfileRules.RepairReference(DefaultLaunchProfileId, LaunchProfiles);
-        DefaultLaunchProfileId = reference == LaunchProfileRules.DefaultProfileId ? null : reference;
+        DefaultLaunchProfileId = LaunchProfileRules.RepairReference(DefaultLaunchProfileId, LaunchProfiles)
+            ?? LaunchProfiles.FirstOrDefault(profile => profile?.Id is not null)?.Id;
         foreach (var repo in (RecentRepos ?? []).Where(repo => repo is not null))
         {
             repo.LaunchProfileId = LaunchProfileRules.RepairReference(repo.LaunchProfileId, LaunchProfiles);

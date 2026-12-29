@@ -1031,6 +1031,7 @@ reviews:
       - "src/**/Settings/ThemePreference.cs"
       - "src/**/Settings/LaunchProfile.cs"
       - "test/**/Settings/SettingsSubsystemTests.cs"
+      - "test/**/Settings/LaunchProfileTestData.cs"
 
   - id: AgentControl-Settings-SettingsStore
     title: Review of Agent Control SettingsStore unit implementation

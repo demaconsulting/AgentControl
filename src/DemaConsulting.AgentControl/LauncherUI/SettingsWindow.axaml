@@ -260,49 +260,10 @@
                       Text="{Binding GitExecutablePath}" />
         </Grid>
 
-        <!-- The agent tool and its arguments share one row (so the window does not grow taller): the
-             arguments are remembered separately for every tool, and the box's tooltip lists the chosen
-             tool's common flags with an example (the text comes from AgentToolCatalog, not from here) -->
-        <Grid ColumnSpacing="12">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" SharedSizeGroup="ToolsLabel" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="2*" />
-            </Grid.ColumnDefinitions>
-            <TextBlock Grid.Column="0" Text="Agent tool" FontWeight="SemiBold" VerticalAlignment="Center" />
-            <ComboBox Grid.Column="1"
-                       Name="AgentToolComboBox"
-                       AutomationProperties.AutomationId="AgentToolComboBox"
-                       AutomationProperties.Name="Agent tool"
-                       ItemsSource="{x:Static vm:SettingsWindowViewModel.AvailableAgentTools}"
-                       SelectedItem="{Binding AgentTool}"
-                       HorizontalAlignment="Stretch">
-                <!-- The picker shows friendly names; the selected value (and the saved setting) is the
-                     AgentToolKind itself -->
-                <ComboBox.ItemTemplate>
-                    <DataTemplate x:DataType="settings:AgentToolKind">
-                        <TextBlock Text="{Binding Converter={x:Static vm:AgentToolKindDisplayNameConverter.Instance}}" />
-                    </DataTemplate>
-                </ComboBox.ItemTemplate>
-            </ComboBox>
-            <TextBox Grid.Column="2"
-                      Name="AgentToolArgumentsTextBox"
-                      AutomationProperties.AutomationId="AgentToolArgumentsTextBox"
-                      AutomationProperties.Name="Agent tool arguments"
-                      PlaceholderText="Arguments (optional)"
-                      ToolTip.Tip="{Binding AgentToolArgumentsHelp}"
-                      Text="{Binding AgentToolArguments}" />
-        </Grid>
-
-        <TextBox Name="CustomAgentCommandTextBox"
-                  AutomationProperties.AutomationId="CustomAgentCommandTextBox"
-                  PlaceholderText="Custom command line"
-                  IsVisible="{Binding IsCustomAgentToolSelected}"
-                  Text="{Binding CustomAgentCommand}" />
-
         <!-- The default launch profile (used where no repo or group chose one) and the button that opens
              the launch profile editor share one row; the editor is a dialog of its own, so the window does
-             not grow taller -->
+             not grow taller. Launch profiles are the only way to choose what a launch runs: the agent tool,
+             its custom command and its arguments are set in each profile. -->
         <Grid ColumnSpacing="12">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" SharedSizeGroup="ToolsLabel" />
@@ -314,7 +275,7 @@
                        Name="DefaultLaunchProfileComboBox"
                        AutomationProperties.AutomationId="DefaultLaunchProfileComboBox"
                        AutomationProperties.Name="Default launch profile"
-                       ToolTip.Tip="The launch profile used where no repo or group chose one. Default uses the agent tool and arguments above."
+                       ToolTip.Tip="The launch profile used where no repo or group chose one. Choose Profiles... to set each profile's agent tool and arguments."
                        ItemsSource="{Binding DefaultLaunchProfileChoices}"
                        SelectedItem="{Binding SelectedDefaultLaunchProfile}"
                        HorizontalAlignment="Stretch">

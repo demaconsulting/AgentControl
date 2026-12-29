@@ -90,7 +90,8 @@ public sealed class MainWindowViewModelLaunchProfileTests : IDisposable
 
     /// <summary>
     ///     Test that a group default cannot be set for a group that does not exist or to a profile that
-    ///     does not exist, and that the group's picker lists Inherit, the implicit default and the profiles.
+    ///     does not exist, and that the group's picker lists Inherit and then only the real profiles (no
+    ///     implicit default).
     /// </summary>
     [Fact]
     public void MainWindowViewModel_SetGroupLaunchProfile_UnknownGroupOrProfile_Refused()
@@ -104,7 +105,7 @@ public sealed class MainWindowViewModelLaunchProfileTests : IDisposable
             () => Assert.False(viewModel.SetGroupLaunchProfile("Work", "removed")),
             () => Assert.Empty(viewModel.Settings.GroupLaunchProfiles),
             () => Assert.Equal(
-                ["Inherit (now: Default (GitHub Copilot CLI))", "Default (GitHub Copilot CLI)", "Review", "Quick fix"],
+                ["Inherit (now: Quick fix)", "Review", "Quick fix"],
                 viewModel.GetGroupLaunchProfileChoices("Work").Select(choice => choice.Label)));
     }
 
@@ -302,7 +303,8 @@ public sealed class MainWindowViewModelLaunchProfileTests : IDisposable
         new() { Id = "review", Name = "Review", AgentTool = AgentToolKind.ClaudeCode, Arguments = "--agent reviewer" };
 
     /// <summary>
-    ///     Creates a view model over repos in groups, with the Review and Quick fix profiles.
+    ///     Creates a view model over repos in groups, with the Review and Quick fix profiles, Quick fix (GitHub
+    ///     Copilot CLI) the global default.
     /// </summary>
     /// <param name="repos">The repo folder names and their groups.</param>
     /// <returns>The view model and the folder its settings are written to.</returns>
@@ -317,6 +319,7 @@ public sealed class MainWindowViewModelLaunchProfileTests : IDisposable
                 Review(),
                 new LaunchProfile { Id = "quick", Name = "Quick fix", AgentTool = AgentToolKind.CopilotCli, Arguments = "--model m" }
             ],
+            DefaultLaunchProfileId = "quick",
             RecentRepos = [.. repos.Select(repo => new RecentRepo { Path = CreateDirectory(repo.Name), GroupName = repo.Group })]
         };
 

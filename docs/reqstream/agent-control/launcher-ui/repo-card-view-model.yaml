@@ -81,9 +81,9 @@ sections:
       - id: AgentControl-RepoCardViewModel-LaunchLabel
         title: >-
           The RepoCardViewModel class shall label its Launch action with the short name of the
-          configured agent tool, falling back to a plain "Launch" when the tool has no usable
-          short name or the name is too long, and shall update the label when the configured
-          tool changes.
+          agent tool of the repo's launch profile, falling back to a plain "Launch" when the tool has
+          no usable short name or the name is too long, and shall update the label when that tool
+          changes.
         justification: |
           A button that names the tool it will start is clearer than a generic one, but a long
           command name must not widen the card's buttons.
@@ -2009,22 +2009,22 @@ sections:
 
       - id: AgentControl-RepoCardViewModel-LaunchArguments
         title: >-
-          The RepoCardViewModel class shall launch with the arguments stored for the agent tool it
-          launches appended to the tool's command, including a custom command, and log the composed
+          The RepoCardViewModel class shall launch with the arguments of the launch profile it launches
+          with appended to the profile tool's command, including a custom command, and log the composed
           command line as typed, an environment variable it references unexpanded.
         justification: |
-          Arguments chosen in Settings must reach the tool on every launch; the logged command line
+          Arguments chosen in a launch profile must reach the tool on every launch; the logged command line
           diagnoses launches without holding a secret the user references through an environment variable.
         tests:
-          - RepoCardViewModel_LaunchCommand_ToolArguments_AppendsArgumentsOfChosenTool
+          - RepoCardViewModel_LaunchCommand_DefaultProfile_AppendsItsArguments
           - RepoCardViewModel_LaunchCommand_CustomCommandWithArguments_AppendsArguments
           - RepoCardViewModel_LaunchCommand_EnvironmentVariableInArguments_LoggedUnexpanded
 
       - id: AgentControl-RepoCardViewModel-LaunchProfile
         title: >-
           The RepoCardViewModel class shall launch with the launch profile resolved for the repo (its own,
-          its nearest group's, the Settings default or the implicit default), falling back as unset when
-          the chosen profile no longer exists, and shall label the Launch action with the profile's tool
+          its nearest group's or the Settings default), falling back as unset when the chosen profile no
+          longer exists, and shall label the Launch action with the profile's tool
           and name the profile and where it was chosen in the Launch tooltip.
         justification: |
           The user must get, and be able to see, the profile chosen for the repo or its group.
@@ -2035,10 +2035,10 @@ sections:
 
       - id: AgentControl-RepoCardViewModel-LaunchOnceWithProfile
         title: >-
-          The RepoCardViewModel class shall launch once with another launch profile (or the implicit
-          default) through the same Launch command, leaving the repo's stored default unchanged so the
-          next plain launch uses the resolved profile again, and shall list the choices with the resolved
-          profile marked.
+          The RepoCardViewModel class shall launch once with another launch profile through the same
+          Launch command (the resolved profile when the chosen one was removed meanwhile), leaving the
+          repo's stored default unchanged so the next plain launch uses the resolved profile again, and
+          shall list only the launch profiles as choices, the resolved profile marked.
         justification: |
           Trying another profile once must not change the repo's default by accident.
         tests:
@@ -2047,9 +2047,9 @@ sections:
 
       - id: AgentControl-RepoCardViewModel-RepoDefaultProfile
         title: >-
-          The RepoCardViewModel class shall store the repo's default launch profile (a profile, the
-          implicit default, or inherit) in the user's settings, refuse a profile that does not exist, and
-          list the choices with Inherit naming what the repo would get without a choice.
+          The RepoCardViewModel class shall store the repo's default launch profile (a profile or
+          inherit) in the user's settings, refuse a profile that does not exist, and list the choices -
+          Inherit naming what the repo would get without a choice, then only the launch profiles.
         justification: |
           One repo may need another profile than its group, and the user must see what Inherit gives.
         tests:

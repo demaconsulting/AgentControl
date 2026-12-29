@@ -29,11 +29,11 @@ namespace DemaConsulting.AgentControl.UiTests;
 /// </summary>
 /// <remarks>
 ///     Mirrors the exact JSON shape <c>SettingsStore</c>/<c>AppSettings</c> produce (property
-///     names and the plain-integer <c>AgentToolKind</c> enum encoding used by
-///     <c>System.Text.Json</c>'s default converter - no <c>JsonStringEnumConverter</c> is
-///     registered in <c>SettingsStore</c>), so these black-box tests can pre-seed settings the
-///     same way a real prior run would have written them. <c>AgentToolKind.Custom</c> is value
-///     <c>3</c> (CopilotCli=0, Cursor=1, ClaudeCode=2, Custom=3).
+///     names and the plain-integer <c>AgentToolKind</c> encoding of a launch profile's tool), so these
+///     black-box tests can pre-seed settings the same way a real prior run would have written them.
+///     Launch profiles are the only way to choose what a launch runs, so the agent tool is seeded as one
+///     custom-command launch profile (<see cref="AgentStubProfileId"/>) chosen as the global default.
+///     <c>AgentToolKind.Custom</c> is value <c>3</c> (CopilotCli=0, Cursor=1, ClaudeCode=2, Custom=3).
 /// </remarks>
 internal static class TestSettingsWriter
 {
@@ -53,9 +53,37 @@ internal static class TestSettingsWriter
     public const string AgentToolMarkerArgument = "--agent-tool-launch";
 
     /// <summary>
+    ///     The id of the seeded launch profile that runs the arg-logger stub, the global default.
+    /// </summary>
+    public const string AgentStubProfileId = "agent-stub";
+
+    /// <summary>
+    ///     Gets the custom command of the seeded launch profile: the quoted arg-logger stub path followed by
+    ///     <see cref="AgentToolMarkerArgument"/>.
+    /// </summary>
+    /// <param name="argLoggerStubExePath">Path to the arg-logger stub executable.</param>
+    /// <returns>The command line.</returns>
+    public static string AgentStubCommand(string argLoggerStubExePath) =>
+        $"\"{argLoggerStubExePath}\" {AgentToolMarkerArgument}";
+
+    /// <summary>
+    ///     Creates the seeded launch profile that runs the arg-logger stub, as it is written to
+    ///     <c>LaunchProfiles</c>.
+    /// </summary>
+    /// <param name="argLoggerStubExePath">Path to the arg-logger stub executable.</param>
+    /// <returns>The profile's JSON members.</returns>
+    public static Dictionary<string, object?> AgentStubProfile(string argLoggerStubExePath) => new()
+    {
+        ["Id"] = AgentStubProfileId,
+        ["Name"] = "Agent stub",
+        ["AgentTool"] = 3, // AgentToolKind.Custom
+        ["CustomCommand"] = AgentStubCommand(argLoggerStubExePath)
+    };
+
+    /// <summary>
     ///     Writes a <c>settings.json</c> file under <paramref name="configDirectory"/> pointing
-    ///     the git executable and the (custom) agent-tool command at the arg-logger stub, and
-    ///     pre-populating the recent-repos list with a single repo.
+    ///     the git executable and the default launch profile's custom command at the arg-logger stub,
+    ///     and pre-populating the recent-repos list with a single repo.
     /// </summary>
     /// <param name="configDirectory">The isolated configuration directory to write into; created
     ///     if it does not already exist.</param>
@@ -115,8 +143,8 @@ internal static class TestSettingsWriter
         var settings = new Dictionary<string, object?>
         {
             ["GitExecutablePath"] = argLoggerStubExePath,
-            ["AgentTool"] = 3, // AgentToolKind.Custom
-            ["CustomAgentCommand"] = $"\"{argLoggerStubExePath}\" {AgentToolMarkerArgument}",
+            ["LaunchProfiles"] = new List<object> { AgentStubProfile(argLoggerStubExePath) },
+            ["DefaultLaunchProfileId"] = AgentStubProfileId,
             ["ShellPreference"] = shellPreference,
             // The launched shell ends together with the arg-logger stub, so no console window
             // outlives a test. Keeping the shell open (the application's default) is covered by

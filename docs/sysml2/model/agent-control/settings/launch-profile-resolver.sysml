@@ -5,7 +5,7 @@ package AgentControl_LaunchProfileResolver {
     private import SoftwareItemMetadata::*;
 
     part def LaunchProfileResolver {
-        doc /* Decides the launch profile a repo launches with - its own choice, else the nearest group that chose (its group, then each group outside it), else the Settings default, else the implicit default (the Settings agent tool with its arguments); a choice of the implicit default stops the search and a removed profile is skipped - what each choice runs, and the labeled entries of the Launch drop-down and the default launch profile pickers. Pure. */
+        doc /* Decides the launch profile a repo launches with - its own choice, else the nearest group that chose (its group, then each group outside it), else the Settings default (the first profile when it names none); a removed profile, or the implicit default earlier development builds stored, is skipped, and there is no implicit default - what each choice runs, and the labeled entries of the Launch drop-down and the default launch profile pickers (only the user's profiles, plus Inherit for a repo or a group). Pure. */
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.AgentControl/Settings/LaunchProfileResolver.cs");
@@ -16,10 +16,11 @@ package AgentControl_LaunchProfileResolver {
         }
     }
 
-    // Reads references to profiles the way the repair does (the implicit default, letter case)
+    // Reads references to profiles the way the repair does (letter case, the legacy implicit default); makes the
+    // GitHub Copilot CLI profile for settings that hold none
     dependency LaunchProfileResolver to LaunchProfileRules;
 
-    // Names the implicit default and describes what a choice runs with each tool's facts
+    // Describes what a choice runs with each tool's facts
     dependency LaunchProfileResolver to AgentToolCatalog;
 
     // Walks the group hierarchy with the group name rules (spelling, letter case)

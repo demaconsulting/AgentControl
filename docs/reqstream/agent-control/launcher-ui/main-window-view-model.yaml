@@ -1785,11 +1785,11 @@ sections:
 
       - id: AgentControl-MainWindowViewModel-GroupDefaultProfile
         title: >-
-          The MainWindowViewModel class shall store a group's default launch profile (a profile, the
-          implicit default, or inherit) in the user's settings, refuse a group or profile that does not
-          exist, update the Launch label and tooltip of the cards that inherit it (also when a group is
-          moved into or out of another group), and list the choices with Inherit naming what the group
-          gets from the group it is inside or from Settings.
+          The MainWindowViewModel class shall store a group's default launch profile (a profile or
+          inherit) in the user's settings, refuse a group or profile that does not exist, update the
+          Launch label and tooltip of the cards that inherit it (also when a group is moved into or out of
+          another group), and list the choices - Inherit naming what the group gets from the group it is
+          inside or from Settings, then only the launch profiles.
         justification: |
           A choice made once for a customer's group must reach all of its repos, and the user must see
           what Inherit gives.
@@ -1803,8 +1803,9 @@ sections:
         title: >-
           The MainWindowViewModel class shall move a group's default launch profile with the group when it
           is renamed, forget it when the group is deleted, and keep the group and repo defaults when the
-          Settings window's settings are saved, forgetting every default of a profile the save removed and
-          leaving every default as it was when the save fails.
+          Settings window's settings are saved, forgetting every group and repo default of a profile the
+          save removed (a global default that names it moving to the first profile) and leaving every
+          default as it was when the save fails.
         justification: |
           The defaults are organizing choices the Settings window does not carry; they must follow the
           groups and must not name a profile that no longer exists.

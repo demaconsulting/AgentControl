@@ -44,19 +44,14 @@ internal enum LaunchProfileNameProblem
     TooLong,
 
     /// <summary>
-    ///     The name is <see cref="LaunchProfileRules.ReservedName"/>, which names the implicit default.
-    /// </summary>
-    Reserved,
-
-    /// <summary>
     ///     Another profile has the name, ignoring letter case.
     /// </summary>
     Duplicate
 }
 
 /// <summary>
-///     The rules for the agent tool arguments the user types and for launch profiles: how the text is
-///     cleaned up, which names can be used, and how the stored values are repaired.
+///     The rules for launch profiles: how the text the user types is cleaned up, which names can be used,
+///     how the stored values are repaired, and how the profile named after an agent tool is made.
 /// </summary>
 /// <remarks>
 ///     Kept apart from <see cref="AppSettings"/> so the rules are pure and can be tested without a
@@ -66,16 +61,11 @@ internal enum LaunchProfileNameProblem
 internal static class LaunchProfileRules
 {
     /// <summary>
-    ///     The reference that stands for the implicit default (the agent tool and arguments chosen in
-    ///     Settings) where a repo or group default names a profile; never a profile's own id.
+    ///     The reference that earlier development builds stored for "the agent tool and arguments from
+    ///     Settings" where a repo, group or global default names a profile; never a profile's own id, so
+    ///     such a reference names no profile and reads as unset (inherit).
     /// </summary>
-    public const string DefaultProfileId = "default";
-
-    /// <summary>
-    ///     The name the implicit default is shown with ("Default (GitHub Copilot CLI)"), which no profile
-    ///     may take, so the two are never confused.
-    /// </summary>
-    public const string ReservedName = "Default";
+    public const string LegacyImplicitDefaultId = "default";
 
     /// <summary>
     ///     The longest profile name, in characters; long enough for a descriptive name, short enough for a
@@ -93,6 +83,29 @@ internal static class LaunchProfileRules
     /// </summary>
     /// <returns>32 lowercase hexadecimal digits.</returns>
     public static string CreateId() => Guid.NewGuid().ToString("N");
+
+    /// <summary>
+    ///     Makes the launch profile named after an agent tool: the profile a settings load creates when the
+    ///     settings hold none (from the agent tool, custom command and arguments older versions stored),
+    ///     and the one the launch profile editor starts with when it is given none.
+    /// </summary>
+    /// <param name="tool">The agent tool.</param>
+    /// <param name="customCommand">The custom command, kept (trimmed) only for
+    ///     <see cref="AgentToolKind.Custom"/>.</param>
+    /// <param name="arguments">The arguments, cleaned up (see <see cref="NormalizeArguments"/>).</param>
+    /// <param name="id">The new profile's id, or <see langword="null"/> for a profile that is never stored
+    ///     (see <see cref="LaunchProfileResolver.Resolve(IReadOnlyList{LaunchProfile}, string?, IReadOnlyList{string}, IReadOnlyDictionary{string, string}, string?)"/>).</param>
+    /// <returns>A profile named after the tool's display name (for example <c>GitHub Copilot CLI</c> or
+    ///     <c>Custom command</c>, see <see cref="AgentToolCatalog.GetDisplayName"/>).</returns>
+    public static LaunchProfile CreateToolProfile(AgentToolKind tool, string? customCommand, string? arguments, string? id) =>
+        new()
+        {
+            Id = id,
+            Name = Truncate(NormalizeName(AgentToolCatalog.GetDisplayName(tool)), MaxNameLength),
+            AgentTool = tool,
+            CustomCommand = tool == AgentToolKind.Custom ? customCommand?.Trim() : null,
+            Arguments = NormalizeArguments(arguments)
+        };
 
     /// <summary>
     ///     Cleans up a profile name: every run of white space or control characters becomes one space and
@@ -135,7 +148,7 @@ internal static class LaunchProfileRules
     /// <param name="name">The name; it is cleaned up first (see <see cref="NormalizeName"/>).</param>
     /// <param name="otherNames">The names of the other profiles (not the one being named).</param>
     /// <returns><see cref="LaunchProfileNameProblem.None"/> when the name can be used, otherwise the first
-    ///     problem found, in the order empty, too long, reserved, duplicate.</returns>
+    ///     problem found, in the order empty, too long, duplicate.</returns>
     public static LaunchProfileNameProblem ValidateName(string? name, IEnumerable<string?> otherNames)
     {
         var normalized = NormalizeName(name);
@@ -147,11 +160,6 @@ internal static class LaunchProfileRules
         if (normalized.Length > MaxNameLength)
         {
             return LaunchProfileNameProblem.TooLong;
-        }
-
-        if (string.Equals(normalized, ReservedName, StringComparison.OrdinalIgnoreCase))
-        {
-            return LaunchProfileNameProblem.Reserved;
         }
 
         return (otherNames ?? []).Any(other =>
@@ -177,15 +185,16 @@ internal static class LaunchProfileRules
     ///     custom command (it could not launch anything), is dropped (like an unknown card color it is
     ///     neither kept nor written back), so a stored reference to it names no profile and falls back as
     ///     unset. A name is cleaned up and cut to <see cref="MaxNameLength"/>; a name equal
-    ///     (ignoring letter case) to an earlier profile's or to <see cref="ReservedName"/> gets a
+    ///     (ignoring letter case) to an earlier profile's gets a
     ///     <c> (2)</c>, <c> (3)</c>... suffix, so no data is lost and names stay unique. An id that is
-    ///     blank, longer than <see cref="MaxIdLength"/>, equal to <see cref="DefaultProfileId"/> or used by
+    ///     blank, longer than <see cref="MaxIdLength"/>, equal to <see cref="LegacyImplicitDefaultId"/> or used by
     ///     an earlier profile gets a new one from <paramref name="createId"/>; a stored reference to a
     ///     replaced blank or too long id then names no profile and falls back as unset, and one to a
     ///     repeated id names the earlier profile that kept it. The custom command is trimmed and kept only for
     ///     <see cref="AgentToolKind.Custom"/>; the arguments are cleaned up (see
     ///     <see cref="NormalizeArguments"/>). Idempotent: repairing a repaired list changes nothing and
-    ///     creates no id.
+    ///     creates no id. The list may come back empty; <see cref="AppSettings.EnsureLaunchProfile"/> then
+    ///     adds one, so the settings always hold at least one profile.
     /// </remarks>
     /// <param name="profiles">The stored profiles; may be <see langword="null"/> or hold
     ///     <see langword="null"/> entries.</param>
@@ -199,8 +208,8 @@ internal static class LaunchProfileRules
         ArgumentNullException.ThrowIfNull(createId);
 
         var repaired = new List<LaunchProfile>();
-        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ReservedName };
-        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { DefaultProfileId };
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { LegacyImplicitDefaultId };
         foreach (var stored in profiles ?? [])
         {
             // A profile must launch a known tool and have a name
@@ -222,7 +231,7 @@ internal static class LaunchProfileRules
                 continue;
             }
 
-            // Names unique: a repeated or reserved name is numbered
+            // Names unique: a repeated name is numbered
             name = MakeUnique(name, names);
             names.Add(name);
 
@@ -253,21 +262,15 @@ internal static class LaunchProfileRules
     /// </summary>
     /// <param name="reference">The stored reference; may be <see langword="null"/>.</param>
     /// <param name="profiles">The profiles that exist.</param>
-    /// <returns><see cref="DefaultProfileId"/> for a reference to the implicit default (letter case
-    ///     ignored), the profile's own id for a reference to an existing profile (letter case ignored), or
+    /// <returns>The profile's own id for a reference to an existing profile (letter case ignored), or
     ///     <see langword="null"/> (unset, inherit) for anything else, including a profile that was
-    ///     removed.</returns>
+    ///     removed and <see cref="LegacyImplicitDefaultId"/>, which no profile has.</returns>
     public static string? RepairReference(string? reference, IEnumerable<LaunchProfile?>? profiles)
     {
         var trimmed = reference?.Trim();
         if (string.IsNullOrEmpty(trimmed))
         {
             return null;
-        }
-
-        if (string.Equals(trimmed, DefaultProfileId, StringComparison.OrdinalIgnoreCase))
-        {
-            return DefaultProfileId;
         }
 
         return (profiles ?? [])
@@ -338,8 +341,8 @@ internal static class LaunchProfileRules
     /// </summary>
     /// <remarks>
     ///     Unlike <see cref="NormalizeArguments"/> nothing is trimmed, so a space typed at the end stays
-    ///     while the user goes on typing. The Settings window and the launch profile editor pass every
-    ///     edit of an arguments box through it, so a pasted line break shows at once as a space.
+    ///     while the user goes on typing. The launch profile editor passes every edit of its arguments box
+    ///     through it, so a pasted line break shows at once as a space.
     /// </remarks>
     /// <param name="text">The text; may be <see langword="null"/>.</param>
     /// <returns>The text with every control character (line breaks, tabs and the like) replaced by a
@@ -362,36 +365,8 @@ internal static class LaunchProfileRules
     }
 
     /// <summary>
-    ///     Repairs the stored arguments of each agent tool (<see cref="AppSettings.AgentToolArguments"/>).
-    /// </summary>
-    /// <remarks>
-    ///     A file edited by hand, or written by another version, may hold keys that name no tool, the
-    ///     same tool twice in different letter case, or arguments over several lines. Deterministic and
-    ///     idempotent, so it can run after every settings change.
-    /// </remarks>
-    /// <param name="stored">The stored map; may be <see langword="null"/>.</param>
-    /// <returns>A new map, keyed ignoring letter case, holding one entry per tool that has arguments:
-    ///     the key is the <see cref="AgentToolKind"/> member's name as declared, the value is the
-    ///     arguments cleaned up by <see cref="NormalizeArguments"/>. Keys that name no member are dropped,
-    ///     blank values are dropped, and of keys naming the same member the first wins.</returns>
-    public static Dictionary<string, string> RepairArgumentsMap(IReadOnlyDictionary<string, string>? stored)
-    {
-        var repaired = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (key, value) in stored ?? new Dictionary<string, string>())
-        {
-            var tool = ParseToolName(key);
-            var arguments = NormalizeArguments(value);
-            if (tool is not null && arguments is not null)
-            {
-                repaired.TryAdd(tool.Value.ToString(), arguments);
-            }
-        }
-
-        return repaired;
-    }
-
-    /// <summary>
-    ///     Finds the agent tool a stored key names.
+    ///     Finds the agent tool a stored name names: a launch profile's tool written as a name, or a key of
+    ///     the per-tool arguments that earlier development builds stored.
     /// </summary>
     /// <param name="key">The key; may be <see langword="null"/>.</param>
     /// <returns>The member whose name equals the trimmed key ignoring letter case, or

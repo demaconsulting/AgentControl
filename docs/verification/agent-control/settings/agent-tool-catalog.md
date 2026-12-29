@@ -4,8 +4,8 @@
 
 `AgentToolCatalog` is verified with unit tests in `AgentToolCatalogTests.cs`. The class is pure constant data with no
 dependencies, so every test calls its methods directly with literal tools and commands and compares the results;
-nothing is mocked and no file, window or process is involved. That every tool has all its facts, as the Settings
-window and the launch use them together, is also verified by the Settings subsystem test
+nothing is mocked and no file, window or process is involved. That every tool has all its facts, as the launch profile
+editor and the launch use them together, is also verified by the Settings subsystem test
 `Settings_AgentToolFacts_EveryToolHasCommandNamesAndArgumentsHelp`.
 
 #### Test Environment

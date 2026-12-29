@@ -92,7 +92,7 @@ hands the resulting `ProcessStartInfo` to an `IAgentToolProcessStarter`. The app
 card receives both the starter and the `ShellDetector` through optional constructor parameters
 (default: the real ones), so tests substitute a recording starter and a deterministic detector
 and never open a shell. The subsystem has no dependency on other tool subsystems beyond
-`Settings` (the configured agent-tool command, shell preference and keep-shell-open choice
+`Settings` (the launch profile's agent-tool command, shell preference and keep-shell-open choice
 are read by the caller, not by this subsystem itself, and passed in as explicit parameters,
 keeping `ShellDetector`/`AgentToolLauncher` functions of their explicit parameters).
 
@@ -104,6 +104,5 @@ PowerShell and POSIX shells receive the text as one element of `ProcessStartInfo
 inside the raw `/S /K` or `/S /C` command line, because .NET's escaping of quotes as `\"` for an argument list is not
 undone by `cmd.exe`. Double quotes therefore reach every shell as typed. Nothing in the subsystem expands an environment
 variable: the composed text is logged as typed (through a `SecretRedactingLogger`), so a secret the user references as
-`$env:NAME`, `%NAME%` or `$NAME` is logged as the reference and only the shell puts in its value. Which arguments -
-those stored for the Settings tool, or a launch profile's - is decided in `Settings` (`LaunchProfileResolver`); the
-subsystem itself stays tool-agnostic.
+`$env:NAME`, `%NAME%` or `$NAME` is logged as the reference and only the shell puts in its value. Which launch profile's
+arguments is decided in `Settings` (`LaunchProfileResolver`); the subsystem itself stays tool-agnostic.

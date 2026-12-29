@@ -277,8 +277,8 @@ sections:
           starts it, a friendly name, a short name for the Launch button and a help text for its arguments
           that lists the common flags of a built-in tool or says that the arguments follow a custom command.
         justification: |
-          The Settings window, the launch profile editor, the cards and the launch must agree on each
-          tool's facts, and a new tool or flag must be added in one place.
+          The launch profile editor, the cards, the menus and the launch must agree on each tool's facts,
+          and a new tool or flag must be added in one place.
         children:
           - AgentControl-AgentToolCatalog-Commands
           - AgentControl-AgentToolCatalog-DisplayNames
@@ -287,38 +287,43 @@ sections:
         tests:
           - Settings_AgentToolFacts_EveryToolHasCommandNamesAndArgumentsHelp
 
-      - id: AgentControl-Settings-AgentToolArguments
+      - id: AgentControl-Settings-LaunchProfileMigration
         title: >-
-          The Settings subsystem shall persist, only in the user's own settings file, the arguments of
-          each agent tool separately, kept on one line, and shall read a missing or damaged value as no
-          arguments instead of failing the load.
+          The Settings subsystem shall, on the first load of settings that hold no launch profile, make one
+          launch profile from the agent tool, custom command and that tool's arguments they stored, named
+          after the tool and chosen as the default launch profile, and shall never write those stored
+          values again, so the migration happens once; damaged stored values shall read as GitHub Copilot
+          CLI instead of failing the load.
         justification: |
-          Switching tools must never carry one tool's flags to another, the arguments must survive
-          restarts, and a damaged file must never keep the application from starting.
+          Launch profiles are the only way to choose what a launch runs; users of earlier versions must
+          keep launching what they chose without doing anything, and a damaged file must never keep the
+          application from starting.
         children:
-          - AgentControl-SettingsStore-AgentToolArguments
-          - AgentControl-SettingsStore-AgentToolArgumentsRepaired
-          - AgentControl-LaunchProfileRules-ArgumentsSingleLine
-          - AgentControl-LaunchProfileRules-ArgumentsTypedOneLine
-          - AgentControl-LaunchProfileRules-RepairArgumentsMap
+          - AgentControl-SettingsStore-LaunchProfileMigration
+          - AgentControl-LaunchProfileRules-ToolProfile
         tests:
-          - Settings_AgentToolArguments_RememberedPerToolAcrossSessionsAndDamagedValueIsRepaired
+          - Settings_LaunchProfileMigration_LegacyAgentToolBecomesOneProfileOnce
 
       - id: AgentControl-Settings-LaunchProfiles
         title: >-
           The Settings subsystem shall persist, only in the user's own settings file and never in a
-          repository, the user's launch profiles in order and the default launch profile chosen in
-          Settings, for each group and for each repo, referring to a profile by a stable identifier so a
-          rename changes no default, and shall repair damaged profiles (dropping one with no known tool, no name,
-          or, for a custom command, no command) and forget defaults that name a removed profile or a group that
-          does not exist.
+          repository, the user's launch profiles (each with its arguments kept on one line) in order and
+          the default launch profile chosen in Settings, for each group and for each repo, referring to a
+          profile by a stable identifier so a rename changes no default; shall repair damaged profiles
+          (dropping one with no known tool, no name, or, for a custom command, no command), forget repo and
+          group defaults that name a removed profile or a group that does not exist, and point a global
+          default that names no profile at the first profile; and shall always hold at least one launch
+          profile once loaded.
         justification: |
           Launch profiles are a personal way of working that must survive restarts but must not be shared
-          through a repository; a removed profile must make its defaults fall back, and a damaged file
-          must never keep the application from starting.
+          through a repository; a removed profile must make its defaults fall back, a damaged file must
+          never keep the application from starting, and every repo must have a profile to launch with.
         children:
           - AgentControl-SettingsStore-LaunchProfiles
           - AgentControl-SettingsStore-LaunchProfilesRepaired
+          - AgentControl-SettingsStore-AlwaysAProfile
+          - AgentControl-LaunchProfileRules-ArgumentsSingleLine
+          - AgentControl-LaunchProfileRules-ArgumentsTypedOneLine
           - AgentControl-LaunchProfileRules-NameRules
           - AgentControl-LaunchProfileRules-RepairProfiles
           - AgentControl-LaunchProfileRules-RepairReferences
@@ -330,16 +335,18 @@ sections:
         title: >-
           The Settings subsystem shall decide the launch profile of a repo as the repo's own choice, else
           the choice of the nearest group it is in (its group, then each group outside it), else the
-          default chosen in Settings, else the agent tool and arguments chosen in Settings, a choice of the
-          latter stopping the search and a choice of a removed profile being skipped, and shall provide
-          what each choice runs and the entries of the launch profile menus.
+          default chosen in Settings (the first profile when it names none), a choice of a removed profile
+          (or of the implicit default of earlier development builds) being skipped, and shall provide what
+          each choice runs and the entries of the launch profile menus: only the user's profiles, plus
+          Inherit for a repo or a group.
         justification: |
-          One rule decides what every repo launches with, so the cards, menus and launches agree.
+          One rule decides what every repo launches with, so the cards, menus and launches agree; launch
+          profiles are the only way to choose what a launch runs, so there is no implicit default.
         children:
           - AgentControl-LaunchProfileResolver-RepoFirst
           - AgentControl-LaunchProfileResolver-NearestGroup
-          - AgentControl-LaunchProfileResolver-GlobalThenImplicit
-          - AgentControl-LaunchProfileResolver-ExplicitDefaultStops
+          - AgentControl-LaunchProfileResolver-GlobalThenFirstProfile
+          - AgentControl-LaunchProfileResolver-LegacyImplicitDefaultInherits
           - AgentControl-LaunchProfileResolver-MissingProfileSkipped
           - AgentControl-LaunchProfileResolver-LaunchSpec
           - AgentControl-LaunchProfileResolver-Labels

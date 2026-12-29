@@ -32,9 +32,8 @@ using DemaConsulting.AgentControl.Tests.AgentToolLauncher;
 namespace DemaConsulting.AgentControl.Tests.LauncherUI;
 
 /// <summary>
-///     Headless window tests of the agent tool arguments and the launch profiles: the Settings window's
-///     rows, the launch profile editor, the card's Launch drop-down and the card's and the group header's
-///     "Default launch profile" menus.
+///     Headless window tests of the launch profiles: the Settings window's row, the launch profile editor,
+///     the card's Launch drop-down and the card's and the group header's "Default launch profile" menus.
 /// </summary>
 /// <remarks>
 ///     Every window runs under <see cref="HeadlessTestApp"/>; launches go to a
@@ -50,34 +49,78 @@ public sealed class LaunchProfileWindowTests : IDisposable
     private readonly List<string> _tempPaths = [];
 
     /// <summary>
-    ///     Test that the Settings window keeps the arguments box on the agent tool's row with the tool's
-    ///     help as its tooltip, and the default launch profile picker on one row with the button that opens
-    ///     the editor, so the window does not grow taller.
+    ///     Test that the Settings window offers only the default launch profile picker (real profiles, the
+    ///     default selected) on one row with the button that opens the editor: no agent tool picker, custom
+    ///     command box or arguments box, since launch profiles are the only way to choose what is launched.
     /// </summary>
     [Fact]
-    public void SettingsWindow_ToolsRows_ArgumentsAndLaunchProfileShareRows() => HeadlessTestApp.Run(() =>
+    public void SettingsWindow_ToolsRows_LaunchProfileRowOnly() => HeadlessTestApp.Run(() =>
     {
-        // Arrange
-        var viewModel = new SettingsWindowViewModel(
-            new AppSettings { AgentTool = AgentToolKind.ClaudeCode }, _ => Task.CompletedTask);
+        // Arrange: a Claude Code profile is the global default
+        var settings = new AppSettings
+        {
+            LaunchProfiles =
+            [
+                LaunchProfileRules.CreateToolProfile(AgentToolKind.CopilotCli, null, null, "copilot"),
+                LaunchProfileRules.CreateToolProfile(AgentToolKind.ClaudeCode, null, "--effort high", "claude")
+            ],
+            DefaultLaunchProfileId = "claude"
+        };
+        var viewModel = new SettingsWindowViewModel(settings, _ => Task.CompletedTask);
         var window = new SettingsWindow(viewModel);
         window.Show();
         try
         {
             Dispatcher.UIThread.RunJobs();
-            var tool = window.FindControl<ComboBox>("AgentToolComboBox")!;
-            var arguments = window.FindControl<TextBox>("AgentToolArgumentsTextBox")!;
             var profile = window.FindControl<ComboBox>("DefaultLaunchProfileComboBox")!;
             var manage = window.FindControl<Button>("ManageLaunchProfilesButton")!;
 
             // Assert
             Assert.Multiple(
-                () => Assert.Same(tool.Parent, arguments.Parent),
                 () => Assert.Same(profile.Parent, manage.Parent),
-                () => Assert.Equal(tool.Bounds.Top, arguments.Bounds.Top, 1.0),
-                () => Assert.Equal(AgentToolCatalog.GetArgumentsHelp(AgentToolKind.ClaudeCode), ToolTip.GetTip(arguments)),
-                () => Assert.Equal("Agent tool arguments", AutomationProperties.GetName(arguments)),
-                () => Assert.Equal("Default (Claude Code)", ((LaunchProfileChoice)profile.SelectedItem!).Label));
+                () => Assert.Null(window.FindControl<ComboBox>("AgentToolComboBox")),
+                () => Assert.Null(window.FindControl<TextBox>("AgentToolArgumentsTextBox")),
+                () => Assert.Null(window.FindControl<TextBox>("CustomAgentCommandTextBox")),
+                () => Assert.Equal(
+                    ["GitHub Copilot CLI", "Claude Code"],
+                    profile.Items.OfType<LaunchProfileChoice>().Select(choice => choice.Label)),
+                () => Assert.Equal("Claude Code", ((LaunchProfileChoice)profile.SelectedItem!).Label));
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    /// <summary>
+    ///     Test that the launch profile editor's arguments box has the selected profile tool's common flags
+    ///     as its tooltip, following the tool when it changes, and that the Remove button is unavailable for
+    ///     the last profile with a tooltip saying why.
+    /// </summary>
+    [Fact]
+    public void LaunchProfilesWindow_ArgumentsHelpAndLastProfile_FollowToolAndExplainRemove() => HeadlessTestApp.Run(() =>
+    {
+        // Arrange: one Claude Code profile
+        var editor = new LaunchProfilesViewModel(
+            [LaunchProfileRules.CreateToolProfile(AgentToolKind.ClaudeCode, null, null, "claude")]);
+        var window = new LaunchProfilesWindow(editor);
+        window.Show();
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+            var arguments = Assert.Single(window.GetVisualDescendantsOf<TextBox>("LaunchProfileArgumentsTextBox"));
+            var remove = window.FindControl<Button>("RemoveLaunchProfileButton")!;
+            Assert.Equal(AgentToolCatalog.GetArgumentsHelp(AgentToolKind.ClaudeCode), ToolTip.GetTip(arguments));
+
+            // Act: the profile launches another tool
+            editor.SelectedProfile!.AgentTool = AgentToolKind.CopilotCli;
+            Dispatcher.UIThread.RunJobs();
+
+            // Assert
+            Assert.Multiple(
+                () => Assert.Equal(AgentToolCatalog.GetArgumentsHelp(AgentToolKind.CopilotCli), ToolTip.GetTip(arguments)),
+                () => Assert.False(remove.IsEffectivelyEnabled),
+                () => Assert.Equal(LaunchProfilesViewModel.LastProfileToolTipText, ToolTip.GetTip(remove)));
         }
         finally
         {
@@ -111,7 +154,7 @@ public sealed class LaunchProfileWindowTests : IDisposable
 
             // Assert: the editor closed and the profile is in the picker
             Assert.Empty(window.OwnedWindows.OfType<LaunchProfilesWindow>());
-            Assert.Equal(["Default (GitHub Copilot CLI)", "Review"], viewModel.DefaultLaunchProfileChoices.Select(choice => choice.Label));
+            Assert.Equal(["GitHub Copilot CLI", "Review"], viewModel.DefaultLaunchProfileChoices.Select(choice => choice.Label));
         }
         finally
         {
@@ -149,7 +192,8 @@ public sealed class LaunchProfileWindowTests : IDisposable
             // Assert
             Assert.Multiple(
                 () => Assert.All(entries, entry => Assert.Equal("LaunchWithProfileItem", AutomationProperties.GetAutomationId(entry))),
-                () => Assert.Equal(["Default (GitHub Copilot CLI)", "Review"], entries.Select(AutomationProperties.GetName)),
+                () => Assert.Equal(["GitHub Copilot CLI", "Review"], entries.Select(AutomationProperties.GetName)),
+                () => Assert.Empty(flyout.Items.OfType<Separator>()),
                 () => Assert.Equal("/S /C \"claude --agent reviewer\"", starter.Started[0].Arguments),
                 () => Assert.Null(card.LaunchProfileId),
                 () => Assert.Equal("Launch Copilot", card.LaunchButtonText));
@@ -184,7 +228,7 @@ public sealed class LaunchProfileWindowTests : IDisposable
 
                 // Assert: each entry is in the pop-up, laid out
                 var entries = flyout.Items.OfType<MenuItem>().ToList();
-                Assert.Equal(["Default (GitHub Copilot CLI)", "Review"], entries.Select(AutomationProperties.GetName));
+                Assert.Equal(["GitHub Copilot CLI", "Review"], entries.Select(AutomationProperties.GetName));
                 Assert.All(entries, entry =>
                 {
                     Assert.NotNull(TopLevel.GetTopLevel(entry));
@@ -221,8 +265,9 @@ public sealed class LaunchProfileWindowTests : IDisposable
             var submenu = flyout.Items.OfType<MenuItem>().Single(item => item.Name == "LaunchProfileMenuItem");
             var entries = submenu.Items.OfType<MenuItem>().ToList();
             Assert.Equal(
-                ["Inherit (now: Default (GitHub Copilot CLI))", "Default (GitHub Copilot CLI)", "Review"],
+                ["Inherit (now: GitHub Copilot CLI)", "GitHub Copilot CLI", "Review"],
                 entries.Select(AutomationProperties.GetName));
+            Assert.Single(submenu.Items.OfType<Separator>());
             Assert.All(entries, entry => Assert.Equal("LaunchProfileChoiceItem", AutomationProperties.GetAutomationId(entry)));
             entries[2].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             flyout.Hide();
@@ -241,17 +286,15 @@ public sealed class LaunchProfileWindowTests : IDisposable
     });
 
     /// <summary>
-    ///     Test that the card's Launch button launches the agent tool chosen in Settings with the arguments
-    ///     stored for that tool appended to its command.
+    ///     Test that the card's Launch button launches the default launch profile's agent tool with the
+    ///     profile's arguments appended to its command.
     /// </summary>
     [Fact]
-    public void MainWindow_LaunchButton_AppendsArgumentsOfSettingsTool() => HeadlessTestApp.RunAsync(async () =>
+    public void MainWindow_LaunchButton_AppendsArgumentsOfDefaultProfile() => HeadlessTestApp.RunAsync(async () =>
     {
-        // Arrange: arguments for the Settings tool (GitHub Copilot CLI) and for another tool
+        // Arrange: arguments for the default profile (GitHub Copilot CLI)
         var starter = new FakeAgentToolProcessStarter();
-        var (window, viewModel) = CreateWindow(
-            starter, group: null,
-            new Dictionary<string, string> { ["CopilotCli"] = "--model m --agent a", ["ClaudeCode"] = "--effort high" });
+        var (window, viewModel) = CreateWindow(starter, group: null, "--model m --agent a");
         try
         {
             var card = Assert.Single(viewModel.RepoCards);
@@ -338,23 +381,27 @@ public sealed class LaunchProfileWindowTests : IDisposable
     }
 
     /// <summary>
-    ///     Shows a main window over one repo with a Review launch profile, launching through the Command
-    ///     shell into a recording starter.
+    ///     Shows a main window over one repo with the GitHub Copilot CLI launch profile (the global default)
+    ///     and a Review launch profile, launching through the Command shell into a recording starter.
     /// </summary>
     /// <param name="starter">The recording process starter.</param>
     /// <param name="group">The repo's group, or <see langword="null"/>.</param>
-    /// <param name="arguments">The arguments of each agent tool, or <see langword="null"/> for none.</param>
+    /// <param name="arguments">The arguments of the default profile, or <see langword="null"/> for none.</param>
     /// <returns>The shown window and its view model.</returns>
     private (MainWindow Window, MainWindowViewModel ViewModel) CreateWindow(
-        FakeAgentToolProcessStarter starter, string? group, Dictionary<string, string>? arguments = null)
+        FakeAgentToolProcessStarter starter, string? group, string? arguments = null)
     {
         var settings = new AppSettings
         {
             CheckForUpdates = false,
             ShellPreference = "cmd",
             KeepShellOpen = false,
-            AgentToolArguments = arguments ?? [],
-            LaunchProfiles = [new LaunchProfile { Id = "review", Name = "Review", AgentTool = AgentToolKind.ClaudeCode, Arguments = "--agent reviewer" }],
+            LaunchProfiles =
+            [
+                LaunchProfileRules.CreateToolProfile(AgentToolKind.CopilotCli, null, arguments, "copilot"),
+                new LaunchProfile { Id = "review", Name = "Review", AgentTool = AgentToolKind.ClaudeCode, Arguments = "--agent reviewer" }
+            ],
+            DefaultLaunchProfileId = "copilot",
             RecentRepos = [new RecentRepo { Path = CreateTempDirectory(), GroupName = group }]
         };
         var viewModel = new MainWindowViewModel(

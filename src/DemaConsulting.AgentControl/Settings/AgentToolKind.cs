@@ -26,7 +26,7 @@ namespace DemaConsulting.AgentControl.Settings;
 /// <remarks>
 ///     Per architecture.md's "Configurable agent tool and shell" decision, the tool is never
 ///     hardcoded to Copilot CLI: users pick one of the well-known tools, or <see cref="Custom"/>
-///     to supply an arbitrary command string (see <c>AppSettings.CustomAgentCommand</c>).
+///     to supply an arbitrary command string, in a launch profile (see <see cref="LaunchProfile"/>).
 /// </remarks>
 internal enum AgentToolKind
 {
@@ -46,7 +46,7 @@ internal enum AgentToolKind
     ClaudeCode,
 
     /// <summary>
-    ///     A user-supplied custom command line, stored in <c>AppSettings.CustomAgentCommand</c>.
+    ///     A user-supplied custom command line, stored in the launch profile (<see cref="LaunchProfile.CustomCommand"/>).
     /// </summary>
     Custom
 }

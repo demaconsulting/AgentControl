@@ -1221,25 +1221,33 @@ an error. This scenario is tested by
 `AgentControl-System-SwitchBranchGroup`. The fetch, the remaining skip reasons, Cancel and the single reading of the
 package sources are verified at the `GitIntegration` and `LauncherUI` subsystem and unit levels.
 
-**AgentControl_AgentToolArgumentsAndLaunchProfiles_LaunchWithTheChosenProfileStoredInSettingsOnly**: The agent tool
-arguments and launch profiles are verified end to end in two ways. In the published application, a launch profile
-"Review" running the arg-logger stub with the marker argument `--profile-marker` is seeded into the settings; choosing
-it in the card's Launch drop-down (`LaunchProfileMenuButton`, entry `LaunchWithProfileItem` "Review") starts the stub
-with both its own and the profile's argument, the shell ends with it, and the settings file gains no per-repo launch
-profile. This part is tested by
-`windows@LaunchProfileMenuButton_ChooseProfile_LaunchesOnceWithItsArgumentsAndKeepsDefault`, covering
+**AgentControl_AgentToolArgumentsAndLaunchProfiles_LaunchWithTheChosenProfileStoredInSettingsOnly**: Launch profiles,
+the only way to choose what a launch runs, are verified end to end in two ways. In the published application, the
+settings every UI test seeds hold a custom-command launch profile running the arg-logger stub as the default, and a
+second launch profile "Review" running the stub with the marker argument `--profile-marker`; choosing it in the card's
+Launch drop-down (`LaunchProfileMenuButton`, entry `LaunchWithProfileItem` "Review") starts the stub with both its own
+and the profile's argument, the shell ends with it, and the settings file gains no per-repo launch profile. This part is
+tested by `windows@LaunchProfileMenuButton_ChooseProfile_LaunchesOnceWithItsArgumentsAndKeepsDefault`, covering
 `AgentControl-System-LaunchOnceWithProfile`, `AgentControl-System-AgentToolArguments` and
 `AgentControl-System-LaunchProfilesSettingsOnly`. The remaining behaviors are verified on the real windows under the
-headless platform, with a recording process starter: the Arguments box shares the agent tool's row and shows the tool's
-help as its tooltip (`SettingsWindow_ToolsRows_ArgumentsAndLaunchProfileShareRows`, covering
-`AgentControl-System-AgentToolArgumentsHelp`); the Launch button launches the Settings tool with its arguments
-(`MainWindow_LaunchButton_AppendsArgumentsOfSettingsTool`, covering `AgentControl-System-AgentToolArguments`); the
-"Profiles..." editor adds a profile that the default picker then offers
-(`SettingsWindow_ManageLaunchProfiles_EditorAddsProfile`, covering `AgentControl-System-LaunchProfiles`); the card's and
-the group header's "Default launch profile" menus set the repo's and the group's default, which the Launch button then
-uses and names, with nothing written into the repository (`MainWindow_CardDefaultLaunchProfileMenu_SetsRepoDefault`,
+headless platform, with a recording process starter: Settings offers only the default launch profile picker (the
+profiles, no agent tool, custom command or arguments of its own) beside "Profiles..."
+(`SettingsWindow_ToolsRows_LaunchProfileRowOnly`, covering `AgentControl-System-LaunchProfiles`); the editor's
+Arguments box shows the help of the profile's tool, following the tool, and the last profile cannot be removed, the
+Remove button saying why (`LaunchProfilesWindow_ArgumentsHelpAndLastProfile_FollowToolAndExplainRemove`, covering
+`AgentControl-System-AgentToolArgumentsHelp` and `AgentControl-System-AtLeastOneLaunchProfile`); the Launch button
+launches the default profile's tool with its arguments (`MainWindow_LaunchButton_AppendsArgumentsOfDefaultProfile`,
+covering `AgentControl-System-AgentToolArguments`); the "Profiles..." editor of settings that held no profile starts
+with the GitHub Copilot CLI profile and adds a profile that the default picker then offers beside it
+(`SettingsWindow_ManageLaunchProfiles_EditorAddsProfile`, covering `AgentControl-System-LaunchProfiles` and
+`AgentControl-System-AtLeastOneLaunchProfile`); the card's and the group header's "Default launch profile" menus list
+Inherit and then only the profiles and set the repo's and the group's default, which the Launch button then uses and
+names, with nothing written into the repository (`MainWindow_CardDefaultLaunchProfileMenu_SetsRepoDefault`,
 `MainWindow_GroupDefaultLaunchProfileMenu_SetsGroupDefault`, covering `AgentControl-System-DefaultLaunchProfile` and
-`AgentControl-System-LaunchProfilesSettingsOnly`); and the drop-down launches once without changing the default
-(`MainWindow_LaunchProfileMenu_ChoiceLaunchesOnceAndKeepsDefault`, covering
-`AgentControl-System-LaunchOnceWithProfile`). The resolution order (repo, nearest group, Settings default, implicit
-default) and the repair of removed profiles are verified at the `Settings` subsystem and unit levels.
+`AgentControl-System-LaunchProfilesSettingsOnly`); and the drop-down lists only the profiles and launches once without
+changing the default (`MainWindow_LaunchProfileMenu_ChoiceLaunchesOnceAndKeepsDefault`, covering
+`AgentControl-System-LaunchOnceWithProfile`). The first-run migration - settings written before launch profiles
+existed becoming one profile named after the stored tool, chosen as the default, once - is verified by the `Settings`
+subsystem test `Settings_LaunchProfileMigration_LegacyAgentToolBecomesOneProfileOnce`, covering
+`AgentControl-System-LaunchProfileMigration`. The resolution order (repo, nearest group, Settings default) and the
+repair of removed profiles are verified at the `Settings` subsystem and unit levels.
