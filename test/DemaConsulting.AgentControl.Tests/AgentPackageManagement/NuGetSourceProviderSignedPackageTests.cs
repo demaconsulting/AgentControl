@@ -188,8 +188,10 @@ public sealed class NuGetSourceProviderSignedPackageTests : IDisposable
 
     /// <summary>
     ///     Test that a package already in the private cache is checked against the pinned publisher
-    ///     again: after the author's pin let it in, changing the pin to someone else rejects the
-    ///     cached package.
+    ///     again: after the author's pin let it in, the source pinned to someone else rejects the
+    ///     cached package. Each pin has a cache of its own, so the copy cached under the author's pin
+    ///     is placed in the other pin's cache and the feed no longer offers the package, so only the
+    ///     cached copy can be checked.
     /// </summary>
     [Fact]
     public async Task NuGetSourceProvider_Acquire_PinnedSignerChangedAfterPackageWasCached_RejectsTheCachedPackage()
@@ -202,13 +204,52 @@ public sealed class NuGetSourceProviderSignedPackageTests : IDisposable
         var package = Assert.Single(await authorPinned.ListVersionsAsync(SignedNuGetFixture.PackageId, CancellationToken.None));
         await AssertSignatureAcceptedAsync(authorPinned, package);
 
-        // Act: the same source, now pinned to someone else
+        // Arrange: the same source, now pinned to someone else, with the package in its cache only
         var otherPinned = new NuGetSourceProvider(Definition(feed, SignedNuGetFixture.UnknownFingerprint), rootBase);
+        NuGetFeedBuilder.CopyCache(Path.Combine(authorPinned.RootFolder, "packages"), Path.Combine(otherPinned.RootFolder, "packages"));
+        NuGetFeedBuilder.RemovePackages(feed);
+
+        // Act
         var ex = await Assert.ThrowsAsync<PackageSourceAccessException>(
             () => otherPinned.AcquireAsync(package, CancellationToken.None));
 
         // Assert
         Assert.Equal(PackageSourceFailureKind.SignatureRejected, ex.Kind);
+    }
+
+    /// <summary>
+    ///     Test that two providers of one source pinned to different publishers, used interleaved
+    ///     (both prepared before either acquires, as a repo card built before an edit of the pin and
+    ///     one built after can be), each check the signed package against their own pin: the one
+    ///     pinned to someone else rejects it - also when asked again after the other accepted it -
+    ///     and the one pinned to its author accepts it.
+    /// </summary>
+    [Fact]
+    public async Task NuGetSourceProvider_Acquire_DifferentPinsOfOneSourceInterleaved_EachIsCheckedAgainstItsOwnPin()
+    {
+        // Arrange: one feed and cache base, two pins of the same source, both prepared
+        using var scope = SignedNuGetFixture.Arrange();
+        var rootBase = CreateTempDirectory();
+        var feed = CreateFeed();
+        var otherPinned = new NuGetSourceProvider(Definition(feed, SignedNuGetFixture.UnknownFingerprint), rootBase);
+        var authorPinned = new NuGetSourceProvider(Definition(feed, SignedNuGetFixture.AuthorFingerprint), rootBase);
+        var package = Assert.Single(await otherPinned.ListVersionsAsync(SignedNuGetFixture.PackageId, CancellationToken.None));
+        Assert.Single(await authorPinned.ListVersionsAsync(SignedNuGetFixture.PackageId, CancellationToken.None));
+
+        // Act: the provider prepared first acquires after the other was prepared, and again after
+        // the other acquired
+        var first = await Assert.ThrowsAsync<PackageSourceAccessException>(
+            () => otherPinned.AcquireAsync(package, CancellationToken.None));
+        await AssertSignatureAcceptedAsync(authorPinned, package);
+        var second = await Assert.ThrowsAsync<PackageSourceAccessException>(
+            () => otherPinned.AcquireAsync(package, CancellationToken.None));
+
+        // Assert
+        Assert.Equal(PackageSourceFailureKind.SignatureRejected, first.Kind);
+        Assert.Equal(PackageSourceFailureKind.SignatureRejected, second.Kind);
+        Assert.Contains("00000000…0000", second.Message, StringComparison.Ordinal);
+        Assert.Empty(InstalledPackages(otherPinned));
+        Assert.NotEqual(otherPinned.RootFolder, authorPinned.RootFolder);
     }
 
     /// <summary>

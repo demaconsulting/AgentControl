@@ -99,6 +99,131 @@ public sealed class NuGetSourceProviderTests : IDisposable
     }
 
     /// <summary>
+    ///     Test that the generated configuration is still written when another holder (another
+    ///     process, or the NuGet library reading it) has it open during the first attempt - whether
+    ///     the holder lets nobody else open it or only stops it from being replaced - once the
+    ///     holder lets go: the write is retried after a short pause and leaves no temporary file.
+    ///     The holder is released inside the pause seam, so the test is deterministic; it runs on
+    ///     Windows only, where an open file cannot be read against its sharing mode or replaced.
+    /// </summary>
+    /// <param name="share">The sharing the holder allows.</param>
+    [Theory]
+    [InlineData(FileShare.None)]
+    [InlineData(FileShare.Read)]
+    public void NuGetSourceProvider_WriteConfigFile_ConfigHeldThenReleased_RetriesAndLeavesNoTemporaryFile(FileShare share)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Skip("Only Windows refuses to read or replace a file that another holder has open.");
+        }
+
+        // Arrange: an existing configuration with other content, held open
+        var folder = CreateTempDirectory();
+        var configPath = Path.Combine(folder, "nuget.config");
+        File.WriteAllText(configPath, "<configuration />");
+        FileStream? holder = new(configPath, FileMode.Open, FileAccess.Read, share);
+        var delays = new List<TimeSpan>();
+        void Delay(TimeSpan wait)
+        {
+            delays.Add(wait);
+            holder?.Dispose();
+            holder = null;
+        }
+
+        try
+        {
+            // Act
+            NuGetSourceProvider.WriteConfigFile(configPath, "<configuration><config /></configuration>", Delay);
+        }
+        finally
+        {
+            holder?.Dispose();
+        }
+
+        // Assert: one failed attempt, one pause, then written; nothing else in the folder
+        Assert.Equal([TimeSpan.FromMilliseconds(50)], delays);
+        Assert.Equal("<configuration><config /></configuration>", File.ReadAllText(configPath));
+        Assert.Equal(["nuget.config"], Directory.GetFileSystemEntries(folder).Select(Path.GetFileName));
+    }
+
+    /// <summary>
+    ///     Test that a generated configuration held open for longer than the retries allow is given
+    ///     up on after the bounded number of attempts with growing pauses: the last attempt's failure
+    ///     is thrown, the file keeps its earlier content and no temporary file is left behind.
+    ///     Windows only, where an open file cannot be replaced.
+    /// </summary>
+    [Fact]
+    public void NuGetSourceProvider_WriteConfigFile_ConfigHeldBeyondRetries_ThrowsAndKeepsTheFileWithoutTemporaryFiles()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Skip("Only Windows refuses to replace a file that another holder has open.");
+        }
+
+        // Arrange: an existing configuration, readable but not replaceable for the whole call
+        var folder = CreateTempDirectory();
+        var configPath = Path.Combine(folder, "nuget.config");
+        File.WriteAllText(configPath, "<configuration />");
+        var delays = new List<TimeSpan>();
+
+        // Act
+        Exception? failure;
+        using (new FileStream(configPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            failure = Record.Exception(
+                () => NuGetSourceProvider.WriteConfigFile(configPath, "<configuration><config /></configuration>", delays.Add));
+        }
+
+        // Assert: every attempt made, with growing pauses between them, and nothing changed
+        Assert.True(failure is IOException or UnauthorizedAccessException, $"Unexpected failure: {failure}");
+        Assert.Equal(NuGetSourceProvider.ConfigWriteAttempts - 1, delays.Count);
+        Assert.Equal(
+            Enumerable.Range(1, NuGetSourceProvider.ConfigWriteAttempts - 1).Select(attempt => TimeSpan.FromMilliseconds(50 * attempt)),
+            delays);
+        Assert.Equal("<configuration />", File.ReadAllText(configPath));
+        Assert.Equal(["nuget.config"], Directory.GetFileSystemEntries(folder).Select(Path.GetFileName));
+    }
+
+    /// <summary>
+    ///     Test that a source whose generated configuration stays held open beyond the retries
+    ///     reports that its package cache could not be prepared (and not that its feed is
+    ///     unreadable), and works on its next use once the file is released. Windows only, where an
+    ///     open file cannot be replaced.
+    /// </summary>
+    [Fact]
+    public async Task NuGetSourceProvider_ListVersions_ConfigHeldBeyondRetries_ReportsPreparationFailureAndRecoversAfterRelease()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Skip("Only Windows refuses to replace a file that another holder has open.");
+        }
+
+        // Arrange: a feed, and a provider whose root already holds a stale configuration
+        var feed = CreateTempDirectory();
+        var id = UniqueId();
+        NuGetFeedBuilder.CreateAgentPackage(feed, id, "1.0.0");
+        var provider = new NuGetSourceProvider(CreateDefinition("Feed", feed), CreateTempDirectory());
+        Directory.CreateDirectory(provider.RootFolder);
+        var configPath = Path.Combine(provider.RootFolder, "nuget.config");
+        await File.WriteAllTextAsync(configPath, "<configuration />", TestContext.Current.CancellationToken);
+
+        // Act: list while the configuration cannot be replaced, then again after it is released
+        InvalidOperationException failure;
+        using (new FileStream(configPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            failure = await Assert.ThrowsAsync<InvalidOperationException>(
+                () => provider.ListVersionsAsync(id, CancellationToken.None));
+        }
+
+        var versions = await provider.ListVersionsAsync(id, CancellationToken.None);
+
+        // Assert
+        Assert.StartsWith("Failed to prepare the package cache for source 'Feed':", failure.Message, StringComparison.Ordinal);
+        Assert.Equal("1.0.0", Assert.Single(versions).Version.ToString());
+        Assert.Equal(["nuget.config"], Directory.GetFiles(provider.RootFolder).Select(Path.GetFileName));
+    }
+
+    /// <summary>
     ///     Test that listing versions of a package the feed does not carry returns an empty list
     ///     rather than failing.
     /// </summary>
@@ -747,10 +872,10 @@ public sealed class NuGetSourceProviderTests : IDisposable
     public void NuGetSourceProvider_BuildSourceKey_AliasAndLocation_StableDistinctAndFolderSafe()
     {
         // Act
-        var key = NuGetSourceProvider.BuildSourceKey("My Feed", @"C:\feeds\one");
-        var sameKey = NuGetSourceProvider.BuildSourceKey("MY FEED", @"C:\feeds\one\");
-        var otherLocation = NuGetSourceProvider.BuildSourceKey("My Feed", @"C:\feeds\two");
-        var otherAlias = NuGetSourceProvider.BuildSourceKey("Other", @"C:\feeds\one");
+        var key = NuGetSourceProvider.BuildSourceKey("My Feed", @"C:\feeds\one", false, null);
+        var sameKey = NuGetSourceProvider.BuildSourceKey("MY FEED", @"C:\feeds\one\", false, null);
+        var otherLocation = NuGetSourceProvider.BuildSourceKey("My Feed", @"C:\feeds\two", false, null);
+        var otherAlias = NuGetSourceProvider.BuildSourceKey("Other", @"C:\feeds\one", false, null);
 
         // Assert
         Assert.StartsWith("My_Feed-", key, StringComparison.Ordinal);
@@ -769,16 +894,45 @@ public sealed class NuGetSourceProviderTests : IDisposable
     public void NuGetSourceProvider_BuildSourceKey_CaseOfLocation_FoldedOnlyWhereComparisonIsCaseInsensitive()
     {
         // Act
-        var url = NuGetSourceProvider.BuildSourceKey("Feed", "https://feeds.example.com/V3/index.json");
-        var urlHostCase = NuGetSourceProvider.BuildSourceKey("Feed", "https://Feeds.Example.COM/V3/index.json/");
-        var urlPathCase = NuGetSourceProvider.BuildSourceKey("Feed", "https://feeds.example.com/v3/index.json");
-        var folder = NuGetSourceProvider.BuildSourceKey("Feed", @"/feeds/Agents");
-        var folderCase = NuGetSourceProvider.BuildSourceKey("Feed", @"/feeds/agents");
+        var url = NuGetSourceProvider.BuildSourceKey("Feed", "https://feeds.example.com/V3/index.json", false, null);
+        var urlHostCase = NuGetSourceProvider.BuildSourceKey("Feed", "https://Feeds.Example.COM/V3/index.json/", false, null);
+        var urlPathCase = NuGetSourceProvider.BuildSourceKey("Feed", "https://feeds.example.com/v3/index.json", false, null);
+        var folder = NuGetSourceProvider.BuildSourceKey("Feed", @"/feeds/Agents", false, null);
+        var folderCase = NuGetSourceProvider.BuildSourceKey("Feed", @"/feeds/agents", false, null);
 
         // Assert
         Assert.Equal(url, urlHostCase);
         Assert.NotEqual(url, urlPathCase);
         Assert.Equal(OperatingSystem.IsWindows(), folder == folderCase);
+    }
+
+    /// <summary>
+    ///     Test that the per-source root key also covers the signature policy written to the
+    ///     generated configuration: not required, required from any publisher, and required from
+    ///     each pinned publisher all get different keys, the same policy always gets the same key,
+    ///     and a fingerprint left on a source that does not require signatures changes nothing.
+    /// </summary>
+    [Fact]
+    public void NuGetSourceProvider_BuildSourceKey_SignaturePolicy_DistinctPerPolicyAndIgnoredWhenNotRequired()
+    {
+        // Arrange
+        const string location = @"C:\feeds\one";
+        var pinA = new string('A', 64);
+        var pinB = new string('B', 64);
+
+        // Act
+        var notRequired = NuGetSourceProvider.BuildSourceKey("Feed", location, false, null);
+        var notRequiredWithFingerprint = NuGetSourceProvider.BuildSourceKey("Feed", location, false, pinA);
+        var anySigner = NuGetSourceProvider.BuildSourceKey("Feed", location, true, null);
+        var pinnedA = NuGetSourceProvider.BuildSourceKey("Feed", location, true, pinA);
+        var pinnedAAgain = NuGetSourceProvider.BuildSourceKey("FEED", location + @"\", true, pinA);
+        var pinnedB = NuGetSourceProvider.BuildSourceKey("Feed", location, true, pinB);
+
+        // Assert
+        Assert.Equal(notRequired, notRequiredWithFingerprint);
+        Assert.Equal(pinnedA, pinnedAAgain.Replace("FEED", "Feed", StringComparison.Ordinal));
+        Assert.Equal(4, new[] { notRequired, anySigner, pinnedA, pinnedB }.Distinct(StringComparer.Ordinal).Count());
+        Assert.All(new[] { notRequired, anySigner, pinnedA, pinnedB }, key => Assert.StartsWith("Feed-", key, StringComparison.Ordinal));
     }
 
     /// <summary>

@@ -201,6 +201,7 @@ level, covering `AgentControl-AgentPackageManagement-NuGetFolderSource` (childre
 `AgentControl-NuGetSourceProvider-RejectPackageWithoutContent`,
 `AgentControl-NuGetSourceProvider-ExplicitCacheRoot`,
 `AgentControl-NuGetSourceProvider-CacheRootMustBeAbsolute`,
+`AgentControl-NuGetSourceProvider-CacheConfigurationBrieflyHeld`,
 `AgentControl-NuGetSourceProvider-NoRepoNuGetConfig`,
 `AgentControl-NuGetSourceProvider-NoCredentialServiceRegistration`,
 `AgentControl-NuGetSourceProvider-ValidateLocation`,
@@ -280,7 +281,8 @@ publisher"; a hand-edited unreadable fingerprint stops the source when it is res
 `AgentPackageManagementSubsystem_UnreadableSignerFingerprint_SourceIsRefusedWhenResolved`, covering
 `AgentControl-AgentPackageManagement-SignedPackages`. The finer evidence - the re-check of a package cached before
 the requirement or pin changed, a server source refusing an unsigned package, a repository countersignature pin
-not matching, the independence from the user's own trusted-signer settings and the generated trust configuration -
+not matching, the independence from the user's own trusted-signer settings, the generated trust configuration and
+the separation of providers of one source whose signature policies differ -
 is in the `NuGetSourceProvider` unit tests and is covered by the child requirements
 `AgentControl-NuGetSourceProvider-RequireSigned`, `AgentControl-NuGetSourceProvider-SignatureCheckedForCachedPackage`,
 `AgentControl-NuGetSourceProvider-SignedPackageAccepted`,
@@ -289,7 +291,8 @@ is in the `NuGetSourceProvider` unit tests and is covered by the child requireme
 `AgentControl-NuGetSourceProvider-ChangedPinAppliesToCachedPackages`,
 `AgentControl-NuGetSourceProvider-GeneratedSignerConfiguration`,
 `AgentControl-NuGetSourceProvider-NoSignerConfigurationWithoutRequirement`,
-`AgentControl-NuGetSourceProvider-SignerTrustIsolated`, `AgentControl-NuGetSourceProvider-SignatureFailureReported`,
+`AgentControl-NuGetSourceProvider-SignerTrustIsolated`, `AgentControl-NuGetSourceProvider-SignaturePolicyNotShared`,
+`AgentControl-NuGetSourceProvider-SignatureFailureReported`,
 `AgentControl-NuGetSourceProvider-SignatureFailureNamesPinnedPublisher`
 and `AgentControl-NuGetSourceProvider-UnreadableFingerprintRefused`.
 

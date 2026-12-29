@@ -90,7 +90,11 @@ namespace DemaConsulting.AgentControl.AgentPackageManagement;
 ///     <c>nuget.config</c> holds a <c>trustedSigners</c> allow-list with exactly that author
 ///     certificate, so only packages signed by that publisher are accepted. The list starts with
 ///     <c>&lt;clear /&gt;</c>, so trusted signers in the user's own NuGet configuration can neither
-///     widen nor narrow what the source accepts. A signature failure is reported as
+///     widen nor narrow what the source accepts. The per-source root is keyed by the signature
+///     policy as well as the alias and location, so two providers of one source with different
+///     policies (for example before and after its pin was edited) each use a root and a
+///     configuration of their own and never check a package against the other's trusted
+///     signers. A signature failure is reported as
 ///     <see cref="PackageSourceFailureKind.SignatureRejected"/> with a secret-free message, and a
 ///     source that requires signatures on a platform where verification is not supported
 ///     (<see cref="SignatureVerificationSupport"/>) refuses to list or acquire packages: it fails
@@ -145,12 +149,14 @@ internal sealed class NuGetSourceProvider : IPackageSourceProvider
     ///     The number of attempts made to write the generated configuration when another process (or
     ///     the NuGet library reading it) briefly holds the file open.
     /// </summary>
-    private const int ConfigWriteAttempts = 5;
+    internal const int ConfigWriteAttempts = 5;
 
     /// <summary>
     ///     The locks that serialize the preparation of each private root across every provider in the
     ///     process, keyed by root folder: each repo card builds providers of its own, so several
-    ///     providers of the same source prepare the same root at the same time.
+    ///     providers of the same source prepare the same root at the same time. Only providers with
+    ///     the same signature policy share a root (see <see cref="BuildSourceKey"/>), so they all
+    ///     write the same configuration and no NuGet call ever reads another policy's.
     /// </summary>
     private static readonly ConcurrentDictionary<string, Lock> RootPreparationLocks = new(StringComparer.OrdinalIgnoreCase);
 
@@ -314,7 +320,9 @@ internal sealed class NuGetSourceProvider : IPackageSourceProvider
                 $"The NuGet cache root base '{baseFolder}' must be an absolute path.", nameof(rootBase));
         }
 
-        _root = Path.Combine(baseFolder, BuildSourceKey(definition.Alias, location));
+        // The root is keyed by the signature policy too, so providers of one source whose policies
+        // differ never share (and never rewrite) each other's generated configuration
+        _root = Path.Combine(baseFolder, BuildSourceKey(definition.Alias, location, _requireSigned, _signerFingerprint));
     }
 
     /// <inheritdoc />
@@ -522,23 +530,48 @@ internal sealed class NuGetSourceProvider : IPackageSourceProvider
     }
 
     /// <summary>
-    ///     Builds the name of this source's private root folder from its alias and location, so
-    ///     editing a source's location starts a fresh cache and two sources never share one.
+    ///     Builds the name of this source's private root folder from its alias, its location and
+    ///     its signature policy, so editing a source's location or signature policy starts a fresh
+    ///     cache, two sources never share one, and two providers that would generate different
+    ///     configurations never share a root.
     /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///     The generated <c>nuget.config</c> holds the root's own packages folder and the
+    ///     <c>trustedSigners</c> section (see <see cref="BuildTrustedSigners"/>), and nothing else.
+    ///     The key therefore covers that section, rendered by the same method that writes it, so
+    ///     every provider of one root writes exactly the same file. Were the policy left out, two
+    ///     providers of one source with different pins (the settings window and a repo card, or a
+    ///     card built before the pin was edited and one built after) would rewrite one shared file,
+    ///     and one of them could then acquire a package under the other's trusted signers.
+    ///     </para>
+    ///     <para>
+    ///     A root that no provider uses any more - one named before the policy was part of the key,
+    ///     or one of a policy the source no longer has - is never written again, so it does not
+    ///     grow; it is a cache and can be deleted at any time.
+    ///     </para>
+    /// </remarks>
     /// <param name="alias">The source alias.</param>
     /// <param name="location">The source location.</param>
+    /// <param name="requireSigned">Whether the source requires signed packages.</param>
+    /// <param name="signerFingerprint">The normalized fingerprint of the pinned publisher, or
+    ///     <see langword="null"/> when none is pinned; ignored when signatures are not
+    ///     required.</param>
     /// <returns>A folder-name-safe key of the form <c>{alias}-{hash}</c>.</returns>
-    internal static string BuildSourceKey(string alias, string location)
+    internal static string BuildSourceKey(string alias, string location, bool requireSigned, string? signerFingerprint)
     {
         // Keep the alias recognizable in the folder name but make it filesystem-safe
         var safeAlias = new string(alias.Select(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' ? c : '_').ToArray());
 
-        // The hash covers the case-folded alias (alias uniqueness is case-insensitive) and a
-        // normalized location. Case is folded only where the comparison really is case-insensitive:
-        // a server's scheme and host, and a Windows folder path. A URL path, and a folder path on
-        // a case-sensitive file system, keep their case, so two locations differing only by case
-        // never share (and never serve each other's) cached packages
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(alias.ToUpperInvariant() + "\n" + NormalizeLocation(location)));
+        // The hash covers the case-folded alias (alias uniqueness is case-insensitive), a
+        // normalized location and the signature policy as it is written to the configuration.
+        // Case is folded only where the comparison really is case-insensitive: a server's scheme
+        // and host, and a Windows folder path. A URL path, and a folder path on a case-sensitive
+        // file system, keep their case, so two locations differing only by case never share (and
+        // never serve each other's) cached packages
+        var policy = BuildTrustedSigners(requireSigned, signerFingerprint)?.ToString(SaveOptions.DisableFormatting) ?? "unsigned";
+        var hash = SHA256.HashData(
+            Encoding.UTF8.GetBytes(alias.ToUpperInvariant() + "\n" + NormalizeLocation(location) + "\n" + policy));
         return $"{safeAlias}-{Convert.ToHexString(hash)[..KeyHashLength].ToLowerInvariant()}";
     }
 
@@ -1112,10 +1145,19 @@ internal sealed class NuGetSourceProvider : IPackageSourceProvider
     ///     only redirects the global packages folder into the root) the first time it is needed.
     /// </summary>
     /// <remarks>
+    ///     <para>
     ///     The preparation is serialized with every other provider of the same root in the process
     ///     (see <see cref="RootPreparationLocks"/>): two providers that checked and replaced the file
     ///     at the same time could find it held open by the other and fail with "access denied", and
     ///     the source would then be reported as unreadable.
+    ///     </para>
+    ///     <para>
+    ///     The lock is not held across the NuGet calls that later read the file, and need not be:
+    ///     every provider that shares the root has the same signature policy and so writes exactly
+    ///     the same content, which the check finds already in place. A provider with another policy
+    ///     has a root of its own (see <see cref="BuildSourceKey"/>), so it can never change the
+    ///     trusted signers a NuGet call of this provider reads.
+    ///     </para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">Thrown when the root cannot be created or the
     ///     configuration cannot be written.</exception>
@@ -1145,15 +1187,15 @@ internal sealed class NuGetSourceProvider : IPackageSourceProvider
 
     /// <summary>
     ///     Writes the generated per-source NuGet configuration unless the file already holds the
-    ///     same content, replacing it atomically so concurrent processes never see a partial file.
+    ///     same content.
     /// </summary>
     /// <remarks>
     ///     The file redirects the global packages folder into the root and - only when the source
-    ///     requires signed packages - states which signers are trusted: a <c>trustedSigners</c>
-    ///     section that begins with <c>&lt;clear /&gt;</c> (so no signer configured elsewhere on
-    ///     the machine applies) followed, when a publisher is pinned, by an <c>author</c> entry
-    ///     for that publisher's certificate fingerprint. No sources, credentials or signature
-    ///     mode are written: the library applies the signature requirement itself.
+    ///     requires signed packages - states which signers are trusted (see
+    ///     <see cref="BuildTrustedSigners"/>). No sources, credentials or signature mode are
+    ///     written: the library applies the signature requirement itself. Every provider of one
+    ///     root writes the same content, because the root is keyed by everything the content
+    ///     depends on (see <see cref="BuildSourceKey"/>).
     /// </remarks>
     /// <param name="configPath">Path of the <c>nuget.config</c> to write.</param>
     private void WriteConfigIfChanged(string configPath)
@@ -1167,31 +1209,80 @@ internal sealed class NuGetSourceProvider : IPackageSourceProvider
                     "add",
                     new XAttribute("key", "globalPackagesFolder"),
                     new XAttribute("value", packagesFolder))));
-        if (_requireSigned)
+        var trustedSigners = BuildTrustedSigners(_requireSigned, _signerFingerprint);
+        if (trustedSigners is not null)
         {
-            var trustedSigners = new XElement("trustedSigners", new XElement("clear"));
-            if (_signerFingerprint is not null)
-            {
-                trustedSigners.Add(
-                    new XElement(
-                        "author",
-                        new XAttribute("name", PinnedSignerName),
-                        new XElement(
-                            "certificate",
-                            new XAttribute("fingerprint", _signerFingerprint),
-                            new XAttribute("hashAlgorithm", "SHA256"),
-                            new XAttribute("allowUntrustedRoot", "false"))));
-            }
-
             configuration.Add(trustedSigners);
         }
 
         var document = new XDocument(new XDeclaration("1.0", "utf-8", null), configuration);
-        var content = document.Declaration + Environment.NewLine + document.Root;
+        WriteConfigFile(configPath, document.Declaration + Environment.NewLine + document.Root, Thread.Sleep);
+    }
 
-        // Another process, or the NuGet library reading the file for a call already running, may hold
-        // it open for a moment; a few short retries ride that out (each re-checks the content, which
-        // the other writer may already have written)
+    /// <summary>
+    ///     Builds the <c>trustedSigners</c> section of the generated configuration for a signature
+    ///     policy.
+    /// </summary>
+    /// <remarks>
+    ///     The section begins with <c>&lt;clear /&gt;</c> (so no signer configured elsewhere on the
+    ///     machine applies) followed, when a publisher is pinned, by an <c>author</c> entry for that
+    ///     publisher's certificate fingerprint. It is also the signature-policy part of the root key
+    ///     (see <see cref="BuildSourceKey"/>), so a change to what is written changes the root.
+    /// </remarks>
+    /// <param name="requireSigned">Whether the source requires signed packages.</param>
+    /// <param name="signerFingerprint">The normalized fingerprint of the pinned publisher, or
+    ///     <see langword="null"/> when none is pinned.</param>
+    /// <returns>The section, or <see langword="null"/> when the source does not require signed
+    ///     packages (and so gets no section, whatever fingerprint it holds).</returns>
+    private static XElement? BuildTrustedSigners(bool requireSigned, string? signerFingerprint)
+    {
+        if (!requireSigned)
+        {
+            return null;
+        }
+
+        var trustedSigners = new XElement("trustedSigners", new XElement("clear"));
+        if (signerFingerprint is not null)
+        {
+            trustedSigners.Add(
+                new XElement(
+                    "author",
+                    new XAttribute("name", PinnedSignerName),
+                    new XElement(
+                        "certificate",
+                        new XAttribute("fingerprint", signerFingerprint),
+                        new XAttribute("hashAlgorithm", "SHA256"),
+                        new XAttribute("allowUntrustedRoot", "false"))));
+        }
+
+        return trustedSigners;
+    }
+
+    /// <summary>
+    ///     Writes a configuration file unless it already holds the given content, replacing it
+    ///     atomically (through a temporary file in the same folder) so concurrent processes never see
+    ///     a partial file, and retrying a few times while another holder has the file open.
+    /// </summary>
+    /// <remarks>
+    ///     Another process, or the NuGet library reading the file for a call already running, may
+    ///     hold it open for a moment, which makes the check or the replace fail with an
+    ///     <see cref="IOException"/> or <see cref="UnauthorizedAccessException"/> ("access denied").
+    ///     Such a failure is retried up to <see cref="ConfigWriteAttempts"/> attempts in all, after a
+    ///     pause that grows by 50 ms each time; each attempt checks the content again (the other
+    ///     writer may already have written it). The temporary file of a failed attempt is removed.
+    ///     When the file is still held after the last attempt, that attempt's exception is thrown and
+    ///     the file keeps its earlier content.
+    /// </remarks>
+    /// <param name="configPath">Path of the file to write.</param>
+    /// <param name="content">The content the file must hold.</param>
+    /// <param name="delay">Waits between attempts; <see cref="Thread.Sleep(TimeSpan)"/> in
+    ///     production, injectable so tests can release a held file deterministically.</param>
+    /// <exception cref="IOException">Thrown when the file is still held, or cannot be written,
+    ///     after the last attempt.</exception>
+    /// <exception cref="UnauthorizedAccessException">Thrown when access is still denied after the
+    ///     last attempt.</exception>
+    internal static void WriteConfigFile(string configPath, string content, Action<TimeSpan> delay)
+    {
         for (var attempt = 1; attempt <= ConfigWriteAttempts; attempt++)
         {
             var temporaryPath = configPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -1214,7 +1305,7 @@ internal sealed class NuGetSourceProvider : IPackageSourceProvider
                     throw;
                 }
 
-                Thread.Sleep(TimeSpan.FromMilliseconds(50 * attempt));
+                delay(TimeSpan.FromMilliseconds(50 * attempt));
             }
         }
     }

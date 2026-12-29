@@ -131,9 +131,11 @@ public sealed class NuGetSourceProviderSignatureTests : IDisposable
     }
 
     /// <summary>
-    ///     Test that turning the requirement on for a source whose package is already in the private
-    ///     cache (acquired while signatures were not required) rejects the cached package instead of
-    ///     trusting it.
+    ///     Test that a source that requires signatures rejects a package that is already in its
+    ///     private cache instead of trusting it: the package was acquired while signatures were not
+    ///     required, and that cached copy is placed in the strict source's own cache (each signature
+    ///     policy has a cache of its own, so this stands for a package that is there however it got
+    ///     there), while the feed no longer offers it, so only the cached copy can be checked.
     /// </summary>
     [Fact]
     public async Task NuGetSourceProvider_Acquire_RequirementEnabledAfterPackageWasCached_RejectsTheCachedPackage()
@@ -150,8 +152,13 @@ public sealed class NuGetSourceProviderSignatureTests : IDisposable
             Assert.NotEmpty(FindInstalledPackages(lenient));
         }
 
-        // Act: the same source (same alias, location and cache), now requiring signatures
+        // Arrange: the same source (same alias and location), now requiring signatures, with the
+        // cached package in its own cache and no longer in the feed
         var strict = CreateProvider(feed, rootBase, requireSigned: true);
+        NuGetFeedBuilder.CopyCache(Path.Combine(lenient.RootFolder, "packages"), Path.Combine(strict.RootFolder, "packages"));
+        NuGetFeedBuilder.RemovePackages(feed);
+
+        // Act
         var ex = await Assert.ThrowsAsync<PackageSourceAccessException>(
             () => strict.AcquireAsync(package, CancellationToken.None));
 
@@ -297,28 +304,91 @@ public sealed class NuGetSourceProviderSignatureTests : IDisposable
     }
 
     /// <summary>
-    ///     Test that changing the pinned publisher of an existing source rewrites the generated
-    ///     configuration in the same private root, so the next acquisition (including of an already
-    ///     cached package) is checked against the new publisher.
+    ///     Test that changing the pinned publisher of an existing source gives it a private root of
+    ///     its own whose configuration names the new publisher, and leaves the root and configuration
+    ///     of the previous pin exactly as they were, so a provider still built with the previous pin
+    ///     is never switched to the new publisher (nor the new one to the old) behind its back.
     /// </summary>
     [Fact]
-    public async Task NuGetSourceProvider_PinnedSignerChanged_RewritesTheConfigurationInTheSameRoot()
+    public async Task NuGetSourceProvider_PinnedSignerChanged_UsesItsOwnRootAndLeavesThePreviousConfigurationAlone()
     {
         // Arrange
         var feed = CreateTempDirectory();
         var rootBase = CreateTempDirectory();
         var first = CreateProvider(feed, rootBase, requireSigned: true, fingerprint: NormalizedFingerprint);
         await first.ListVersionsAsync(UniqueId(), CancellationToken.None);
+        var firstConfiguration = await File.ReadAllTextAsync(Path.Combine(first.RootFolder, "nuget.config"), TestContext.Current.CancellationToken);
 
         // Act
         var second = CreateProvider(feed, rootBase, requireSigned: true, fingerprint: SignedNuGetFixture.UnknownFingerprint);
         await second.ListVersionsAsync(UniqueId(), CancellationToken.None);
 
         // Assert
-        Assert.Equal(first.RootFolder, second.RootFolder);
-        var certificate = XDocument.Load(Path.Combine(second.RootFolder, "nuget.config"))
-            .Descendants("certificate").Single();
-        Assert.Equal(SignedNuGetFixture.UnknownFingerprint, (string?)certificate.Attribute("fingerprint"));
+        Assert.NotEqual(first.RootFolder, second.RootFolder);
+        Assert.Equal(rootBase, Path.GetDirectoryName(second.RootFolder));
+        Assert.Equal(SignedNuGetFixture.UnknownFingerprint, PinnedFingerprint(second));
+        Assert.Equal(
+            firstConfiguration,
+            await File.ReadAllTextAsync(Path.Combine(first.RootFolder, "nuget.config"), TestContext.Current.CancellationToken));
+        Assert.Equal(NormalizedFingerprint, PinnedFingerprint(first));
+    }
+
+    /// <summary>
+    ///     Test that providers of one source (same alias and location) whose signature policies
+    ///     differ - not required, any signer, and two different pinned publishers - each keep a root
+    ///     and a generated configuration of their own even when their use is interleaved (as the
+    ///     repo cards and the settings window can do around an edit of the source), so none of them
+    ///     can change the trusted signers another one's acquisition is checked against; and that
+    ///     providers with the same policy still share one root and its cache.
+    /// </summary>
+    [Fact]
+    public async Task NuGetSourceProvider_DifferentSignaturePoliciesOfOneSource_InterleavedUse_EachKeepsItsOwnConfiguration()
+    {
+        // Arrange: one feed and cache base; one provider per policy, plus a second of one policy
+        var feed = CreateTempDirectory();
+        var rootBase = CreateTempDirectory();
+        var id = UniqueId();
+        NuGetFeedBuilder.CreateAgentPackage(feed, id, "1.0.0");
+        var pinned = CreateProvider(feed, rootBase, requireSigned: true, fingerprint: NormalizedFingerprint);
+        var notRequired = CreateProvider(feed, rootBase, requireSigned: false);
+        var anySigner = CreateProvider(feed, rootBase, requireSigned: true);
+        var otherPin = CreateProvider(feed, rootBase, requireSigned: true, fingerprint: SignedNuGetFixture.UnknownFingerprint);
+        var notRequiredAgain = CreateProvider(feed, rootBase, requireSigned: false);
+
+        // Act: the pinned provider prepares first, every other policy prepares after it, and only
+        // then does the pinned provider acquire, followed by the provider that requires nothing
+        var package = Assert.Single(await pinned.ListVersionsAsync(id, CancellationToken.None));
+        foreach (var other in new[] { notRequired, anySigner, otherPin })
+        {
+            await other.ListVersionsAsync(id, CancellationToken.None);
+        }
+
+        var rejected = await Assert.ThrowsAsync<PackageSourceAccessException>(
+            () => pinned.AcquireAsync(package, CancellationToken.None));
+        using (var reader = await notRequired.AcquireAsync(package, CancellationToken.None))
+        {
+            Assert.NotEmpty(reader.ListFiles());
+        }
+
+        // Assert: one root per policy, each configuration still its own policy's
+        Assert.Equal(4, new[] { pinned, notRequired, anySigner, otherPin }.Select(provider => provider.RootFolder).Distinct().Count());
+        Assert.Equal(NormalizedFingerprint, PinnedFingerprint(pinned));
+        Assert.Equal(SignedNuGetFixture.UnknownFingerprint, PinnedFingerprint(otherPin));
+        Assert.Equal(
+            ["clear"],
+            XDocument.Load(Path.Combine(anySigner.RootFolder, "nuget.config")).Root!.Element("trustedSigners")!.Elements()
+                .Select(element => element.Name.LocalName));
+        Assert.Null(XDocument.Load(Path.Combine(notRequired.RootFolder, "nuget.config")).Root!.Element("trustedSigners"));
+
+        // Assert: the pinned provider was checked against its own pin, and nothing was installed
+        // for it; the provider that requires nothing installed the package
+        Assert.Equal(PackageSourceFailureKind.SignatureRejected, rejected.Kind);
+        Assert.Contains("AB12CD34…7890", rejected.Message, StringComparison.Ordinal);
+        Assert.Empty(FindInstalledPackages(pinned));
+
+        // Assert: a provider with the same policy shares that root and its cache
+        Assert.Equal(notRequired.RootFolder, notRequiredAgain.RootFolder);
+        Assert.NotEmpty(FindInstalledPackages(notRequiredAgain));
     }
 
     /// <summary>
@@ -368,6 +438,15 @@ public sealed class NuGetSourceProviderSignatureTests : IDisposable
             },
             rootBase,
             signatureVerificationSupported: signaturesSupported);
+
+    /// <summary>
+    ///     Reads the pinned publisher's fingerprint from a provider's generated configuration.
+    /// </summary>
+    /// <param name="provider">The provider, already prepared.</param>
+    /// <returns>The fingerprint of the one pinned certificate.</returns>
+    private static string? PinnedFingerprint(NuGetSourceProvider provider) =>
+        (string?)XDocument.Load(Path.Combine(provider.RootFolder, "nuget.config"))
+            .Descendants("certificate").Single().Attribute("fingerprint");
 
     /// <summary>
     ///     Finds the packages unpacked into a provider's private cache.

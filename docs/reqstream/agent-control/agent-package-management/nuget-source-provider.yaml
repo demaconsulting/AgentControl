@@ -104,6 +104,7 @@ sections:
           - NuGetSourceProvider_Acquire_SamePackageInTwoSources_EachSourceGetsItsOwnContent
           - NuGetSourceProvider_BuildSourceKey_AliasAndLocation_StableDistinctAndFolderSafe
           - NuGetSourceProvider_BuildSourceKey_CaseOfLocation_FoldedOnlyWhereComparisonIsCaseInsensitive
+          - NuGetSourceProvider_BuildSourceKey_SignaturePolicy_DistinctPerPolicyAndIgnoredWhenNotRequired
 
       - id: AgentControl-NuGetSourceProvider-RejectLinkedCacheFolder
         title: >-
@@ -163,6 +164,24 @@ sections:
         tests:
           - NuGetSourceProvider_Constructor_RelativeRootBase_ThrowsArgumentException
           - NuGetSourceProvider_Constructor_NoRootBase_RootIsAbsoluteUnderLocalApplicationData
+
+      - id: AgentControl-NuGetSourceProvider-CacheConfigurationBrieflyHeld
+        title: >-
+          The NuGetSourceProvider class shall prepare its private cache's NuGet configuration
+          even when another program holds that configuration file open for a moment, retrying a
+          bounded number of times with short pauses and leaving no temporary file behind, and
+          shall report a file held for longer than that as a failure to prepare the source's
+          package cache, which the next use of the source retries.
+        justification: |
+          Several providers, the NuGet client reading the file, and other programs such as virus
+          scanners can have the file open while it is checked or replaced; failing at once would
+          report a perfectly good source as unreadable, and a repo card could then choose another
+          source for the same version. Retrying without bound would hang the operation instead.
+        tests:
+          - NuGetSourceProvider_ListVersions_ManyProvidersOfOneSourceAtOnce_AllListTheVersions
+          - NuGetSourceProvider_WriteConfigFile_ConfigHeldThenReleased_RetriesAndLeavesNoTemporaryFile
+          - NuGetSourceProvider_WriteConfigFile_ConfigHeldBeyondRetries_ThrowsAndKeepsTheFileWithoutTemporaryFiles
+          - NuGetSourceProvider_ListVersions_ConfigHeldBeyondRetries_ReportsPreparationFailureAndRecoversAfterRelease
 
       - id: AgentControl-NuGetSourceProvider-NoRepoNuGetConfig
         title: >-
@@ -614,7 +633,28 @@ sections:
         tests:
           - NuGetSourceProvider_PinnedSigner_GeneratesTrustedSignersWithOnlyThatAuthor
           - NuGetSourceProvider_RequireSignedWithoutPin_ClearsInheritedSignersAndNoRequirementWritesNone
-          - NuGetSourceProvider_PinnedSignerChanged_RewritesTheConfigurationInTheSameRoot
+          - NuGetSourceProvider_PinnedSignerChanged_UsesItsOwnRootAndLeavesThePreviousConfigurationAlone
+
+      - id: AgentControl-NuGetSourceProvider-SignaturePolicyNotShared
+        title: >-
+          The NuGetSourceProvider class shall check every package it supplies against its own
+          source description's signature requirement and pinned publisher, even while another
+          provider of the same source (same alias and location) with a different requirement or
+          pin is in use at the same time, and shall share stored NuGet configuration and cached
+          packages only between providers of the same source with the same signature policy.
+        justification: |
+          Several providers of one source exist at once - each repo card and the settings window
+          builds its own, and a card built before the source's pin was edited lives on beside one
+          built after. If they shared the generated NuGet configuration, one provider could
+          rewrite the trusted signers another provider's acquisition is about to be checked
+          against, and a package would be accepted under a publisher the source does not trust.
+          Providers with the same policy still share one cache, so a package is not downloaded
+          once per repo card.
+        tests:
+          - NuGetSourceProvider_DifferentSignaturePoliciesOfOneSource_InterleavedUse_EachKeepsItsOwnConfiguration
+          - NuGetSourceProvider_Acquire_DifferentPinsOfOneSourceInterleaved_EachIsCheckedAgainstItsOwnPin
+          - NuGetSourceProvider_BuildSourceKey_SignaturePolicy_DistinctPerPolicyAndIgnoredWhenNotRequired
+          - NuGetSourceProvider_PinnedSignerChanged_UsesItsOwnRootAndLeavesThePreviousConfigurationAlone
 
       - id: AgentControl-NuGetSourceProvider-NoSignerConfigurationWithoutRequirement
         title: >-

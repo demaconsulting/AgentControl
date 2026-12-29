@@ -74,7 +74,7 @@ depend on it directly. The `NuGetCredential` type it defines is also used by the
 ### Integration Pattern
 
 The library is consumed as a NuGet package reference in the main project. Every call from
-`NuGetSourceProvider` passes an AgentControl-owned root folder (one per source, under the
+`NuGetSourceProvider` passes an AgentControl-owned root folder (one per source and signature policy, under the
 per-user local application-data folder unless a base folder is supplied) so NuGet's configuration
 discovery starts there and never at the target repository or the current directory; the folder
 contains a generated `nuget.config` that redirects the global packages folder into the same
