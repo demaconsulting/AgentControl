@@ -38,7 +38,10 @@ cards' start-up reads, the folder checks of an add, the cards' refresh after a s
 the cards shown, and the reads of Refresh, Pull and the card actions - so at most two run at once across all of them)
 and `GroupOperationRunner` (runs the operations that act on many cards at once - the clean of the selected cards and a
 group's Pull all, Refresh and Switch branch - with their progress and Cancel in the strip, their shared reading of the
-package sources and their summaries; the summary, clean-plan and problem-wording types are in the same file).
+package sources and their summaries; the summary, clean-plan and problem-wording types are in the same file) and
+`UpdateNoticeViewModel` (the release notice under the progress strip - "AgentControl X.Y.Z is available" with View
+release, Remind me in, Skip this version and Don't check for updates - its background check shortly after start-up,
+and the About window's "Check for updates"; the rules and the look-up are the `UpdateCheck` subsystem's).
 
 **Supporting types.** The remaining types are documented here, as supporting types of the subsystem, rather than as
 units: the `RelayCommand`/`ViewModelBase`/`PackageSourceItemViewModel`-style MVVM plumbing and the `.axaml` Views are
@@ -242,6 +245,28 @@ cards at start-up and after Settings are saved.
   the theme brushes `GlobalProgressStripBackground`, `GlobalProgressTextForeground`, `GlobalProgressForeground` and
   `GlobalProgressTrack`, defined for both themes and checked for contrast.
 
+**MainWindowViewModel.UpdateNotice** (`UpdateNoticeViewModel`) and **StartUpdateCheck()**: the release notice under the
+progress strip and the About window's "Check for updates".
+
+- *Type*: In-process .NET view model (data-bound to `MainWindow`'s `UpdateNotice` border and to the `AboutUpdatesPanel`
+  of `AboutWindow`) and a method.
+- *Role*: Provider.
+- *Contract*: `MainWindow` calls `StartUpdateCheck` once the view model is attached; ten seconds later, when a check is
+  due, the latest release is looked up in the background and, when it is announced, `IsVisible` and `Message`
+  ("AgentControl X.Y.Z is available") show the notice with **View release**, **Remind me in** (a menu: 1 day, 1 week,
+  1 month), **Skip this version** and **Don't check for updates**; each choice is applied to the settings at once and
+  saved in the background (`AgentControl-LauncherUI-UpdateNotice`). `AboutWindow(UpdateNoticeViewModel)` shows **Check
+  for updates** under the version with the answer and, for a newer release, **View release**
+  (`AgentControl-LauncherUI-AboutUpdateCheck`). A Settings save applies the release-check switch and Reset to the
+  notice (`AgentControl-LauncherUI-UpdateCheckSetting`).
+- *Constraints*: The notice never blocks the window and uses the strip's theme brushes (`GlobalProgressStripBackground`,
+  `GlobalProgressTextForeground`, `GlobalProgressForeground`, `SurfaceDivider`); its buttons wrap below the text so all
+  stay in view at the window's minimum width. AutomationIds: `UpdateNotice`, `UpdateNoticeText`,
+  `UpdateNoticeViewReleaseButton`, `UpdateNoticeRemindButton` (items `UpdateNoticeRemindDayItem`,
+  `UpdateNoticeRemindWeekItem`, `UpdateNoticeRemindMonthItem`), `UpdateNoticeSkipButton`,
+  `UpdateNoticeDontCheckButton`; in About `AboutCheckForUpdatesButton`, `AboutUpdateCheckText`,
+  `AboutViewReleaseButton`; in Settings `CheckForUpdatesCheckBox`, `UpdateChoicesText`, `ResetUpdateChoicesButton`.
+
 **MainWindowViewModel.AddSaveFailed** (with `SettingsSaveRetryRequest`): asks the view what to do when the settings
 could not be saved at the end of a background add.
 
@@ -256,6 +281,20 @@ could not be saved at the end of a background add.
   ever.
 
 ### Design
+
+**Release notice.** `MainWindowViewModel` creates one `UpdateNoticeViewModel` over the live settings, its
+`CommitSettingsChange` (so a choice on the notice is applied at once and saved in the background like every other
+change), the release look-up `App` hands it (`GitHubReleaseClient.GetLatestReleaseAsync`; none in tests unless they
+supply a fake, so no test reaches a network), the running version and an opener that hands the release page to the
+operating system's browser on a worker thread. `MainWindow` starts the check next to the periodic upgrade re-check.
+The look-up runs on the thread pool and its result is applied on the UI thread. When the Settings window's settings are
+adopted, the time of the last release check recorded meanwhile is kept (the window does not edit it) and the notice is
+re-evaluated, so turning checking off hides it and Reset shows a release found earlier in the session again
+(`AgentControl-MainWindowViewModel-UpdateNotice`, `AgentControl-MainWindowViewModel-UpdateChoicesKept`). The About
+window takes the same view model, so a check started there that is still running when About closes ends harmlessly,
+and About opened again shows its answer. The Settings window's **Updates** section edits `CheckForUpdates` and shows
+`SkippedUpdateVersion` and `UpdateRemindAfter` with **Reset**, saved like its other values
+(`AgentControl-SettingsWindowViewModel-UpdateCheckSetting`, `-UpdateChoicesReset`).
 
 `MainWindowViewModel` owns the `ObservableCollection<RepoCardViewModel>` backing the
 recent-repos list; on construction it creates one `RepoCardViewModel` per `RecentRepo` in the

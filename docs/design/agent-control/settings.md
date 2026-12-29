@@ -17,7 +17,8 @@ how groups nest (which group is inside which, the order of one level, which move
 with its contents kept does to the tree, how stored parents are repaired) are pure logic of their own
 (`docs/design/agent-control/settings/repo-group-hierarchy.md`). The subsystem provides the
 observable behavior of persisting application-wide preferences (package sources, git/agent
-tool overrides, recent repos, shell preference, keep-shell-open choice, color theme) and the user's own organizing
+tool overrides, recent repos, shell preference, keep-shell-open choice, color theme, the release-check switch and
+choices) and the user's own organizing
 choices (repo groups,
 card colors, collapsed sections, the order of the repo list, the color and order of the groups, and how the groups
 nest)
@@ -25,7 +26,7 @@ nest)
 `AgentControl-Settings-PackageSources`, `AgentControl-Settings-GitSourcePersistence`,
 `AgentControl-Settings-Appearance`, `AgentControl-Settings-KeepShellOpen`,
 `AgentControl-Settings-RepoOrganization`, `AgentControl-Settings-RepoOrder`, `AgentControl-Settings-GroupOrganization`,
-`AgentControl-Settings-GroupHierarchy`),
+`AgentControl-Settings-GroupHierarchy`, `AgentControl-Settings-UpdateCheckChoices`),
 and of writing them in the background so the window never waits for the settings file
 (`AgentControl-Settings-BackgroundWriter`). The subsystem contains four units:
 `SettingsStore`, `SettingsWriter`, `RepoGroupName` and `RepoGroupHierarchy`. `SettingsWriter`
@@ -217,6 +218,21 @@ theme: `AppSettings` declares a private JSON converter that reads `true` and `fa
 a string, a number, an object or an array (which it skips whole) - as `true`, because the built-in boolean handling
 would throw on those and `SettingsStore.Load` would report the whole file as corrupt
 (`AgentControl-Settings-KeepShellOpen`, `AgentControl-SettingsStore-KeepShellOpen`).
+
+The release-check values of `AppSettings` are `CheckForUpdates` (`bool`, `true` by default and when absent),
+`LastUpdateCheck` (`DateTimeOffset?`, when the last background check ended, successfully or not),
+`SkippedUpdateVersion` (`string?`, the version the user chose to skip) and `UpdateRemindAfter` (`DateTimeOffset?`, the
+end of a "Remind me in" pause). The switch shares the keep-shell-open converter, generalized as
+`TrueWhenInvalidBoolJsonConverter` (anything but a JSON boolean reads as `true`); the two times use
+`NullWhenInvalidDateTimeOffsetJsonConverter` (an ISO 8601 string reads as its value, anything else - another string, a
+number, an object or an array, skipped whole - as `null`) and are written as ISO 8601 strings; the skipped version uses
+`RecentRepo.OptionalStringJsonConverter` (internal for this reuse), and `AppSettings.NormalizeNulls` then keeps it only
+when it is a release version (no prerelease suffix), in its canonical spelling without build metadata
+(`NormalizeSkippedUpdateVersion`, parsed with `PackageVersion`), because a value that can match no release is of no
+use. The three optional values are written only when set. All four are immutable values, so `CreateSnapshot` copies
+them with the rest; `MainWindowViewModel` keeps `LastUpdateCheck` when it adopts the Settings window's settings
+(`AgentControl-Settings-UpdateCheckChoices`, `AgentControl-SettingsStore-UpdateCheckChoices`,
+`-UpdateCheckDefaults`, `-UpdateCheckInvalidRepaired`).
 
 `SettingsStore` is a static class with no persistent state of its own; it is called once at
 startup (`App.OnFrameworkInitializationCompleted`) to load settings, before the window exists, and its `Save` is then

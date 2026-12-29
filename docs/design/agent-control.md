@@ -8,7 +8,7 @@ AgentControl is an Avalonia desktop application built on .NET 10. Per architectu
 Purpose, it lets a developer open a repo from a recent-repos list, have the tool ensure the
 repo's proprietary agent-configuration folders match a pinned package version, optionally
 pull the latest commits, and then launch a preferred agentic CLI tool in that repo's working
-directory. It is structured as one system containing one top-level unit (`Program`) and eleven
+directory. It is structured as one system containing one top-level unit (`Program`) and twelve
 subsystems, matching architecture.md's Software Structure diagram:
 
 ```mermaid
@@ -29,6 +29,7 @@ flowchart TD
         GroupSwitchBranchViewModel
         GroupBranchCoverage
         GroupOperationRunner
+        UpdateNoticeViewModel
     end
     subgraph AgentPackageManagement
         PackageSource
@@ -84,6 +85,11 @@ flowchart TD
     subgraph Utilities
         PathHelpers
     end
+    subgraph UpdateCheck
+        GitHubReleaseClient
+        UpdatePolicy
+    end
+    GitHubApi["GitHub REST API (external, api.github.com)"]
     Program --> StartupOptions
     Program --> LoggingSetup
     Program --> MainWindowViewModel
@@ -142,6 +148,7 @@ flowchart TD
     PackageCredentialCallback --> SessionCredentialStore
     PackageCredentialCallback --> FeedOrigin
     SettingsWindowViewModel --> SourceEditorViewModel
+    SettingsWindowViewModel -->|is the stored reminder running| UpdatePolicy
     PackageCredentialCallback -.->|ICredentialPrompt| CredentialPromptViewModel
     PackageCredentialCallback -.->|IRememberedCredentialStore| GitCredentialClient
     PackageVersionCache --> PackageSourceRegistry
@@ -156,6 +163,14 @@ flowchart TD
     RepoSync --> ReleaseNotesViewerViewModel
     AgentToolLauncher_Unit --> ShellDetector
     AgentToolProcessStarter --> AgentToolLauncher_Unit
+    Program -->|builds the release look-up| GitHubReleaseClient
+    MainWindowViewModel -->|release notice| UpdateNoticeViewModel
+    UpdateNoticeViewModel -->|when to check, what to announce| UpdatePolicy
+    UpdateNoticeViewModel -.->|look-up on the thread pool| GitHubReleaseClient
+    GitHubReleaseClient -->|anonymous HTTPS GET| GitHubApi
+    GitHubReleaseClient --> PackageVersion
+    GitHubReleaseClient -->|redacts failure reasons| SecretRedactingLogger
+    UpdatePolicy --> PackageVersion
 ```
 
 `Program` is the entry point: it parses startup arguments (`Startup`), initializes diagnostic
@@ -171,7 +186,9 @@ unpacked NuGet package folder) into a repo and displaying release notes, `RepoCo
 each repo's pin, `GitIntegration` for status/pull/branch queries and for hardened git runs against remote package
 repositories, and `AgentToolLauncher` for
 detecting a shell and launching the configured agentic CLI tool in it. `Utilities` provides shared,
-independently testable helpers (currently safe path combination) consumed across subsystems. After a
+independently testable helpers (currently safe path combination) consumed across subsystems. `UpdateCheck` finds out,
+anonymously from GitHub, whether a newer AgentControl release is published and decides whether to announce it; the
+notice under the app bar, its choices and the About window's check are `LauncherUI`'s `UpdateNoticeViewModel`. After a
 genuine sync (Select Package, Upgrade, or the restore or update of agent files at Launch), `RepoCardViewModel`
 may also offer to place a package's optional root-level `AGENTS.md` template at the repo's root via
 a modal confirmation, never overwriting a pre-existing `AGENTS.md` and remembering a decline so the
@@ -629,6 +646,28 @@ Copilot CLI), launched inside a detected shell.
 - *Constraints*: Supplements, not replaces, message-box error surfacing; see
   `docs/design/agent-control/logging.md`.
 
+**GitHub REST API (latest release)**: `GET https://api.github.com/repos/demaconsulting/AgentControl/releases/latest`.
+
+- *Type*: HTTPS request (JSON answer), through the system proxy settings.
+- *Role*: Consumer (`UpdateCheck.GitHubReleaseClient`).
+- *Contract*: AgentControl's only outbound call besides the package sources. One anonymous `GET` with a `User-Agent`
+  (`AgentControl/<version>`), `Accept: application/vnd.github+json` and the API version header; no `Authorization`,
+  no cookies, nothing about the user or their repositories. Reads `tag_name`, `html_url`, `draft` and `prerelease`
+  (`AgentControl-System-UpdateNotification`, `AgentControl-System-UpdateCheckOnDemand`).
+- *Constraints*: Made shortly after start-up at most once a day while the setting is on (never for a development
+  build), and whenever the user clicks "Check for updates" in About; 15-second time limit, 1 MiB answer limit; redirects
+  are not followed, so no other host is contacted; every failure (offline, DNS, TLS, a redirect, a 403 or 429 rate
+  limit, malformed JSON) is logged and, for the background check, never shown. The address can be overridden for tests
+  (`--update-check-url`).
+
+**The user's default browser**: receives the release page of a newer release.
+
+- *Type*: Operating-system shell start of an https address.
+- *Role*: Consumer (`UpdateNoticeViewModel` through the main window's opener).
+- *Contract*: Only a release page that is an https address on `github.com` is ever opened; AgentControl itself
+  downloads and installs nothing.
+- *Constraints*: Started on a worker thread; a failure to start is logged.
+
 **Per-User Settings File**: JSON file under `%APPDATA%\AgentControl\` (or a config-directory
 override for hermetic testing).
 
@@ -644,14 +683,18 @@ override for hermetic testing).
   (`AgentControl-System-Settings`, `AgentControl-System-KeepShellOpen`, `AgentControl-System-MultipleSources`,
   `AgentControl-System-Appearance`,
   `AgentControl-System-RepoGroups`, `AgentControl-System-CardColor`, `AgentControl-System-RepoOrderRemembered`,
-  `AgentControl-System-GroupColor`, `AgentControl-System-GroupReorder`, `AgentControl-System-NestedGroups`);
+  `AgentControl-System-GroupColor`, `AgentControl-System-GroupReorder`, `AgentControl-System-NestedGroups`), and the
+  release-check choices: whether to check for updates (on when absent), the time of the last check, the skipped version
+  and the end of a reminder pause (`AgentControl-System-UpdateCheckSetting`);
   a legacy single package-folder path is carried forward
   as the source named `Default`. Contains no password, token or other secret. Returns default
   settings when no file exists yet (first-ever run); a value that is unusable is repaired as the file is read and
   never keeps the application from starting: an unknown theme reads as the system default, an unusable
   keep-shell-open value as on, an unusable repo-order marker as "not yet the user's order" (so the legacy arrangement
   is seeded once), an unknown card color as
-  automatic, an unusable group name as no group, and an unusable, unknown or stale group color or group position (a
+  automatic, an unusable release-check switch as on, an unusable check or reminder time as none, a skipped version that
+  is not a release version as none, an unusable group name as no group, and an unusable, unknown or stale group color
+  or group position (a
   group no repo is in and that is not part of the group tree) is dropped, and a damaged group tree (a parent that does
   not exist, a loop, a built-in section's name) is repaired - the group goes to the top level. The choices in it exist
   only here, never in a repo, and a change
@@ -749,7 +792,12 @@ failure at all means the card keeps its generated tile, and file contents are ne
 template-offer feature (`AgentControl-System-AgentsMdTemplate`) is gated by an explicit modal
 yes/no confirmation before any write to a repo's working directory, never overwrites a
 pre-existing `AGENTS.md`, and the decline is permanent (never reset) — mitigating the risk of
-an unwanted or repeated file write.
+an unwanted or repeated file write. **The release check** (`AgentControl-System-UpdateNotification`) is
+AgentControl's only network call that the user did not configure: it contacts only `api.github.com`, anonymously,
+sends nothing about the user or their repositories, treats the answer as untrusted (a draft, a prerelease or a version
+with a prerelease suffix is never announced, and only an https release page on `github.com` is ever handed to the
+browser), downloads and installs nothing, and can be turned off from the notice or in Settings
+(`AgentControl-System-UpdateCheckSetting`); tests never contact GitHub (`AgentControl-System-TestIsolation`).
 
 ## Data Flow
 
@@ -875,7 +923,16 @@ an unwanted or repeated file write.
    (`AgentControl-System-Appearance`); the cards are then refreshed in the background (their pin, branch and
    committed agent folders read off the UI thread, two at a time through the shared refresh queue) with "Refreshing
    repositories {completed} of {total}..." in the progress strip.
-7. Throughout, `Utilities.PathHelpers.SafePathCombine` validates any caller-supplied path
+7. **Release check.** Once the window shows its data, `MainWindow` calls `MainWindowViewModel.StartUpdateCheck`;
+   `UpdateNoticeViewModel` waits ten seconds and, when `UpdatePolicy.IsCheckDue` (checking on, the last check at least a
+   day ago, not a development build), runs the look-up `App` built (`GitHubReleaseClient.GetLatestReleaseAsync`) on the
+   thread pool. Back on the UI thread it records the time of the check in the settings (written in the background) and,
+   when `UpdatePolicy.ShouldNotify` accepts the release (newer, not skipped, no reminder running), shows the notice. A
+   choice on the notice is applied to the settings at once and written in the background; View release opens the
+   release page in the user's browser. About's "Check for updates" runs the same look-up on demand, whatever the stored
+   choices, and shows the answer in About (`AgentControl-System-UpdateNotification`,
+   `AgentControl-System-UpdateCheckOnDemand`, `AgentControl-System-UpdateCheckSetting`).
+8. Throughout, `Utilities.PathHelpers.SafePathCombine` validates any caller-supplied path
    component before file-system use, and `Logging` records process-launch and
    git-integration detail to the diagnostic log file.
 
@@ -890,8 +947,12 @@ an unwanted or repeated file write.
 - No elevation: the running application always executes as a normal user-level process (the
   MSI installer itself may prompt for elevation, but the app never does).
 - Testability: a configuration-directory override and git/agent-tool command overrides allow
-  FlaUI-driven tests to run hermetically against an isolated settings folder
-  (`AgentControl-System-TestIsolation`).
+  FlaUI-driven tests to run hermetically against an isolated settings folder, and the release-check overrides
+  (`--update-check-url`, `--update-check-version`) let them answer the release check from a local server and keep every
+  other test launch away from GitHub (`AgentControl-System-TestIsolation`).
+- Network: besides the package sources the user configures, AgentControl contacts only `api.github.com`, anonymously,
+  for the release check, which the user can turn off (`AgentControl-System-UpdateNotification`,
+  `AgentControl-System-UpdateCheckSetting`).
 - Path safety: all caller-supplied path components are validated by `PathHelpers.SafePathCombine`
   before file-system use.
 - Credential safety: a credential for a package server is never persisted by AgentControl, is kept in memory for
@@ -928,6 +989,8 @@ an unwanted or repeated file write.
     action at most 6 processes run (typically 2).
   - Settings: `SettingsWriter` writes the newest snapshot on a worker thread, one write at a time (see the personal
     choices constraint above).
+  - Release check: the look-up of the latest release runs on the thread pool (resolving the proxy and the host name
+    included), ten seconds after start-up, and `GitHubReleaseClient` refuses a guarded thread.
   - Packages and sources: every built-in provider of `PackageSourceRegistry.Create` is wrapped in
     `BackgroundPackageSourceProvider`, which runs it on the thread pool and computes the content identity there; the
     clients that run git against remotes and the credential helper start it off the caller's thread; the card's pin,
@@ -940,8 +1003,9 @@ an unwanted or repeated file write.
   - Regression guard (`Quality-UiThreadRegressionGuard`): `BlockingCallGuard` refuses a guarded call on the headless
     tests' UI thread (it does nothing in the application). The guard points are `GitClient` (every git command and the
     `.git/HEAD` read), `SettingsStore.Save`, `RepoPinStore.Load`/`Save`, `PackageContentIdentity` (both hashes),
-    `PackageContentExtractor.Extract`, `GitRemoteClient` and `GitCredentialClient` (their process starts) and the
-    release-notes link's shell start. See `docs/design/agent-control/launcher-ui.md`, *Design Constraints*.
+    `PackageContentExtractor.Extract`, `GitRemoteClient` and `GitCredentialClient` (their process starts), the release
+    look-up (`GitHubReleaseClient`) and the release-notes link's shell start. See
+    `docs/design/agent-control/launcher-ui.md`, *Design Constraints*.
 - Only Git repositories are tracked: a folder is added as a repo only when it is the top folder of a Git repository
   (a `.git` folder or file directly in it), because a tracked repo is synced, pulled and launched as a Git working tree
   and the agent folders must go to its top (`AgentControl-System-AddGitReposOnly`).

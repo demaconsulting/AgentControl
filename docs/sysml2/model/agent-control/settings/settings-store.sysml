@@ -4,7 +4,7 @@ package AgentControl_SettingsStore {
     private import SoftwareItemMetadata::*;
 
     part def SettingsStore {
-        doc /* Loads/saves application-wide settings, including the user's own repo order (with its one-time arrangement of an older file), repo groups, card colors, collapsed sections, group colors, group order and the hierarchy of nested groups (repaired on load: unknown colors and entries of groups that no repo is in and that are not part of the hierarchy are dropped; a damaged hierarchy is repaired); resolves the default configuration directory. */
+        doc /* Loads/saves application-wide settings, including the user's own repo order (with its one-time arrangement of an older file), repo groups, card colors, collapsed sections, group colors, group order and the hierarchy of nested groups (repaired on load: unknown colors and entries of groups that no repo is in and that are not part of the hierarchy are dropped; a damaged hierarchy is repaired) and the release-check choices (the switch, the time of the last check, the skipped version and the end of a reminder pause; a damaged value reads as checking on, no time, nothing skipped); resolves the default configuration directory. */
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.AgentControl/Settings/SettingsStore.cs");

@@ -29,6 +29,7 @@ using DemaConsulting.AgentControl.PackageCredentials;
 using DemaConsulting.AgentControl.RepoConfig;
 using DemaConsulting.AgentControl.Settings;
 using DemaConsulting.AgentControl.Startup;
+using DemaConsulting.AgentControl.UpdateCheck;
 using Microsoft.Extensions.Logging;
 
 namespace DemaConsulting.AgentControl.LauncherUI;
@@ -713,12 +714,22 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     ///     stop git and remove their partial folders (see <see cref="Dispose"/>), or
     ///     <see langword="null"/> for <see cref="CloneStopTimeout"/>. Supplied so tests can close
     ///     without waiting for a clone that never ends.</param>
+    /// <param name="releaseLookup">Asks for the latest AgentControl release, for the release notice
+    ///     (see <see cref="UpdateNotice"/>); called on a thread-pool thread. <see langword="null"/> (the
+    ///     default) never checks, so tests never reach a network unless they supply a fake.</param>
+    /// <param name="runningVersion">The version the release notice compares releases with, or
+    ///     <see langword="null"/> for <see cref="Program.Version"/>.</param>
+    /// <param name="updateCheckDelay">How long after <see cref="StartUpdateCheck"/> the background release
+    ///     check begins, measured on <paramref name="timeProvider"/>, or <see langword="null"/> for
+    ///     <see cref="UpdateNoticeViewModel.DefaultStartupDelay"/>.</param>
+    /// <param name="openReleasePage">Opens a release page in the user's browser, or
+    ///     <see langword="null"/> to hand it to the operating system's default browser.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="settings"/> is
     ///     <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when
     ///     <paramref name="upgradeRecheckInterval"/> is zero or negative, or
     ///     <paramref name="settingsWriteDelay"/>, <paramref name="settingsFlushTimeout"/> or
-    ///     <paramref name="cloneStopTimeout"/> is negative.</exception>
+    ///     <paramref name="cloneStopTimeout"/> or <paramref name="updateCheckDelay"/> is negative.</exception>
     public MainWindowViewModel(
         AppSettings settings,
         StartupOptions? startupOptions = null,
@@ -736,7 +747,11 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
         GitClientTimeouts? gitTimeouts = null,
         TimeSpan? settingsWriteDelay = null,
         TimeSpan? settingsFlushTimeout = null,
-        TimeSpan? cloneStopTimeout = null)
+        TimeSpan? cloneStopTimeout = null,
+        Func<CancellationToken, Task<ReleaseLookupResult>>? releaseLookup = null,
+        string? runningVersion = null,
+        TimeSpan? updateCheckDelay = null,
+        Func<Uri, Task>? openReleasePage = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(
@@ -786,6 +801,17 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
         _groupOperations = new GroupOperationRunner(
             GlobalProgress, _packageVersionCache, BeginSharedSourceReads, EndSharedSourceReads);
         Credentials = credentials;
+
+        // The release notice reads and changes the live settings, so its choices are saved in the
+        // background like every other change made in the window
+        UpdateNotice = new UpdateNoticeViewModel(
+            runningVersion ?? Program.Version,
+            releaseLookup,
+            () => _settings,
+            CommitSettingsChange,
+            openReleasePage ?? (page => RepoSync.ReleaseNotesViewer.OpenInBrowserAsync(page.AbsoluteUri)),
+            _timeProvider,
+            updateCheckDelay);
 
         RepoCards = [];
         DisplayedRepoCards = [];
@@ -1763,6 +1789,24 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     ///     saved) and lets the user cancel an add.
     /// </summary>
     public GlobalProgressViewModel GlobalProgress { get; }
+
+    /// <summary>
+    ///     Gets the release notice under the app bar and the About window's "Check for updates" (see
+    ///     <see cref="StartUpdateCheck"/>).
+    /// </summary>
+    public UpdateNoticeViewModel UpdateNotice { get; }
+
+    /// <summary>
+    ///     Starts the background check for a newer AgentControl release: shortly after start-up, at most
+    ///     once a day, in the background (see <see cref="UpdateNoticeViewModel.Start"/>). Calling it again
+    ///     does nothing. Call it on the UI thread once the window shows its data.
+    /// </summary>
+    /// <exception cref="ObjectDisposedException">Thrown when this view model was disposed.</exception>
+    public void StartUpdateCheck()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        UpdateNotice.Start();
+    }
 
     /// <summary>
     ///     Gets the credential facilities that NuGet server sources use to sign in, or
@@ -3311,6 +3355,10 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
         candidate.GroupColors = organizing.GroupColors;
         candidate.GroupOrder = organizing.GroupOrder;
         candidate.GroupParents = organizing.GroupParents;
+
+        // The time of the last release check is not the Settings window's to change: a check that
+        // ended while the window was open is kept
+        candidate.LastUpdateCheck = organizing.LastUpdateCheck;
         return candidate;
     }
 
@@ -3339,8 +3387,12 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
         updated.GroupColors = _settings.GroupColors;
         updated.GroupOrder = _settings.GroupOrder;
         updated.GroupParents = _settings.GroupParents;
+        updated.LastUpdateCheck = _settings.LastUpdateCheck;
         _settings = updated;
         OnPropertyChanged(nameof(Settings));
+
+        // The switch and Reset of the release choices take effect on the notice at once
+        UpdateNotice.SettingsChanged();
 
         // The new settings are saved: make the theme choice take effect straight away, without a
         // restart. A rejected save never reaches here, so a refused value is never applied.
@@ -3872,6 +3924,9 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
         _recheckTimer?.Dispose();
         _recheckTimer = null;
         CancelPeriodicRecheck();
+
+        // The release check stops: nothing is asked, recorded or shown after the window closed
+        UpdateNotice.Dispose();
 
         // A Pull all, Refresh or Switch branch of a group that runs stops giving out new work; a pull or
         // a switch git has started, or a read that has started, finishes

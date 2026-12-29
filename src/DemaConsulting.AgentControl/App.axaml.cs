@@ -27,6 +27,7 @@ using DemaConsulting.AgentControl.LauncherUI;
 using DemaConsulting.AgentControl.PackageCredentials;
 using DemaConsulting.AgentControl.Settings;
 using DemaConsulting.AgentControl.Startup;
+using DemaConsulting.AgentControl.UpdateCheck;
 
 namespace DemaConsulting.AgentControl;
 
@@ -87,9 +88,20 @@ internal sealed class App : Application
                 () => ResolveGitExecutablePath(viewModel?.Settings ?? settings, Options));
             var credentials = new PackageCredentialContext(
                 credentialStore, new AvaloniaCredentialPrompt(), rememberedCredentials);
+
+            // The release check asks GitHub's latest-release resource anonymously (a test may point it at
+            // a local server and give the running version); the view model calls it off the UI thread
+            var runningVersion = Options?.UpdateCheckVersion ?? Program.Version;
+            var releaseClient = new GitHubReleaseClient(
+                AboutWindow.DisplayVersion(runningVersion), Options?.UpdateCheckUrl);
             viewModel = new MainWindowViewModel(
-                settings, Options, Options?.ConfigDirectory, credentials, applyTheme: ApplyTheme);
-            desktop.Exit += (_, _) => credentialStore.Clear();
+                settings, Options, Options?.ConfigDirectory, credentials, applyTheme: ApplyTheme,
+                releaseLookup: releaseClient.GetLatestReleaseAsync, runningVersion: runningVersion);
+            desktop.Exit += (_, _) =>
+            {
+                credentialStore.Clear();
+                releaseClient.Dispose();
+            };
 
             desktop.MainWindow = new MainWindow
             {

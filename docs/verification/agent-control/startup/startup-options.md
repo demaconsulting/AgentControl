@@ -41,3 +41,11 @@ arguments array throws `ArgumentNullException`. This scenario is tested by
 `StartupOptions_Parse_MissingValue_ThrowsArgumentException`, and
 `StartupOptions_Parse_NullArguments_ThrowsArgumentNullException`, covering
 `AgentControl-StartupOptions-Parse`.
+
+**StartupOptions_Parse_UpdateCheckOverrides**: With no arguments both release-check overrides are null
+(`StartupOptions_Parse_NoArguments_AllOverridesNull`); `--update-check-url http://127.0.0.1:5123/releases/latest` is
+captured as that absolute address (`StartupOptions_Parse_UpdateCheckUrlArgument_CapturesValue`);
+`--update-check-version 1.0.0` is captured (`StartupOptions_Parse_UpdateCheckVersionArgument_CapturesValue`); and a
+relative address, a `file` address and a blank version each throw `ArgumentException`
+(`StartupOptions_Parse_UpdateCheckUrlNotAbsoluteHttp_ThrowsArgumentException`). These cover
+`AgentControl-StartupOptions-UpdateCheckOverrides`.

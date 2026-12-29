@@ -153,6 +153,89 @@
                 </Grid>
             </StackPanel>
         </Border>
+
+        <!-- Release notice, under the progress strip: shown only when a newer AgentControl release
+             was found by the background check (at most once a day, see UpdateNoticeViewModel), on
+             the strip's own surface and colors so it reads as part of the same status area. It never
+             blocks the window; the buttons wrap below the text at narrow widths so none is clipped.
+             Fully collapsed (no space reserved) while there is nothing to announce. -->
+        <Border DockPanel.Dock="Top"
+                Name="UpdateNotice"
+                AutomationProperties.AutomationId="UpdateNotice"
+                AutomationProperties.AccessibilityView="Content"
+                AutomationProperties.Name="{Binding UpdateNotice.Message}"
+                IsVisible="{Binding UpdateNotice.IsVisible}"
+                Background="{DynamicResource GlobalProgressStripBackground}"
+                BorderBrush="{DynamicResource SurfaceDivider}"
+                BorderThickness="0,0,0,1"
+                Padding="12,4">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                <materialIcons:MaterialIcon Grid.Column="0"
+                                            Kind="Update"
+                                            Width="16" Height="16"
+                                            Foreground="{DynamicResource GlobalProgressForeground}"
+                                            VerticalAlignment="Center" />
+                <WrapPanel Grid.Column="1" Orientation="Horizontal" ItemSpacing="6" LineSpacing="4">
+                    <TextBlock Name="UpdateNoticeText"
+                               AutomationProperties.AutomationId="UpdateNoticeText"
+                               Text="{Binding UpdateNotice.Message}"
+                               Foreground="{DynamicResource GlobalProgressTextForeground}"
+                               FontSize="12" FontWeight="SemiBold"
+                               VerticalAlignment="Center"
+                               Margin="0,0,6,0" />
+                    <Button Name="UpdateNoticeViewReleaseButton"
+                            AutomationProperties.AutomationId="UpdateNoticeViewReleaseButton"
+                            Command="{Binding UpdateNotice.ViewReleaseCommand}"
+                            ToolTip.Tip="Open the release page in your browser; AgentControl downloads and installs nothing"
+                            Padding="8,1" FontSize="11">
+                        <StackPanel Orientation="Horizontal" Spacing="3">
+                            <materialIcons:MaterialIcon Kind="OpenInNew" Width="12" Height="12" />
+                            <TextBlock Text="View release" FontSize="11" />
+                        </StackPanel>
+                    </Button>
+                    <Button Name="UpdateNoticeRemindButton"
+                            AutomationProperties.AutomationId="UpdateNoticeRemindButton"
+                            AutomationProperties.Name="Remind me in"
+                            ToolTip.Tip="Hide release notices for a while"
+                            Padding="8,1" FontSize="11">
+                        <StackPanel Orientation="Horizontal" Spacing="3">
+                            <TextBlock Text="Remind me in" FontSize="11" />
+                            <materialIcons:MaterialIcon Kind="ChevronDown" Width="12" Height="12" />
+                        </StackPanel>
+                        <Button.Flyout>
+                            <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                                <MenuItem Name="UpdateNoticeRemindDayItem"
+                                          AutomationProperties.AutomationId="UpdateNoticeRemindDayItem"
+                                          Header="1 day"
+                                          Command="{Binding UpdateNotice.RemindInDayCommand}" />
+                                <MenuItem Name="UpdateNoticeRemindWeekItem"
+                                          AutomationProperties.AutomationId="UpdateNoticeRemindWeekItem"
+                                          Header="1 week"
+                                          Command="{Binding UpdateNotice.RemindInWeekCommand}" />
+                                <MenuItem Name="UpdateNoticeRemindMonthItem"
+                                          AutomationProperties.AutomationId="UpdateNoticeRemindMonthItem"
+                                          Header="1 month"
+                                          Command="{Binding UpdateNotice.RemindInMonthCommand}" />
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
+                    <Button Name="UpdateNoticeSkipButton"
+                            AutomationProperties.AutomationId="UpdateNoticeSkipButton"
+                            Command="{Binding UpdateNotice.SkipVersionCommand}"
+                            ToolTip.Tip="Don't tell me about this version again; a later version is announced"
+                            Padding="8,1" FontSize="11">
+                        <TextBlock Text="Skip this version" FontSize="11" />
+                    </Button>
+                    <Button Name="UpdateNoticeDontCheckButton"
+                            AutomationProperties.AutomationId="UpdateNoticeDontCheckButton"
+                            Command="{Binding UpdateNotice.DontCheckCommand}"
+                            ToolTip.Tip="Stop checking for new versions; turn it back on in Settings"
+                            Padding="8,1" FontSize="11">
+                        <TextBlock Text="Don't check for updates" FontSize="11" />
+                    </Button>
+                </WrapPanel>
+            </Grid>
+        </Border>
         <!-- Recent-repos list, with an empty-state placeholder shown instead when there is
              nothing to display (no repos added yet, or the filter matches none). The whole area
              accepts folders dragged from the file manager (see RepoListArea_Drop); the overlay

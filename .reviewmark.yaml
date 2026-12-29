@@ -173,6 +173,7 @@ reviews:
       - "test/**/LauncherUI/HeadlessTestApp.cs"
       - "test/**/LauncherUI/HeadlessTestAppTests.cs"
       - "test/**/LauncherUI/MainWindowTests.cs"
+      - "test/**/LauncherUI/UpdateNoticeWindowTests.cs"
       - "test/**/LauncherUI/SwitchBranchWindowTests.cs"
       - "test/**/LauncherUI/GroupSwitchBranchWindowTests.cs"
       - "test/**/LauncherUI/CloneRepositoryWindowTests.cs"
@@ -297,6 +298,20 @@ reviews:
       - "docs/verification/agent-control/launcher-ui/group-operation-runner.md"
       - "src/**/LauncherUI/GroupOperationRunner.cs"
       - "test/**/LauncherUI/GroupOperationRunnerTests.cs"
+
+  - id: AgentControl-LauncherUI-UpdateNoticeViewModel
+    title: Review of Agent Control UpdateNoticeViewModel unit implementation
+    context:
+      - docs/design/agent-control.md
+      - docs/reqstream/agent-control.yaml
+      - docs/design/agent-control/launcher-ui.md
+      - docs/reqstream/agent-control/launcher-ui.yaml
+    paths:
+      - "docs/reqstream/agent-control/launcher-ui/update-notice-view-model.yaml"
+      - "docs/design/agent-control/launcher-ui/update-notice-view-model.md"
+      - "docs/verification/agent-control/launcher-ui/update-notice-view-model.md"
+      - "src/**/LauncherUI/UpdateNoticeViewModel.cs"
+      - "test/**/LauncherUI/UpdateNoticeViewModelTests.cs"
 
   - id: AgentControl-LauncherUI-CloneRepositoryViewModel
     title: Review of Agent Control CloneRepositoryViewModel unit implementation
@@ -1134,6 +1149,47 @@ reviews:
       - "docs/verification/agent-control/utilities/blocking-call-guard.md"
       - "src/**/Utilities/BlockingCallGuard.cs"
       - "test/**/Utilities/BlockingCallGuardTests.cs"
+
+  - id: AgentControl-UpdateCheck
+    title: Review of Agent Control UpdateCheck subsystem architecture and interfaces
+    context:
+      - docs/design/agent-control.md
+      - docs/reqstream/agent-control.yaml
+    paths:
+      - "docs/reqstream/agent-control/update-check.yaml"
+      - "docs/design/agent-control/update-check.md"
+      - "docs/verification/agent-control/update-check.md"
+      - "test/**/UpdateCheck/UpdateCheckSubsystemTests.cs"
+      - "test/**/UpdateCheck/FakeHttpMessageHandler.cs"
+
+  - id: AgentControl-UpdateCheck-GitHubReleaseClient
+    title: Review of Agent Control GitHubReleaseClient unit implementation
+    context:
+      - docs/design/agent-control.md
+      - docs/reqstream/agent-control.yaml
+      - docs/design/agent-control/update-check.md
+      - docs/reqstream/agent-control/update-check.yaml
+    paths:
+      - "docs/reqstream/agent-control/update-check/github-release-client.yaml"
+      - "docs/design/agent-control/update-check/github-release-client.md"
+      - "docs/verification/agent-control/update-check/github-release-client.md"
+      - "src/**/UpdateCheck/GitHubReleaseClient.cs"
+      - "src/**/UpdateCheck/ReleaseLookupResult.cs"
+      - "test/**/UpdateCheck/GitHubReleaseClientTests.cs"
+
+  - id: AgentControl-UpdateCheck-UpdatePolicy
+    title: Review of Agent Control UpdatePolicy unit implementation
+    context:
+      - docs/design/agent-control.md
+      - docs/reqstream/agent-control.yaml
+      - docs/design/agent-control/update-check.md
+      - docs/reqstream/agent-control/update-check.yaml
+    paths:
+      - "docs/reqstream/agent-control/update-check/update-policy.yaml"
+      - "docs/design/agent-control/update-check/update-policy.md"
+      - "docs/verification/agent-control/update-check/update-policy.md"
+      - "src/**/UpdateCheck/UpdatePolicy.cs"
+      - "test/**/UpdateCheck/UpdatePolicyTests.cs"
 
   # OTS Items
   - id: OTS-Avalonia

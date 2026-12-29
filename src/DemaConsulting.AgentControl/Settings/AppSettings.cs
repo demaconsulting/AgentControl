@@ -85,7 +85,8 @@ internal sealed class AppSettings
     ///     Replaces every collection (and source text field) that an explicit JSON <c>null</c> may
     ///     have left <see langword="null"/> with an empty value, drops null list entries, and
     ///     repairs the organizing values (group names, unknown card colors, and the group hierarchy,
-    ///     group colors and group order - see <see cref="RepairGroupSettings"/>).
+    ///     group colors and group order - see <see cref="RepairGroupSettings"/>) and the skipped release
+    ///     version (see <see cref="NormalizeSkippedUpdateVersion"/>).
     /// </summary>
     /// <remarks>
     ///     <see cref="System.Text.Json.JsonSerializer"/> bypasses a property's initializer when the
@@ -116,6 +117,9 @@ internal sealed class AppSettings
         }
 
         NormalizeGroups();
+
+        // A skipped version that is not a release version can never match a release; it is dropped
+        SkippedUpdateVersion = NormalizeSkippedUpdateVersion(SkippedUpdateVersion);
     }
 
     /// <summary>
@@ -446,19 +450,19 @@ internal sealed class AppSettings
     ///     reads as <see langword="true"/> instead of failing the load, so the choice can never
     ///     keep the application from starting.
     /// </remarks>
-    [JsonConverter(typeof(KeepShellOpenJsonConverter))]
+    [JsonConverter(typeof(TrueWhenInvalidBoolJsonConverter))]
     public bool KeepShellOpen { get; set; } = true;
 
     /// <summary>
-    ///     Reads and writes the keep-shell-open choice as a JSON boolean and reads anything that is
-    ///     not a boolean as <see langword="true"/>.
+    ///     Reads and writes a choice that is on by default (keep the shell open, check for updates) as a
+    ///     JSON boolean and reads anything that is not a boolean as <see langword="true"/>.
     /// </summary>
     /// <remarks>
     ///     A custom converter is needed because the built-in boolean handling throws on null, a
     ///     string, a number, an object or an array, which <see cref="SettingsStore.Load"/> would
     ///     report as a corrupt settings file. Stateless and thread-safe.
     /// </remarks>
-    private sealed class KeepShellOpenJsonConverter : JsonConverter<bool>
+    private sealed class TrueWhenInvalidBoolJsonConverter : JsonConverter<bool>
     {
         /// <inheritdoc />
         public override bool HandleNull => true;
@@ -499,6 +503,133 @@ internal sealed class AppSettings
         /// <param name="options">The serializer options (unused).</param>
         public override void Write(Utf8JsonWriter writer, bool value, JsonSerializerOptions options) =>
             writer.WriteBooleanValue(value);
+    }
+
+    /// <summary>
+    ///     Gets or sets whether AgentControl checks, in the background and at most once a day, for a
+    ///     newer published release; <see langword="true"/> by default.
+    /// </summary>
+    /// <remarks>
+    ///     Turned off from the Settings window or from the release notice's "Don't check for updates".
+    ///     A settings file without the value (written by an older version), or with one that is not a
+    ///     boolean, reads as <see langword="true"/> instead of failing the load. The About window's
+    ///     "Check for updates" checks whatever this says.
+    /// </remarks>
+    [JsonConverter(typeof(TrueWhenInvalidBoolJsonConverter))]
+    public bool CheckForUpdates { get; set; } = true;
+
+    /// <summary>
+    ///     Gets or sets when the last background check for a newer release ended (successfully or
+    ///     not), or <see langword="null"/> when there was none.
+    /// </summary>
+    /// <remarks>
+    ///     Keeps the background check to at most one a day across sessions. Persisted only when set, as
+    ///     an ISO 8601 date and time; a value that is not one reads as <see langword="null"/> (a check is
+    ///     then due) instead of failing the load.
+    /// </remarks>
+    [JsonConverter(typeof(NullWhenInvalidDateTimeOffsetJsonConverter))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTimeOffset? LastUpdateCheck { get; set; }
+
+    /// <summary>
+    ///     Gets or sets the release version the user chose to skip, or <see langword="null"/> for none.
+    /// </summary>
+    /// <remarks>
+    ///     That version and older ones are never announced; a newer release is. Persisted only when set.
+    ///     A stored value that is not a string reads as <see langword="null"/>, and
+    ///     <see cref="NormalizeNulls"/> drops text that is not a release version (no prerelease suffix)
+    ///     and keeps the canonical spelling of one that is, so the value can never keep the application
+    ///     from starting. Cleared by the Settings window's Reset.
+    /// </remarks>
+    [JsonConverter(typeof(RecentRepo.OptionalStringJsonConverter))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? SkippedUpdateVersion { get; set; }
+
+    /// <summary>
+    ///     Gets or sets the time until which the user asked not to be told about new releases ("Remind
+    ///     me in"), or <see langword="null"/> for no reminder.
+    /// </summary>
+    /// <remarks>
+    ///     Persisted only when set, as an ISO 8601 date and time; a value that is not one reads as
+    ///     <see langword="null"/> instead of failing the load. Cleared by the Settings window's Reset.
+    /// </remarks>
+    [JsonConverter(typeof(NullWhenInvalidDateTimeOffsetJsonConverter))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTimeOffset? UpdateRemindAfter { get; set; }
+
+    /// <summary>
+    ///     Reads and writes an optional date and time as an ISO 8601 JSON string and reads anything
+    ///     else as <see langword="null"/>.
+    /// </summary>
+    /// <remarks>
+    ///     A custom converter is needed because the built-in handling throws on a string that is not a
+    ///     date, a number, a boolean, an object or an array, which <see cref="SettingsStore.Load"/>
+    ///     would report as a corrupt settings file. Stateless and thread-safe.
+    /// </remarks>
+    private sealed class NullWhenInvalidDateTimeOffsetJsonConverter : JsonConverter<DateTimeOffset?>
+    {
+        /// <inheritdoc />
+        public override bool HandleNull => true;
+
+        /// <summary>
+        ///     Reads a date and time from an ISO 8601 JSON string.
+        /// </summary>
+        /// <param name="reader">The reader positioned on the value.</param>
+        /// <param name="typeToConvert">The target type (unused).</param>
+        /// <param name="options">The serializer options (unused).</param>
+        /// <returns>The date and time, or <see langword="null"/> when the value is not an ISO 8601
+        ///     date and time (including null, other strings, numbers, booleans, objects and arrays).</returns>
+        public override DateTimeOffset? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            switch (reader.TokenType)
+            {
+                case JsonTokenType.String:
+                    return reader.TryGetDateTimeOffset(out var value) ? value : null;
+
+                case JsonTokenType.StartObject or JsonTokenType.StartArray:
+                    // Consume the whole nested value so the reader stays positioned correctly
+                    reader.Skip();
+                    return null;
+
+                default:
+                    return null;
+            }
+        }
+
+        /// <summary>
+        ///     Writes the date and time as an ISO 8601 JSON string, or JSON null.
+        /// </summary>
+        /// <param name="writer">The writer.</param>
+        /// <param name="value">The value to write.</param>
+        /// <param name="options">The serializer options (unused).</param>
+        public override void Write(Utf8JsonWriter writer, DateTimeOffset? value, JsonSerializerOptions options)
+        {
+            if (value is { } dateTime)
+            {
+                writer.WriteStringValue(dateTime);
+            }
+            else
+            {
+                writer.WriteNullValue();
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Repairs a stored skipped release version.
+    /// </summary>
+    /// <param name="value">The stored text; may be <see langword="null"/>.</param>
+    /// <returns>The canonical text of the release version (without build metadata), or
+    ///     <see langword="null"/> when <paramref name="value"/> is blank, not a version, or a
+    ///     prerelease.</returns>
+    internal static string? NormalizeSkippedUpdateVersion(string? value)
+    {
+        if (!PackageVersion.TryParse(value?.Trim(), out var version) || version is null || version.Prerelease is not null)
+        {
+            return null;
+        }
+
+        return new PackageVersion(version.Major, version.Minor, version.Patch, revision: version.Revision).ToString();
     }
 
     /// <summary>

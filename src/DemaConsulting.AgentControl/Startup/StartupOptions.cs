@@ -30,7 +30,9 @@ namespace DemaConsulting.AgentControl.Startup;
 ///     directory override so FlaUI-driven integration tests can point the app at an isolated
 ///     settings folder instead of the real <c>%APPDATA%\AgentControl\</c>, and git/agent-tool
 ///     command overrides so those same tests can substitute an arg-logging stub executable for
-///     git and the agentic CLI tool. Instances are created exclusively via <see cref="Parse"/>;
+///     git and the agentic CLI tool, and release-check overrides (the address asked and the running
+///     version assumed) so they can answer the check from a local server and never contact GitHub.
+///     Instances are created exclusively via <see cref="Parse"/>;
 ///     the type performs no I/O itself. Immutable and thread-safe once constructed.
 /// </remarks>
 internal sealed class StartupOptions
@@ -64,6 +66,27 @@ internal sealed class StartupOptions
     public string? AgentToolCommandOverride { get; private init; }
 
     /// <summary>
+    ///     Gets the address the release check asks instead of GitHub, supplied for test isolation, or
+    ///     <see langword="null"/> to ask GitHub.
+    /// </summary>
+    /// <remarks>
+    ///     Lets the end-to-end tests answer the release check from a local server, or point it at a
+    ///     closed local port so that no test run ever contacts GitHub. Always an absolute http or https
+    ///     address.
+    /// </remarks>
+    public Uri? UpdateCheckUrl { get; private init; }
+
+    /// <summary>
+    ///     Gets the version the release check takes the running application to be, supplied for test
+    ///     isolation, or <see langword="null"/> to use the application's own version.
+    /// </summary>
+    /// <remarks>
+    ///     A development build (version <c>0.0.0</c>) never checks for updates, so the end-to-end tests
+    ///     give it a release version to see the notice.
+    /// </remarks>
+    public string? UpdateCheckVersion { get; private init; }
+
+    /// <summary>
     ///     Private constructor - use <see cref="Parse"/> instead.
     /// </summary>
     private StartupOptions()
@@ -78,7 +101,9 @@ internal sealed class StartupOptions
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="args"/> is
     ///     <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">Thrown when an unsupported argument is encountered, or
-    ///     when an option that requires a value is the last argument (missing its value).</exception>
+    ///     when an option that requires a value is the last argument (missing its value), or when the
+    ///     value of <c>--update-check-url</c> is not an absolute http or https address or the value of
+    ///     <c>--update-check-version</c> is blank.</exception>
     public static StartupOptions Parse(string[] args)
     {
         // Validate input
@@ -87,6 +112,8 @@ internal sealed class StartupOptions
         string? configDirectory = null;
         string? gitExecutableOverride = null;
         string? agentToolCommandOverride = null;
+        Uri? updateCheckUrl = null;
+        string? updateCheckVersion = null;
 
         // Walk the argument list, consuming the value that follows each recognized option
         var index = 0;
@@ -110,6 +137,21 @@ internal sealed class StartupOptions
                     agentToolCommandOverride = GetRequiredValue(arg, args, ref index);
                     break;
 
+                case "--update-check-url":
+                    updateCheckUrl = ParseHttpAddress(GetRequiredValue(arg, args, ref index))
+                                     ?? throw new ArgumentException(
+                                         $"{arg} requires an absolute http or https address", nameof(args));
+                    break;
+
+                case "--update-check-version":
+                    updateCheckVersion = GetRequiredValue(arg, args, ref index);
+                    if (string.IsNullOrWhiteSpace(updateCheckVersion))
+                    {
+                        throw new ArgumentException($"{arg} requires a version", nameof(args));
+                    }
+
+                    break;
+
                 default:
                     throw new ArgumentException($"Unsupported argument '{arg}'", nameof(args));
             }
@@ -119,9 +161,23 @@ internal sealed class StartupOptions
         {
             ConfigDirectory = configDirectory,
             GitExecutableOverride = gitExecutableOverride,
-            AgentToolCommandOverride = agentToolCommandOverride
+            AgentToolCommandOverride = agentToolCommandOverride,
+            UpdateCheckUrl = updateCheckUrl,
+            UpdateCheckVersion = updateCheckVersion
         };
     }
+
+    /// <summary>
+    ///     Parses the value of <c>--update-check-url</c>.
+    /// </summary>
+    /// <param name="value">The value.</param>
+    /// <returns>The address, or <see langword="null"/> when <paramref name="value"/> is not an absolute
+    ///     http or https address.</returns>
+    private static Uri? ParseHttpAddress(string value) =>
+        Uri.TryCreate(value, UriKind.Absolute, out var address)
+        && (address.Scheme == Uri.UriSchemeHttp || address.Scheme == Uri.UriSchemeHttps)
+            ? address
+            : null;
 
     /// <summary>
     ///     Retrieves the value following an option flag, advancing the parse index past it.

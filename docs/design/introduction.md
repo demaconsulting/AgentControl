@@ -48,9 +48,15 @@ than parsing this diagram or the prose elsewhere in this document. The runtime O
 application (Avalonia, Material.Icons.Avalonia, Microsoft.Extensions.Logging.Abstractions, NuGetCaching, and Serilog)
 are parts of the system, defined in `docs/sysml2/model/ots.sysml`, and each unit that uses one declares a dependency on
 it; the OTS tools are parts of the separate `Toolchain` in `docs/sysml2/model/tools.sysml`, never of the system (see
-`docs/design/ots.md`). The system has eleven subsystems: `LauncherUI`, `AgentPackageManagement`, `PackageCredentials`
+`docs/design/ots.md`). The system has twelve subsystems: `LauncherUI`, `AgentPackageManagement`, `PackageCredentials`
 (credentials for package servers), `RepoSync`, `RepoConfig`, `AgentToolLauncher`, `GitIntegration`, `Settings`,
-`Logging`, `Startup` and `Utilities`, plus the top-level `Program` unit. Of the units, `GitCredentialClient` (in
+`Logging`, `Startup`, `Utilities` and `UpdateCheck` (the check for a newer AgentControl release), plus the top-level
+`Program` unit. `UpdateCheck` is a subsystem of its own because no other fits: it is AgentControl's only outbound
+interface besides the package sources (GitHub's REST API), and the package subsystem's registry, cache and credentials
+must never see the application's own updates; its `GitHubReleaseClient` asks GitHub anonymously for the latest release
+and `UpdatePolicy` holds the pure rules of when to check and what to announce, while `UpdateNoticeViewModel` (in
+`LauncherUI`) shows the notice under the app bar, carries out its choices and answers the About window's "Check for
+updates". Of the units, `GitCredentialClient` (in
 `GitIntegration`) and `SignatureVerificationSupport` (in `AgentPackageManagement`) belong to the package-authenticity
 and saved-sign-in features, and `PackageContentIdentity` (in `AgentPackageManagement`) to the package-content-integrity
 feature. `GitSourceProvider`, `GitRepositoryAddress` and `GitTagPattern` (in `AgentPackageManagement`) and
@@ -94,8 +100,8 @@ into the repo, records the pin in `.agentcontrol.json`, and launches the agentic
 
 ![AgentControl architecture: the developer launches from LauncherUI, which orchestrates AgentPackageManagement (package
 sources), RepoSync (agent folders in the developer's repo), RepoConfig (the .agentcontrol.json pin file),
-AgentToolLauncher (the agentic CLI tool), PackageCredentials and GitIntegration (the git executable), supported by
-Settings, Logging, Startup and Utilities](architecture.svg)
+AgentToolLauncher (the agentic CLI tool), PackageCredentials, GitIntegration (the git executable) and UpdateCheck (the
+GitHub REST API's latest AgentControl release), supported by Settings, Logging, Startup and Utilities](architecture.svg)
 
 ## Folder Layout
 
@@ -112,8 +118,9 @@ Settings, Logging, Startup and Utilities](architecture.svg)
       dialog of a card (`SwitchBranchViewModel`, `SwitchBranchWindow`), the branch dialog of a group and the rules of a
       group's switch (`GroupSwitchBranchViewModel`, `GroupSwitchBranchWindow`, `GroupBranchCoverage`), the clone dialog
       of the app bar
-      (`CloneRepositoryViewModel`, `CloneRepositoryWindow`) and the
-      About window with its banner
+      (`CloneRepositoryViewModel`, `CloneRepositoryWindow`), the release notice under the progress strip
+      (`UpdateNoticeViewModel`) and the
+      About window with its banner and its "Check for updates"
     - **AgentPackageManagement/** - package source model, source providers (zip folder, NuGet
       folder and server, Git repository) and registry (which wraps each built-in provider in
       `BackgroundPackageSourceProvider`, so its work runs off the UI thread), package discovery, version comparison and
@@ -140,13 +147,16 @@ Settings, Logging, Startup and Utilities](architecture.svg)
     - **Logging/** - diagnostic file logging setup
     - **Startup/** - startup-argument parsing
     - **Utilities/** - shared utilities subsystem (safe path combination, the test-enabled blocking-call guard)
+    - **UpdateCheck/** - the check for a newer AgentControl release: the anonymous GitHub latest-release client
+      (`GitHubReleaseClient`, with its result types) and the rules of the notice (`UpdatePolicy`)
   - **DemaConsulting.AgentControl.Msi/** - WiX Toolset MSI installer project
 - **test/** - test projects
   - **DemaConsulting.AgentControl.Tests/** - unit, subsystem and headless-window tests, plus test support
     (an in-process NuGet V3 mock feed, a real signed-package fixture, stub and real git credential
     helpers, a stub git for the remote client and a real-repository fixture for the Git source,
-    fake credential prompt and remembered-credential store, list logger)
-  - **DemaConsulting.AgentControl.UiTests/** - FlaUI end-to-end UI test project
+    fake credential prompt and remembered-credential store, list logger, a fake HTTP handler for the release client)
+  - **DemaConsulting.AgentControl.UiTests/** - FlaUI end-to-end UI test project (with an in-process stand-in for
+    GitHub's latest-release resource, so no test contacts GitHub)
 
 ## Document Conventions
 

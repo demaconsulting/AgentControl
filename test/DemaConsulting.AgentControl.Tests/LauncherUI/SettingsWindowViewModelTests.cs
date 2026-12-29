@@ -21,6 +21,7 @@
 using DemaConsulting.AgentControl.AgentPackageManagement;
 using DemaConsulting.AgentControl.LauncherUI;
 using DemaConsulting.AgentControl.Settings;
+using Microsoft.Extensions.Time.Testing;
 
 namespace DemaConsulting.AgentControl.Tests.LauncherUI;
 
@@ -520,6 +521,97 @@ public class SettingsWindowViewModelTests
             new SettingsWindowViewModel(new AppSettings { Theme = ThemePreference.Light }, _ => Task.CompletedTask).Theme);
     }
 
+    /// <summary>
+    ///     Test that the release-check switch starts as the stored value (on by default) and is saved with
+    ///     the settings.
+    /// </summary>
+    [Fact]
+    public void SettingsWindowViewModel_CheckForUpdates_SeededDefaultsToOnAndSaved()
+    {
+        // Arrange: no stored choice
+        AppSettings? savedSettings = null;
+        var viewModel = new SettingsWindowViewModel(new AppSettings(), settings => { savedSettings = settings; return Task.CompletedTask; });
+        var seededOff = new SettingsWindowViewModel(new AppSettings { CheckForUpdates = false }, _ => Task.CompletedTask);
+
+        // Act: turn checking off and save
+        var defaultValue = viewModel.CheckForUpdates;
+        viewModel.CheckForUpdates = false;
+        viewModel.SaveCommand.Execute(null);
+
+        // Assert: on by default, seeded from the settings, and saved
+        Assert.True(defaultValue);
+        Assert.False(seededOff.CheckForUpdates);
+        Assert.NotNull(savedSettings);
+        Assert.False(savedSettings.CheckForUpdates);
+    }
+
+    /// <summary>
+    ///     Test that the skipped version and the reminder are shown, kept by a save, and cleared on save
+    ///     after Reset.
+    /// </summary>
+    [Fact]
+    public void SettingsWindowViewModel_UpdateChoices_ShownAndResetClearsThemOnSave()
+    {
+        // Arrange: a skipped version and a reminder three weeks ahead are stored
+        var remindAfter = new DateTimeOffset(2027, 3, 22, 9, 30, 0, TimeSpan.Zero);
+        var clock = new FakeTimeProvider(remindAfter.AddDays(-21));
+        var initial = new AppSettings { SkippedUpdateVersion = "1.3.0", UpdateRemindAfter = remindAfter };
+        var saved = new List<AppSettings>();
+        var viewModel = new SettingsWindowViewModel(
+            initial, settings => { saved.Add(settings); return Task.CompletedTask; }, timeProvider: clock);
+        var shownText = viewModel.UpdateChoicesText;
+
+        // Act: save as is, then Reset and save
+        viewModel.SaveCommand.Execute(null);
+        var couldReset = viewModel.ResetUpdateChoicesCommand.CanExecute(null);
+        viewModel.ResetUpdateChoicesCommand.Execute(null);
+        viewModel.SaveCommand.Execute(null);
+
+        // Assert: shown, kept by the first save, cleared by the second
+        Assert.Equal(
+            $"Skipped version: 1.3.0. Release notices paused until {SettingsWindowViewModel.FormatReminder(remindAfter)}.",
+            shownText);
+        Assert.True(couldReset);
+        Assert.Equal(2, saved.Count);
+        Assert.Equal("1.3.0", saved[0].SkippedUpdateVersion);
+        Assert.Equal(remindAfter, saved[0].UpdateRemindAfter);
+        Assert.Null(saved[1].SkippedUpdateVersion);
+        Assert.Null(saved[1].UpdateRemindAfter);
+        Assert.False(viewModel.HasUpdateChoices);
+        Assert.False(viewModel.ResetUpdateChoicesCommand.CanExecute(null));
+        Assert.Equal("No version is skipped and no reminder is set.", viewModel.UpdateChoicesText);
+    }
+
+    /// <summary>
+    ///     Test that a stored reminder that has already ended, or lies further ahead than AgentControl can
+    ///     set, is not shown, leaves Reset nothing to clear, and is cleared by a save.
+    /// </summary>
+    /// <param name="daysAhead">How far the stored reminder lies ahead of the clock, in days (negative
+    ///     for past).</param>
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(365)]
+    public void SettingsWindowViewModel_UpdateChoices_EndedOrImplausibleReminder_NotShownAndClearedOnSave(int daysAhead)
+    {
+        // Arrange: only a reminder is stored, ended or implausibly far away
+        var clock = new FakeTimeProvider(new DateTimeOffset(2027, 3, 1, 12, 0, 0, TimeSpan.Zero));
+        var initial = new AppSettings { UpdateRemindAfter = clock.GetUtcNow().AddDays(daysAhead) };
+        AppSettings? saved = null;
+        var viewModel = new SettingsWindowViewModel(
+            initial, settings => { saved = settings; return Task.CompletedTask; }, timeProvider: clock);
+
+        // Act: save as is
+        var shownText = viewModel.UpdateChoicesText;
+        var couldReset = viewModel.ResetUpdateChoicesCommand.CanExecute(null);
+        viewModel.SaveCommand.Execute(null);
+
+        // Assert: nothing is described as paused, Reset is off, and the save drops the reminder
+        Assert.Equal("No version is skipped and no reminder is set.", shownText);
+        Assert.Null(viewModel.UpdateRemindAfter);
+        Assert.False(couldReset);
+        Assert.NotNull(saved);
+        Assert.Null(saved.UpdateRemindAfter);
+    }
     /// <summary>
     ///     Test that the keep-shell-open choice starts on (or from the saved setting) and is saved
     ///     with the other settings.

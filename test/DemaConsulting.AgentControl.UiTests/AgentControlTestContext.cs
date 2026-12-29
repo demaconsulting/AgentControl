@@ -177,6 +177,34 @@ internal sealed class AgentControlTestContext : IDisposable
     public IReadOnlyDictionary<string, string>? LaunchEnvironment { get; set; }
 
     /// <summary>
+    ///     Gets or sets the address the application's release check asks (<c>--update-check-url</c>).
+    ///     Set before <see cref="Launch"/>.
+    /// </summary>
+    /// <remarks>
+    ///     Defaults to a closed port on the loopback address (the discard port), so a launch never
+    ///     contacts GitHub - not even a run of the release pipeline, whose build carries a real version
+    ///     and would otherwise check: the check fails at once, which the application only logs. A test of
+    ///     the release notice points it at a <see cref="MockReleaseServer"/>.
+    /// </remarks>
+    public string UpdateCheckUrl { get; set; } = UnreachableUpdateCheckUrl;
+
+    /// <summary>
+    ///     Gets or sets the version the application's release check takes the application to be
+    ///     (<c>--update-check-version</c>), or <see langword="null"/> (the default) for the application's
+    ///     own version (<c>0.0.0</c> in a development build, which never checks). Set before
+    ///     <see cref="Launch"/>.
+    /// </summary>
+    public string? UpdateCheckVersion { get; set; }
+
+    /// <summary>
+    ///     The default <see cref="UpdateCheckUrl"/>: the discard port of the loopback address, where
+    ///     nothing listens, so the release check fails at once without leaving the machine.
+    /// </summary>
+#pragma warning disable S1075 // A fixed, unreachable loopback address is the point of this default
+    private const string UnreachableUpdateCheckUrl = "http://127.0.0.1:9/repos/demaconsulting/AgentControl/releases/latest";
+#pragma warning restore S1075
+
+    /// <summary>
     ///     Gets the launched FlaUI <see cref="Application"/>, or <see langword="null"/> before
     ///     <see cref="Launch"/> is called.
     /// </summary>
@@ -205,6 +233,15 @@ internal sealed class AgentControlTestContext : IDisposable
         };
         startInfo.ArgumentList.Add("--config-dir");
         startInfo.ArgumentList.Add(ConfigDirectory);
+
+        // The release check never reaches GitHub from a test (see UpdateCheckUrl)
+        startInfo.ArgumentList.Add("--update-check-url");
+        startInfo.ArgumentList.Add(UpdateCheckUrl);
+        if (UpdateCheckVersion is not null)
+        {
+            startInfo.ArgumentList.Add("--update-check-version");
+            startInfo.ArgumentList.Add(UpdateCheckVersion);
+        }
         startInfo.EnvironmentVariables["ARGLOGGER_OUTPUT_FILE"] = ArgLoggerOutputFile;
         if (CredentialStoreFile is not null)
         {

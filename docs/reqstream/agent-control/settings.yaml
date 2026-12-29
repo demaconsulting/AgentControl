@@ -253,3 +253,20 @@ sections:
           - AgentControl-SettingsStore-RefusesGuardedThread
         tests:
           - SettingsSubsystem_BackgroundWriter_WritesNewestStateOffTheGuardedThread
+
+      - id: AgentControl-Settings-UpdateCheckChoices
+        title: >-
+          The Settings subsystem shall keep the release-check switch, the time of the last check, the
+          skipped release version and the end of a reminder pause from one session to the next, and
+          shall repair a damaged value - checking on, no time, nothing skipped - instead of failing to
+          start.
+        justification: |
+          The check is made at most once a day and the user's choices about the notice must survive a
+          restart; like every other setting, a value edited by hand or written by another version must
+          never keep the application from starting.
+        children:
+          - AgentControl-SettingsStore-UpdateCheckChoices
+          - AgentControl-SettingsStore-UpdateCheckDefaults
+          - AgentControl-SettingsStore-UpdateCheckInvalidRepaired
+        tests:
+          - Settings_UpdateCheckChoices_SurviveSessionsAndDamagedValuesAreRepaired

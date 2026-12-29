@@ -267,3 +267,28 @@ sections:
           start.
         tests:
           - SettingsWindowViewModel_Theme_DefaultsToSystemAndIsSavedWithSettings
+
+      - id: AgentControl-SettingsWindowViewModel-UpdateCheckSetting
+        title: >-
+          The SettingsWindowViewModel class shall offer the release-check switch seeded from the
+          settings, on by default, and pass the chosen value to its owner with the other settings on
+          save.
+        justification: |
+          The user must be able to turn the background release check off (or back on) where the other
+          preferences are.
+        tests:
+          - SettingsWindowViewModel_CheckForUpdates_SeededDefaultsToOnAndSaved
+
+      - id: AgentControl-SettingsWindowViewModel-UpdateChoicesReset
+        title: >-
+          The SettingsWindowViewModel class shall describe the skipped release version and the end of
+          the reminder pause, keep both on save, and clear both on save after Reset; a reminder that has
+          already ended, or that ends further ahead than a reminder can be set, shall be neither described
+          nor kept.
+        justification: |
+          A version skipped by mistake, or a reminder no longer wanted, must be visible and reversible;
+          like every other change in the window it takes effect only when saved. A reminder that pauses
+          nothing must not be described as a pause.
+        tests:
+          - SettingsWindowViewModel_UpdateChoices_ShownAndResetClearsThemOnSave
+          - SettingsWindowViewModel_UpdateChoices_EndedOrImplausibleReminder_NotShownAndClearedOnSave

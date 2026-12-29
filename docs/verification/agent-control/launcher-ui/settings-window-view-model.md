@@ -194,3 +194,21 @@ by `SettingsWindowViewModel_KeepShellOpen_DefaultsToOnAndIsSavedWithSettings`, c
 
 The picker's friendly theme names belong to the supporting type `ThemePreferenceDisplayNameConverter` and are
 checked by `ThemePreferenceDisplayNameConverterTests` at the `LauncherUI` subsystem level.
+
+**SettingsWindowViewModel_UpdateCheckSetting_SeededAndSaved**: A view model without a saved choice starts with
+**Check for new versions of AgentControl** on, one built from settings with it off starts off, and turning it off and
+saving passes it off to the owner (`SettingsWindowViewModel_CheckForUpdates_SeededDefaultsToOnAndSaved`), covering
+`AgentControl-SettingsWindowViewModel-UpdateCheckSetting`.
+
+**SettingsWindowViewModel_UpdateChoices_ShownKeptAndReset**: Over settings with version 1.3.0 skipped and a reminder
+three weeks ahead of a fake clock, the description reads "Skipped version: 1.3.0. Release notices paused until {local
+date and time}."; a save passes both unchanged; Reset is executable, clears both, and the next save passes neither;
+afterwards Reset is no longer executable and the description reads "No version is skipped and no reminder is set."
+(`SettingsWindowViewModel_UpdateChoices_ShownAndResetClearsThemOnSave`), covering
+`AgentControl-SettingsWindowViewModel-UpdateChoicesReset`.
+
+**SettingsWindowViewModel_UpdateChoices_EndedOrImplausibleReminder**: Over settings whose only choice is a reminder
+that ended a day before the fake clock, or one a year ahead of it, the description reads "No version is skipped and no
+reminder is set.", Reset is not executable and a save passes no reminder
+(`SettingsWindowViewModel_UpdateChoices_EndedOrImplausibleReminder_NotShownAndClearedOnSave`), covering
+`AgentControl-SettingsWindowViewModel-UpdateChoicesReset`.

@@ -78,6 +78,60 @@ public class SettingsSubsystemTests
     }
 
     /// <summary>
+    ///     Test that the user's release-check choices (the switch, the last check time, the skipped
+    ///     version and the reminder) are still chosen in a later session, and that damaged values are
+    ///     repaired - checking on, no time, nothing skipped - without failing the load or disturbing other
+    ///     settings.
+    /// </summary>
+    [Fact]
+    public void Settings_UpdateCheckChoices_SurviveSessionsAndDamagedValuesAreRepaired()
+    {
+        // Arrange
+        var configDir = CreateTempDirectory();
+        var lastCheck = new DateTimeOffset(2027, 3, 15, 9, 30, 0, TimeSpan.Zero);
+        try
+        {
+            // Act: one session stores every choice, a later one loads them
+            SettingsStore.Save(
+                new AppSettings
+                {
+                    CheckForUpdates = false,
+                    LastUpdateCheck = lastCheck,
+                    SkippedUpdateVersion = "1.3.0",
+                    UpdateRemindAfter = lastCheck.AddDays(7),
+                    GitExecutablePath = "git-kept"
+                },
+                configDir);
+            var nextSession = SettingsStore.Load(configDir);
+
+            // Assert: every choice is kept
+            Assert.False(nextSession.CheckForUpdates);
+            Assert.Equal(lastCheck, nextSession.LastUpdateCheck);
+            Assert.Equal("1.3.0", nextSession.SkippedUpdateVersion);
+            Assert.Equal(lastCheck.AddDays(7), nextSession.UpdateRemindAfter);
+            Assert.Equal("git-kept", nextSession.GitExecutablePath);
+
+            // Act: a damaged file
+            File.WriteAllText(
+                Path.Combine(configDir, "settings.json"),
+                "{ \"CheckForUpdates\": \"off\", \"LastUpdateCheck\": 5, \"SkippedUpdateVersion\": \"1.4.0-rc.1\", " +
+                "\"UpdateRemindAfter\": \"soon\", \"GitExecutablePath\": \"git-after\" }");
+            var damaged = SettingsStore.Load(configDir);
+
+            // Assert: repaired, and the other settings still read
+            Assert.True(damaged.CheckForUpdates);
+            Assert.Null(damaged.LastUpdateCheck);
+            Assert.Null(damaged.SkippedUpdateVersion);
+            Assert.Null(damaged.UpdateRemindAfter);
+            Assert.Equal("git-after", damaged.GitExecutablePath);
+        }
+        finally
+        {
+            Directory.Delete(configDir, recursive: true);
+        }
+    }
+
+    /// <summary>
     ///     Test that the user's keep-shell-open choice (either value) is still chosen in a later
     ///     session, and that a missing or damaged value reads as "keep the shell open" without
     ///     failing the load or disturbing other settings.

@@ -1757,3 +1757,28 @@ sections:
           must not cost one listing, or one sign-in prompt, per repo.
         tests:
           - MainWindowViewModel_SwitchBranchAll_SeveralCardsSamePackage_ReadsTheSourceOnce
+
+      - id: AgentControl-MainWindowViewModel-UpdateNotice
+        title: >-
+          The MainWindowViewModel class shall apply a choice made on the release notice to the user's
+          settings at once and save it in the background like the window's other changes, and shall make
+          no release check when it was given no way to look a release up.
+        justification: |
+          A skipped version, a reminder or a check turned off must survive the session without the window
+          waiting for the settings file; and the tests that build this view model must never reach a
+          network unless they supply a fake release look-up.
+        tests:
+          - MainWindowViewModel_UpdateNotice_SkipVersion_IsWrittenToSettingsFile
+          - MainWindowViewModel_UpdateNotice_NoReleaseLookup_NeverChecks
+
+      - id: AgentControl-MainWindowViewModel-UpdateChoicesKept
+        title: >-
+          The MainWindowViewModel class shall keep the time of a release check that ended while the
+          Settings window was open when the settings saved there are adopted, and shall apply the saved
+          release-check switch and choices to the notice at once.
+        justification: |
+          The Settings window does not edit the time of the last check; losing it would check again the
+          same day. Turning the check off or resetting the choices must show on the notice without a
+          restart.
+        tests:
+          - MainWindowViewModel_ApplySettings_KeepsLastUpdateCheckRecordedMeanwhile

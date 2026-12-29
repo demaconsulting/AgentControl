@@ -156,6 +156,14 @@ never runs the add inside its close handling); the first answer wins; thread-saf
 by the constructor; this view model is its only caller (`AgentControl-MainWindowViewModel-AddReposProgress`,
 `-ApplySettingsInBackground`).
 
+**UpdateNotice**: `UpdateNoticeViewModel` (get-only) — the release notice and the About window's "Check for updates",
+created by the constructor over the live settings (`() => _settings`), `CommitSettingsChange` (so a choice on the notice
+is applied at once and written in the background like every other change), the constructor's `releaseLookup` (`null`
+by default: no check, so no test reaches a network unless it supplies a fake), `runningVersion` (default
+`Program.Version`), `updateCheckDelay` (default ten seconds) on `_timeProvider`, and `openReleasePage` (default: the
+operating system's browser through `ReleaseNotesViewer.OpenInBrowserAsync`, on a worker thread)
+(`AgentControl-MainWindowViewModel-UpdateNotice`).
+
 **PendingAddRepos**: `Task` (internal) — the chain of adds that are running or queued; completed when no add runs.
 Never faults. Tests and the window's tests await it to let adds settle.
 
@@ -495,6 +503,10 @@ seam for code that must act on settled cards.
   chip until a periodic round. A card busy again when the owed check's turn comes is skipped and owes the check again.
   The periodic round still skips a busy card without an owed mark: it refreshes a state the card already shows, and its
   next round checks the card.
+
+**StartUpdateCheck**: Starts the background release check of `UpdateNotice` (see *UpdateNoticeViewModel*); a second
+call does nothing. Called by the main window, on the UI thread, once the view model is attached. Throws
+`ObjectDisposedException` after `Dispose` (`AgentControl-MainWindowViewModel-UpdateNotice`).
 
 **StartPeriodicUpgradeRecheck**: Starts a timer that checks every card's upgrade availability again every
 `_upgradeRecheckInterval` (five minutes) until the view model is disposed
@@ -852,19 +864,23 @@ Performs no confirmation itself: `MainWindow`'s code-behind is responsible for s
   with its `HasUserRepoOrder` marker, the collapsed-section names, and the group colors, group order and group hierarchy
   as they are at adoption - so a change made in the main window while the settings were saved is kept and written after
   them - since `SettingsWindowViewModel` never owns them - `AgentControl-MainWindowViewModel-OrderKeptOnApplySettings`,
-  `-GroupSettingsKeptOnApplySettings`) only after the candidate has been persisted successfully — if the write fails,
-  the previous instance stays live, so a later save (favorite, launch) can never persist a rejected candidate and the
-  exception reaches the caller to show; the shared `PackageVersionCache` is invalidated for each package source that was
-  edited or removed (the sources before and after are compared by alias and by `PackageSourceDefinition.IsEquivalentTo`;
-  unchanged sources keep their cached results) (`AgentControl-MainWindowViewModel-InvalidateChangedSources`). The save
-  and the adoption happen before the returned task completes; the cards are then refreshed in the background: the
-  adoption cancels the upgrade check and the periodic round that were running (they were started for the previous
-  settings) and sets `PendingRefresh` to `RefreshCardsAfterSettingsAsync`, which counts as a launch-style check while it
-  runs (so no periodic round starts), queues every card's cheap facts through the shared refresh queue at background
-  priority, in display order (the cards in `DisplayedRepoCards` first, then the collapsed and filtered-out ones),
-  counted in the queue's progress wave (`RepoCardViewModel.RefreshRepoStateAsync` with `reportsProgress`), so
-  `GlobalProgress` shows "Refreshing repositories {completed} of {total}..." (no Cancel; nothing for an empty list; see
-  `OnRefreshQueueProgressChanged`), rebuilds the list once and then awaits `BeginUpgradeRefresh` against the new sources
+  `-GroupSettingsKeptOnApplySettings`), and the time of the last release check as it is at adoption (the Settings window
+  does not edit it, so a check that ended while the window was open is kept, in memory and in the written candidate),
+  after which `UpdateNotice.SettingsChanged` applies the saved switch and Reset to the notice
+  (`AgentControl-MainWindowViewModel-UpdateChoicesKept`) only after the candidate has been persisted successfully — if
+  the write fails, the previous instance stays live, so a later save (favorite, launch) can never persist a rejected
+  candidate and the exception reaches the caller to show; the shared `PackageVersionCache` is invalidated for each
+  package source that was edited or removed (the sources before and after are compared by alias and by
+  `PackageSourceDefinition.IsEquivalentTo`; unchanged sources keep their cached results)
+  (`AgentControl-MainWindowViewModel-InvalidateChangedSources`). The save and the adoption happen before the returned
+  task completes; the cards are then refreshed in the background: the adoption cancels the upgrade check and the
+  periodic round that were running (they were started for the previous settings) and sets `PendingRefresh` to
+  `RefreshCardsAfterSettingsAsync`, which counts as a launch-style check while it runs (so no periodic round starts),
+  queues every card's cheap facts through the shared refresh queue at background priority, in display order (the cards
+  in `DisplayedRepoCards` first, then the collapsed and filtered-out ones), counted in the queue's progress wave
+  (`RepoCardViewModel.RefreshRepoStateAsync` with `reportsProgress`), so `GlobalProgress` shows "Refreshing repositories
+  {completed} of {total}..." (no Cancel; nothing for an empty list; see `OnRefreshQueueProgressChanged`), rebuilds the
+  list once and then awaits `BeginUpgradeRefresh` against the new sources
   (`AgentControl-MainWindowViewModel-ApplySettingsInBackground`). Before that the adoption calls
   `ForgetRecordedSourceFailures`, so every check still running - in particular a group Refresh or Switch branch, which
   the adoption does not cancel - forgets the source failures it recorded before the save: the user may have signed in
@@ -1368,6 +1384,9 @@ canceled (the window closed) ends quietly.
   cache and `BeginSharedSourceReads` / `EndSharedSourceReads`; runs Pull all, Refresh and Switch branch on the cards
   this view model resolves and returns their `PullAllSummary`, `RefreshAllSummary` and `SwitchBranchAllSummary`, which
   it presents; `Dispose` stops it. The `CleanPlan` the clean wording reads is its type too.
+- **UpdateNoticeViewModel** (`LauncherUI`) — the release notice (`UpdateNotice`): created over the live settings and
+  `CommitSettingsChange`, started by `StartUpdateCheck`, told by `AdoptSettings` that the settings changed, disposed by
+  `Dispose`. The release look-up it is given returns `UpdateCheck` result types (`ReleaseLookupResult`).
 - **GlobalProgressViewModel** (`LauncherUI`) — the progress strip's state (`GlobalProgress`), in which the adds (one
   cancelable operation per session), the clones (one cancelable operation each, with its own cancel naming) and the
   refresh queue's waves of counted reads (not cancelable) are shown.

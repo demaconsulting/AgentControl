@@ -412,3 +412,36 @@ sections:
           that slips back onto it fails them at once.
         tests:
           - SettingsStore_Save_OnGuardedThread_IsRefusedAndWritesNothing
+
+      - id: AgentControl-SettingsStore-UpdateCheckChoices
+        title: >-
+          The SettingsStore class shall save and load the release-check switch, the time of the last
+          check, the skipped release version and the end of a reminder pause unchanged.
+        justification: |
+          These values decide whether and when the next check is made and whether its release is
+          announced; they must survive a restart exactly.
+        tests:
+          - SettingsStore_SaveThenLoad_UpdateCheckChoices_RoundTrip
+
+      - id: AgentControl-SettingsStore-UpdateCheckDefaults
+        title: >-
+          The SettingsStore class shall load a settings file without release-check values with checking
+          on, no check made, no version skipped and no reminder, and shall write only the values that are
+          set.
+        justification: |
+          A user upgrading from a version without the release check gets it on, as a new user does, and
+          the settings file does not fill with empty values.
+        tests:
+          - SettingsStore_Load_NoUpdateCheckValues_ChecksOnAndNoChoices
+
+      - id: AgentControl-SettingsStore-UpdateCheckInvalidRepaired
+        title: >-
+          The SettingsStore class shall read a release-check switch that is not a boolean as on, a time
+          that is not a date and time as none, and a skipped version that is not a release version as
+          none, keeping the canonical spelling of one that is, without failing the load.
+        justification: |
+          A damaged value must never keep the application from starting; a skipped version that can
+          match no release is of no use and is dropped.
+        tests:
+          - SettingsStore_Load_DamagedUpdateCheckValues_AreRepaired
+          - SettingsStore_Load_SkippedVersionWithMetadata_KeepsCanonicalVersion

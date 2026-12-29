@@ -45,6 +45,8 @@ places them in the .github folders (normally git-ignored), and launches the agen
   colors and a sort by name, all in your own order; select several repos or several groups to move them together,
   delete a group with or without its repos, and refresh every repo of a group at once
 - 🌗 **Light and Dark Themes**: Follows the system theme or uses a fixed choice
+- 🔔 **Release Notifications**: Tells you when a newer AgentControl release is published, at most once a day and
+  without interrupting; view the release, be reminded later, skip that version, or turn the check off
 - ⚡ **Responsive**: Opens at once; repo, source and settings work runs in the background, with progress and Cancel
 - 📦 **Easy Install**: Ships as an MSI installer with a self-contained .NET runtime
 
@@ -78,6 +80,8 @@ See the [User Guide][link-guide] for everything else: groups, upgrades, sign-in,
   versions have no fingerprint).
 - Git sources run with a hardened command line (no hooks, submodules, or LFS), and NuGet sources can require signed
   packages.
+- Apart from your package sources, AgentControl contacts only `api.github.com`, anonymously and at most once a day, to
+  check for a newer release; it downloads and installs nothing, and the check can be turned off in Settings.
 
 See the User Guide sections on [version immutability and trust][link-guide-trust],
 [signed packages][link-guide-signed], and [what is stored][link-guide-stored].

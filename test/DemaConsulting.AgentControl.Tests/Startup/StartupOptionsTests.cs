@@ -40,6 +40,51 @@ public class StartupOptionsTests
         Assert.Null(options.ConfigDirectory);
         Assert.Null(options.GitExecutableOverride);
         Assert.Null(options.AgentToolCommandOverride);
+        Assert.Null(options.UpdateCheckUrl);
+        Assert.Null(options.UpdateCheckVersion);
+    }
+
+    /// <summary>
+    ///     Test that parsing --update-check-url captures the address the release check asks instead
+    ///     of GitHub.
+    /// </summary>
+    [Fact]
+    public void StartupOptions_Parse_UpdateCheckUrlArgument_CapturesValue()
+    {
+        // Act: parse a release-check address override pointing at a local server
+        var options = StartupOptions.Parse(["--update-check-url", "http://127.0.0.1:5123/releases/latest"]);
+
+        // Assert: the address is captured as an absolute address
+        Assert.Equal(new Uri("http://127.0.0.1:5123/releases/latest"), options.UpdateCheckUrl);
+    }
+
+    /// <summary>
+    ///     Test that parsing --update-check-version captures the version the release check assumes.
+    /// </summary>
+    [Fact]
+    public void StartupOptions_Parse_UpdateCheckVersionArgument_CapturesValue()
+    {
+        // Act: parse a running-version override
+        var options = StartupOptions.Parse(["--update-check-version", "1.0.0"]);
+
+        // Assert: the version is captured
+        Assert.Equal("1.0.0", options.UpdateCheckVersion);
+    }
+
+    /// <summary>
+    ///     Test that a release-check address that is not an absolute http or https address, or a blank
+    ///     running version, is refused.
+    /// </summary>
+    /// <param name="option">The option.</param>
+    /// <param name="value">The value given.</param>
+    [Theory]
+    [InlineData("--update-check-url", "releases/latest")]
+    [InlineData("--update-check-url", "file:///C:/releases/latest.json")]
+    [InlineData("--update-check-version", " ")]
+    public void StartupOptions_Parse_UpdateCheckUrlNotAbsoluteHttp_ThrowsArgumentException(string option, string value)
+    {
+        // Act / Assert: the unusable value is rejected
+        Assert.Throws<ArgumentException>(() => StartupOptions.Parse([option, value]));
     }
 
     /// <summary>

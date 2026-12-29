@@ -3284,3 +3284,54 @@ sections:
           - GroupSwitchBranchWindow_FilterThenEnter_ChoosesTheOnlyMatchingBranch
           - GroupSwitchBranchWindow_DoubleClickOnBranch_ReturnsIt
           - GroupSwitchBranchWindow_Close_EscapeOrCancel_ReturnsNull
+
+      - id: AgentControl-LauncherUI-UpdateNotice
+        title: >-
+          The LauncherUI subsystem shall announce a newer AgentControl release in a notice under the app
+          bar that names its version, never blocks the window, keeps all its choices in view at the
+          window's narrowest width, and offers View release, Remind me in 1 day, 1 week or 1 month, Skip
+          this version and Don't check for updates.
+        justification: |
+          The user should learn about a fix or feature release without looking for it, but the notice
+          must not interrupt work: it sits in the status area under the app bar, and each choice the
+          user can make about it is one click away.
+        children:
+          - AgentControl-UpdateNoticeViewModel-BackgroundCheck
+          - AgentControl-UpdateNoticeViewModel-ShowsNotice
+          - AgentControl-UpdateNoticeViewModel-SilentFailure
+          - AgentControl-UpdateNoticeViewModel-ViewRelease
+          - AgentControl-UpdateNoticeViewModel-RemindLater
+          - AgentControl-UpdateNoticeViewModel-SkipVersion
+          - AgentControl-UpdateNoticeViewModel-TurnOff
+          - AgentControl-MainWindowViewModel-UpdateNotice
+        tests:
+          - MainWindow_UpdateAvailable_ShowsNoticeUnderAppBarWithItsChoices
+
+      - id: AgentControl-LauncherUI-AboutUpdateCheck
+        title: >-
+          The LauncherUI subsystem shall offer "Check for updates" in the About window and show its
+          answer there: up to date, a newer version with a way to open its release page, or that the check
+          could not be made and why.
+        justification: |
+          A user who suspects a newer version exists, or who turned the background check off, must be
+          able to ask at any time and get a clear answer.
+        children:
+          - AgentControl-UpdateNoticeViewModel-CheckNow
+        tests:
+          - AboutWindow_CheckForUpdates_ShowsTheResult
+
+      - id: AgentControl-LauncherUI-UpdateCheckSetting
+        title: >-
+          The LauncherUI subsystem shall show, in the Settings window, a switch that turns the release
+          check on or off (on by default), the version the user skipped and the end of a reminder pause,
+          and a Reset that clears both, and shall apply them to the notice when the settings are saved.
+        justification: |
+          The choices made on the notice must be visible and reversible somewhere the user can find them,
+          and turning the check off must be possible without waiting for a notice.
+        children:
+          - AgentControl-SettingsWindowViewModel-UpdateCheckSetting
+          - AgentControl-SettingsWindowViewModel-UpdateChoicesReset
+          - AgentControl-MainWindowViewModel-UpdateChoicesKept
+          - AgentControl-UpdateNoticeViewModel-SettingsChanged
+        tests:
+          - SettingsWindow_UpdatesSection_ShowsSwitchChoicesAndReset

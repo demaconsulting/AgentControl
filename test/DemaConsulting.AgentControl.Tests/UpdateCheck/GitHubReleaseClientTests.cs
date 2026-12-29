@@ -1,0 +1,369 @@
+// Copyright (c) DEMA Consulting
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+using System.Net;
+using DemaConsulting.AgentControl.Tests.PackageCredentials;
+using DemaConsulting.AgentControl.UpdateCheck;
+
+namespace DemaConsulting.AgentControl.Tests.UpdateCheck;
+
+/// <summary>
+///     Unit tests for <see cref="GitHubReleaseClient"/>, with a fake HTTP handler in place of the
+///     network.
+/// </summary>
+public class GitHubReleaseClientTests
+{
+    /// <summary>
+    ///     Test that a release answer gives its version and release page.
+    /// </summary>
+    [Fact]
+    public async Task GitHubReleaseClient_GetLatestReleaseAsync_ReleaseJson_ReturnsVersionAndPage()
+    {
+        // Arrange: GitHub answers with release 1.2.3
+        using var client = new GitHubReleaseClient(
+            "1.0.0", handler: FakeHttpMessageHandler.Json(FakeHttpMessageHandler.ReleaseJson("1.2.3")));
+
+        // Act: ask for the latest release
+        var result = await client.GetLatestReleaseAsync(TestContext.Current.CancellationToken);
+
+        // Assert: the release and its page are found
+        Assert.Equal(ReleaseLookupOutcome.Found, result.Outcome);
+        Assert.Equal("1.2.3", result.Release!.Version.ToString());
+        Assert.Equal(new Uri("https://github.com/demaconsulting/AgentControl/releases/tag/1.2.3"), result.Release.Page);
+        Assert.Null(result.Reason);
+    }
+
+    /// <summary>
+    ///     Test that a tag with a leading v is read as the version after it.
+    /// </summary>
+    [Fact]
+    public async Task GitHubReleaseClient_GetLatestReleaseAsync_TagWithLeadingV_ParsesVersion()
+    {
+        // Arrange: GitHub answers with tag v2.0.1
+        using var client = new GitHubReleaseClient(
+            "1.0.0", handler: FakeHttpMessageHandler.Json(FakeHttpMessageHandler.ReleaseJson("v2.0.1")));
+
+        // Act: ask for the latest release
+        var result = await client.GetLatestReleaseAsync(TestContext.Current.CancellationToken);
+
+        // Assert: the version is 2.0.1
+        Assert.Equal(ReleaseLookupOutcome.Found, result.Outcome);
+        Assert.Equal("2.0.1", result.Release!.Version.ToString());
+    }
+
+    /// <summary>
+    ///     Test that, without an address of its own, the client asks GitHub's latest-release resource of
+    ///     the AgentControl repository with a GET.
+    /// </summary>
+    [Fact]
+    public async Task GitHubReleaseClient_GetLatestReleaseAsync_DefaultEndpoint_RequestsAgentControlLatestRelease()
+    {
+        // Arrange: a fake handler in place of the network
+        var handler = FakeHttpMessageHandler.Json(FakeHttpMessageHandler.ReleaseJson("1.2.3"));
+        using var client = new GitHubReleaseClient("1.0.0", handler: handler);
+
+        // Act: ask for the latest release
+        await client.GetLatestReleaseAsync(TestContext.Current.CancellationToken);
+
+        // Assert: one GET of the AgentControl repository's latest release
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal(HttpMethod.Get, request.Method);
+        Assert.Equal(
+            new Uri("https://api.github.com/repos/demaconsulting/AgentControl/releases/latest"), request.RequestUri);
+    }
+
+    /// <summary>
+    ///     Test that the request names AgentControl in the User-Agent header, asks for GitHub's JSON and
+    ///     carries no credential and no cookie.
+    /// </summary>
+    [Fact]
+    public async Task GitHubReleaseClient_GetLatestReleaseAsync_SendsUserAgentAndGitHubJsonAcceptWithoutAuthorization()
+    {
+        // Arrange: a fake handler that records the request
+        var handler = FakeHttpMessageHandler.Json(FakeHttpMessageHandler.ReleaseJson("1.2.3"));
+        using var client = new GitHubReleaseClient("1.4.0", handler: handler);
+
+        // Act: ask for the latest release
+        await client.GetLatestReleaseAsync(TestContext.Current.CancellationToken);
+
+        // Assert: the headers GitHub needs, and nothing that identifies the user
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal("AgentControl/1.4.0", request.Headers.UserAgent.ToString());
+        Assert.Contains(request.Headers.Accept, accept => accept.MediaType == "application/vnd.github+json");
+        Assert.Null(request.Headers.Authorization);
+        Assert.False(request.Headers.Contains("Cookie"));
+    }
+
+    /// <summary>
+    ///     Test that a latest release whose version has a prerelease suffix gives no usable release.
+    /// </summary>
+    /// <param name="tag">The release tag.</param>
+    [Theory]
+    [InlineData("1.3.0-alpha.1")]
+    [InlineData("1.3.0-beta")]
+    [InlineData("v1.3.0-rc.2")]
+    public async Task GitHubReleaseClient_GetLatestReleaseAsync_PrereleaseVersion_ReturnsNoUsableRelease(string tag)
+    {
+        // Arrange: GitHub's answer names a prerelease version (but no prerelease flag)
+        using var client = new GitHubReleaseClient(
+            "1.0.0", handler: FakeHttpMessageHandler.Json(FakeHttpMessageHandler.ReleaseJson(tag)));
+
+        // Act: ask for the latest release
+        var result = await client.GetLatestReleaseAsync(TestContext.Current.CancellationToken);
+
+        // Assert: nothing is offered
+        Assert.Equal(ReleaseLookupOutcome.NoUsableRelease, result.Outcome);
+        Assert.Null(result.Release);
+    }
+
+    /// <summary>
+    ///     Test that a release flagged as a draft or a prerelease gives no usable release.
+    /// </summary>
+    /// <param name="draft">The draft flag.</param>
+    /// <param name="prerelease">The prerelease flag.</param>
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task GitHubReleaseClient_GetLatestReleaseAsync_PrereleaseOrDraftFlag_ReturnsNoUsableRelease(
+        bool draft, bool prerelease)
+    {
+        // Arrange: a release version flagged as a draft or a prerelease
+        using var client = new GitHubReleaseClient(
+            "1.0.0",
+            handler: FakeHttpMessageHandler.Json(
+                FakeHttpMessageHandler.ReleaseJson("1.3.0", draft: draft, prerelease: prerelease)));
+
+        // Act: ask for the latest release
+        var result = await client.GetLatestReleaseAsync(TestContext.Current.CancellationToken);
+
+        // Assert: nothing is offered
+        Assert.Equal(ReleaseLookupOutcome.NoUsableRelease, result.Outcome);
+    }
+
+    /// <summary>
+    ///     Test that a release page that is not an https address on github.com is refused, because it
+    ///     would be handed to the user's browser.
+    /// </summary>
+    /// <param name="page">The release page address.</param>
+    [Theory]
+    [InlineData("http://github.com/demaconsulting/AgentControl/releases/tag/1.2.3")]
+    [InlineData("https://example.com/demaconsulting/AgentControl/releases/tag/1.2.3")]
+    [InlineData("https://github.com.example.com/releases/tag/1.2.3")]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("releases/tag/1.2.3")]
+    public async Task GitHubReleaseClient_GetLatestReleaseAsync_PageNotOnGitHub_ReturnsFailure(string page)
+    {
+        // Arrange: the release page is somewhere else
+        using var client = new GitHubReleaseClient(
+            "1.0.0", handler: FakeHttpMessageHandler.Json(FakeHttpMessageHandler.ReleaseJson("1.2.3", page)));
+
+        // Act: ask for the latest release
+        var result = await client.GetLatestReleaseAsync(TestContext.Current.CancellationToken);
+
+        // Assert: refused as a failure
+        Assert.Equal(ReleaseLookupOutcome.Failed, result.Outcome);
+        Assert.Null(result.Release);
+    }
+
+    /// <summary>
+    ///     Test that an HTTP error status (refused, rate-limited, not found, server error) is returned as
+    ///     a failure that names the status, and is logged.
+    /// </summary>
+    /// <param name="status">The status GitHub answers with.</param>
+    [Theory]
+    [InlineData(HttpStatusCode.Forbidden)]
+    [InlineData(HttpStatusCode.NotFound)]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    public async Task GitHubReleaseClient_GetLatestReleaseAsync_HttpErrorStatus_ReturnsFailure(HttpStatusCode status)
+    {
+        // Arrange: GitHub answers with an error status
+        var logger = new ListLogger();
+        using var client = new GitHubReleaseClient(
+            "1.0.0", handler: FakeHttpMessageHandler.Json("{\"message\":\"API rate limit exceeded\"}", status), logger: logger);
+
+        // Act: ask for the latest release
+        var result = await client.GetLatestReleaseAsync(TestContext.Current.CancellationToken);
+
+        // Assert: a failure naming the status, logged
+        Assert.Equal(ReleaseLookupOutcome.Failed, result.Outcome);
+        Assert.Contains($"HTTP {(int)status}", result.Reason);
+        Assert.Contains(logger.Snapshot(), line => line.Contains($"HTTP {(int)status}"));
+    }
+
+    /// <summary>
+    ///     Test that a redirect is not followed: it is returned as a failure that names the status, and
+    ///     no request is sent to the host it names.
+    /// </summary>
+    /// <param name="status">The redirect status GitHub answers with.</param>
+    [Theory]
+    [InlineData(HttpStatusCode.Found)]
+    [InlineData(HttpStatusCode.MovedPermanently)]
+    [InlineData(HttpStatusCode.TemporaryRedirect)]
+    public async Task GitHubReleaseClient_GetLatestReleaseAsync_Redirect_ReturnsFailureWithoutFollowing(
+        HttpStatusCode status)
+    {
+        // Arrange: the answer redirects to another host
+        var logger = new ListLogger();
+        var handler = new FakeHttpMessageHandler((_, _) =>
+        {
+            var response = new HttpResponseMessage(status);
+            response.Headers.Location = new Uri("https://example.com/releases/latest");
+            return Task.FromResult(response);
+        });
+        using var client = new GitHubReleaseClient("1.0.0", handler: handler, logger: logger);
+
+        // Act: ask for the latest release
+        var result = await client.GetLatestReleaseAsync(TestContext.Current.CancellationToken);
+
+        // Assert: a logged failure naming the status, and only the one request to GitHub
+        Assert.Equal(ReleaseLookupOutcome.Failed, result.Outcome);
+        Assert.Contains($"HTTP {(int)status}", result.Reason);
+        Assert.Contains(logger.Snapshot(), line => line.Contains($"HTTP {(int)status}"));
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal(GitHubReleaseClient.DefaultEndpoint, request.RequestUri);
+    }
+
+    /// <summary>
+    ///     Test that the default handler does not follow redirects, uses no cookies and goes through
+    ///     the system proxy, so only the address asked is contacted.
+    /// </summary>
+    [Fact]
+    public void GitHubReleaseClient_CreateDefaultHandler_DoesNotFollowRedirects()
+    {
+        // Arrange / Act: create the handler the client uses without an injected one
+        using var handler = GitHubReleaseClient.CreateDefaultHandler();
+
+        // Assert: redirects and cookies are off, and the system proxy is used
+        Assert.False(handler.AllowAutoRedirect);
+        Assert.False(handler.UseCookies);
+        Assert.True(handler.UseProxy);
+    }
+
+    /// <summary>
+    ///     Test that an answer larger than the size limit is refused as a failure instead of being
+    ///     read.
+    /// </summary>
+    [Fact]
+    public async Task GitHubReleaseClient_GetLatestReleaseAsync_AnswerOverSizeLimit_ReturnsFailure()
+    {
+        // Arrange: a release answer padded past the limit
+        var padding = new string('a', GitHubReleaseClient.MaxResponseBytes);
+        var json = "{\"padding\":\"" + padding + "\",\"tag_name\":\"1.2.3\"," +
+                   "\"html_url\":\"https://github.com/demaconsulting/AgentControl/releases/tag/1.2.3\"}";
+        using var client = new GitHubReleaseClient("1.0.0", handler: FakeHttpMessageHandler.Json(json));
+
+        // Act: ask for the latest release
+        var result = await client.GetLatestReleaseAsync(TestContext.Current.CancellationToken);
+
+        // Assert: a failure, not the release
+        Assert.Equal(ReleaseLookupOutcome.Failed, result.Outcome);
+        Assert.Null(result.Release);
+        Assert.False(string.IsNullOrWhiteSpace(result.Reason));
+    }
+
+    /// <summary>
+    ///     Test that a network failure (offline, DNS, TLS) is returned as a failure, not thrown.
+    /// </summary>
+    [Fact]
+    public async Task GitHubReleaseClient_GetLatestReleaseAsync_NetworkError_ReturnsFailure()
+    {
+        // Arrange: the handler fails as an unreachable host does
+        using var client = new GitHubReleaseClient(
+            "1.0.0",
+            handler: new FakeHttpMessageHandler((_, _) => throw new HttpRequestException("No such host is known.")));
+
+        // Act: ask for the latest release
+        var result = await client.GetLatestReleaseAsync(TestContext.Current.CancellationToken);
+
+        // Assert: a failure that says GitHub could not be reached
+        Assert.Equal(ReleaseLookupOutcome.Failed, result.Outcome);
+        Assert.Contains("No such host is known.", result.Reason);
+    }
+
+    /// <summary>
+    ///     Test that an answer that does not come within the time limit is returned as a failure.
+    /// </summary>
+    [Fact]
+    public async Task GitHubReleaseClient_GetLatestReleaseAsync_Timeout_ReturnsFailure()
+    {
+        // Arrange: the handler never answers until canceled; the client's time limit is short
+        using var client = new GitHubReleaseClient(
+            "1.0.0",
+            handler: new FakeHttpMessageHandler(async (_, token) =>
+            {
+                await Task.Delay(Timeout.Infinite, token);
+                return new HttpResponseMessage(HttpStatusCode.OK);
+            }),
+            timeout: TimeSpan.FromMilliseconds(100));
+
+        // Act: ask for the latest release
+        var result = await client.GetLatestReleaseAsync(TestContext.Current.CancellationToken);
+
+        // Assert: a failure, not an exception
+        Assert.Equal(ReleaseLookupOutcome.Failed, result.Outcome);
+        Assert.Contains("did not answer", result.Reason);
+    }
+
+    /// <summary>
+    ///     Test that an answer that is not a release (malformed JSON, missing or unreadable fields) is
+    ///     returned as a failure.
+    /// </summary>
+    /// <param name="json">The answer.</param>
+    [Theory]
+    [InlineData("{ not json")]
+    [InlineData("[]")]
+    [InlineData("{\"html_url\":\"https://github.com/demaconsulting/AgentControl/releases/tag/1.2.3\"}")]
+    [InlineData("{\"tag_name\":\"latest\",\"html_url\":\"https://github.com/demaconsulting/AgentControl/releases/tag/1.2.3\"}")]
+    [InlineData("{\"tag_name\":\"1.2.3\"}")]
+    public async Task GitHubReleaseClient_GetLatestReleaseAsync_MalformedJson_ReturnsFailure(string json)
+    {
+        // Arrange: GitHub answers with something that is not a usable release
+        using var client = new GitHubReleaseClient("1.0.0", handler: FakeHttpMessageHandler.Json(json));
+
+        // Act: ask for the latest release
+        var result = await client.GetLatestReleaseAsync(TestContext.Current.CancellationToken);
+
+        // Assert: a failure, not an exception
+        Assert.Equal(ReleaseLookupOutcome.Failed, result.Outcome);
+        Assert.False(string.IsNullOrWhiteSpace(result.Reason));
+    }
+
+    /// <summary>
+    ///     Test that the caller's own cancellation is thrown, not reported as a failure.
+    /// </summary>
+    [Fact]
+    public async Task GitHubReleaseClient_GetLatestReleaseAsync_CallerCanceled_ThrowsOperationCanceledException()
+    {
+        // Arrange: a handler that waits until canceled, and a canceled token
+        using var client = new GitHubReleaseClient(
+            "1.0.0",
+            handler: new FakeHttpMessageHandler(async (_, token) =>
+            {
+                await Task.Delay(Timeout.Infinite, token);
+                return new HttpResponseMessage(HttpStatusCode.OK);
+            }));
+        using var cancellation = new CancellationTokenSource();
+        await cancellation.CancelAsync();
+
+        // Act / Assert: the cancellation is thrown
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.GetLatestReleaseAsync(cancellation.Token));
+    }
+}

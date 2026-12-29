@@ -87,7 +87,11 @@ lifetime's main window. It also creates the process-wide credential facilities h
 (`AvaloniaCredentialPrompt`) and a `GitCredentialClient` that reaches the user's Git credential helper through the
 git executable resolved on every call in the same order as every other git call (the per-user setting, else the
 startup override, else `git`). This is the only place `GitIntegration` and `PackageCredentials` meet
-(`AgentControl-System-CredentialSafety`).
+(`AgentControl-System-CredentialSafety`). It also builds the one `GitHubReleaseClient` (`UpdateCheck`) with the
+running version - `Options.UpdateCheckVersion`, else `Program.Version` - for its `User-Agent` and the address override
+`Options.UpdateCheckUrl` (GitHub when absent), passes its `GetLatestReleaseAsync` and the running version to the
+`MainWindowViewModel` as the release look-up, and disposes the client when the desktop lifetime exits
+(`AgentControl-System-UpdateNotification`).
 
 ### Error Handling
 
@@ -124,6 +128,8 @@ handler.
 - **SessionCredentialStore**, **PackageCredentialContext** (`PackageCredentials` subsystem),
   **AvaloniaCredentialPrompt** (`LauncherUI`), **GitCredentialClient** (`GitIntegration`) — `App` creates them and
   hands the context to the view-model; the store is cleared at exit.
+- **GitHubReleaseClient** (`UpdateCheck` subsystem) — `App` creates it, hands its look-up to the view-model and
+  disposes it at exit.
 - **Serilog** (OTS) — `Program.Main`'s `finally` block calls `Log.CloseAndFlush()` to flush
   the diagnostic log pipeline configured by `LoggingSetup`. See `docs/design/ots/serilog.md`.
 - **Avalonia** (OTS) — `BuildAvaloniaApp` configures the `AppBuilder`, and `App` derives from

@@ -1800,19 +1800,76 @@ sections:
 
       - id: AgentControl-System-TestIsolation
         title: >-
-          The tool shall support a configuration-directory override and git/agent-tool
-          command overrides so automated tests can run hermetically against an isolated
-          configuration folder.
+          The tool shall support a configuration-directory override, git/agent-tool
+          command overrides and release-check overrides (the address asked and the running
+          version assumed) so automated tests can run hermetically against an isolated
+          configuration folder without contacting GitHub.
         tags: [system]
         justification: |
           Per architecture.md's testability decision, FlaUI-driven integration tests must be
           able to point AgentControl at an isolated settings folder and substitute stub
           executables for git/the agentic CLI tool, giving fully repeatable end-to-end
-          automation without depending on a real git installation or agentic CLI tool.
+          automation without depending on a real git installation or agentic CLI tool. The
+          release check must be answerable from a local server, and kept away from GitHub in
+          every other test launch (a release build would otherwise check).
         children:
           - AgentControl-Startup-ParseArguments
+          - AgentControl-Startup-UpdateCheckOverrides
         tests:
           - StartupOptions_Parse_ConfigDirArgument_CapturesValue
+          - StartupOptions_Parse_UpdateCheckUrlArgument_CapturesValue
+
+      - id: AgentControl-System-UpdateNotification
+        title: >-
+          The tool shall tell the user, without interrupting their work, when a release of AgentControl
+          newer than the one running is published - checking at most once a day, never for a development
+          build or a prerelease, and silently when it cannot check - and shall let the user open the
+          release page in their browser, be reminded in a day, a week or a month, skip that version, or
+          stop checking.
+        tags: [system]
+        justification: |
+          AgentControl ships as a GitHub release and has no installer-driven update; without a notice a
+          user keeps running an old version with known defects. The check contacts only GitHub, without
+          any credential, and nothing is downloaded or installed by AgentControl: the release page opens
+          in the user's own browser. A check that cannot be made (offline, behind a firewall, rate
+          limited) must not bother the user.
+        children:
+          - AgentControl-LauncherUI-UpdateNotice
+          - AgentControl-UpdateCheck-LatestRelease
+          - AgentControl-UpdateCheck-FailuresReported
+          - AgentControl-UpdateCheck-NotifyDecision
+          - AgentControl-UpdateCheck-CheckFrequency
+        tests:
+          - windows@UpdateCheck_NewerReleasePublished_ShowsNoticeReportsItInAboutAndTurnsOffFromNotice
+
+      - id: AgentControl-System-UpdateCheckOnDemand
+        title: >-
+          The tool shall let the user check for a newer release from the About window at any time and
+          shall report whether AgentControl is up to date, a newer version is available, or the check
+          could not be made.
+        tags: [system]
+        justification: |
+          A user who turned the background check off, skipped a version or set a reminder, or who simply
+          wants to know now, must be able to ask and get a definite answer.
+        children:
+          - AgentControl-LauncherUI-AboutUpdateCheck
+        tests:
+          - windows@UpdateCheck_NewerReleasePublished_ShowsNoticeReportsItInAboutAndTurnsOffFromNotice
+
+      - id: AgentControl-System-UpdateCheckSetting
+        title: >-
+          The tool shall let the user turn the release check on or off (on by default), shall show the
+          skipped version and the end of a reminder in its settings with a way to clear both, and shall
+          remember these choices between sessions.
+        tags: [system]
+        justification: |
+          The choices made on the notice must be reversible, and a user or an organization that does
+          not want AgentControl to contact GitHub must be able to turn the check off for good.
+        children:
+          - AgentControl-LauncherUI-UpdateCheckSetting
+          - AgentControl-Settings-UpdateCheckChoices
+        tests:
+          - windows@UpdateCheck_NewerReleasePublished_ShowsNoticeReportsItInAboutAndTurnsOffFromNotice
 
       - id: AgentControl-System-Startup
         title: >-

@@ -5,7 +5,8 @@
 # - Define requirements for the AgentControl Startup subsystem
 # - Startup spans StartupOptions.cs, which parses the fixed set of startup arguments
 #   (configuration-directory override, git executable override, agent-tool command
-#   override) used to support hermetic, isolated end-to-end testing
+#   override, release-check address and running-version overrides) used to support hermetic,
+#   isolated end-to-end testing
 # - Subsystem requirements describe the observable startup-argument behavior
 
 sections:
@@ -26,3 +27,18 @@ sections:
         tests:
           - StartupOptions_Parse_ConfigDirArgument_CapturesValue
           - StartupOptions_Parse_UnsupportedArgument_ThrowsArgumentException
+
+      - id: AgentControl-Startup-UpdateCheckOverrides
+        title: >-
+          The Startup subsystem shall parse an override of the address the release check asks and of the
+          version it takes the application to be, and shall reject an address that is not an absolute
+          http or https address.
+        justification: |
+          End-to-end tests must see the release notice without contacting GitHub, and every test launch
+          of a release build must be kept from contacting it at all.
+        children:
+          - AgentControl-StartupOptions-UpdateCheckOverrides
+        tests:
+          - StartupOptions_Parse_UpdateCheckUrlArgument_CapturesValue
+          - StartupOptions_Parse_UpdateCheckVersionArgument_CapturesValue
+          - StartupOptions_Parse_UpdateCheckUrlNotAbsoluteHttp_ThrowsArgumentException

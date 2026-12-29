@@ -19,9 +19,11 @@
 // SOFTWARE.
 
 using System.Collections.ObjectModel;
+using System.Globalization;
 using DemaConsulting.AgentControl.AgentPackageManagement;
 using DemaConsulting.AgentControl.PackageCredentials;
 using DemaConsulting.AgentControl.Settings;
+using DemaConsulting.AgentControl.UpdateCheck;
 
 namespace DemaConsulting.AgentControl.LauncherUI;
 
@@ -126,6 +128,21 @@ internal sealed class SettingsWindowViewModel : ViewModelBase, IDisposable
     private ThemePreference _theme;
 
     /// <summary>
+    ///     Backing field for <see cref="CheckForUpdates"/>.
+    /// </summary>
+    private bool _checkForUpdates;
+
+    /// <summary>
+    ///     Backing field for <see cref="SkippedUpdateVersion"/>.
+    /// </summary>
+    private string? _skippedUpdateVersion;
+
+    /// <summary>
+    ///     Backing field for <see cref="UpdateRemindAfter"/>.
+    /// </summary>
+    private DateTimeOffset? _updateRemindAfter;
+
+    /// <summary>
     ///     Backing field for <see cref="ErrorMessage"/>.
     /// </summary>
     private string? _errorMessage;
@@ -147,6 +164,8 @@ internal sealed class SettingsWindowViewModel : ViewModelBase, IDisposable
     ///     uses a plain one. Supplied so tests can use a fake.</param>
     /// <param name="credentials">The credential facilities the server editor's "Forget saved
     ///     sign-in" uses, or <see langword="null"/> when there are none.</param>
+    /// <param name="timeProvider">The clock that tells whether the stored reminder is still running
+    ///     (see <see cref="UpdateRemindAfter"/>), or <see langword="null"/> for the system clock.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="initial"/> or
     ///     <paramref name="onSave"/> is <see langword="null"/>.</exception>
     public SettingsWindowViewModel(
@@ -154,7 +173,8 @@ internal sealed class SettingsWindowViewModel : ViewModelBase, IDisposable
         Func<AppSettings, Task> onSave,
         Func<string, CancellationToken, Task<bool>>? folderExists = null,
         Func<PackageSourceDefinition, IPackageSourceProvider>? providerFactory = null,
-        PackageCredentialContext? credentials = null)
+        PackageCredentialContext? credentials = null,
+        TimeProvider? timeProvider = null)
     {
         ArgumentNullException.ThrowIfNull(initial);
         ArgumentNullException.ThrowIfNull(onSave);
@@ -172,6 +192,15 @@ internal sealed class SettingsWindowViewModel : ViewModelBase, IDisposable
         _shellPreference = initial.ShellPreference;
         _keepShellOpen = initial.KeepShellOpen;
         _theme = initial.Theme;
+        _checkForUpdates = initial.CheckForUpdates;
+        _skippedUpdateVersion = initial.SkippedUpdateVersion;
+
+        // A reminder that has ended, or lies further ahead than AgentControl can set, pauses nothing:
+        // it is neither shown nor kept
+        var now = (timeProvider ?? TimeProvider.System).GetUtcNow();
+        _updateRemindAfter = UpdatePolicy.IsReminderActive(initial.UpdateRemindAfter, now)
+            ? initial.UpdateRemindAfter
+            : null;
         _onSave = onSave;
 
         Sources = [];
@@ -190,6 +219,7 @@ internal sealed class SettingsWindowViewModel : ViewModelBase, IDisposable
             () => RequestEditor(_selectedSource!.Definition.Type, _selectedSource), () => _selectedSource is not null);
         RemoveSourceCommand = new RelayCommand(
             () => RemoveRequested?.Invoke(this, _selectedSource!), () => _selectedSource is not null);
+        ResetUpdateChoicesCommand = new RelayCommand(ResetUpdateChoices, () => HasUpdateChoices);
     }
 
     /// <summary>
@@ -357,6 +387,94 @@ internal sealed class SettingsWindowViewModel : ViewModelBase, IDisposable
         get => _theme;
         set => SetField(ref _theme, value);
     }
+
+    /// <summary>
+    ///     Gets or sets whether AgentControl checks, in the background and at most once a day, for a
+    ///     newer release (on by default); saved with the other settings.
+    /// </summary>
+    public bool CheckForUpdates
+    {
+        get => _checkForUpdates;
+        set => SetField(ref _checkForUpdates, value);
+    }
+
+    /// <summary>
+    ///     Gets the release version the user chose to skip, or <see langword="null"/> for none; cleared
+    ///     by <see cref="ResetUpdateChoicesCommand"/>.
+    /// </summary>
+    public string? SkippedUpdateVersion
+    {
+        get => _skippedUpdateVersion;
+        private set
+        {
+            if (SetField(ref _skippedUpdateVersion, value))
+            {
+                OnUpdateChoicesChanged();
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Gets the time until which release notices are paused ("Remind me in"), or
+    ///     <see langword="null"/> for none; cleared by <see cref="ResetUpdateChoicesCommand"/>. A stored
+    ///     reminder that had already ended when the window opened, or that lay further ahead than
+    ///     AgentControl can set (see <see cref="UpdatePolicy.IsReminderActive"/>), reads as none, so it
+    ///     is not shown and a save clears it.
+    /// </summary>
+    public DateTimeOffset? UpdateRemindAfter
+    {
+        get => _updateRemindAfter;
+        private set
+        {
+            if (SetField(ref _updateRemindAfter, value))
+            {
+                OnUpdateChoicesChanged();
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Gets a value indicating whether a version is skipped or a reminder is set, which Reset clears.
+    /// </summary>
+    public bool HasUpdateChoices => _skippedUpdateVersion is not null || _updateRemindAfter is not null;
+
+    /// <summary>
+    ///     Gets the description of the release-notice choices shown under the switch: the skipped
+    ///     version and the end of the reminder pause (in local time), or that neither is set.
+    /// </summary>
+    public string UpdateChoicesText
+    {
+        get
+        {
+            var parts = new List<string>();
+            if (_skippedUpdateVersion is { } skipped)
+            {
+                parts.Add($"Skipped version: {skipped}.");
+            }
+
+            if (_updateRemindAfter is { } until)
+            {
+                parts.Add($"Release notices paused until {FormatReminder(until)}.");
+            }
+
+            return parts.Count == 0 ? "No version is skipped and no reminder is set." : string.Join(" ", parts);
+        }
+    }
+
+    /// <summary>
+    ///     Gets the command of the Updates section's "Reset": clears the skipped version and the reminder;
+    ///     takes effect when the settings are saved. Executable while either is set.
+    /// </summary>
+    public RelayCommand ResetUpdateChoicesCommand { get; }
+
+    /// <summary>
+    ///     Formats the end of a reminder pause for <see cref="UpdateChoicesText"/>: the local date and
+    ///     time in the user's culture (short form).
+    /// </summary>
+    /// <param name="until">The end of the pause.</param>
+    /// <returns>The text.</returns>
+    internal static string FormatReminder(DateTimeOffset until) =>
+        until.ToLocalTime().ToString("g", CultureInfo.CurrentCulture);
 
     /// <summary>
     ///     Gets the command bound to the window's "Save" button; unavailable while a save runs, so a
@@ -534,7 +652,9 @@ internal sealed class SettingsWindowViewModel : ViewModelBase, IDisposable
     ///     <see cref="MainWindowViewModel.ApplySettingsAsync"/>) are
     ///     responsible for preserving the authoritative repo list (and its order, including
     ///     <see cref="AppSettings.HasUserRepoOrder"/>), the collapsed-group state, the group colors,
-    ///     the group order and the group hierarchy, since this view model never owns or edits them. The
+    ///     the group order and the group hierarchy, since this view model never owns or edits them; the
+    ///     time of the last release check (<see cref="AppSettings.LastUpdateCheck"/>) is left unset and
+    ///     kept by the same caller. The
     ///     configured sources are written to
     ///     <see cref="AppSettings.Sources"/> (never the legacy single path) in the order listed.
     ///     A source whose location embeds a credential is refused here, keeping the window open
@@ -557,7 +677,10 @@ internal sealed class SettingsWindowViewModel : ViewModelBase, IDisposable
             CustomAgentCommand = CustomAgentCommand,
             ShellPreference = ShellPreference,
             KeepShellOpen = KeepShellOpen,
-            Theme = Theme
+            Theme = Theme,
+            CheckForUpdates = CheckForUpdates,
+            SkippedUpdateVersion = SkippedUpdateVersion,
+            UpdateRemindAfter = UpdateRemindAfter
         };
 
         var problem = sources.Select(source => source.GetCredentialProblem() ?? source.GetGitSettingsProblem())
@@ -582,6 +705,25 @@ internal sealed class SettingsWindowViewModel : ViewModelBase, IDisposable
         }
 
         Saved?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    ///     Clears the skipped version and the reminder (saved with the other settings).
+    /// </summary>
+    private void ResetUpdateChoices()
+    {
+        SkippedUpdateVersion = null;
+        UpdateRemindAfter = null;
+    }
+
+    /// <summary>
+    ///     Raises the change notifications of the values derived from the release-notice choices.
+    /// </summary>
+    private void OnUpdateChoicesChanged()
+    {
+        OnPropertyChanged(nameof(HasUpdateChoices));
+        OnPropertyChanged(nameof(UpdateChoicesText));
+        ResetUpdateChoicesCommand.RaiseCanExecuteChanged();
     }
 
     /// <summary>

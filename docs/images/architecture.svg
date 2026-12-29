@@ -1,12 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1010" height="740" viewBox="0 0 1010 740" font-family="Segoe UI, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="1010" height="828" viewBox="0 0 1010 828" font-family="Segoe UI, Arial, sans-serif">
   <defs>
     <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M0,0 L10,5 L0,10 z" fill="#475569"/>
     </marker>
   </defs>
   <!-- Transparent canvas; a white rounded card keeps the diagram readable in light and dark themes -->
-  <rect x="14" y="16" width="990" height="720" rx="28" fill="#d5dce6"/>
-  <rect x="10" y="10" width="990" height="720" rx="28" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
+  <rect x="14" y="16" width="990" height="808" rx="28" fill="#d5dce6"/>
+  <rect x="10" y="10" width="990" height="808" rx="28" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
 
   <g transform="translate(30,30)">
     <!-- Developer -->
@@ -15,7 +15,7 @@
     <text x="470" y="36" font-size="12" fill="#92400e" text-anchor="middle">picks a repo, then clicks Launch</text>
 
     <!-- AgentControl frame -->
-    <rect x="180" y="70" width="580" height="600" rx="14" fill="#f8fafc" stroke="#2563eb" stroke-width="2" stroke-dasharray="8 5"/>
+    <rect x="180" y="70" width="580" height="688" rx="14" fill="#f8fafc" stroke="#2563eb" stroke-width="2" stroke-dasharray="8 5"/>
     <text x="196" y="94" font-size="14" font-weight="600" fill="#2563eb">AgentControl (Avalonia desktop app)</text>
 
     <!-- Program -->
@@ -33,7 +33,7 @@
     <line x1="470" y1="256" x2="470" y2="274" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
 
     <!-- Subsystems orchestrated by LauncherUI -->
-    <rect x="196" y="276" width="548" height="294" rx="12" fill="none" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="6 4"/>
+    <rect x="196" y="276" width="548" height="382" rx="12" fill="none" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="6 4"/>
     <text x="208" y="296" font-size="13" font-weight="600" fill="#475569">Subsystems orchestrated by LauncherUI</text>
 
     <!-- Row A -->
@@ -67,22 +67,27 @@
     <text x="611" y="544" font-size="12" fill="#5b21b6" text-anchor="middle">hardened git against remote repos</text>
     <line x1="460" y1="522" x2="484" y2="522" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
 
+    <!-- Row D -->
+    <rect x="208" y="572" width="250" height="76" rx="8" fill="#ede9fe" stroke="#7c3aed" stroke-width="2"/>
+    <text x="333" y="596" font-size="14" font-weight="600" fill="#4c1d95" text-anchor="middle">UpdateCheck</text>
+    <text x="333" y="616" font-size="12" fill="#5b21b6" text-anchor="middle">Asks GitHub for the latest release;</text>
+    <text x="333" y="632" font-size="12" fill="#5b21b6" text-anchor="middle">decides when a notice is shown</text>
     <!-- Supporting subsystems -->
-    <rect x="196" y="582" width="548" height="78" rx="12" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1.5"/>
-    <text x="208" y="600" font-size="13" font-weight="600" fill="#475569">Supporting subsystems used throughout</text>
+    <rect x="196" y="670" width="548" height="78" rx="12" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1.5"/>
+    <text x="208" y="688" font-size="13" font-weight="600" fill="#475569">Supporting subsystems used throughout</text>
     <g text-anchor="middle">
-      <rect x="204" y="608" width="124" height="44" rx="6" fill="#ffffff" stroke="#64748b"/>
-      <text x="266" y="627" font-size="13" font-weight="600" fill="#334155">Settings</text>
-      <text x="266" y="643" font-size="11" fill="#475569">options, repo groups</text>
-      <rect x="340" y="608" width="124" height="44" rx="6" fill="#ffffff" stroke="#64748b"/>
-      <text x="402" y="627" font-size="13" font-weight="600" fill="#334155">Logging</text>
-      <text x="402" y="643" font-size="11" fill="#475569">rolling log file</text>
-      <rect x="476" y="608" width="124" height="44" rx="6" fill="#ffffff" stroke="#64748b"/>
-      <text x="538" y="627" font-size="13" font-weight="600" fill="#334155">Startup</text>
-      <text x="538" y="643" font-size="11" fill="#475569">argument parsing</text>
-      <rect x="612" y="608" width="124" height="44" rx="6" fill="#ffffff" stroke="#64748b"/>
-      <text x="674" y="627" font-size="13" font-weight="600" fill="#334155">Utilities</text>
-      <text x="674" y="643" font-size="11" fill="#475569">safe path helpers</text>
+      <rect x="204" y="696" width="124" height="44" rx="6" fill="#ffffff" stroke="#64748b"/>
+      <text x="266" y="715" font-size="13" font-weight="600" fill="#334155">Settings</text>
+      <text x="266" y="731" font-size="11" fill="#475569">options, repo groups</text>
+      <rect x="340" y="696" width="124" height="44" rx="6" fill="#ffffff" stroke="#64748b"/>
+      <text x="402" y="715" font-size="13" font-weight="600" fill="#334155">Logging</text>
+      <text x="402" y="731" font-size="11" fill="#475569">rolling log file</text>
+      <rect x="476" y="696" width="124" height="44" rx="6" fill="#ffffff" stroke="#64748b"/>
+      <text x="538" y="715" font-size="13" font-weight="600" fill="#334155">Startup</text>
+      <text x="538" y="731" font-size="11" fill="#475569">argument parsing</text>
+      <rect x="612" y="696" width="124" height="44" rx="6" fill="#ffffff" stroke="#64748b"/>
+      <text x="674" y="715" font-size="13" font-weight="600" fill="#334155">Utilities</text>
+      <text x="674" y="731" font-size="11" fill="#475569">safe path helpers</text>
     </g>
 
     <!-- Left externals -->
@@ -99,8 +104,13 @@
     <text x="75" y="458" font-size="12" fill="#475569" text-anchor="middle">Copilot CLI</text>
     <line x1="206" y1="434" x2="152" y2="434" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
 
-    <!-- Right externals -->
-    <rect x="790" y="300" width="150" height="172" rx="6" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/>
+    <rect x="0" y="572" width="150" height="76" rx="6" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/>
+    <text x="75" y="596" font-size="14" font-weight="600" fill="#334155" text-anchor="middle">GitHub REST API</text>
+    <text x="75" y="618" font-size="12" fill="#475569" text-anchor="middle">api.github.com,</text>
+    <text x="75" y="634" font-size="12" fill="#475569" text-anchor="middle">latest release only</text>
+    <line x1="152" y1="610" x2="206" y2="610" stroke="#475569" stroke-width="2" marker-end="url(#a)"/>
+
+    <!-- Right externals -->    <rect x="790" y="300" width="150" height="172" rx="6" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/>
     <text x="865" y="322" font-size="14" font-weight="600" fill="#334155" text-anchor="middle">Developer's repo</text>
     <rect x="802" y="332" width="126" height="64" rx="5" fill="#ffffff" stroke="#64748b"/>
     <text x="865" y="352" font-size="12" font-family="Consolas, monospace" fill="#334155" text-anchor="middle">.github/agents,</text>

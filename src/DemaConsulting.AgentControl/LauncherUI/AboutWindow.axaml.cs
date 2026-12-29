@@ -29,7 +29,9 @@ namespace DemaConsulting.AgentControl.LauncherUI;
 ///     project tagline, then, in one scrolling region, a short mission statement, a labeled "Version"
 ///     row (<see cref="Program.Version"/> without its build metadata, which is the row's tooltip),
 ///     copyright, a short license summary and the list of this application's direct third-party
-///     runtime dependencies with their SPDX license identifiers, and a Close button below.
+///     runtime dependencies with their SPDX license identifiers, and a Close button below. Given the
+///     release notice's view model, it also offers "Check for updates" under the version, with the
+///     answer (up to date, a newer version with "View release", or could not check).
 /// </summary>
 /// <remarks>
 ///     Callers show it with <c>ShowDialog</c> and the main window as owner, like every other
@@ -106,6 +108,28 @@ internal sealed partial class AboutWindow : Window
 
         // Escape and the Close button both close it; the Close button has the focus
         DialogBehavior.Apply(this, "AboutCloseButton", () => Close());
+    }
+
+    /// <summary>
+    ///     Initializes a new <see cref="AboutWindow"/> that also offers "Check for updates", answered
+    ///     by the main window's release notice view model.
+    /// </summary>
+    /// <remarks>
+    ///     The check and its answer belong to <paramref name="updates"/>, so a check that is still
+    ///     running when the window closes ends harmlessly, and the window opened next shows the last
+    ///     answer. The parameterless constructor leaves the section hidden (a window shown without a
+    ///     main window, as in the designer).
+    /// </remarks>
+    /// <param name="updates">The release notice view model. Must not be <see langword="null"/>.</param>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="updates"/> is
+    ///     <see langword="null"/>.</exception>
+    public AboutWindow(UpdateNoticeViewModel updates) : this()
+    {
+        ArgumentNullException.ThrowIfNull(updates);
+        var panel = this.FindControl<StackPanel>("AboutUpdatesPanel")
+                    ?? throw new InvalidOperationException("AboutUpdatesPanel control not found in AboutWindow.axaml.");
+        panel.DataContext = updates;
+        panel.IsVisible = true;
     }
 
     /// <summary>

@@ -58,6 +58,10 @@ package AgentControlDesignViews {
         expose UtilitiesSubsystem;
     }
 
+    view UpdateCheckView {
+        expose UpdateCheckSubsystem;
+    }
+
     view ToolchainView : InterconnectionView {
         expose OtsTools::Toolchain;
         filter not (@SysML::Documentation);

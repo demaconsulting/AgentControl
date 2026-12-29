@@ -1337,3 +1337,15 @@ names `contoso-agents` 1.0.0, after 1.1.0 was published to the source: the sourc
 whole switch and every card shows the pin of `feature` and offers 1.1.0
 (`MainWindowViewModel_SwitchBranchAll_SeveralCardsSamePackage_ReadsTheSourceOnce`). This covers
 `AgentControl-MainWindowViewModel-SwitchBranchAllRelistsOnce`.
+
+**MainWindowViewModel_UpdateNotice_ChoiceSavedInBackground**: A view model of release 1.2.3 whose fake release look-up
+finds 1.3.0, with no start-up delay, writing the real settings file: after the check the notice is shown; **Skip this
+version** hides it at once and, after a flush, the file holds the skipped version and the time of the check
+(`MainWindowViewModel_UpdateNotice_SkipVersion_IsWrittenToSettingsFile`). A view model given no release look-up checks
+nothing: no notice and no check time (`MainWindowViewModel_UpdateNotice_NoReleaseLookup_NeverChecks`). This covers
+`AgentControl-MainWindowViewModel-UpdateNotice`.
+
+**MainWindowViewModel_ApplySettings_UpdateChoicesKept**: After a check recorded its time, the Settings window's settings
+(which carry no check time) with checking turned off are applied: the time is kept in memory and in the file, checking
+is off in both, and the notice is hidden (`MainWindowViewModel_ApplySettings_KeepsLastUpdateCheckRecordedMeanwhile`).
+This covers `AgentControl-MainWindowViewModel-UpdateChoicesKept`.
