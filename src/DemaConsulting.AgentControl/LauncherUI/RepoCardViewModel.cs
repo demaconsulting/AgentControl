@@ -249,17 +249,6 @@ internal sealed record SwitchBranchAllCardResult(SwitchBranchAllCardKind Kind, s
 internal sealed class RepoCardViewModel : ViewModelBase
 {
     /// <summary>
-    ///     Well-known agent tool commands for the non-<see cref="AgentToolKind.Custom"/>
-    ///     <see cref="AgentToolKind"/> values, matching each tool's published CLI command name.
-    /// </summary>
-    private static readonly Dictionary<AgentToolKind, string> WellKnownAgentCommands = new()
-    {
-        [AgentToolKind.CopilotCli] = "copilot",
-        [AgentToolKind.Cursor] = "cursor",
-        [AgentToolKind.ClaudeCode] = "claude"
-    };
-
-    /// <summary>
     ///     File name of the optional, user-customizable root-level AGENTS.md template a package
     ///     may offer to place at a repo's root - never one of the four managed folders.
     /// </summary>
@@ -322,13 +311,6 @@ internal sealed class RepoCardViewModel : ViewModelBase
     ///     or <see langword="null"/> when there are none.
     /// </summary>
     private readonly PackageCredentialContext? _credentials;
-
-    /// <summary>
-    ///     The longest agent tool name (in characters) that is spelled out in the Launch button
-    ///     label; a longer name would make the button too wide, so the label falls back to a plain
-    ///     "Launch".
-    /// </summary>
-    private const int MaxLaunchToolNameLength = 10;
 
     /// <summary>
     ///     Why a group action (Pull all, Refresh, Switch branch) left a card alone that was busy with
@@ -969,6 +951,110 @@ internal sealed class RepoCardViewModel : ViewModelBase
         OnPropertyChanged(nameof(CardColorHeading));
         OnPropertyChanged(nameof(AvatarColorIndex));
         OnPropertyChanged(nameof(AvatarStyleClass));
+
+        // The launch profile may be inherited from the group (or a group it is inside)
+        RaiseLaunchProfileChanged();
+    }
+
+    /// <summary>
+    ///     The launch profile reference the next launch uses once instead of the resolved one (see
+    ///     <see cref="LaunchWithProfileAsync"/>); taken and cleared when the launch starts.
+    /// </summary>
+    private string? _launchOnceProfileId;
+
+    /// <summary>
+    ///     Gets the default launch profile chosen for this repo: a profile id, or <see langword="null"/> to
+    ///     inherit from its group. Change it with <see cref="SetLaunchProfile"/>.
+    /// </summary>
+    public string? LaunchProfileId => _recentRepo.LaunchProfileId;
+
+    /// <summary>
+    ///     Chooses this repo's default launch profile and saves the choice (only in the per-user settings,
+    ///     through the owner).
+    /// </summary>
+    /// <param name="reference">A profile id, or <see langword="null"/> to inherit from the group.</param>
+    /// <returns><see langword="true"/> when the repo now has the choice (including when it already had);
+    ///     <see langword="false"/> when <paramref name="reference"/> names no profile or the owner refused
+    ///     the change, and nothing changed.</returns>
+    public bool SetLaunchProfile(string? reference)
+    {
+        var repaired = LaunchProfileRules.RepairReference(reference, _getSettings().LaunchProfiles);
+        if (reference is not null && repaired is null)
+        {
+            return false;
+        }
+
+        if (string.Equals(_recentRepo.LaunchProfileId, repaired, StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        if (!CommitChange(repo => repo.LaunchProfileId = repaired))
+        {
+            return false;
+        }
+
+        RaiseLaunchProfileChanged();
+        return true;
+    }
+
+    /// <summary>
+    ///     Gets the entries of the card's "Default launch profile" submenu (see
+    ///     <see cref="LaunchProfileResolver.GetRepoDefaultChoices"/>).
+    /// </summary>
+    /// <returns>The entries, the stored choice marked current.</returns>
+    internal IReadOnlyList<LaunchProfileChoice> GetDefaultLaunchProfileChoices() =>
+        LaunchProfileResolver.GetRepoDefaultChoices(_getSettings(), _recentRepo);
+
+    /// <summary>
+    ///     Gets the entries of the Launch drop-down (see <see cref="LaunchProfileResolver.GetRepoLaunchOnceChoices"/>).
+    /// </summary>
+    /// <returns>The entries, the resolved profile marked current.</returns>
+    internal IReadOnlyList<LaunchProfileChoice> GetLaunchOnceChoices() =>
+        LaunchProfileResolver.GetRepoLaunchOnceChoices(_getSettings(), _recentRepo);
+
+    /// <summary>
+    ///     Launches once with another launch profile, without changing any stored default; otherwise
+    ///     exactly the Launch command (the same busy state, agent file check and error reporting).
+    /// </summary>
+    /// <param name="reference">The profile's id; a profile removed in the meantime launches the profile the
+    ///     repo resolves to.</param>
+    /// <returns>A task that completes when the launch has ended; nothing happens while the Launch command
+    ///     cannot run.</returns>
+    public async Task LaunchWithProfileAsync(string reference)
+    {
+        if (!LaunchCommand.CanExecute(null))
+        {
+            return;
+        }
+
+        _launchOnceProfileId = reference;
+        try
+        {
+            await LaunchCommand.ExecuteAsync();
+        }
+        finally
+        {
+            _launchOnceProfileId = null;
+        }
+    }
+
+    /// <summary>
+    ///     Resolves the launch profile this repo launches with (see <see cref="LaunchProfileResolver"/>).
+    /// </summary>
+    /// <param name="settings">The current settings.</param>
+    /// <returns>The resolution.</returns>
+    private LaunchProfileResolution ResolveLaunchProfile(AppSettings settings) =>
+        LaunchProfileResolver.Resolve(settings, _recentRepo);
+
+    /// <summary>
+    ///     Tells the view that the launch profile this repo launches with may have changed.
+    /// </summary>
+    internal void RaiseLaunchProfileChanged()
+    {
+        OnPropertyChanged(nameof(LaunchProfileId));
+        OnPropertyChanged(nameof(LaunchButtonText));
+        OnPropertyChanged(nameof(LaunchTooltip));
     }
 
     /// <summary>
@@ -2031,30 +2117,34 @@ internal sealed class RepoCardViewModel : ViewModelBase
     }
 
     /// <summary>
-    ///     Gets the label of the Launch button: <c>Launch</c> followed by the configured agent
-    ///     tool's short name (for example <c>Launch Copilot</c>), or just <c>Launch</c> when the
-    ///     tool's name is unknown or would make the button too wide.
+    ///     Gets the label of the Launch button: <c>Launch</c> followed by the short name of the agent
+    ///     tool the repo's launch profile runs (for example <c>Launch Copilot</c>), or just <c>Launch</c>
+    ///     when the tool's name is unknown or would make the button too wide.
     /// </summary>
     public string LaunchButtonText
     {
         get
         {
-            var toolName = GetAgentToolDisplayName(_getSettings());
+            var settings = _getSettings();
+            var spec = LaunchProfileResolver.GetLaunchSpec(ResolveLaunchProfile(settings).Profile);
+            var toolName = AgentToolCatalog.GetShortName(spec.Tool, spec.CustomCommand);
             return toolName is null ? "Launch" : $"Launch {toolName}";
         }
     }
 
     /// <summary>
-    ///     Gets the tooltip of the Launch button.
+    ///     Gets the tooltip of the Launch button: the tool, and the launch profile with where it was chosen.
     /// </summary>
     public string LaunchTooltip
     {
         get
         {
-            var toolName = GetAgentToolDisplayName(_getSettings());
-            return toolName is null
-                ? "Launch the configured agent tool in this repo"
-                : $"Launch {toolName} in this repo";
+            var settings = _getSettings();
+            var resolution = ResolveLaunchProfile(settings);
+            var spec = LaunchProfileResolver.GetLaunchSpec(resolution.Profile);
+            var toolName = AgentToolCatalog.GetShortName(spec.Tool, spec.CustomCommand) ?? "the configured agent tool";
+            return $"Launch {toolName} in this repo with the launch profile {resolution.Profile.Name} " +
+                   $"({LaunchProfileResolver.DescribeOrigin(resolution)})";
         }
     }
 
@@ -2217,49 +2307,6 @@ internal sealed class RepoCardViewModel : ViewModelBase
         string.IsNullOrWhiteSpace(startupOptions?.ConfigDirectory)
             ? null
             : Path.Combine(Path.GetFullPath(startupOptions.ConfigDirectory), "nuget");
-
-    /// <summary>
-    ///     Determines the short name of the configured agent tool for the Launch button label.
-    /// </summary>
-    /// <param name="settings">The current application settings.</param>
-    /// <returns>The tool's short name (for example <c>Copilot</c>), or <see langword="null"/> when
-    ///     the tool has no usable short name: a custom command whose program name cannot be
-    ///     determined or is longer than <see cref="MaxLaunchToolNameLength"/> characters.</returns>
-    private static string? GetAgentToolDisplayName(AppSettings settings)
-    {
-        switch (settings.AgentTool)
-        {
-            case AgentToolKind.CopilotCli:
-                return "Copilot";
-            case AgentToolKind.Cursor:
-                return "Cursor";
-            case AgentToolKind.ClaudeCode:
-                return "Claude";
-        }
-
-        // A custom command is described by the program it runs: its first token, without any
-        // quotes, folder or extension
-        var command = settings.CustomAgentCommand?.Trim();
-        if (string.IsNullOrEmpty(command))
-        {
-            return null;
-        }
-
-        string firstToken;
-        if (command[0] == '"')
-        {
-            var closingQuote = command.IndexOf('"', 1);
-            firstToken = closingQuote > 1 ? command[1..closingQuote] : command[1..];
-        }
-        else
-        {
-            var space = command.IndexOf(' ', StringComparison.Ordinal);
-            firstToken = space > 0 ? command[..space] : command;
-        }
-
-        var name = Path.GetFileNameWithoutExtension(firstToken.Trim());
-        return string.IsNullOrWhiteSpace(name) || name.Length > MaxLaunchToolNameLength ? null : name;
-    }
 
     /// <summary>
     ///     Raises change notifications for every property that depends on the pinned package, its
@@ -3603,8 +3650,12 @@ internal sealed class RepoCardViewModel : ViewModelBase
     /// <param name="cancellationToken">Signaled when the command itself is cancelled.</param>
     /// <returns>A task that completes once the agent tool has been started, the launch was canceled
     ///     by the user, or the failure has been reported.</returns>
-    private Task LaunchAsync(CancellationToken cancellationToken) =>
-        RunOperationAsync("Preparing agent files...", cancelable: true, async token =>
+    private Task LaunchAsync(CancellationToken cancellationToken)
+    {
+        // A launch once with another profile is taken now, so it can never apply to a later launch
+        var onceProfileId = _launchOnceProfileId;
+        _launchOnceProfileId = null;
+        return RunOperationAsync("Preparing agent files...", cancelable: true, async token =>
         {
             // Canceling the wait for the sync never stops the launch; only an explicit "Cancel"
             // answered to a failed restore does
@@ -3624,38 +3675,49 @@ internal sealed class RepoCardViewModel : ViewModelBase
                 return;
             }
 
-            await LaunchAgentToolAsync();
+            await LaunchAgentToolAsync(onceProfileId);
         }, cancellationToken, NoFurtherStateCheck);
+    }
 
     /// <summary>
-    ///     Resolves the configured agent tool and shell and starts the tool in this repo's
-    ///     working directory, recording the launch on success and reporting any failure.
+    ///     Resolves the launch profile (the agent tool, its command and arguments) and the shell and
+    ///     starts the tool in this repo's working directory, recording the launch on success and reporting
+    ///     any failure.
     /// </summary>
     /// <remarks>
-    ///     The settings and the command are read on the UI thread; finding the shell (a probe of
+    ///     The settings, the profile and the command are read on the UI thread; finding the shell (a probe of
     ///     every <c>PATH</c> folder and the well-known install folders) and starting the process run
     ///     on a worker, so a slow or offline <c>PATH</c> entry never freezes the window. Once handed
     ///     over the start is not canceled. The launch is recorded, and a failure reported, back on
     ///     the UI thread.
     /// </remarks>
+    /// <param name="onceProfileId">The id of a profile to launch with once instead of the resolved one, or
+    ///     <see langword="null"/>; a profile removed in the meantime launches the resolved one.</param>
     /// <returns>A task that completes when the tool has been started or the failure reported.</returns>
-    private async Task LaunchAgentToolAsync()
+    private async Task LaunchAgentToolAsync(string? onceProfileId)
     {
         try
         {
             var settings = _getSettings();
-            var command = ResolveAgentCommand(settings);
+            var profile = settings.FindLaunchProfile(onceProfileId) ?? ResolveLaunchProfile(settings).Profile;
+            var spec = LaunchProfileResolver.GetLaunchSpec(profile);
+            var command = ResolveAgentCommand(spec.Tool, spec.CustomCommand);
             if (string.IsNullOrWhiteSpace(command))
             {
-                ErrorOccurred?.Invoke(this, "No agentic CLI tool command is configured. Set one in Settings.");
+                ErrorOccurred?.Invoke(this, "No agentic CLI tool command is configured. Enter one in the launch profile (Settings, Profiles...).");
                 return;
             }
 
+            // The arguments of the profile follow its command, as typed
+            command = AgentLauncher.ComposeCommandLine(command, spec.Arguments);
+
+            // Logged as typed: an environment variable the arguments reference is never expanded by
+            // AgentControl, so the log shows the reference and only the shell puts in its value
             if (_logger.IsEnabled(LogLevel.Information))
             {
                 _logger.LogInformation(
-                    "Launching agent tool for repo '{RepoName}' ('{RepoPath}') with command '{Command}'",
-                    RepoName, RepoPath, command);
+                    "Launching agent tool for repo '{RepoName}' ('{RepoPath}') with launch profile '{LaunchProfile}' and command '{Command}'",
+                    RepoName, RepoPath, profile.Name, command);
             }
 
             var shellPreference = settings.ShellPreference;
@@ -7518,21 +7580,15 @@ internal sealed class RepoCardViewModel : ViewModelBase
             : startupOptions?.GitExecutableOverride ?? "git";
 
     /// <summary>
-    ///     Resolves the agent tool command line to launch: a well-known command for the built-in
+    ///     Resolves the agent tool command to launch: a well-known command for the built-in
     ///     <see cref="AgentToolKind"/> values, or the user-supplied custom command (falling back
     ///     to the startup-time test override) for <see cref="AgentToolKind.Custom"/>.
     /// </summary>
-    /// <param name="settings">The current application settings.</param>
-    /// <returns>The resolved command line, or an empty string if none could be resolved.</returns>
-    private string ResolveAgentCommand(AppSettings settings)
-    {
-        if (settings.AgentTool == AgentToolKind.Custom)
-        {
-            return !string.IsNullOrWhiteSpace(settings.CustomAgentCommand)
-                ? settings.CustomAgentCommand
-                : _startupOptions?.AgentToolCommandOverride ?? string.Empty;
-        }
-
-        return WellKnownAgentCommands.GetValueOrDefault(settings.AgentTool, string.Empty);
-    }
+    /// <param name="tool">The tool to launch.</param>
+    /// <param name="customCommand">The custom command, used only for <see cref="AgentToolKind.Custom"/>.</param>
+    /// <returns>The resolved command, or an empty string if none could be resolved.</returns>
+    private string ResolveAgentCommand(AgentToolKind tool, string? customCommand) =>
+        AgentToolCatalog.GetCommand(tool, customCommand)
+        ?? (tool == AgentToolKind.Custom ? _startupOptions?.AgentToolCommandOverride : null)
+        ?? string.Empty;
 }

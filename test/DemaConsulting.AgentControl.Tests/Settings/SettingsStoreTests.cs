@@ -62,8 +62,8 @@ public class SettingsStoreTests
                     }
                 ],
                 GitExecutablePath = @"C:\tools\git.exe",
-                AgentTool = AgentToolKind.Custom,
-                CustomAgentCommand = "my-custom-tool --flag",
+                LaunchProfiles = LaunchProfileTestData.CustomCommand("my-custom-tool --flag"),
+                DefaultLaunchProfileId = "only",
                 ShellPreference = "pwsh",
                 RecentRepos =
                 [
@@ -95,8 +95,8 @@ public class SettingsStoreTests
             Assert.Equal("AB12", loaded.Sources[1].SignerFingerprint);
             Assert.Null(loaded.PackageSourcePath);
             Assert.Equal(settings.GitExecutablePath, loaded.GitExecutablePath);
-            Assert.Equal(settings.AgentTool, loaded.AgentTool);
-            Assert.Equal(settings.CustomAgentCommand, loaded.CustomAgentCommand);
+            Assert.Equal("my-custom-tool --flag", Assert.Single(loaded.LaunchProfiles).CustomCommand);
+            Assert.Equal("only", loaded.DefaultLaunchProfileId);
             Assert.Equal(settings.ShellPreference, loaded.ShellPreference);
             var loadedRepo = Assert.Single(loaded.RecentRepos);
             Assert.Equal(@"C:\repos\example", loadedRepo.Path);
@@ -221,7 +221,7 @@ public class SettingsStoreTests
 
             // Assert: a fresh default instance is returned, not an error
             Assert.Null(loaded.PackageSourcePath);
-            Assert.Equal(AgentToolKind.CopilotCli, loaded.AgentTool);
+            Assert.Equal(AgentToolKind.CopilotCli, Assert.Single(loaded.LaunchProfiles).AgentTool);
             Assert.Empty(loaded.RecentRepos);
         }
         finally

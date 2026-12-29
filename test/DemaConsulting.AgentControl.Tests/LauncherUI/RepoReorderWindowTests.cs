@@ -195,8 +195,8 @@ public sealed class RepoReorderWindowTests : IDisposable
     });
 
     /// <summary>
-    ///     Test that the Organize group of the card menu has exactly Move to group, Reorder and "Card
-    ///     color...", and that the four Move items are in the Reorder submenu, each with an AutomationId,
+    ///     Test that the Organize group of the card menu has exactly Move to group, Reorder, "Card
+    ///     color..." and "Default launch profile", and that the four Move items are in the Reorder submenu, each with an AutomationId,
     ///     an icon and a tooltip.
     /// </summary>
     [Fact]
@@ -213,13 +213,14 @@ public sealed class RepoReorderWindowTests : IDisposable
             var names = items.Select(item => item.Name).ToList();
             var organize = items.FindIndex(item => item.Header?.ToString() == "Organize");
 
-            // Assert: Organize, Move to group, Reorder, Card color, then a separator and Remove
+            // Assert: Organize, Move to group, Reorder, Card color, Default launch profile, then a separator and Remove
             string[] moves = ["MoveToTopMenuItem", "MoveUpMenuItem", "MoveDownMenuItem", "MoveToBottomMenuItem"];
             Assert.True(organize >= 0);
             Assert.Equal("MoveToGroupMenuItem", names[organize + 1]);
             Assert.Equal("ReorderMenuItem", names[organize + 2]);
             Assert.Equal("CardColorMenuItem", names[organize + 3]);
-            Assert.Equal("RemoveMenuItem", names[organize + 4]);
+            Assert.Equal("LaunchProfileMenuItem", names[organize + 4]);
+            Assert.Equal("RemoveMenuItem", names[organize + 5]);
             Assert.DoesNotContain(items, item => moves.Contains(item.Name));
 
             var reorder = items[organize + 2];
@@ -987,11 +988,11 @@ public sealed class RepoReorderWindowTests : IDisposable
             Dispatcher.UIThread.RunJobs();
             Assert.Equal(["Work", "Alpha"], HeaderNames(window));
 
-            // Act: open Settings, change the agent command (not the theme, which is application-wide) and save
+            // Act: open Settings, change the shell preference (not the theme, which is application-wide) and save
             DialogWindowTests.Click(window, "OpenSettingsButton");
             Dispatcher.UIThread.RunJobs();
             var settingsWindow = Assert.Single(window.OwnedWindows.OfType<SettingsWindow>());
-            Assert.IsType<SettingsWindowViewModel>(settingsWindow.DataContext).CustomAgentCommand = "other-agent";
+            Assert.IsType<SettingsWindowViewModel>(settingsWindow.DataContext).ShellPreference = "other-shell";
             DialogWindowTests.Click(settingsWindow, "SaveSettingsButton");
             await WaitUntilAsync(() => window.OwnedWindows.Count == 0 && viewModel.PendingRefresh.IsCompleted);
             Dispatcher.UIThread.RunJobs();
@@ -1000,7 +1001,7 @@ public sealed class RepoReorderWindowTests : IDisposable
             Assert.Equal(["Work", "Alpha"], HeaderNames(window));
             Assert.Equal("Group color: Teal", GroupAccentName(window, "Work"));
             var saved = SettingsStore.Load(configDirectory);
-            Assert.Equal("other-agent", saved.CustomAgentCommand);
+            Assert.Equal("other-shell", saved.ShellPreference);
             Assert.Equal("Teal", saved.GroupColors["Work"]);
             Assert.Equal(["Work"], saved.GroupOrder);
         }
@@ -1960,8 +1961,7 @@ public sealed class RepoReorderWindowTests : IDisposable
         var settings = new AppSettings
         {
             GroupOrder = [.. groupOrder],
-            AgentTool = AgentToolKind.Custom,
-            CustomAgentCommand = "my-agent",
+            LaunchProfiles = LaunchProfileTestData.CustomCommand("my-agent"),
             ShellPreference = "pwsh",
             HasUserRepoOrder = true,
             RecentRepos =

@@ -650,8 +650,7 @@ reports the full package reference - source alias, name and version - from which
 records only its name, version and files identity (the source it was selected from is remembered as the card's supplier
 in the user's own settings, not in the pin). The three-column layout was chosen over a grouped single list because the
 same package name can exist in several sources and the user must see which source they pick from.
-`SettingsWindowViewModel` seeds its editable properties from the current `AppSettings` on construction and exposes
-`IsCustomAgentToolSelected` to drive the settings window's custom-command entry field visibility. It lists the
+`SettingsWindowViewModel` seeds its editable properties from the current `AppSettings` on construction. It lists the
 configured package sources as `PackageSourceItemViewModel` rows (alias, kind icon from `PackageSourceIcons`, shortened
 location, and a folder-exists status computed on a background thread; a server source and a Git source on a remote
 address show the neutral status "Online source" with a cloud icon - no warning styling - because they are never
@@ -863,7 +862,7 @@ star `MaterialIconKind` on the repo card's favorite toggle, per architecture.md'
 convention" decision; the toggle's checked style (`AppStyles.axaml`) colors the glyph gold from a theme
 resource, so a favorited repo's star also reads as "activated" through color rather than relying solely on
 the filled-vs-outline glyph shape.
-`AgentToolKindDisplayNameConverter` shows each `AgentToolKind` in the Settings window's agent tool picker
+`AgentToolKindDisplayNameConverter` shows each `AgentToolKind` in the launch profile editor's agent tool picker
 under a friendly name (`GitHub Copilot CLI`, `Cursor`, `Claude Code`, `Custom command`) while the picker's
 selected value, and therefore the persisted setting, stays the enum value.
 `ThemePreferenceDisplayNameConverter` does the same for the Appearance picker (`System default`, `Light`,
@@ -1569,6 +1568,27 @@ supplies the repo's files (when known), its package and version; choosing the pi
 before the changed content replaces the files (`AgentControl-LauncherUI-ChangePackage`,
 `AgentControl-LauncherUI-ContentChangeConfirmation`). The Select Package dialog never replaces a choice the user made
 while the sources were loading with the repo's own source and package.
+
+**Launch profiles.** Launch profiles are the only way to choose what a launch runs: the Settings window's Tools section
+has no agent tool picker, custom command or arguments box, only the default launch profile picker (the user's profiles,
+nothing else) with a "Profiles..." button, on a label-left row sharing one label column with the Git executable row
+(`Grid.IsSharedSizeScope`). "Profiles..." opens `LaunchProfilesWindow`, the view of `LaunchProfilesViewModel`, as a
+dialog (`DialogBehavior`, Escape cancels, a `ConfirmationWindow` before removing a profile in use); each profile's
+Arguments box has the profile tool's help from `AgentToolCatalog` as its tooltip, following the tool, and the Remove
+button is disabled for the last profile with a tooltip that says why. A card's Launch is a split button made of two
+joined `Button`s (`splitStart`/`splitEnd` classes in `AppStyles.axaml`): `LaunchButton` stays a plain `Button` with its
+id, command and label, so the automation and tests that invoke it are unchanged, and `LaunchProfileMenuButton` (a
+chevron) opens a `MenuFlyout` filled when it opens (`LaunchProfileMenu_Opening`) with one `LaunchWithProfileItem` per
+choice, disabled while the card cannot launch. The flyout is declared with a disabled placeholder entry that the handler
+replaces: a `MenuFlyout` whose `Items` are empty when its presenter is created (on the first open, just before
+`Opening`) never shows items added later, so an empty flyout would open as an empty strip with no entry for the user or
+UI Automation. The card menu's `LaunchProfileMenuItem` and the group header menu's `GroupLaunchProfileMenuItem` are
+submenus filled in the existing `CardMenu_Opening` / `GroupMenu_Opening` handlers. All three menus are built by the
+`LaunchProfileMenus` view helper from `LaunchProfileChoice` lists (a `TextBlock` header so `_` is no access key, a check
+on the current entry, the AutomationId and the label as automation name, the tooltip, a separator after "Inherit"); they
+list only the user's launch profiles, the repo and group menus starting with "Inherit"
+(`AgentControl-LauncherUI-AgentToolArguments`, `-LaunchProfilesEditor`, `-DefaultLaunchProfileChoice`,
+`-LaunchSplitButton`).
 
 ### Design Constraints
 

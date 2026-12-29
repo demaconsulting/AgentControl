@@ -160,6 +160,7 @@ words:
   - wixpublish
   - worktrees
   - Worktrees
+  - xhigh
   - yamlfix
 
 ignorePaths:

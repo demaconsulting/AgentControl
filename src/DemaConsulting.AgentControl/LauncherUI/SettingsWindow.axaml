@@ -30,7 +30,7 @@
     <Grid Margin="16" RowDefinitions="*,Auto">
     <ScrollViewer Grid.Row="0" Name="SettingsScrollViewer"
                    VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-    <StackPanel Spacing="12" Margin="0,0,12,0">
+    <StackPanel Spacing="12" Margin="0,0,12,0" Grid.IsSharedSizeScope="True">
 
         <!-- Package sources: where agent packages come from. A repo's pinned package is taken from
              the first source, in list order, that delivers its pinned files. Add opens a menu of the
@@ -244,32 +244,54 @@
                     AutomationProperties.AutomationId="ToolsHeadingText"
                     Text="Tools" FontWeight="Bold" FontSize="15" />
 
-        <TextBlock Text="Git executable path override (blank = use PATH)" FontWeight="SemiBold" />
-        <TextBox Name="GitExecutablePathTextBox"
-                  AutomationProperties.AutomationId="GitExecutablePathTextBox"
-                  PlaceholderText="git"
-                  Text="{Binding GitExecutablePath}" />
+        <!-- Label-left rows sharing one label column, so the section stays short -->
+        <Grid ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" SharedSizeGroup="ToolsLabel" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" Text="Git executable" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <TextBox Grid.Column="1"
+                      Name="GitExecutablePathTextBox"
+                      AutomationProperties.AutomationId="GitExecutablePathTextBox"
+                      AutomationProperties.Name="Git executable path override"
+                      ToolTip.Tip="A specific git executable to use; leave blank to use git from PATH"
+                      PlaceholderText="git (blank = use PATH)"
+                      Text="{Binding GitExecutablePath}" />
+        </Grid>
 
-        <TextBlock Text="Agentic CLI tool" FontWeight="SemiBold" />
-        <ComboBox Name="AgentToolComboBox"
-                   AutomationProperties.AutomationId="AgentToolComboBox"
-                   ItemsSource="{x:Static vm:SettingsWindowViewModel.AvailableAgentTools}"
-                   SelectedItem="{Binding AgentTool}"
-                   HorizontalAlignment="Stretch">
-            <!-- The picker shows friendly names; the selected value (and the saved setting) is the
-                 AgentToolKind itself -->
-            <ComboBox.ItemTemplate>
-                <DataTemplate x:DataType="settings:AgentToolKind">
-                    <TextBlock Text="{Binding Converter={x:Static vm:AgentToolKindDisplayNameConverter.Instance}}" />
-                </DataTemplate>
-            </ComboBox.ItemTemplate>
-        </ComboBox>
-
-        <TextBox Name="CustomAgentCommandTextBox"
-                  AutomationProperties.AutomationId="CustomAgentCommandTextBox"
-                  PlaceholderText="Custom command line"
-                  IsVisible="{Binding IsCustomAgentToolSelected}"
-                  Text="{Binding CustomAgentCommand}" />
+        <!-- The default launch profile (used where no repo or group chose one) and the button that opens
+             the launch profile editor share one row; the editor is a dialog of its own, so the window does
+             not grow taller. Launch profiles are the only way to choose what a launch runs: the agent tool,
+             its custom command and its arguments are set in each profile. -->
+        <Grid ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" SharedSizeGroup="ToolsLabel" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" Text="Launch profile" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <ComboBox Grid.Column="1"
+                       Name="DefaultLaunchProfileComboBox"
+                       AutomationProperties.AutomationId="DefaultLaunchProfileComboBox"
+                       AutomationProperties.Name="Default launch profile"
+                       ToolTip.Tip="The launch profile used where no repo or group chose one. Choose Profiles... to set each profile's agent tool and arguments."
+                       ItemsSource="{Binding DefaultLaunchProfileChoices}"
+                       SelectedItem="{Binding SelectedDefaultLaunchProfile}"
+                       HorizontalAlignment="Stretch">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="settings:LaunchProfileChoice">
+                        <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding ToolTip}" />
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+            <Button Grid.Column="2"
+                     Name="ManageLaunchProfilesButton"
+                     AutomationProperties.AutomationId="ManageLaunchProfilesButton"
+                     Content="Profiles..."
+                     Command="{Binding ManageLaunchProfilesCommand}"
+                     ToolTip.Tip="Add, edit, reorder or remove launch profiles: a name, an agent tool and its arguments (stored only in your AgentControl settings, never in a repository)" />
+        </Grid>
 
         <TextBlock Text="Shell/terminal preference (blank = auto-detect)" FontWeight="SemiBold" />
         <ComboBox Name="ShellPreferenceComboBox"

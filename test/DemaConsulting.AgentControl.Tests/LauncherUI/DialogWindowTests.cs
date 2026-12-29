@@ -359,22 +359,23 @@ public class DialogWindowTests
     });
 
     /// <summary>
-    ///     Test that the agent tool picker shows friendly names (not the raw enum names) and that
-    ///     choosing one still stores the enum value, so the saved setting is unchanged.
+    ///     Test that the launch profile editor's agent tool picker shows friendly names (not the raw enum
+    ///     names) and that choosing one still stores the enum value, so the saved profile is unchanged.
     /// </summary>
     [Fact]
-    public void SettingsWindow_AgentToolPicker_ShowsFriendlyNamesAndKeepsEnumValue() => HeadlessTestApp.Run(() =>
+    public void LaunchProfilesWindow_AgentToolPicker_ShowsFriendlyNamesAndKeepsEnumValue() => HeadlessTestApp.Run(() =>
     {
         // Arrange
-        AppSettings? saved = null;
-        var viewModel = new SettingsWindowViewModel(
-            new AppSettings { AgentTool = AgentToolKind.ClaudeCode }, updated => { saved = updated; return Task.CompletedTask; });
-        var window = new SettingsWindow(viewModel);
+        IReadOnlyList<LaunchProfile>? saved = null;
+        var viewModel = new LaunchProfilesViewModel(
+            [LaunchProfileRules.CreateToolProfile(AgentToolKind.ClaudeCode, null, null, "claude")]);
+        viewModel.Accepted += (_, profiles) => saved = profiles;
+        var window = new LaunchProfilesWindow(viewModel);
         window.Show();
         try
         {
-            var combo = window.FindControl<ComboBox>("AgentToolComboBox")!;
             Dispatcher.UIThread.RunJobs();
+            var combo = Assert.Single(window.GetVisualDescendants().OfType<ComboBox>(), box => box.Name == "LaunchProfileToolComboBox");
 
             // Assert: the closed picker names the current tool in words
             Assert.Equal(AgentToolKind.ClaudeCode, combo.SelectedItem);
@@ -382,12 +383,12 @@ public class DialogWindowTests
             Assert.Contains("Claude Code", shown);
             Assert.DoesNotContain("ClaudeCode", shown);
 
-            // Act: choose another tool and save
+            // Act: choose another tool and choose OK
             combo.SelectedItem = AgentToolKind.CopilotCli;
-            viewModel.SaveCommand.Execute(null);
+            viewModel.AcceptCommand.Execute(null);
 
             // Assert: the stored value is the enum, not its friendly name
-            Assert.Equal(AgentToolKind.CopilotCli, saved!.AgentTool);
+            Assert.Equal(AgentToolKind.CopilotCli, Assert.Single(saved!).AgentTool);
         }
         finally
         {

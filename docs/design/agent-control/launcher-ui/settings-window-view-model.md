@@ -6,7 +6,7 @@
 
 `SettingsWindowViewModel` backs the settings window: it edits a working copy of
 `AppSettings`'s user-configurable fields (the list of package sources, git executable override,
-agent tool selection, custom command, shell preference) and persists them on `Save`. It edits a
+default launch profile and the launch profiles, shell preference) and persists them on `Save`. It edits a
 copy rather than the live `AppSettings` instance so that closing the window without saving
 never partially mutates the caller's settings.
 
@@ -39,19 +39,10 @@ fingerprint by its start and end only (`NuGetSourceProvider.SummarizeFingerprint
 **HasNoSources**: `bool` (derived) — `true` while the list is empty, so the window can show a
 hint instead of a blank list.
 
-**GitExecutablePath**, **CustomAgentCommand**, **ShellPreference**:
-`string?` — Editable copies of the corresponding `AppSettings` fields.
-
-**AgentTool**: `AgentToolKind` — The selected agent tool; setting it also raises a change
-notification for `IsCustomAgentToolSelected`.
-
-**IsCustomAgentToolSelected**: `bool` (derived) — `true` only when `AgentTool` is
-`AgentToolKind.Custom`, driving the custom-command textbox's visibility
-(`AgentControl-SettingsWindowViewModel-CustomAgentTool`).
-
-**AvailableAgentTools**: `static IReadOnlyList<AgentToolKind>` — The fixed picker order
-(`CopilotCli`, `Cursor`, `ClaudeCode`, `Custom`), per architecture.md's "Configurable agent
-tool and shell" decision.
+**GitExecutablePath**, **ShellPreference**:
+`string?` — Editable copies of the corresponding `AppSettings` fields. The window has no agent tool, custom
+command or arguments of its own: launch profiles are the only way to choose what a launch runs (see *Launch profiles*
+below).
 
 **Theme** / **AvailableThemes**: `ThemePreference` / `static IReadOnlyList<ThemePreference>` — The
 Appearance choice. `AvailableThemes` lists system default, light, dark, in that order
@@ -166,6 +157,20 @@ the last release check (`AgentControl-MainWindowViewModel-UpdateChoicesKept`).
 **Dispose**: Cancels the folder checks still running and releases their cancellation source;
 the window calls it when it closes (`AgentControl-SettingsWindowViewModel-SourceList`).
 
+**Launch profiles**: the window keeps a working copy of `AppSettings.LaunchProfiles` and, captured when it opened, how
+many repos and groups chose each profile; the editor adds one for the profile selected as the Settings default when it
+opens, so a default chosen in this session counts and one changed away does not. Settings that hold no profile (never
+the case once loaded) get the GitHub Copilot CLI profile (`LaunchProfileRules.CreateToolProfile`), so the window always
+has one to offer (`AgentControl-SettingsWindowViewModel-AlwaysAProfile`). `DefaultLaunchProfileChoices`
+(`LaunchProfileResolver.GetDefaultChoices` without Inherit: only the profiles, the stored default marked, the first
+profile when it names none) and `SelectedDefaultLaunchProfile` back the default launch profile picker; the list is
+rebuilt, keeping the selection by reference, when the profiles change. `ManageLaunchProfilesCommand` raises
+`LaunchProfilesEditorRequested` with `CreateLaunchProfilesEditor()`, a `LaunchProfilesViewModel` over the working copy
+whose `Accepted` replaces it (a default that named a removed profile becomes the first profile); Cancel changes nothing.
+`SaveAsync` writes the profiles through `LaunchProfileRules.RepairProfiles` and the chosen default
+(`AgentControl-SettingsWindowViewModel-DefaultLaunchProfile`, `-LaunchProfilesEditor`). The group and repo defaults are
+not the window's: `MainWindowViewModel.ApplySettingsAsync` keeps them.
+
 #### Error Handling
 
 The constructor throws `ArgumentNullException` for a null `initial` or `onSave`. `Save` checks
@@ -194,8 +199,11 @@ shows the source as missing.
   optional factory creates for the connection test.
 - **RelayCommand**, **AsyncRelayCommand** (`LauncherUI` subsystem, shared MVVM support) — back the commands
   (`AsyncRelayCommand` the Save command, so it is unavailable while the save runs).
-- **UpdatePolicy** (`UpdateCheck` subsystem) — `IsReminderActive` decides whether the stored reminder is seeded and
-  described.
+- **LaunchProfileRules**, **LaunchProfileResolver** (`Settings` subsystem) — the profile settings without one get,
+  the clean-up of the profiles, and the default launch profile choices.
+- **LaunchProfilesViewModel** (`LauncherUI` subsystem) — the launch profile editor it creates.
+- **UpdatePolicy**
+  (`UpdateCheck` subsystem) — `IsReminderActive` decides whether the stored reminder is seeded and described.
 
 #### Callers
 

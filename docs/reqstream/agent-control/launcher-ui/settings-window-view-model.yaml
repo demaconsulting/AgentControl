@@ -2,7 +2,7 @@
 # Software Unit Requirements for the SettingsWindowViewModel Class
 #
 # SettingsWindowViewModel backs the settings dialog: the list of package sources (add, edit and
-# remove), git executable override, agent tool selection, and shell preference.
+# remove), git executable override, default launch profile, and shell preference.
 
 sections:
   - title: SettingsWindowViewModel Unit Requirements
@@ -20,16 +20,16 @@ sections:
           - SettingsWindowViewModel_Constructor_SeedsPropertiesFromInitialSettings
           - SettingsWindowViewModel_Constructor_NullInitial_ThrowsArgumentNullException
 
-      - id: AgentControl-SettingsWindowViewModel-CustomAgentTool
+      - id: AgentControl-SettingsWindowViewModel-AlwaysAProfile
         title: >-
-          The SettingsWindowViewModel class shall indicate a custom agent tool is selected
-          only when the agent tool value is not one of the well-known built-in tools.
+          The SettingsWindowViewModel class shall, for settings that hold no launch profile, offer and
+          save the GitHub Copilot CLI launch profile as the default launch profile, so the window always
+          has a profile to offer.
         justification: |
-          Drives the UI to reveal a custom-command entry field only when needed, keeping the
-          common case (a well-known built-in tool) simple.
+          Launch profiles are the only way to choose what a launch runs; loaded settings always hold one,
+          and the window must never offer an empty choice for settings that do not.
         tests:
-          - SettingsWindowViewModel_IsCustomAgentToolSelected_WellKnownTool_ReturnsFalse
-          - SettingsWindowViewModel_AgentTool_SetToCustom_TogglesIsCustomAgentToolSelected
+          - SettingsWindowViewModel_Constructor_NoProfiles_OffersCopilotProfileAsDefault
 
       - id: AgentControl-SettingsWindowViewModel-Save
         title: >-
@@ -292,3 +292,29 @@ sections:
         tests:
           - SettingsWindowViewModel_UpdateChoices_ShownAndResetClearsThemOnSave
           - SettingsWindowViewModel_UpdateChoices_EndedOrImplausibleReminder_NotShownAndClearedOnSave
+
+      - id: AgentControl-SettingsWindowViewModel-DefaultLaunchProfile
+        title: >-
+          The SettingsWindowViewModel class shall offer as the default launch profile only the user's
+          launch profiles, in their order, start from the saved default (the first profile when it names
+          none), and save the choice.
+        justification: |
+          The default applies to every repo and group that chose nothing, so it belongs with the other
+          tool settings and must start from what is in effect; launch profiles are the only way to choose
+          what a launch runs, so there is no other entry to offer.
+        tests:
+          - SettingsWindowViewModel_DefaultLaunchProfile_ListedSelectedAndSaved
+
+      - id: AgentControl-SettingsWindowViewModel-LaunchProfilesEditor
+        title: >-
+          The SettingsWindowViewModel class shall open the launch profile editor on its working copy of
+          the profiles, with the number of places each profile is used (the repos and groups when the
+          window opened, the Settings default as chosen when the editor opens), apply the editor's OK (moving
+          a default that names a removed profile to the first profile) and ignore its Cancel, saving the
+          profiles with the other settings.
+        justification: |
+          The Settings window saves everything at once, so the profiles follow the same rule: nothing is
+          written until Save.
+        tests:
+          - SettingsWindowViewModel_LaunchProfilesEditor_AppliedOnOkIgnoredOnCancel
+          - SettingsWindowViewModel_CreateLaunchProfilesEditor_DefaultChosenInSession_CountsForWarning

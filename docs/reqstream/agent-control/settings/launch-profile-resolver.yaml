@@ -1,0 +1,109 @@
+---
+# Software Unit Requirements for the LaunchProfileResolver Class
+#
+# LaunchProfileResolver decides which launch profile a repo launches with (the repo's own choice, then
+# the nearest group that chose, then the Settings default - there is no implicit default), what that
+# launch runs, and the entries of the launch profile menus and pickers. Each requirement states one
+# observable behavior.
+
+sections:
+  - title: LaunchProfileResolver Unit Requirements
+    requirements:
+      - id: AgentControl-LaunchProfileResolver-RepoFirst
+        title: >-
+          The LaunchProfileResolver class shall resolve a repo's launch profile to the repo's own choice
+          when it names an existing profile.
+        justification: |
+          A choice made for one repo is the most specific and must win over its groups and Settings.
+        tests:
+          - LaunchProfileResolver_Resolve_RepoChoice_Wins
+          - LaunchProfileResolver_RepoHelpers_ResolveAndListChoices
+
+      - id: AgentControl-LaunchProfileResolver-NearestGroup
+        title: >-
+          The LaunchProfileResolver class shall, without a repo choice, resolve to the choice of the
+          nearest group that chose: the repo's group first, then each group it is inside, outward.
+        justification: |
+          Nested groups organize repos by customer and project; a project's choice must win over its
+          customer's, and a customer's choice must reach every project that made none.
+        tests:
+          - LaunchProfileResolver_Resolve_NoRepoChoice_NearestGroupWins
+          - LaunchProfileResolver_Resolve_Settings_WalksTheGroupHierarchy
+
+      - id: AgentControl-LaunchProfileResolver-GlobalThenFirstProfile
+        title: >-
+          The LaunchProfileResolver class shall, without a repo or group choice, resolve to the default
+          launch profile chosen in Settings, to the first profile when that names none, and to the GitHub
+          Copilot CLI profile a settings load would make when there is no profile at all; it shall never
+          resolve to an implicit default.
+        justification: |
+          Every repo must launch with a launch profile; loaded settings always hold one and a global
+          default that names it, and settings built otherwise must still launch something predictable.
+        tests:
+          - LaunchProfileResolver_Resolve_NoRepoOrGroupChoice_GlobalThenFirstProfile
+
+      - id: AgentControl-LaunchProfileResolver-LegacyImplicitDefaultInherits
+        title: >-
+          The LaunchProfileResolver class shall read a repo's or group's choice of the implicit default
+          stored by earlier development builds as no choice (inherit), and such a Settings default as the
+          first profile.
+        justification: |
+          The implicit default no longer exists; the repos and groups that chose it keep launching with
+          what they inherit.
+        tests:
+          - LaunchProfileResolver_Resolve_LegacyImplicitDefault_ReadsAsInherit
+
+      - id: AgentControl-LaunchProfileResolver-MissingProfileSkipped
+        title: >-
+          The LaunchProfileResolver class shall skip a choice that names a profile that does not exist,
+          as if it were unset, and compare profile references and group names ignoring letter case.
+        justification: |
+          A removed profile must make its repos and groups fall back to what they inherit, and a
+          hand-edited file must not depend on letter case.
+        tests:
+          - LaunchProfileResolver_Resolve_MissingProfileAndLetterCase_SkippedAndIgnored
+
+      - id: AgentControl-LaunchProfileResolver-LaunchSpec
+        title: >-
+          The LaunchProfileResolver class shall give, for a profile, the profile's agent tool, custom
+          command and cleaned-up arguments.
+        justification: |
+          The launch, the Launch label and the menus must agree on what a choice runs.
+        tests:
+          - LaunchProfileResolver_GetLaunchSpec_Profile_ReturnsWhatTheLaunchRuns
+
+      - id: AgentControl-LaunchProfileResolver-Labels
+        title: >-
+          The LaunchProfileResolver class shall describe where a resolved profile was chosen (for the
+          repo, from a named group, or the default launch profile) and what a choice runs (the tool's
+          friendly name with its command line).
+        justification: |
+          The user must be able to tell, in menus and tooltips, which profile applies and why.
+        tests:
+          - LaunchProfileResolver_Labels_DescribeProfilesAndOrigins
+
+      - id: AgentControl-LaunchProfileResolver-LaunchOnceChoices
+        title: >-
+          The LaunchProfileResolver class shall list, for the Launch drop-down, only the user's launch
+          profiles in their order, marking the one the repo launches with.
+        justification: |
+          Launching once with another profile starts from the list of everything that can be launched,
+          and the mark shows what the plain Launch would do.
+        tests:
+          - LaunchProfileResolver_GetLaunchOnceChoices_ListsProfilesMarkingCurrent
+          - LaunchProfileResolver_RepoHelpers_ResolveAndListChoices
+
+      - id: AgentControl-LaunchProfileResolver-DefaultChoices
+        title: >-
+          The LaunchProfileResolver class shall list, for a repo's or group's default picker, an Inherit
+          entry naming what applies without a choice, then only the user's launch profiles, marking the
+          stored choice (Inherit when it is unset or names a removed profile), and, for the Settings
+          default, the profiles without Inherit, marking the first profile when the stored choice names
+          none.
+        justification: |
+          The user must see the current choice and, before choosing Inherit, what it would give; launch
+          profiles are the only way to choose what a launch runs.
+        tests:
+          - LaunchProfileResolver_GetDefaultChoices_WithInherit_MarksStoredChoice
+          - LaunchProfileResolver_GetDefaultChoices_WithoutInherit_UnsetIsFirstProfile
+          - LaunchProfileResolver_RepoHelpers_ResolveAndListChoices

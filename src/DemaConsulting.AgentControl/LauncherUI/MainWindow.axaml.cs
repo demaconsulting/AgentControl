@@ -1026,6 +1026,33 @@ internal sealed partial class MainWindow : Window
     }
 
     /// <summary>
+    ///     Fills a card's Launch drop-down just before it opens: every launch profile, the card's own
+    ///     marked; choosing one launches once with it (see
+    ///     <see cref="RepoCardViewModel.LaunchWithProfileAsync"/>) without changing any stored default. The
+    ///     entries are disabled while the card cannot launch.
+    /// </summary>
+    /// <param name="sender">The drop-down's <see cref="MenuFlyout"/>.</param>
+    /// <param name="e">Event arguments (unused).</param>
+    private static void LaunchProfileMenu_Opening(object? sender, EventArgs e)
+    {
+        if (sender is not MenuFlyout { Target.DataContext: RepoCardViewModel card } flyout)
+        {
+            return;
+        }
+
+        LaunchProfileMenus.Fill(
+            flyout.Items, card.GetLaunchOnceChoices(), "LaunchWithProfileItem",
+            choice =>
+            {
+                if (choice.ProfileId is { } profileId)
+                {
+                    _ = card.LaunchWithProfileAsync(profileId);
+                }
+            },
+            card.LaunchCommand.CanExecute(null));
+    }
+
+    /// <summary>
     ///     Fills the "Move to group" submenu of a card's "..." menu just before the menu opens: one
     ///     entry per existing group (the group the repo is in is marked), then "New group..." and, when
     ///     the repo is in a group, "Remove from group". When the card is one of several selected cards
@@ -1048,6 +1075,14 @@ internal sealed partial class MainWindow : Window
         }
 
         UpdateMoveMenuItems(flyout, card);
+
+        // The card's own default launch profile: Inherit, Default, the profiles
+        if (flyout.Items.OfType<MenuItem>().FirstOrDefault(item => item.Name == "LaunchProfileMenuItem") is { } profileMenu)
+        {
+            LaunchProfileMenus.Fill(
+                profileMenu.Items, card.GetDefaultLaunchProfileChoices(), "LaunchProfileChoiceItem",
+                choice => card.SetLaunchProfile(choice.ProfileId));
+        }
 
         var submenu = flyout.Items.OfType<MenuItem>().FirstOrDefault(item => item.Name == "MoveToGroupMenuItem");
         if (submenu is null)
@@ -1190,6 +1225,15 @@ internal sealed partial class MainWindow : Window
 
         submenu.Items.Clear();
         var viewModel = TopLevel.GetTopLevel(flyout.Target)?.DataContext as MainWindowViewModel;
+
+        // This group's default launch profile: Inherit, Default, the profiles
+        if (viewModel is not null &&
+            flyout.Items.OfType<MenuItem>().FirstOrDefault(item => item.Name == "GroupLaunchProfileMenuItem") is { } profileMenu)
+        {
+            LaunchProfileMenus.Fill(
+                profileMenu.Items, viewModel.GetGroupLaunchProfileChoices(header.Name), "GroupLaunchProfileChoiceItem",
+                choice => viewModel.SetGroupLaunchProfile(header.Name, choice.ProfileId));
+        }
 
         // The groups the menu acts on: all selected groups when this header is one of several, else just it
         IReadOnlyList<string> groups = viewModel?.GetActionGroups(header.Name) ?? [header.Name];

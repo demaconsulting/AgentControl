@@ -7,6 +7,8 @@ package AgentControl_MainWindowViewModel {
     private import AgentControl_GroupSwitchBranchViewModel::*;
     private import AgentControl_GroupOperationRunner::*;
     private import AgentControl_UpdateNoticeViewModel::*;
+    private import AgentControl_LaunchProfileResolver::*;
+    private import AgentControl_LaunchProfileRules::*;
     private import SoftwareItemMetadata::*;
 
     part def MainWindowViewModel {
@@ -14,7 +16,7 @@ package AgentControl_MainWindowViewModel {
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.AgentControl/LauncherUI/MainWindowViewModel.cs");
-            testFiles = ("test/DemaConsulting.AgentControl.Tests/LauncherUI/MainWindowViewModelTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoGroupingTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoGroupTreeTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoGroupSortTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoGroupDeleteTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoMultiSelectTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoOrderingTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/MainWindowViewModelRecheckTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/MainWindowViewModelPersistenceTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/MainWindowViewModelCloneTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/MainWindowViewModelCleanTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/MainWindowViewModelPullAllTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/MainWindowViewModelSwitchBranchAllTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoGroupSelectionTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/MainWindowViewModelSkippedUpgradeCheckTests.cs");
+            testFiles = ("test/DemaConsulting.AgentControl.Tests/LauncherUI/MainWindowViewModelTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoGroupingTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoGroupTreeTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoGroupSortTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoGroupDeleteTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoMultiSelectTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoOrderingTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/MainWindowViewModelRecheckTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/MainWindowViewModelPersistenceTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/MainWindowViewModelCloneTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/MainWindowViewModelCleanTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/MainWindowViewModelPullAllTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/MainWindowViewModelSwitchBranchAllTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoGroupSelectionTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/MainWindowViewModelSkippedUpgradeCheckTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/MainWindowViewModelLaunchProfileTests.cs");
             designFiles = ("docs/design/agent-control/launcher-ui/main-window-view-model.md");
             verificationFiles = ("docs/verification/agent-control/launcher-ui/main-window-view-model.md");
             requirementFiles = ("docs/reqstream/agent-control/launcher-ui/main-window-view-model.yaml");
@@ -44,6 +46,10 @@ package AgentControl_MainWindowViewModel {
 
     // Owns the release notice: creates it over the live settings and its background settings save, starts its check, applies a Settings save to it and stops it when disposed
     dependency MainWindowViewModel to UpdateNoticeViewModel;
+
+    // Lists a group's Default launch profile choices and checks a chosen group default against the profiles that exist
+    dependency MainWindowViewModel to LaunchProfileResolver;
+    dependency MainWindowViewModel to LaunchProfileRules;
 
     // Logs through the Microsoft.Extensions.Logging contract
     dependency MainWindowViewModel to OtsDependencies::LoggingAbstractions;

@@ -804,6 +804,23 @@
         <Setter Property="Foreground" Value="{DynamicResource ButtonPrimaryForegroundDisabled}" />
     </Style>
 
+    <!-- Split button: two action buttons joined into one control (the card's Launch and its drop-down
+         of launch profiles). The inner corners are square and a thin line in the button's foreground
+         color parts the two halves. -->
+    <Style Selector="Button.actionButton.splitStart">
+        <Setter Property="CornerRadius" Value="6,0,0,6" />
+    </Style>
+    <Style Selector="Button.actionButton.splitEnd">
+        <Setter Property="CornerRadius" Value="0,6,6,0" />
+        <Setter Property="Padding" Value="6,0" />
+    </Style>
+    <Style Selector="Button.actionButton.splitEnd /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="BorderThickness" Value="1,0,0,0" />
+    </Style>
+    <Style Selector="Button.actionButton.primary.splitEnd /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="BorderBrush" Value="{DynamicResource ButtonPrimaryForegroundDisabled}" />
+    </Style>
+
     <!-- Secondary: a tinted outline, readable when disabled -->
     <Style Selector="Button.actionButton.secondary">
         <Setter Property="Background" Value="{DynamicResource ButtonSecondaryBackground}" />

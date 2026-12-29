@@ -979,8 +979,7 @@ public sealed class RepoCardLaunchVerificationTests : IDisposable
     private static AppSettings LaunchSettings(IReadOnlyList<PackageSourceDefinition> sources) =>
         new()
         {
-            AgentTool = AgentToolKind.Custom,
-            CustomAgentCommand = "my-agent",
+            LaunchProfiles = LaunchProfileTestData.CustomCommand("my-agent"),
             Sources = [.. sources]
         };
 

@@ -54,7 +54,7 @@ public class AgentToolKindDisplayNameConverterTests
     }
 
     /// <summary>
-    ///     Test that every choice the Settings window offers has a friendly name that reads as words
+    ///     Test that every choice the launch profile editor offers has a friendly name that reads as words
     ///     (not an unknown value falling back to its enum name), so a tool
     ///     added to the picker later cannot silently show an unpolished name.
     /// </summary>
@@ -62,7 +62,7 @@ public class AgentToolKindDisplayNameConverterTests
     public void AgentToolKindDisplayNameConverter_GetDisplayName_EveryAvailableTool_ReadsAsWords()
     {
         // Act / Assert
-        foreach (var kind in SettingsWindowViewModel.AvailableAgentTools)
+        foreach (var kind in LaunchProfilesViewModel.AvailableAgentTools)
         {
             var name = AgentToolKindDisplayNameConverter.GetDisplayName(kind);
             Assert.False(string.IsNullOrWhiteSpace(name));

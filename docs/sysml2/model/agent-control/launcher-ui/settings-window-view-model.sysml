@@ -1,9 +1,12 @@
 package AgentControl_SettingsWindowViewModel {
     private import AgentControl_UpdatePolicy::*;
+    private import AgentControl_LaunchProfilesViewModel::*;
+    private import AgentControl_LaunchProfileResolver::*;
+    private import AgentControl_LaunchProfileRules::*;
     private import SoftwareItemMetadata::*;
 
     part def SettingsWindowViewModel {
-        doc /* Settings dialog view-model: package sources list (zip folder, NuGet folder, NuGet server and Git repository, with the Add menu commands and the refusal of unusable Git settings), git override, agent tool, shell preference, keep-shell-open choice, and the Updates section (the release-check switch, the skipped version and the end of a reminder pause while it still runs, with Reset). */
+        doc /* Settings dialog view-model: package sources list (zip folder, NuGet folder, NuGet server and Git repository, with the Add menu commands and the refusal of unusable Git settings), git override, the default launch profile (only the user's launch profiles, which are the only way to choose the agent tool and its arguments) with the Profiles... editor, shell preference, keep-shell-open choice, and the Updates section (the release-check switch, the skipped version and the end of a reminder pause while it still runs, with Reset). */
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.AgentControl/LauncherUI/SettingsWindowViewModel.cs");
@@ -16,4 +19,13 @@ package AgentControl_SettingsWindowViewModel {
 
     // Describes the stored reminder only while it runs (UpdatePolicy.IsReminderActive)
     dependency SettingsWindowViewModel to UpdatePolicy;
+
+    // Opens the launch profile editor on its working copy of the profiles
+    dependency SettingsWindowViewModel to LaunchProfilesViewModel;
+
+    // Lists the default launch profile choices: only the user's profiles
+    dependency SettingsWindowViewModel to LaunchProfileResolver;
+
+    // Cleans up the profiles it saves and makes the first profile for settings that hold none
+    dependency SettingsWindowViewModel to LaunchProfileRules;
 }

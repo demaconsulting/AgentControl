@@ -35,6 +35,7 @@ parts:
       - agent-control/launcher-ui/repo-refresh-queue.md
       - agent-control/launcher-ui/group-operation-runner.md
       - agent-control/launcher-ui/update-notice-view-model.md
+      - agent-control/launcher-ui/launch-profiles-view-model.md
       - agent-control/agent-package-management.md
       - agent-control/agent-package-management/package-source.md
       - agent-control/agent-package-management/package-source-registry.md
@@ -74,6 +75,9 @@ parts:
       - agent-control/settings/settings-writer.md
       - agent-control/settings/repo-group-name.md
       - agent-control/settings/repo-group-hierarchy.md
+      - agent-control/settings/agent-tool-catalog.md
+      - agent-control/settings/launch-profile-rules.md
+      - agent-control/settings/launch-profile-resolver.md
       - agent-control/logging.md
       - agent-control/startup.md
       - agent-control/startup/startup-options.md

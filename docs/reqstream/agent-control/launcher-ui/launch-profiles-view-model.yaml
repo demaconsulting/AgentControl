@@ -1,0 +1,81 @@
+---
+# Software Unit Requirements for the LaunchProfilesViewModel Class
+#
+# LaunchProfilesViewModel is the view model of the launch profile editor opened from the Settings
+# window: it adds, edits, reorders and removes launch profiles on a working copy and returns the
+# edited list on OK. Each requirement states one observable behavior.
+
+sections:
+  - title: LaunchProfilesViewModel Unit Requirements
+    requirements:
+      - id: AgentControl-LaunchProfilesViewModel-Edit
+        title: >-
+          The LaunchProfilesViewModel class shall list the launch profiles in order with the first
+          selected, let the user change the selected profile's name, agent tool, custom command and
+          arguments (a typed or pasted line break shown as a space at once), and return on OK the edited
+          profiles cleaned up, each keeping its identifier.
+        justification: |
+          Editing a profile must not break the defaults that refer to it, and what is saved must obey
+          the same rules as what is loaded.
+        tests:
+          - LaunchProfilesViewModel_EditAndAccept_ReturnsEditedProfiles
+
+      - id: AgentControl-LaunchProfilesViewModel-AddAndReorder
+        title: >-
+          The LaunchProfilesViewModel class shall add a new profile with a free name at the end,
+          select it, and move the selected profile up or down, the moves unavailable at the ends of
+          the list.
+        justification: |
+          The order of the profiles is the order of the menus, so the user arranges it.
+        tests:
+          - LaunchProfilesViewModel_AddAndReorder_ChangesOrder
+
+      - id: AgentControl-LaunchProfilesViewModel-Validation
+        title: >-
+          The LaunchProfilesViewModel class shall show the first problem of any profile - a missing or
+          repeated name, or a custom-command profile without a command - and make OK unavailable until
+          there is none.
+        justification: |
+          A profile that cannot be named or launched must not be saved.
+        tests:
+          - LaunchProfilesViewModel_Validation_ProblemsDisableAccept
+
+      - id: AgentControl-LaunchProfilesViewModel-RemoveWarning
+        title: >-
+          The LaunchProfilesViewModel class shall remove an unused profile at once and ask first before
+          removing a profile that repos or groups chose when the Settings window opened, or that is the
+          Settings default chosen when the editor opened, saying in how many places it is used.
+        justification: |
+          Removing a profile changes how those repos launch, so the user must know before it happens.
+        tests:
+          - LaunchProfilesViewModel_Remove_ReferencedProfileAsksFirst
+
+      - id: AgentControl-LaunchProfilesViewModel-KeepLastProfile
+        title: >-
+          The LaunchProfilesViewModel class shall keep at least one launch profile: it shall make Remove
+          unavailable while only one profile is left, with a tooltip saying why, refuse a removal of the
+          last profile, and start with the GitHub Copilot CLI profile when it is given none.
+        justification: |
+          Launch profiles are the only way to choose what a launch runs, so a repo must always have a
+          profile to launch with.
+        tests:
+          - LaunchProfilesViewModel_Remove_LastProfile_IsKeptWithReason
+          - LaunchProfilesViewModel_Constructor_NoProfiles_StartsWithCopilotProfile
+
+      - id: AgentControl-LaunchProfilesViewModel-CancelChangesNothing
+        title: >-
+          The LaunchProfilesViewModel class shall answer only once, and Cancel shall return no profiles
+          and leave the profiles it was given unchanged.
+        justification: |
+          A user who cancels must find the profiles as they were.
+        tests:
+          - LaunchProfilesViewModel_Cancel_ChangesNothing
+
+      - id: AgentControl-LaunchProfilesViewModel-ArgumentsHelp
+        title: >-
+          The LaunchProfilesViewModel class shall give the arguments of the selected profile the help of
+          the profile's agent tool and show the custom command only for the custom tool.
+        justification: |
+          The flags a profile can use depend on its tool.
+        tests:
+          - LaunchProfileItemViewModel_ToolChanged_HelpAndCustomCommandFollow

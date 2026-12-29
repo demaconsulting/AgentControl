@@ -48,7 +48,8 @@ configured agent tool inside a detected shell.
   (`AgentControl-AgentToolLauncher-BuildCommand`). With `keepShellOpen` false the shell ends
   together with the tool: PowerShell without the no-exit argument and `cmd.exe` with `/C`
   (`AgentControl-AgentToolLauncher-ShellEndsWithTool`). POSIX shells use a `-c` argument either
-  way.
+  way. `cmd.exe` receives one raw command line, `/S /K "<command>"` or `/S /C "<command>"`, so the quotes in the
+  command reach it unchanged (`AgentControl-AgentToolLauncher-CmdCommandLineAsTyped`).
 - *Constraints*: Rejects a null shell, an empty command, an empty working directory, or an
   unrecognized `ShellKind` (`AgentControl-AgentToolLauncher-Validation`).
 
@@ -91,6 +92,17 @@ hands the resulting `ProcessStartInfo` to an `IAgentToolProcessStarter`. The app
 card receives both the starter and the `ShellDetector` through optional constructor parameters
 (default: the real ones), so tests substitute a recording starter and a deterministic detector
 and never open a shell. The subsystem has no dependency on other tool subsystems beyond
-`Settings` (the configured agent-tool command, shell preference and keep-shell-open choice
+`Settings` (the launch profile's agent-tool command, shell preference and keep-shell-open choice
 are read by the caller, not by this subsystem itself, and passed in as explicit parameters,
 keeping `ShellDetector`/`AgentToolLauncher` functions of their explicit parameters).
+
+**Arguments.** The caller composes the agent tool's command with the user's arguments through
+`AgentToolLauncher.ComposeCommandLine` (the command, one space, the arguments unchanged; arguments with a line break are
+refused) before building the start information, so every shell runs the composed text as one script exactly as it ran a
+plain command and interprets it by its own rules (`AgentControl-AgentToolLauncherSubsystem-CommandArguments`).
+PowerShell and POSIX shells receive the text as one element of `ProcessStartInfo.ArgumentList`; `cmd.exe` receives it
+inside the raw `/S /K` or `/S /C` command line, because .NET's escaping of quotes as `\"` for an argument list is not
+undone by `cmd.exe`. Double quotes therefore reach every shell as typed. Nothing in the subsystem expands an environment
+variable: the composed text is logged as typed (through a `SecretRedactingLogger`), so a secret the user references as
+`$env:NAME`, `%NAME%` or `$NAME` is logged as the reference and only the shell puts in its value. Which launch profile's
+arguments is decided in `Settings` (`LaunchProfileResolver`); the subsystem itself stays tool-agnostic.

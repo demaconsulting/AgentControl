@@ -46,8 +46,8 @@ day as a quick-launch utility for AI-assisted development sessions.
   for that repo again
 - Launching a configurable agentic CLI tool in a configurable/auto-detected
   shell, in the repo's working directory
-- Per-user settings (package source path, git executable override, agent tool
-  selection, shell preference)
+- Per-user settings (package source path, git executable override, launch
+  profiles choosing the agent tool, shell preference)
 - Personal organization and appearance, stored only in the user's own settings
   (never in a repo): favorites, repo groups shown as collapsible sections,
   the user's own order of the repo cards (reordered from the card menu or by
@@ -285,15 +285,26 @@ AgentControl
   decision after real-world flaky-process-launch troubleshooting showed a
   message box alone was insufficient to root-cause intermittent failures.
 
-- **Configurable agent tool and shell, not hardcoded to Copilot CLI.** Settings
-  expose a picker (Copilot CLI / Cursor / Claude Code / Custom command) plus a
-  shell/terminal preference, because the correct terminal materially affects
+- **Configurable agent tool and shell, not hardcoded to Copilot CLI.** Launch
+  profiles choose the tool (Copilot CLI / Cursor / Claude Code / Custom command)
+  and Settings expose a shell/terminal preference, because the correct terminal
+  materially affects
   how well some CLI tools behave on Windows (e.g., Copilot CLI works best in a
   modern PowerShell). A "keep the shell open after the agent tool exits"
   choice (on by default) decides whether that window stays open for the
   developer or closes together with the tool; it only changes how the shell is
   invoked, and the launch itself goes through a replaceable process starter so
-  tests never open a real shell.
+  tests never open a real shell. Named launch profiles - a tool or custom
+  command plus free-text arguments (model, effort, agent flags) appended after
+  the tool's command as typed, user-authored like the custom command, with the
+  tool's common flags shown as a tooltip from one catalog of per-tool facts -
+  are the only way to choose what a launch runs; there is always at least one,
+  and settings written before profiles existed get one made from the agent
+  tool they stored. A profile can be chosen as the default in Settings, per
+  group and per repo; a repo launches with its own choice, else its nearest
+  group's, else the Settings default, and the card's split Launch button can
+  launch once with another profile. Profiles and these defaults are personal
+  and live only in AgentControl's settings file, never in a repo.
 
 - **Testability via config-dir override and stub executables.** A command-line
   option lets FlaUI-driven integration tests point AgentControl at an isolated

@@ -1889,3 +1889,32 @@ reminder in local time, and an enabled **Reset**; clicking Reset leaves "No vers
 and disables Reset (`SettingsWindow_UpdatesSection_ShowsSwitchChoicesAndReset`). This covers
 `AgentControl-LauncherUI-UpdateCheckSetting`; saving the choices and applying them to the notice are verified by the
 `SettingsWindowViewModel`, `MainWindowViewModel` and `UpdateNoticeViewModel` units.
+
+**LauncherUI_AgentToolArgumentsAndLaunchProfiles**: Verified on the real windows under the headless platform
+(`LaunchProfileWindowTests.cs`), with a recording process starter so no shell is opened.
+`SettingsWindow_ToolsRows_LaunchProfileRowOnly` shows the Settings window: there is no agent tool picker, custom command
+box or arguments box, and the default launch profile picker, on one row with "Profiles...", lists only the two profiles
+with the stored default selected (`AgentControl-LauncherUI-Settings`, `-DefaultLaunchProfileChoice`).
+`LaunchProfilesWindow_ArgumentsHelpAndLastProfile_FollowToolAndExplainRemove` shows the editor over one profile: the
+Arguments box's tooltip is the help of the profile's tool and changes with the tool, and Remove is disabled with the
+reason as its tooltip (`AgentControl-LauncherUI-AgentToolArguments`, `-LaunchProfilesEditor`).
+`LaunchProfilesWindow_AgentToolPicker_ShowsFriendlyNamesAndKeepsEnumValue` (in `DialogWindowTests.cs`) shows the
+editor's tool picker naming the tools in words and OK returning the chosen enum value (`-LaunchProfilesEditor`).
+`MainWindow_LaunchButton_AppendsArgumentsOfDefaultProfile` runs the card's Launch button and the started shell receives
+the default profile's `copilot --model m --agent a` (`AgentControl-LauncherUI-AgentToolArguments`).
+`SettingsWindow_ManageLaunchProfiles_EditorAddsProfile` clicks "Profiles...", which opens the editor as a dialog owned
+by Settings, adds a profile, names it and chooses OK: the editor closes and the picker offers the profile
+(`AgentControl-LauncherUI-LaunchProfilesEditor`). `MainWindow_LaunchProfileMenu_ChoiceLaunchesOnceAndKeepsDefault` opens
+the Launch drop-down, finds the entries (all `LaunchWithProfileItem`, only the two profiles, no separator), chooses
+"Review" and the shell receives the profile's command line while the repo's default and the Launch label are unchanged
+(`AgentControl-LauncherUI-LaunchSplitButton`). `MainWindow_LaunchProfileMenu_OpenedThroughAutomation_ShowsEntries` opens
+the drop-down twice through the button's automation peer, as UI Automation does, and each time every entry is in the
+pop-up with a height (the menu starts with a placeholder, because a menu that is empty when its pop-up is first created
+never shows the entries added when it opens) (`AgentControl-LauncherUI-LaunchSplitButton`).
+`MainWindow_CardDefaultLaunchProfileMenu_SetsRepoDefault` and
+`MainWindow_GroupDefaultLaunchProfileMenu_SetsGroupDefault` open the card's and the group header's menus, find the
+submenu entries (Inherit, a separator, then only the profiles, with their AutomationIds), choose the profile, and the
+repo's or group's default is stored, the Launch label or tooltip names it and nothing is written into the repository
+(`AgentControl-LauncherUI-DefaultLaunchProfileChoice`). The order of the header and card menus is checked by
+`MainWindow_HeaderMenu_AddRepositoryIsFirstItemBeforeSeparator` and
+`MainWindow_CardMenu_OrganizeGroupHasReorderSubmenuWithMoveItems`.

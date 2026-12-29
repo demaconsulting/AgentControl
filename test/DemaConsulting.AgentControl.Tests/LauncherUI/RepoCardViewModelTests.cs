@@ -577,8 +577,8 @@ public sealed class RepoCardViewModelTests : IDisposable
     [Theory]
     [InlineData("pwsh", true, new[] { "-NoLogo", "-NoExit", "-Command", "my-agent --flag" })]
     [InlineData("pwsh", false, new[] { "-NoLogo", "-Command", "my-agent --flag" })]
-    [InlineData("cmd", true, new[] { "/K", "my-agent --flag" })]
-    [InlineData("cmd", false, new[] { "/C", "my-agent --flag" })]
+    [InlineData("cmd", true, new[] { "/S /K \"my-agent --flag\"" })]
+    [InlineData("cmd", false, new[] { "/S /C \"my-agent --flag\"" })]
     public async Task RepoCardViewModel_LaunchCommand_KeepShellOpenSetting_PassesMatchingArgumentsToStarter(
         string shellPreference, bool keepShellOpen, string[] expectedArguments)
     {
@@ -586,8 +586,7 @@ public sealed class RepoCardViewModelTests : IDisposable
         var repoRoot = CreateTempDirectory();
         var settings = new AppSettings
         {
-            AgentTool = AgentToolKind.Custom,
-            CustomAgentCommand = "my-agent --flag",
+            LaunchProfiles = LaunchProfileTestData.CustomCommand("my-agent --flag"),
             ShellPreference = shellPreference,
             KeepShellOpen = keepShellOpen
         };
@@ -600,7 +599,7 @@ public sealed class RepoCardViewModelTests : IDisposable
         // Assert: one launch, in the repo, with the arguments that match the setting
         var started = Assert.Single(starter.Started);
         Assert.Equal(repoRoot, started.WorkingDirectory);
-        Assert.Equal(expectedArguments, started.ArgumentList);
+        Assert.Equal(expectedArguments, FakeAgentToolProcessStarter.ShellArguments(started));
     }
 
     /// <summary>
@@ -613,8 +612,7 @@ public sealed class RepoCardViewModelTests : IDisposable
         // Arrange: a card reading a settings object that is changed between launches
         var settings = new AppSettings
         {
-            AgentTool = AgentToolKind.Custom,
-            CustomAgentCommand = "my-agent",
+            LaunchProfiles = LaunchProfileTestData.CustomCommand("my-agent"),
             ShellPreference = "pwsh",
             KeepShellOpen = true
         };
@@ -639,7 +637,7 @@ public sealed class RepoCardViewModelTests : IDisposable
     public async Task RepoCardViewModel_LaunchCommand_ProcessStartFails_ReportsErrorAndDoesNotRecordLaunch()
     {
         // Arrange: a starter that fails
-        var settings = new AppSettings { AgentTool = AgentToolKind.Custom, CustomAgentCommand = "my-agent" };
+        var settings = new AppSettings { LaunchProfiles = LaunchProfileTestData.CustomCommand("my-agent") };
         var starter = new FakeAgentToolProcessStarter
         {
             ThrowOnStart = new InvalidOperationException("No such shell.")
@@ -668,11 +666,11 @@ public sealed class RepoCardViewModelTests : IDisposable
     [Fact]
     public async Task RepoCardViewModel_LaunchCommand_NoCommandConfigured_RaisesErrorOccurred()
     {
-        // Arrange: Custom agent tool with no command configured, but pinned/synced so the
+        // Arrange: a custom-command launch profile with no command, but pinned/synced so the
         // ensure-synced-before-launch check passes and the agent-command check is reached.
         var repoRoot = CreateTempDirectory();
         CreateManagedFolders(repoRoot);
-        var settings = new AppSettings { AgentTool = AgentToolKind.Custom, CustomAgentCommand = null };
+        var settings = new AppSettings { LaunchProfiles = LaunchProfileTestData.Tool(AgentToolKind.Custom) };
         var starter = new FakeAgentToolProcessStarter();
         var card = CreateCard(repoRoot, "contoso-agents", "1.0.0", settings, starter);
         string? capturedError = null;
@@ -1071,8 +1069,7 @@ public sealed class RepoCardViewModelTests : IDisposable
         CreateManagedFolders(repoRoot);
         var settings = new AppSettings
         {
-            AgentTool = AgentToolKind.Custom,
-            CustomAgentCommand = "my-agent --flag"
+            LaunchProfiles = LaunchProfileTestData.CustomCommand("my-agent --flag")
         };
         var starter = new FakeAgentToolProcessStarter();
         var card = CreateCard(repoRoot, "contoso-agents", "1.0.0", settings, starter);
@@ -1883,8 +1880,7 @@ public sealed class RepoCardViewModelTests : IDisposable
         var repoRoot = CreateTempDirectory();
         var settings = new AppSettings
         {
-            AgentTool = AgentToolKind.Custom,
-            CustomAgentCommand = "my-agent --flag",
+            LaunchProfiles = LaunchProfileTestData.CustomCommand("my-agent --flag"),
             PackageSourcePath = withUnreachableSource ? CreateTempDirectory() : null
         };
         var starter = new FakeAgentToolProcessStarter();
@@ -2822,7 +2818,7 @@ public sealed class RepoCardViewModelTests : IDisposable
         // Arrange: a card with no agent tool command configured, so launching reports an error
         var repoRoot = CreateTempDirectory();
         var starter = new FakeAgentToolProcessStarter();
-        var card = CreateCard(repoRoot, null, null, new AppSettings { AgentTool = AgentToolKind.Custom }, starter);
+        var card = CreateCard(repoRoot, null, null, new AppSettings { LaunchProfiles = LaunchProfileTestData.Tool(AgentToolKind.Custom) }, starter);
         card.RefreshCheap();
         Assert.Equal(RepoCardStatus.NoPackage, card.Status);
 
@@ -2932,7 +2928,7 @@ public sealed class RepoCardViewModelTests : IDisposable
     }
 
     /// <summary>
-    ///     Test that the Launch button label names the configured agent tool, falling back to a
+    ///     Test that the Launch button label names the agent tool of the launch profile, falling back to a
     ///     plain "Launch" when the tool has no short name or its name is too long.
     /// </summary>
     [Theory]
@@ -2948,7 +2944,7 @@ public sealed class RepoCardViewModelTests : IDisposable
         int tool, string? customCommand, string expected)
     {
         // Arrange
-        var settings = new AppSettings { AgentTool = (AgentToolKind)tool, CustomAgentCommand = customCommand };
+        var settings = new AppSettings { LaunchProfiles = LaunchProfileTestData.Tool((AgentToolKind)tool, customCommand) };
         var card = CreateCard(CreateTempDirectory(), null, null, settings);
 
         // Assert: label and tooltip agree
@@ -2958,21 +2954,21 @@ public sealed class RepoCardViewModelTests : IDisposable
     }
 
     /// <summary>
-    ///     Test that a change of the configured agent tool is reflected in the Launch label (and
+    ///     Test that a change of the agent tool of the launch profile is reflected in the Launch label (and
     ///     announced) after the next cheap refresh, as happens when settings are applied.
     /// </summary>
     [Fact]
     public void RepoCardViewModel_LaunchButtonText_AgentToolChanged_UpdatesAfterRefreshCheap()
     {
         // Arrange
-        var settings = new AppSettings { AgentTool = AgentToolKind.CopilotCli };
+        var settings = new AppSettings { LaunchProfiles = LaunchProfileTestData.Tool(AgentToolKind.CopilotCli) };
         var card = CreateCard(CreateTempDirectory(), null, null, settings);
         var changed = new List<string>();
         card.PropertyChanged += (_, e) => changed.Add(e.PropertyName ?? string.Empty);
         Assert.Equal("Launch Copilot", card.LaunchButtonText);
 
         // Act
-        settings.AgentTool = AgentToolKind.Cursor;
+        settings.LaunchProfiles[0].AgentTool = AgentToolKind.Cursor;
         card.RefreshCheap();
 
         // Assert
@@ -3164,8 +3160,7 @@ public sealed class RepoCardViewModelTests : IDisposable
         var settings = new AppSettings
         {
             Sources = [ZipSource("Default", "unused")],
-            AgentTool = AgentToolKind.Custom,
-            CustomAgentCommand = "my-agent --flag"
+            LaunchProfiles = LaunchProfileTestData.CustomCommand("my-agent --flag")
         };
         var starter = new FakeAgentToolProcessStarter();
         var card = CreateCardWithProvider(CreateTempDirectory(), "contoso-agents", "1.0.0", provider, settings, starter);
@@ -4291,8 +4286,7 @@ public sealed class RepoCardViewModelTests : IDisposable
         var settings = new AppSettings
         {
             GitExecutablePath = stub.Path,
-            AgentTool = AgentToolKind.Custom,
-            CustomAgentCommand = "my-agent",
+            LaunchProfiles = LaunchProfileTestData.CustomCommand("my-agent"),
             ShellPreference = "pwsh"
         };
         var starter = new FakeAgentToolProcessStarter();
@@ -4550,8 +4544,7 @@ public sealed class RepoCardViewModelTests : IDisposable
         {
             PackageSourcePath = sourceDir,
             GitExecutablePath = stub.Path,
-            AgentTool = AgentToolKind.Custom,
-            CustomAgentCommand = "my-agent"
+            LaunchProfiles = LaunchProfileTestData.CustomCommand("my-agent")
         };
         var starter = new FakeAgentToolProcessStarter();
         var card = new RepoCardViewModel(

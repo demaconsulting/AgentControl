@@ -23,7 +23,8 @@ for the unit).
 The FlaUI end-to-end scenario requires the Windows-only FlaUI test environment described in
 the `AgentControl` system-level verification design (Windows CI runner, application launched
 against a real repo fixture). The unit and subsystem tests below have no such requirement:
-they start no shell (the subsystem tests use a recording fake starter).
+the subsystem tests start no shell (they use a recording fake starter); two `AgentToolLauncher` unit tests start a
+real, windowless shell that exits at once.
 
 ### Acceptance Criteria
 
@@ -60,3 +61,18 @@ process. This scenario is tested by
 `AgentControl-AgentToolLauncherSubsystem-KeepShellOpen` (children:
 `AgentControl-AgentToolLauncher-BuildCommand`, `AgentControl-AgentToolLauncher-ShellEndsWithTool`,
 `AgentControl-AgentToolProcessStarter-StartProcess`).
+
+**AgentToolLauncherSubsystem_CommandArguments_ComposedCommand_ReachesTheShell** and
+**AgentToolLauncherSubsystem_CommandArguments_PosixShell_ReceivesComposedCommand**: The command `copilot` composed with
+`--model m --agent a` is detected, built and started for PowerShell Core, Windows PowerShell and the Command shell, and
+`claude --effort high` for a POSIX shell; each started shell receives the composed command line as its one script
+argument (the Command shell inside its raw `/S /C` command line). Covers
+`AgentControl-AgentToolLauncherSubsystem-CommandArguments`.
+
+**AgentToolLauncherSubsystem_CommandArguments_CmdQuotedPathAndArguments_ReachTheShellAsTyped**: A quoted program path
+with a space and a flag, composed with a quoted argument, is detected, built and started for the Command shell kept
+open; the started shell's command line is `/S /K` followed by the composed text in one pair of outer quotes, with the
+user's quotes unchanged and no argument list. Together with the scenarios above it covers
+`AgentControl-AgentToolLauncherSubsystem-CommandArguments` (children:
+`AgentControl-AgentToolLauncher-ComposeCommandLine`, `-ComposedQuotedCommand`, `-ArgumentsOneLine`,
+`-CmdCommandLineAsTyped`, `-EnvironmentNotExpanded`, verified by the unit tests).

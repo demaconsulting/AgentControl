@@ -1892,13 +1892,16 @@ sections:
       - id: AgentControl-LauncherUI-Settings
         title: >-
           The LauncherUI subsystem shall let the user view and edit the git executable
-          override, agent tool selection, and shell preference, and persist changes on save.
+          override, the default launch profile, and shell preference, and persist changes on save,
+          offering no agent tool, custom command or arguments of its own (those are set only in launch
+          profiles).
         justification: |
           These preferences vary per developer/company and must be editable through the UI
-          rather than requiring manual configuration-file edits.
+          rather than requiring manual configuration-file edits; one place to choose what a launch
+          runs avoids two settings that contradict each other.
         children:
           - AgentControl-SettingsWindowViewModel-Seed
-          - AgentControl-SettingsWindowViewModel-CustomAgentTool
+          - AgentControl-SettingsWindowViewModel-AlwaysAProfile
           - AgentControl-SettingsWindowViewModel-Save
           - AgentControl-SettingsWindowViewModel-ShellPreferencePresets
           - AgentControl-MainWindowViewModel-ApplySettings
@@ -1906,6 +1909,7 @@ sections:
           - SettingsWindowViewModel_Constructor_SeedsPropertiesFromInitialSettings
           - SettingsWindowViewModel_SaveCommand_Execute_InvokesOnSaveWithCurrentValuesAndRaisesSaved
           - MainWindowViewModel_ApplySettings_PreservesRecentReposAndPersistsUpdatedFields
+          - SettingsWindow_ToolsRows_LaunchProfileRowOnly
 
       - id: AgentControl-LauncherUI-PackageSources
         title: >-
@@ -2349,7 +2353,8 @@ sections:
           The LauncherUI subsystem shall describe each repo card with labeled chips - the
           pinned agent package with its version and source (the source's alias beside an icon
           for its kind), the version an available upgrade would move to, the current branch, and
-          status warnings - and shall name the configured agent tool on the card's Launch action.
+          status warnings - and shall name the agent tool of the repo's launch profile on the card's
+          Launch action.
         justification: |
           Unlabeled version numbers and icons leave a developer guessing what a card is telling
           them; each fact is stated in words with a tooltip that explains it in full.
@@ -3336,3 +3341,78 @@ sections:
           - AgentControl-UpdateNoticeViewModel-SettingsChanged
         tests:
           - SettingsWindow_UpdatesSection_ShowsSwitchChoicesAndReset
+
+      - id: AgentControl-LauncherUI-AgentToolArguments
+        title: >-
+          The LauncherUI subsystem shall offer, in the launch profile editor, an Arguments box for each
+          profile whose tooltip lists the common flags of the profile's agent tool with an example,
+          changing with the tool, and launch the tool with those arguments after its command.
+        justification: |
+          Users pick the model, effort and agent of their tool with flags; typing them once per profile,
+          next to its tool, with the common flags at hand, saves typing them in every shell.
+        children:
+          - AgentControl-LaunchProfilesViewModel-ArgumentsHelp
+          - AgentControl-RepoCardViewModel-LaunchArguments
+        tests:
+          - LaunchProfilesWindow_ArgumentsHelpAndLastProfile_FollowToolAndExplainRemove
+          - MainWindow_LaunchButton_AppendsArgumentsOfDefaultProfile
+
+      - id: AgentControl-LauncherUI-LaunchProfilesEditor
+        title: >-
+          The LauncherUI subsystem shall offer, from a "Profiles..." button beside the default launch
+          profile in the Settings window, a dialog that adds, names, edits (agent tool, custom command,
+          arguments), reorders and removes launch profiles, refuses unusable names, asks before removing a
+          profile that is in use, never removes the last profile (its Remove unavailable, with a tooltip
+          saying why), and keeps the result until the Settings window is saved.
+        justification: |
+          Profiles are managed with the other tool settings without making the Settings window taller;
+          launch profiles are the only way to choose what a launch runs, so one must always remain.
+        children:
+          - AgentControl-LaunchProfilesViewModel-Edit
+          - AgentControl-LaunchProfilesViewModel-AddAndReorder
+          - AgentControl-LaunchProfilesViewModel-Validation
+          - AgentControl-LaunchProfilesViewModel-RemoveWarning
+          - AgentControl-LaunchProfilesViewModel-KeepLastProfile
+          - AgentControl-LaunchProfilesViewModel-CancelChangesNothing
+          - AgentControl-LaunchProfilesViewModel-ArgumentsHelp
+          - AgentControl-SettingsWindowViewModel-LaunchProfilesEditor
+        tests:
+          - SettingsWindow_ManageLaunchProfiles_EditorAddsProfile
+          - LaunchProfilesWindow_ArgumentsHelpAndLastProfile_FollowToolAndExplainRemove
+          - LaunchProfilesWindow_AgentToolPicker_ShowsFriendlyNamesAndKeepsEnumValue
+
+      - id: AgentControl-LauncherUI-DefaultLaunchProfileChoice
+        title: >-
+          The LauncherUI subsystem shall let the user choose the default launch profile in the Settings
+          window (the profiles only), for a group from its header's menu and for a repo from its card's
+          menu (Inherit naming what it would get, then each profile, the current choice checked), launch
+          each repo with the profile so resolved, name it in the Launch tooltip, and keep the defaults when
+          groups are renamed and Settings is saved, forgetting those of a removed profile.
+        justification: |
+          A customer or project often needs its own model or agent; choosing it once for a group, with
+          exceptions per repo, saves choosing it at every launch.
+        children:
+          - AgentControl-SettingsWindowViewModel-DefaultLaunchProfile
+          - AgentControl-RepoCardViewModel-LaunchProfile
+          - AgentControl-RepoCardViewModel-RepoDefaultProfile
+          - AgentControl-MainWindowViewModel-GroupDefaultProfile
+          - AgentControl-MainWindowViewModel-LaunchProfileDefaultsKept
+        tests:
+          - MainWindow_CardDefaultLaunchProfileMenu_SetsRepoDefault
+          - MainWindow_GroupDefaultLaunchProfileMenu_SetsGroupDefault
+          - SettingsWindow_ToolsRows_LaunchProfileRowOnly
+
+      - id: AgentControl-LauncherUI-LaunchSplitButton
+        title: >-
+          The LauncherUI subsystem shall make a card's Launch a split button whose main part launches with
+          the repo's launch profile and whose drop-down lists every launch profile (and nothing else), the
+          repo's own checked, shown in the pop-up every time it opens (also when opened through UI
+          Automation), launching once with the one chosen without changing any default.
+        justification: |
+          Trying another model or agent for one session must be one click and must not change how the
+          repo launches next time.
+        children:
+          - AgentControl-RepoCardViewModel-LaunchOnceWithProfile
+        tests:
+          - MainWindow_LaunchProfileMenu_ChoiceLaunchesOnceAndKeepsDefault
+          - MainWindow_LaunchProfileMenu_OpenedThroughAutomation_ShowsEntries

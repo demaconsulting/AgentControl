@@ -17,6 +17,7 @@ package AgentControl_LauncherUISubsystem {
     public import AgentControl_RepoRefreshQueue::*;
     public import AgentControl_GroupOperationRunner::*;
     public import AgentControl_UpdateNoticeViewModel::*;
+    public import AgentControl_LaunchProfilesViewModel::*;
     private import SoftwareItemMetadata::*;
 
     part def LauncherUISubsystem {
@@ -69,7 +70,9 @@ package AgentControl_LauncherUISubsystem {
          * selected cards and a group's Pull all, Refresh and Switch branch on the cards, with their
          * progress, cancellation, shared package-source reading and summaries) and UpdateNoticeViewModel (the
          * release notice under the app bar, its choices and the About window's Check for updates; the
-         * Settings window's Updates section belongs to SettingsWindowViewModel).
+         * Settings window's Updates section belongs to SettingsWindowViewModel) and LaunchProfilesViewModel (the
+         * launch profile editor opened from the Settings window, with its LaunchProfilesWindow view; the card's split
+         * Launch button and the Default launch profile menus are filled by the LaunchProfileMenus view helper).
          */
 
         metadata info : SoftwareInfo {
@@ -97,6 +100,7 @@ package AgentControl_LauncherUISubsystem {
         part repoRefreshQueue : RepoRefreshQueue;
         part groupOperationRunner : GroupOperationRunner;
         part updateNoticeViewModel : UpdateNoticeViewModel;
+        part launchProfilesViewModel : LaunchProfilesViewModel;
     }
 
     // The windows, dialogs and controls of the subsystem (outside its units) are Avalonia views

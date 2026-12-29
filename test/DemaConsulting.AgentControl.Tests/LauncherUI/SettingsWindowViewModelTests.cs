@@ -44,56 +44,47 @@ public class SettingsWindowViewModelTests
         var initial = new AppSettings
         {
             GitExecutablePath = @"C:\tools\git.exe",
-            AgentTool = AgentToolKind.Cursor,
-            CustomAgentCommand = "some-command",
+            LaunchProfiles = LaunchProfileTestData.CustomCommand("some-command"),
+            DefaultLaunchProfileId = "only",
             ShellPreference = "pwsh"
         };
 
         // Act: construct the view model
         var viewModel = CreateViewModel(initial);
 
-        // Assert: every property matches the initial settings
+        // Assert: every property matches the initial settings; the profiles are a working copy
         Assert.Equal(@"C:\tools\git.exe", viewModel.GitExecutablePath);
-        Assert.Equal(AgentToolKind.Cursor, viewModel.AgentTool);
-        Assert.Equal("some-command", viewModel.CustomAgentCommand);
+        Assert.Equal("some-command", Assert.Single(viewModel.LaunchProfiles).CustomCommand);
+        Assert.NotSame(initial.LaunchProfiles[0], viewModel.LaunchProfiles[0]);
+        Assert.Equal("only", viewModel.SelectedDefaultLaunchProfile?.ProfileId);
         Assert.Equal("pwsh", viewModel.ShellPreference);
     }
 
     /// <summary>
-    ///     Test that IsCustomAgentToolSelected is false for a well-known agent tool.
+    ///     Test that settings without a launch profile (never the case once loaded) get the GitHub Copilot
+    ///     CLI profile, chosen as the default launch profile and saved, so the window always has one to
+    ///     offer; the picker lists only real profiles.
     /// </summary>
     [Fact]
-    public void SettingsWindowViewModel_IsCustomAgentToolSelected_WellKnownTool_ReturnsFalse()
+    public void SettingsWindowViewModel_Constructor_NoProfiles_OffersCopilotProfileAsDefault()
     {
-        // Arrange: an initial CopilotCli selection
-        var viewModel = CreateViewModel(new AppSettings { AgentTool = AgentToolKind.CopilotCli });
+        // Arrange
+        AppSettings? saved = null;
+        var viewModel = new SettingsWindowViewModel(new AppSettings(), settings => { saved = settings; return Task.CompletedTask; });
 
-        // Assert: the custom-command textbox should not be shown
-        Assert.False(viewModel.IsCustomAgentToolSelected);
+        // Act
+        viewModel.SaveCommand.Execute(null);
+
+        // Assert
+        var profile = Assert.Single(viewModel.LaunchProfiles);
+        Assert.NotNull(saved);
+        Assert.Multiple(
+            () => Assert.Equal(("GitHub Copilot CLI", AgentToolKind.CopilotCli), (profile.Name, profile.AgentTool!.Value)),
+            () => Assert.Equal(["GitHub Copilot CLI"], viewModel.DefaultLaunchProfileChoices.Select(choice => choice.Label)),
+            () => Assert.Equal(profile.Id, viewModel.SelectedDefaultLaunchProfile?.ProfileId),
+            () => Assert.Equal([profile.Id], saved.LaunchProfiles.Select(entry => entry.Id)),
+            () => Assert.Equal(profile.Id, saved.DefaultLaunchProfileId));
     }
-
-    /// <summary>
-    ///     Test that IsCustomAgentToolSelected becomes true when AgentTool is set to Custom, and
-    ///     raises PropertyChanged for both properties.
-    /// </summary>
-    [Fact]
-    public void SettingsWindowViewModel_AgentTool_SetToCustom_TogglesIsCustomAgentToolSelected()
-    {
-        // Arrange: a view model starting on a well-known tool, observed for property changes
-        var viewModel = CreateViewModel(new AppSettings { AgentTool = AgentToolKind.CopilotCli });
-        var changedProperties = new List<string>();
-        viewModel.PropertyChanged += (_, e) => changedProperties.Add(e.PropertyName ?? string.Empty);
-
-        // Act: select Custom
-        viewModel.AgentTool = AgentToolKind.Custom;
-
-        // Assert: the custom-command textbox should now be shown, and both properties raised
-        // PropertyChanged
-        Assert.True(viewModel.IsCustomAgentToolSelected);
-        Assert.Contains(nameof(SettingsWindowViewModel.AgentTool), changedProperties);
-        Assert.Contains(nameof(SettingsWindowViewModel.IsCustomAgentToolSelected), changedProperties);
-    }
-
     /// <summary>
     ///     Test that the constructor lists every configured source, in order, with its alias,
     ///     location and kind; and that a legacy single path appears as the Default source.
@@ -429,7 +420,6 @@ public class SettingsWindowViewModelTests
             (_, _) => Task.FromResult(true))
         {
             GitExecutablePath = "git",
-            AgentTool = AgentToolKind.ClaudeCode,
             ShellPreference = "cmd"
         };
         var savedRaised = false;
@@ -447,7 +437,6 @@ public class SettingsWindowViewModelTests
         Assert.Equal(@"D:\packages", source.Location);
         Assert.Null(savedSettings.PackageSourcePath);
         Assert.Equal("git", savedSettings.GitExecutablePath);
-        Assert.Equal(AgentToolKind.ClaudeCode, savedSettings.AgentTool);
         Assert.Equal("cmd", savedSettings.ShellPreference);
         Assert.True(savedRaised);
     }
@@ -640,6 +629,127 @@ public class SettingsWindowViewModelTests
         // Assert
         Assert.NotNull(untouched);
         Assert.True(untouched.KeepShellOpen);
+    }
+
+    /// <summary>
+    ///     Test that the default launch profile picker lists only the real profiles (no implicit default),
+    ///     selects the stored default (the first profile when it names none) and saves the choice.
+    /// </summary>
+    [Fact]
+    public void SettingsWindowViewModel_DefaultLaunchProfile_ListedSelectedAndSaved()
+    {
+        // Arrange
+        AppSettings? saved = null;
+        var initial = new AppSettings
+        {
+            LaunchProfiles =
+            [
+                new LaunchProfile { Id = "quick", Name = "Quick fix", AgentTool = AgentToolKind.CopilotCli },
+                new LaunchProfile { Id = "review", Name = "Review", AgentTool = AgentToolKind.ClaudeCode }
+            ],
+            DefaultLaunchProfileId = "review"
+        };
+        var viewModel = new SettingsWindowViewModel(initial, settings => { saved = settings; return Task.CompletedTask; });
+        var unset = CreateViewModel(new AppSettings { LaunchProfiles = initial.LaunchProfiles, DefaultLaunchProfileId = "removed" });
+
+        // Assert: the entries and the stored choice
+        Assert.Equal(["Quick fix", "Review"], viewModel.DefaultLaunchProfileChoices.Select(choice => choice.Label));
+        Assert.Equal("review", viewModel.SelectedDefaultLaunchProfile?.ProfileId);
+        Assert.Equal("quick", unset.SelectedDefaultLaunchProfile?.ProfileId);
+
+        // Act: save with Review, then with Quick fix
+        viewModel.SaveCommand.Execute(null);
+        var withReview = saved;
+        viewModel.SelectedDefaultLaunchProfile = viewModel.DefaultLaunchProfileChoices[0];
+        viewModel.SaveCommand.Execute(null);
+
+        // Assert
+        Assert.NotNull(withReview);
+        Assert.NotNull(saved);
+        Assert.Multiple(
+            () => Assert.Equal("review", withReview.DefaultLaunchProfileId),
+            () => Assert.Equal(["Quick fix", "Review"], withReview.LaunchProfiles.Select(profile => profile.Name)),
+            () => Assert.Equal("quick", saved.DefaultLaunchProfileId));
+    }
+
+    /// <summary>
+    ///     Test that the launch profile editor's removal warning counts the Settings default as it is chosen
+    ///     when the editor opens: a profile chosen as the default in this session counts, one chosen when
+    ///     the window opened but changed away since does not.
+    /// </summary>
+    [Fact]
+    public void SettingsWindowViewModel_CreateLaunchProfilesEditor_DefaultChosenInSession_CountsForWarning()
+    {
+        // Arrange: Review is the stored default, Quick fix is chosen by nobody
+        var viewModel = CreateViewModel(new AppSettings
+        {
+            LaunchProfiles =
+            [
+                new LaunchProfile { Id = "review", Name = "Review", AgentTool = AgentToolKind.ClaudeCode },
+                new LaunchProfile { Id = "quick", Name = "Quick fix", AgentTool = AgentToolKind.CopilotCli }
+            ],
+            DefaultLaunchProfileId = "review"
+        });
+
+        // Act: choose Quick fix as the default, then open the editor
+        viewModel.SelectedDefaultLaunchProfile = viewModel.DefaultLaunchProfileChoices.Single(choice => choice.ProfileId == "quick");
+        var editor = viewModel.CreateLaunchProfilesEditor();
+
+        // Assert
+        Assert.Multiple(
+            () => Assert.Equal(0, editor.Profiles[0].ReferenceCount),
+            () => Assert.Equal(1, editor.Profiles[1].ReferenceCount));
+    }
+
+    /// <summary>
+    ///     Test that the launch profile editor works on the window's working copy: its OK replaces the
+    ///     profiles (saved with the settings) and a default that names a removed profile goes to the first
+    ///     profile; its Cancel changes nothing. The editor's removal warning counts the places that chose the
+    ///     profile when the window opened.
+    /// </summary>
+    [Fact]
+    public void SettingsWindowViewModel_LaunchProfilesEditor_AppliedOnOkIgnoredOnCancel()
+    {
+        // Arrange: Review is the default and chosen by a repo
+        AppSettings? saved = null;
+        var initial = new AppSettings
+        {
+            LaunchProfiles =
+            [
+                new LaunchProfile { Id = "review", Name = "Review", AgentTool = AgentToolKind.ClaudeCode },
+                new LaunchProfile { Id = "quick", Name = "Quick fix", AgentTool = AgentToolKind.CopilotCli }
+            ],
+            DefaultLaunchProfileId = "review",
+            RecentRepos = [new RecentRepo { Path = @"C:\repos\a", LaunchProfileId = "REVIEW" }]
+        };
+        var viewModel = new SettingsWindowViewModel(initial, settings => { saved = settings; return Task.CompletedTask; });
+        LaunchProfilesViewModel? requested = null;
+        viewModel.LaunchProfilesEditorRequested += (_, editor) => requested = editor;
+
+        // Act: open the editor, rename Quick fix, then cancel
+        viewModel.ManageLaunchProfilesCommand.Execute(null);
+        Assert.NotNull(requested);
+        Assert.Equal(2, requested.Profiles[0].ReferenceCount);
+        requested.Profiles[1].Name = "Renamed";
+        requested.Cancel();
+
+        // Assert: nothing changed
+        Assert.Equal(["Review", "Quick fix"], viewModel.LaunchProfiles.Select(profile => profile.Name));
+
+        // Act: open it again, remove Review, OK
+        var editor = viewModel.CreateLaunchProfilesEditor();
+        editor.Remove(editor.Profiles[0]);
+        editor.AcceptCommand.Execute(null);
+        viewModel.SaveCommand.Execute(null);
+
+        // Assert
+        Assert.NotNull(saved);
+        Assert.Multiple(
+            () => Assert.Equal(["Quick fix"], viewModel.LaunchProfiles.Select(profile => profile.Name)),
+            () => Assert.Equal(["Quick fix"], viewModel.DefaultLaunchProfileChoices.Select(choice => choice.Label)),
+            () => Assert.Equal("quick", viewModel.SelectedDefaultLaunchProfile?.ProfileId),
+            () => Assert.Equal(["quick"], saved.LaunchProfiles.Select(profile => profile.Id)),
+            () => Assert.Equal("quick", saved.DefaultLaunchProfileId));
     }
 
     /// <summary>

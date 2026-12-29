@@ -1,0 +1,59 @@
+---
+# Software Unit Requirements for the AgentToolCatalog Class
+#
+# AgentToolCatalog is the one place that knows the facts of each agent tool AgentControl can launch:
+# the command that starts it, its friendly name, the short name the Launch button shows, and the
+# help shown for its arguments (the tool's common flags with an example). Each requirement states one
+# observable behavior.
+
+sections:
+  - title: AgentToolCatalog Unit Requirements
+    requirements:
+      - id: AgentControl-AgentToolCatalog-Commands
+        title: >-
+          The AgentToolCatalog class shall give the published command of each built-in agent tool
+          (copilot, cursor, claude), the trimmed custom command for the custom tool, and no command
+          when the custom command is blank or the tool is unknown.
+        justification: |
+          A launch must start the tool the user chose; a blank custom command must be reported as
+          missing rather than run as an empty command.
+        tests:
+          - AgentToolCatalog_GetCommand_BuiltInTool_ReturnsWellKnownCommand
+          - AgentToolCatalog_GetCommand_CustomOrUnknown_ReturnsCustomCommandOrNull
+
+      - id: AgentControl-AgentToolCatalog-DisplayNames
+        title: >-
+          The AgentToolCatalog class shall give each agent tool a friendly name (GitHub Copilot CLI,
+          Cursor, Claude Code, Custom command) and an unknown tool its own name.
+        justification: |
+          Pickers and menus name the tool in plain words; a tool added later must still be shown
+          rather than left blank.
+        tests:
+          - AgentToolCatalog_GetDisplayName_EveryTool_ReturnsFriendlyName
+
+      - id: AgentControl-AgentToolCatalog-ShortName
+        title: >-
+          The AgentToolCatalog class shall give each built-in agent tool a short name for the Launch
+          button and, for a custom command, the name of the program it runs without quotes, folder or
+          extension, or no short name when that name is unknown or longer than 10 characters.
+        justification: |
+          A Launch button that names the tool it starts is clearer than a generic one, but a long
+          program name must not widen the card's buttons.
+        tests:
+          - AgentToolCatalog_GetShortName_Tool_ReturnsLabelName
+
+      - id: AgentControl-AgentToolCatalog-ArgumentsHelp
+        title: >-
+          The AgentToolCatalog class shall give, for each agent tool, a help text for its arguments:
+          GitHub Copilot CLI's --model, --context, --reasoning-effort and --agent flags with their values
+          and an example; Claude Code's --model (with the long-context suffix), --effort and --agent
+          flags; Cursor's --model flag; and, for a custom command, that the arguments are appended to
+          the custom command.
+        justification: |
+          Users rarely remember each tool's flags; showing the common ones where the arguments are
+          typed avoids looking them up and typing flags another tool does not understand.
+        tests:
+          - AgentToolCatalog_GetArgumentsHelp_CopilotCli_ListsFlagsAndExample
+          - AgentToolCatalog_GetArgumentsHelp_ClaudeCode_ListsFlagsAndLongContextSuffix
+          - AgentToolCatalog_GetArgumentsHelp_Cursor_ListsModelFlagOnly
+          - AgentToolCatalog_GetArgumentsHelp_Custom_SaysArgumentsAreAppendedToCustomCommand

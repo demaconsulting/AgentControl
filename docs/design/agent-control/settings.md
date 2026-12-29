@@ -28,8 +28,15 @@ nest)
 `AgentControl-Settings-RepoOrganization`, `AgentControl-Settings-RepoOrder`, `AgentControl-Settings-GroupOrganization`,
 `AgentControl-Settings-GroupHierarchy`, `AgentControl-Settings-UpdateCheckChoices`),
 and of writing them in the background so the window never waits for the settings file
-(`AgentControl-Settings-BackgroundWriter`). The subsystem contains four units:
-`SettingsStore`, `SettingsWriter`, `RepoGroupName` and `RepoGroupHierarchy`. `SettingsWriter`
+(`AgentControl-Settings-BackgroundWriter`), and of the launch profiles, the only way to choose what a launch runs
+(`AgentControl-Settings-AgentToolFacts`, `AgentControl-Settings-LaunchProfileMigration`,
+`AgentControl-Settings-LaunchProfiles`, `AgentControl-Settings-LaunchProfileResolution`). The subsystem contains seven
+units: `SettingsStore`, `SettingsWriter`, `RepoGroupName`, `RepoGroupHierarchy`, `AgentToolCatalog` (each agent
+tool's command, names and arguments help; `docs/design/agent-control/settings/agent-tool-catalog.md`),
+`LaunchProfileRules` (the rules and repair of launch profiles and their arguments;
+`docs/design/agent-control/settings/launch-profile-rules.md`) and `LaunchProfileResolver` (which profile a repo launches
+with; `docs/design/agent-control/settings/launch-profile-resolver.md`); `LaunchProfile.cs` is a supporting data type.
+`SettingsWriter`
 (`docs/design/agent-control/settings/settings-writer.md`) writes settings snapshots one at a time on a worker thread,
 the newest state of a burst of changes winning; it calls the save delegate its owner gives it, `SettingsStore.Save`
 in the application.
@@ -40,16 +47,17 @@ in the application.
 
 - *Type*: In-process .NET static method.
 - *Role*: Provider.
-- *Contract*: Returns default `AppSettings` when no settings file exists yet, so a first-ever run still produces a
-  usable configuration (`AgentControl-SettingsStore-Load`). A settings file that only has the legacy single
-  package-folder path loads with it as a zip source named `Default`
+- *Contract*: Returns default `AppSettings` (with the GitHub Copilot CLI launch profile) when no settings file exists
+  yet, so a first-ever run still produces a usable configuration (`AgentControl-SettingsStore-Load`). A settings file
+  without launch profiles loads with one made from the agent tool it stored (`-LaunchProfileMigration`). A settings file
+  that only has the legacy single package-folder path loads with it as a zip source named `Default`
   (`AgentControl-SettingsStore-LegacySourceMigration`). A settings file that has no stored repo order yet (written
   before the order was the user's) loads with its repo list arranged once - favorites first, then most recently
   launched - and marked as the user's order, with the arrangement and marker written back to the file at once so it
   happens only once (`AgentControl-Settings-RepoOrder`, `AgentControl-SettingsStore-RepoOrderLegacySeed`); a file that
-  already has the marker keeps its repo sequence as it is. A failed write-back is logged and never fails the load.
-  The group colors and the group order are read back as saved; a file without them loads with none, and damaged,
-  unknown or stale entries (a group no repo is in and that is not part of the hierarchy) are dropped
+  already has the marker keeps its repo sequence as it is. A failed write-back is logged and never fails the load. The
+  group colors and the group order are read back as saved; a file without them loads with none, and damaged, unknown or
+  stale entries (a group no repo is in and that is not part of the hierarchy) are dropped
   (`AgentControl-Settings-GroupOrganization`). The group hierarchy (`GroupParents`) is read back as saved; a file
   without it loads as a flat list of top-level groups, and a damaged one is repaired - never failing the load
   (`AgentControl-Settings-GroupHierarchy`).
@@ -96,7 +104,7 @@ in the application.
 ### Design
 
 `AppSettings` is a plain, mutable data-transfer object (the configured package sources, git executable override,
-`AgentToolKind` selection, custom agent command, shell preference, the keep-shell-open choice, and the `RecentRepo`
+launch profiles and the default launch profile, shell preference, the keep-shell-open choice, and the `RecentRepo`
 list) serialized as JSON by `SettingsStore` under `%APPDATA%\AgentControl\` or a config-directory override. The package
 sources are a list of `PackageSourceDefinition` (see the `AgentPackageManagement` subsystem); the model has no member
 that can hold a password, token or other secret, so none can be written to the settings file
@@ -199,6 +207,63 @@ group. Colors, collapsed state and order of a group are unaffected by where the 
 (`AgentControl-Settings-GroupHierarchy`, `AgentControl-SettingsStore-GroupParents`, `-GroupParentsDefaults`,
 `-InvalidGroupParentsRepaired`, `-RegisteredGroupKept`).
 
+**Launch profiles.** Launch profiles are the only way to choose what a launch runs: each is a name, an agent tool (or a
+custom command) and the arguments added after its command. They are per-user choices stored only in the settings file,
+never in a repository or its `.agentcontrol.json`; the JSON shape is:
+
+```json
+{
+  "LaunchProfiles": [
+    { "Id": "1d2e...", "Name": "GitHub Copilot CLI", "AgentTool": 0, "Arguments": "--model m --reasoning-effort high" },
+    { "Id": "9f1c...", "Name": "Review", "AgentTool": 2, "Arguments": "--agent reviewer" },
+    { "Id": "4b7e...", "Name": "My script", "AgentTool": 3, "CustomCommand": "my-agent", "Arguments": "--fast" }
+  ],
+  "DefaultLaunchProfileId": "1d2e...",
+  "GroupLaunchProfiles": { "Client A": "4b7e..." },
+  "RecentRepos": [ { "Path": "C:\\src\\repo", "LaunchProfileId": "9f1c..." } ]
+}
+```
+
+`AppSettings.LaunchProfiles` is a list of `LaunchProfile` (the supporting type in `LaunchProfile.cs`: `Id`, `Name`,
+`AgentTool` written as the member's number, `CustomCommand` and `Arguments`, the last two only when set). The defaults
+refer to a profile by its stable `Id`, so a rename changes no default: `DefaultLaunchProfileId` (the global default,
+which always names a profile once the settings are repaired), `GroupLaunchProfiles` (keyed by group name ignoring
+letter case, like `GroupColors`; always written) and `RecentRepo.LaunchProfileId` (written only when set; unset is
+inherit). Reading is tolerant: `LaunchProfile.ListJsonConverter` reads the object entries of an array (anything else is
+skipped or read as empty), each member through a converter that reads a value of the wrong type as `null`, and the tool
+from a number or a member's name. `NormalizeNulls` then repairs the profiles with `LaunchProfileRules.RepairProfiles`
+(drops a profile without a known tool, a name or, for a custom command, a command, numbers repeated names, gives a
+missing, legacy or repeated id a new one) and makes sure at least one exists (`AppSettings.EnsureLaunchProfile`, below),
+and `RepairGroupSettings` - on load and after every change - repairs the references: a group's entry is kept only for a
+group that exists and spelled like it, every repo or group reference that names no profile is forgotten, so a removed
+profile makes the repos and groups that chose it inherit again, and a global default that names no profile is pointed
+at the first profile. `LaunchProfileResolver` decides what a repo launches with from these values; the
+`AgentToolCatalog` holds each tool's command, names and arguments help (`AgentControl-Settings-LaunchProfiles`,
+`-LaunchProfileResolution`, `-AgentToolFacts`).
+
+**First-run migration.** Settings that hold no usable launch profile - every file written before launch profiles
+existed, by a released version (`"AgentTool": 0`, `"CustomAgentCommand": "..."`) or by an earlier development build
+(which also stored `"AgentToolArguments": { "CopilotCli": "..." }` and could hold `default`, an implicit default, as a
+reference) - get one profile made by `AppSettings.EnsureLaunchProfile`: the stored tool (GitHub Copilot CLI when
+missing, unknown or damaged), its custom command for a custom tool (a custom tool without a command, which could launch
+nothing, becomes GitHub Copilot CLI), and that tool's stored arguments, named after the tool's friendly name (for
+example `GitHub Copilot CLI` or `Custom command`; the user can rename it) and chosen as the global default. A file that
+already holds profiles keeps them and gets no new one; its global default, if unset or the implicit default, becomes the
+first profile. A repo or group reference to `default` names no profile (`LaunchProfileRules.LegacyImplicitDefaultId` is
+never an id) and inherits. The three legacy values are read into `AppSettings.LegacyAgentTool`,
+`LegacyCustomAgentCommand` and `LegacyAgentToolArguments` (JSON names `AgentTool`, `CustomAgentCommand` and
+`AgentToolArguments`, read tolerantly), cleared by the migration, and never written (`CreatePersistedCopy` leaves them
+out), so the migration happens once: like the other load repairs it is written by the next save. A first run (no
+settings file) gets the GitHub Copilot CLI profile the same way (`AgentControl-Settings-LaunchProfileMigration`,
+`-LaunchProfiles`).
+
+**Compatibility with other versions.** An older released version that reads a file this version wrote finds no
+`AgentTool` and falls back to its own default, GitHub Copilot CLI with no arguments; it ignores `LaunchProfiles`,
+`DefaultLaunchProfileId`, `GroupLaunchProfiles` and the repos' `LaunchProfileId` (its model has no such members), and
+**drops them when it saves** the file; going back to this version then migrates that file again, from the agent tool
+the older version wrote. A newer file that names an agent tool this version does not know (a profile's `AgentTool`) has
+that profile dropped on load and not written back, and the defaults that chose the profile inherit again (the global
+default moves to the first profile). Neither ever fails the load.
 `AgentToolKind` enumerates the well-known agent
 tools (`CopilotCli`, `Cursor`, `ClaudeCode`) plus `Custom`, per architecture.md's
 "Configurable agent tool and shell" decision — the tool is never hardcoded to Copilot CLI.

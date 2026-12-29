@@ -27,6 +27,18 @@ temporary configuration directory.
 
 - All subsystem tests and all unit tests for `SettingsStore`, `SettingsWriter`, `RepoGroupName` and
   `RepoGroupHierarchy` pass with zero failures.
+- All unit tests for `AgentToolCatalog`, `LaunchProfileRules` and `LaunchProfileResolver` pass with zero failures.
+- Every agent tool has its command, names and arguments help; launch profiles (in order) and the Settings, group and
+  repo defaults survive sessions, keep naming a renamed profile, drop damaged profiles and a default for a group that
+  does not exist, and fall back when their profile is removed (the repos and groups inherit, the Settings default names
+  the first profile left).
+- Settings written before launch profiles existed become one profile, named after the stored tool and holding its
+  arguments, chosen as the default; the next session finds the same profile and no stored agent tool values; damaged
+  stored values become the GitHub Copilot CLI profile without failing the load.
+- A repo's launch profile resolves in the order repo, nearest group, Settings default, skipping a choice of a removed
+  profile, or of the implicit default of earlier development builds, even before the references are repaired; with no
+  Settings default the first profile applies; the launch profile menus list only the profiles (with Inherit for a repo
+  or group) with the current entry marked.
 - The hierarchy of nested groups survives a later session, a group that takes part in it survives with no repo in it, a
   file from before groups nested reads as a flat list, and a damaged hierarchy is repaired without failing the load.
 - Changes handed to the background writer on a thread guarded against blocking calls are written once, with the newest
@@ -189,3 +201,42 @@ with checking on, no time, nothing skipped and no reminder, and the value after 
 tested by `Settings_UpdateCheckChoices_SurviveSessionsAndDamagedValuesAreRepaired`, covering
 `AgentControl-Settings-UpdateCheckChoices` (children: `AgentControl-SettingsStore-UpdateCheckChoices`,
 `-UpdateCheckDefaults`, `-UpdateCheckInvalidRepaired`, each verified by its unit tests).
+
+**Settings_AgentToolFacts_EveryToolHasCommandNamesAndArgumentsHelp**: For every agent tool the user can choose, the
+command (the custom tool through a custom command), the friendly name, the Launch button's short name and the arguments
+help exist, the built-in tools' help listing `--model` and the custom tool's naming the custom command. This scenario is
+tested by `Settings_AgentToolFacts_EveryToolHasCommandNamesAndArgumentsHelp`, covering
+`AgentControl-Settings-AgentToolFacts` (children: `AgentControl-AgentToolCatalog-Commands`, `-DisplayNames`,
+`-ShortName`, `-ArgumentsHelp`, each verified by its unit tests).
+
+**Settings_LaunchProfileMigration_LegacyAgentToolBecomesOneProfileOnce**: A file a released version could have written
+(Claude Code, with per-tool arguments an earlier development build added) is loaded, saved and loaded again: the second
+session has one "Claude Code" profile with Claude Code's arguments, the same id as the first session's, chosen as the
+default, and the file holds no per-tool arguments or custom command any more. A file whose tool is unknown text and
+whose arguments are an array loads with the GitHub Copilot CLI profile, and the value after them is still read. This
+scenario is tested by `Settings_LaunchProfileMigration_LegacyAgentToolBecomesOneProfileOnce`, covering
+`AgentControl-Settings-LaunchProfileMigration` (children: `AgentControl-SettingsStore-LaunchProfileMigration`,
+`AgentControl-LaunchProfileRules-ToolProfile`, each verified by its unit tests).
+**Settings_LaunchProfiles_DefaultsSurviveSessionsResolveInOrderAndFallBackWhenRemoved**: One session saves four
+profiles (a custom-command profile without a command and a profile without a name among them), a Settings default, a
+group default on the outer of two nested groups and one for a group that does not exist, two repo defaults of profiles
+and a repo default of the damaged profile. The next session has the two usable profiles in their order, the Settings
+and outer group defaults, no default for the missing group and none for the repo that chose the damaged profile; the
+repo with its own choice resolves to it and a repo of the inner group to the outer group's profile. After the profile
+is renamed and saved, the Settings, group and repo defaults still choose it by its id and the inner group's repos
+launch it under its new name. When it is removed and the settings repaired and saved, the group and repo defaults are
+gone, the Settings default names the first profile left, and the repos resolve to it. This scenario is tested by
+`Settings_LaunchProfiles_DefaultsSurviveSessionsResolveInOrderAndFallBackWhenRemoved`, covering
+`AgentControl-Settings-LaunchProfiles` (children: the `SettingsStore` and `LaunchProfileRules` unit requirements listed
+in the requirements, each verified by its unit tests).
+
+**Settings_LaunchProfileResolution_DecidesWhatEachRepoRunsAndOffersTheMenuEntries**: On settings in which a profile was
+just removed and nothing repaired yet, a repo that chose the removed profile, in a group that chose it too, resolves to
+the profile of the group outside it, and so does a repo that chose `default`, the implicit default of earlier
+development builds; a repo in no group gets the Settings default, and with no Settings default the first profile. The
+Launch drop-down lists only the profiles (each described with its command line) with the resolved one marked; a repo's
+"Default launch profile" picker starts with "Inherit (now: ...)", marked for the removed choice, then the profiles; the
+Settings picker has no Inherit entry and marks the stored default. This scenario is tested by
+`Settings_LaunchProfileResolution_DecidesWhatEachRepoRunsAndOffersTheMenuEntries`, covering
+`AgentControl-Settings-LaunchProfileResolution` (children: the `LaunchProfileResolver` unit requirements listed in the
+requirements, each verified by its unit tests).

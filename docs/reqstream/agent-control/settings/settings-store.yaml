@@ -445,3 +445,61 @@ sections:
         tests:
           - SettingsStore_Load_DamagedUpdateCheckValues_AreRepaired
           - SettingsStore_Load_SkippedVersionWithMetadata_KeepsCanonicalVersion
+
+      - id: AgentControl-SettingsStore-LaunchProfileMigration
+        title: >-
+          The SettingsStore class shall load a settings file that holds no launch profile (written by a
+          released version or an earlier development build) with one launch profile made from the agent
+          tool, custom command and that tool's arguments it stored, named after the tool and chosen as the
+          global default, GitHub Copilot CLI when the stored tool is missing, unknown, damaged or a custom
+          tool without a command; shall make references to the implicit default of earlier development
+          builds inherit; and shall never write the stored agent tool, custom command or per-tool
+          arguments again.
+        justification: |
+          Users of earlier versions must keep launching what they chose without doing anything; the
+          migration must happen once, so the values it came from are not written back, and a damaged
+          value must never keep the application from starting. An older version reading the new file
+          finds no agent tool and uses its own default, GitHub Copilot CLI.
+        tests:
+          - SettingsStore_Load_ReleasedFormatFile_MigratesToOneProfileNamedAfterTool
+          - SettingsStore_Load_EarlierBuildFormatWithArguments_MigratesArgumentsOfItsTool
+          - SettingsStore_SaveAfterMigration_WritesNoLegacyAgentToolValues
+          - SettingsStore_Load_LegacyFileNotSaved_MigratesEquivalentlyEachTimeAndKeepsIdOnceSaved
+
+      - id: AgentControl-SettingsStore-AlwaysAProfile
+        title: >-
+          The SettingsStore class shall load settings that always hold at least one launch profile and a
+          global default that names one: a first run (no settings file) and a file whose profiles are all
+          unusable get the profile made from the stored agent tool, and a global default that is unset or
+          names no profile names the first profile, no new profile being made when one exists.
+        justification: |
+          Launch profiles are the only way to choose what a launch runs, so every repo must have one to
+          launch with.
+        tests:
+          - SettingsStore_Load_NoFile_HasOneCopilotProfileAsDefault
+          - SettingsStore_Load_NoUsableProfiles_RepairMakesOne
+          - SettingsStore_Load_EarlierBuildFormatWithProfiles_GlobalDefaultIsFirstProfile
+
+      - id: AgentControl-SettingsStore-LaunchProfiles
+        title: >-
+          The SettingsStore class shall save and load the launch profiles in order, the default launch
+          profile, each group's default and each repo's default, writing a repo's default only when it is
+          set.
+        justification: |
+          Launch profiles and the defaults chosen for them are personal choices that must survive
+          restarts.
+        tests:
+          - SettingsStore_SaveThenLoad_LaunchProfilesAndDefaults_RoundTrip
+
+      - id: AgentControl-SettingsStore-LaunchProfilesRepaired
+        title: >-
+          The SettingsStore class shall load damaged launch profile values without failing: entries that
+          are not objects are skipped, members of the wrong type read as none, an agent tool may be given
+          by number or by name, a profile with no known tool is dropped, a profile without an identifier
+          gets one, and repo and group defaults that name a dropped profile or a group that does not exist
+          are forgotten, a global default naming the first profile instead.
+        justification: |
+          A hand-edited or damaged settings file must never keep the application from starting, and a
+          default left behind must fall back rather than name nothing.
+        tests:
+          - SettingsStore_Load_DamagedLaunchProfiles_LoadsAndRepairs

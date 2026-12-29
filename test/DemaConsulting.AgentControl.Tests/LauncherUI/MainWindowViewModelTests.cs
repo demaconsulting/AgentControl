@@ -514,8 +514,7 @@ public sealed class MainWindowViewModelTests : IDisposable
         var repoPath = CreateTempDirectory();
         var settings = new AppSettings
         {
-            AgentTool = AgentToolKind.Custom,
-            CustomAgentCommand = "my-agent",
+            LaunchProfiles = LaunchProfileTestData.CustomCommand("my-agent"),
             ShellPreference = "pwsh",
             KeepShellOpen = true,
             RecentRepos = [new RecentRepo { Path = repoPath }]
@@ -530,8 +529,7 @@ public sealed class MainWindowViewModelTests : IDisposable
         await card.LaunchCommand.ExecuteAsync();
         await viewModel.ApplySettingsAsync(new AppSettings
         {
-            AgentTool = AgentToolKind.Custom,
-            CustomAgentCommand = "my-agent",
+            LaunchProfiles = LaunchProfileTestData.CustomCommand("my-agent"),
             ShellPreference = "pwsh",
             KeepShellOpen = false
         });

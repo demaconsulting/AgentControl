@@ -3344,17 +3344,22 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     /// </summary>
     /// <param name="updated">The new settings from the Settings window; left untouched.</param>
     /// <param name="organizing">A snapshot holding the repos and organizing choices to keep; nobody
-    ///     changes it any more.</param>
+    ///     changes it any more, and it is left untouched (the repos are copied before the candidate's
+    ///     launch profile references are repaired).</param>
     /// <returns>The settings to write.</returns>
-    private static AppSettings WithOrganizingFrom(AppSettings updated, AppSettings organizing)
+    internal static AppSettings WithOrganizingFrom(AppSettings updated, AppSettings organizing)
     {
         var candidate = updated.CreateSnapshot();
-        candidate.RecentRepos = organizing.RecentRepos;
+        candidate.RecentRepos = [.. (organizing.RecentRepos ?? []).Select(repo => repo.Clone())];
         candidate.HasUserRepoOrder = organizing.HasUserRepoOrder;
         candidate.CollapsedGroups = organizing.CollapsedGroups;
         candidate.GroupColors = organizing.GroupColors;
         candidate.GroupOrder = organizing.GroupOrder;
         candidate.GroupParents = organizing.GroupParents;
+        candidate.GroupLaunchProfiles = organizing.GroupLaunchProfiles;
+
+        // The repos and groups keep their launch profile defaults unless the save removed the profile
+        candidate.RepairGroupSettings();
 
         // The time of the last release check is not the Settings window's to change: a check that
         // ended while the window was open is kept
@@ -3387,8 +3392,12 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
         updated.GroupColors = _settings.GroupColors;
         updated.GroupOrder = _settings.GroupOrder;
         updated.GroupParents = _settings.GroupParents;
+        updated.GroupLaunchProfiles = _settings.GroupLaunchProfiles;
         updated.LastUpdateCheck = _settings.LastUpdateCheck;
         _settings = updated;
+
+        // A launch profile the save removed is forgotten by the repos and groups that chose it
+        _settings.RepairGroupSettings();
         OnPropertyChanged(nameof(Settings));
 
         // The switch and Reset of the release choices take effect on the notice at once
@@ -4142,6 +4151,7 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
             AddIfChanged(fields, "favorite", old.IsFavorite, repo.IsFavorite);
             AddIfChanged(fields, "group", old.GroupName, repo.GroupName);
             AddIfChanged(fields, "card color", old.CardColor, repo.CardColor);
+            AddIfChanged(fields, "launch profile", old.LaunchProfileId, repo.LaunchProfileId);
             AddIfChanged(fields, "last launch", old.LastLaunchedUtc, repo.LastLaunchedUtc);
             AddIfChanged(fields, "pinned package", old.PinnedPackageName, repo.PinnedPackageName);
             AddIfChanged(fields, "pinned version", old.PinnedPackageVersion, repo.PinnedPackageVersion);
@@ -4180,6 +4190,11 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
         if (!DescribeGroupParents(onDisk).SequenceEqual(DescribeGroupParents(intended)))
         {
             changes.Add($"group parents: [{string.Join(", ", DescribeGroupParents(intended))}]");
+        }
+
+        if (!DescribeGroupLaunchProfiles(onDisk).SequenceEqual(DescribeGroupLaunchProfiles(intended)))
+        {
+            changes.Add($"group launch profiles: [{string.Join(", ", DescribeGroupLaunchProfiles(intended))}]");
         }
 
         if (!string.Equals(DescribeOtherSettings(onDisk), DescribeOtherSettings(intended), StringComparison.Ordinal))
@@ -4224,6 +4239,14 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
         [.. settings.GroupParents.OrderBy(entry => entry.Key, StringComparer.Ordinal).Select(entry => $"{entry.Key} in {entry.Value}")];
 
     /// <summary>
+    ///     Lists the group launch profile defaults of settings in a stable order, for comparing and logging them.
+    /// </summary>
+    /// <param name="settings">The settings.</param>
+    /// <returns>One "group=profile id" entry per group that chose, ordered by group.</returns>
+    private static List<string> DescribeGroupLaunchProfiles(AppSettings settings) =>
+        [.. settings.GroupLaunchProfiles.OrderBy(entry => entry.Key, StringComparer.Ordinal).Select(entry => $"{entry.Key}={entry.Value}")];
+
+    /// <summary>
     ///     Serializes the settings the Settings window edits (everything but the repos and how they
     ///     are organized), for telling whether they differ.
     /// </summary>
@@ -4238,6 +4261,7 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
         others.GroupColors = new Dictionary<string, string>();
         others.GroupOrder = [];
         others.GroupParents = new Dictionary<string, string>();
+        others.GroupLaunchProfiles = new Dictionary<string, string>();
         return JsonSerializer.Serialize(others);
     }
 
@@ -5117,6 +5141,7 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
             settings.GroupOrder = [.. order];
             settings.GroupParents = parents;
+            settings.RenameGroupLaunchProfile(oldName, target);
         });
 
         FinishGroupEdit();
@@ -5380,6 +5405,19 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>
+    ///     Tells every card that the launch profile it launches with may have changed: a group moved into
+    ///     or out of another group, so what its repos inherit through the groups changed (see
+    ///     <see cref="RepoCardViewModel.RaiseLaunchProfileChanged"/>).
+    /// </summary>
+    private void RaiseCardsLaunchProfileChanged()
+    {
+        foreach (var card in RepoCards)
+        {
+            card.RaiseLaunchProfileChanged();
+        }
+    }
+
+    /// <summary>
     ///     Gives one of the user's groups a color from the card color palette, or takes its color
     ///     away, and saves the choice.
     /// </summary>
@@ -5421,6 +5459,55 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
             if (color is not null)
             {
                 settings.GroupColors[group] = color;
+            }
+        });
+
+        FinishGroupEdit();
+        return true;
+    }
+
+    /// <summary>
+    ///     Gets the entries of a group header's "Default launch profile" submenu: Inherit (what the group
+    ///     gets from the group it is inside, or from Settings), then each profile.
+    /// </summary>
+    /// <param name="groupName">The group's name; letter case is ignored.</param>
+    /// <returns>The entries, the group's stored choice marked current (see
+    ///     <see cref="LaunchProfileResolver.GetDefaultChoices"/>).</returns>
+    public IReadOnlyList<LaunchProfileChoice> GetGroupLaunchProfileChoices(string groupName) =>
+        LaunchProfileResolver.GetDefaultChoices(
+            _settings.LaunchProfiles,
+            _settings.FindGroupLaunchProfile(groupName),
+            LaunchProfileResolver.Resolve(_settings, null, GetGroupParent(groupName)));
+
+    /// <summary>
+    ///     Chooses the default launch profile of one of the user's groups (inherited by its repos and the
+    ///     groups inside it that chose none) and saves the choice, only in the per-user settings.
+    /// </summary>
+    /// <param name="groupName">The group's name; letter case is ignored.</param>
+    /// <param name="reference">A profile id, or <see langword="null"/> to inherit.</param>
+    /// <returns><see langword="true"/> when the group now has the choice; <see langword="false"/> when the
+    ///     group does not exist or <paramref name="reference"/> names no profile - nothing changed then.</returns>
+    public bool SetGroupLaunchProfile(string groupName, string? reference)
+    {
+        var name = RepoGroupName.Sanitize(groupName);
+        var repaired = LaunchProfileRules.RepairReference(reference, _settings.LaunchProfiles);
+        if (name is null || !GroupNames.Contains(name, RepoGroupName.Comparer) || (reference is not null && repaired is null))
+        {
+            return false;
+        }
+
+        // Stored under the group's own spelling; every card may inherit it, so every label is refreshed
+        var group = RepoGroupName.Canonicalize(name, GroupNames);
+        CommitSettingsChange(settings =>
+        {
+            foreach (var key in settings.GroupLaunchProfiles.Keys.Where(key => RepoGroupName.Comparer.Equals(key, group)).ToList())
+            {
+                settings.GroupLaunchProfiles.Remove(key);
+            }
+
+            if (repaired is not null)
+            {
+                settings.GroupLaunchProfiles[group] = repaired;
             }
         });
 
@@ -5857,6 +5944,9 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
             settings.GroupParents = parents;
             settings.GroupOrder = [.. order];
         });
+
+        // The groups now inherit the new group's default launch profile (none yet, so the next one up)
+        RaiseCardsLaunchProfileChanged();
         UpdateDisplayedRepoCards();
         return true;
     }
@@ -6195,6 +6285,12 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
                 settings.GroupOrder = [.. order];
             }
         });
+        if (parentsChanged)
+        {
+            // A group under another group inherits that group's default launch profile
+            RaiseCardsLaunchProfileChanged();
+        }
+
         UpdateDisplayedRepoCards();
         return true;
     }

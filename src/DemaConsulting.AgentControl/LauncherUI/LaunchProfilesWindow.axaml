@@ -1,0 +1,146 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:vm="using:DemaConsulting.AgentControl.LauncherUI"
+        xmlns:settings="using:DemaConsulting.AgentControl.Settings"
+        xmlns:materialIcons="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+        mc:Ignorable="d"
+        d:DesignWidth="680" d:DesignHeight="440"
+        x:Class="DemaConsulting.AgentControl.LauncherUI.LaunchProfilesWindow"
+        x:DataType="vm:LaunchProfilesViewModel"
+        Name="LaunchProfilesRoot"
+        Title="Launch profiles"
+        Width="680" Height="440"
+        MinWidth="560" MinHeight="380"
+        CanResize="True"
+        WindowStartupLocation="CenterOwner">
+    <!-- The launch profile editor: the profiles on the left (add, remove, move up and down), the selected
+         profile's name, tool, custom command and arguments on the right. OK returns the edited list to the
+         Settings window, which saves it with its other settings; Cancel and Escape change nothing. -->
+    <Grid Margin="16" RowDefinitions="Auto,*,Auto,Auto" ColumnDefinitions="240,*" ColumnSpacing="16" RowSpacing="8">
+        <TextBlock Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="2"
+                    Text="A launch profile is a name, an agent tool and its arguments; every launch uses one, so there is always at least one. Choose a default for all repos in Settings, or for a group or a repo from its &quot;...&quot; menu. Profiles are stored only in your AgentControl settings."
+                    TextWrapping="Wrap" FontSize="12" Opacity="0.8" />
+
+        <!-- The list and its buttons -->
+        <Grid Grid.Row="1" Grid.Column="0" RowDefinitions="*,Auto" RowSpacing="8">
+            <ListBox Grid.Row="0"
+                      Name="LaunchProfilesListBox"
+                      AutomationProperties.AutomationId="LaunchProfilesListBox"
+                      AutomationProperties.Name="Launch profiles"
+                      ItemsSource="{Binding Profiles}"
+                      SelectedItem="{Binding SelectedProfile}">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:LaunchProfileItemViewModel">
+                        <StackPanel AutomationProperties.Name="{Binding DisplayName}">
+                            <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding ToolName}" FontSize="12" Opacity="0.7" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+            <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="4">
+                <Button Name="AddLaunchProfileButton"
+                         AutomationProperties.AutomationId="AddLaunchProfileButton"
+                         AutomationProperties.Name="Add launch profile"
+                         ToolTip.Tip="Add a launch profile"
+                         Command="{Binding AddCommand}">
+                    <materialIcons:MaterialIcon Kind="Plus" Width="16" Height="16" />
+                </Button>
+                <Button Name="RemoveLaunchProfileButton"
+                         AutomationProperties.AutomationId="RemoveLaunchProfileButton"
+                         AutomationProperties.Name="Remove launch profile"
+                         ToolTip.Tip="{Binding RemoveToolTip}"
+                         ToolTip.ShowOnDisabled="True"
+                         Command="{Binding RemoveCommand}">
+                    <materialIcons:MaterialIcon Kind="Minus" Width="16" Height="16" />
+                </Button>
+                <Button Name="MoveLaunchProfileUpButton"
+                         AutomationProperties.AutomationId="MoveLaunchProfileUpButton"
+                         AutomationProperties.Name="Move launch profile up"
+                         ToolTip.Tip="Move the selected launch profile up (the order of the menus)"
+                         ToolTip.ShowOnDisabled="True"
+                         Command="{Binding MoveUpCommand}">
+                    <materialIcons:MaterialIcon Kind="ArrowUp" Width="16" Height="16" />
+                </Button>
+                <Button Name="MoveLaunchProfileDownButton"
+                         AutomationProperties.AutomationId="MoveLaunchProfileDownButton"
+                         AutomationProperties.Name="Move launch profile down"
+                         ToolTip.Tip="Move the selected launch profile down (the order of the menus)"
+                         ToolTip.ShowOnDisabled="True"
+                         Command="{Binding MoveDownCommand}">
+                    <materialIcons:MaterialIcon Kind="ArrowDown" Width="16" Height="16" />
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <!-- The selected profile -->
+        <!-- Shown only while a profile is selected -->
+        <ContentControl Grid.Row="1" Grid.Column="1" Content="{Binding SelectedProfile}">
+          <ContentControl.ContentTemplate>
+            <DataTemplate x:DataType="vm:LaunchProfileItemViewModel">
+        <StackPanel Spacing="8">
+            <TextBlock Text="Name" FontWeight="SemiBold" />
+            <TextBox Name="LaunchProfileNameTextBox"
+                      AutomationProperties.AutomationId="LaunchProfileNameTextBox"
+                      AutomationProperties.Name="Launch profile name"
+                      ToolTip.Tip="The profile's name, shown in the menus (up to 40 characters, unique)"
+                      PlaceholderText="Profile name"
+                      Text="{Binding Name}" />
+            <TextBlock Text="Agent tool" FontWeight="SemiBold" />
+            <ComboBox Name="LaunchProfileToolComboBox"
+                       AutomationProperties.AutomationId="LaunchProfileToolComboBox"
+                       AutomationProperties.Name="Launch profile agent tool"
+                       ItemsSource="{x:Static vm:LaunchProfilesViewModel.AvailableAgentTools}"
+                       SelectedItem="{Binding AgentTool}"
+                       HorizontalAlignment="Stretch">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="settings:AgentToolKind">
+                        <TextBlock Text="{Binding Converter={x:Static vm:AgentToolKindDisplayNameConverter.Instance}}" />
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+            <TextBox Name="LaunchProfileCustomCommandTextBox"
+                      AutomationProperties.AutomationId="LaunchProfileCustomCommandTextBox"
+                      AutomationProperties.Name="Launch profile custom command"
+                      PlaceholderText="Custom command line"
+                      IsVisible="{Binding IsCustomTool}"
+                      Text="{Binding CustomCommand}" />
+            <TextBlock Text="Arguments" FontWeight="SemiBold" />
+            <TextBox Name="LaunchProfileArgumentsTextBox"
+                      AutomationProperties.AutomationId="LaunchProfileArgumentsTextBox"
+                      AutomationProperties.Name="Launch profile arguments"
+                      PlaceholderText="Arguments (optional)"
+                      ToolTip.Tip="{Binding ArgumentsHelp}"
+                      Text="{Binding Arguments}" />
+        </StackPanel>
+            </DataTemplate>
+          </ContentControl.ContentTemplate>
+        </ContentControl>
+
+        <TextBlock Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2"
+                    Name="LaunchProfilesErrorText"
+                    AutomationProperties.AutomationId="LaunchProfilesErrorText"
+                    Text="{Binding ErrorText}"
+                    IsVisible="{Binding HasError}"
+                    Foreground="{DynamicResource ErrorForeground}"
+                    TextWrapping="Wrap" />
+
+        <StackPanel Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="2"
+                     Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+            <Button Name="CancelLaunchProfilesButton"
+                     AutomationProperties.AutomationId="CancelLaunchProfilesButton"
+                     ToolTip.Tip="Close without changing the launch profiles"
+                     Content="Cancel"
+                     Command="{Binding CancelCommand}" />
+            <Button Name="SaveLaunchProfilesButton"
+                     AutomationProperties.AutomationId="SaveLaunchProfilesButton"
+                     ToolTip.Tip="Keep these launch profiles; they are saved with the other settings when you save Settings"
+                     ToolTip.ShowOnDisabled="True"
+                     Classes="accent"
+                     Content="OK"
+                     Command="{Binding AcceptCommand}" />
+        </StackPanel>
+    </Grid>
+</Window>

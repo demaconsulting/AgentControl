@@ -36,7 +36,10 @@ This user guide covers:
   and upgrading an already-pinned repo
 - Launch behavior, including how the agent files are checked against the pin before launch
 - Pulling the latest commits for a repo, and switching a repo to another branch
-- Configuring per-user settings (package sources, git executable, agent tool, shell, the check for updates)
+- Configuring per-user settings (package sources, git executable, the default launch profile, shell, the check for
+  updates)
+- Launch profiles: named agent tool and arguments combinations - the only way to choose what Launch runs - chosen per
+  repo, per group or in Settings, and how the agent tool you chose in an earlier version becomes your first profile
 - Staying up to date: the notice of a newer AgentControl release and its choices
 - The About dialog, including checking for updates on demand
 - Authoring agent packages (zip files, NuGet packages and tagged Git repositories) so AgentControl can discover and
@@ -64,7 +67,8 @@ runtime.
 ![The AgentControl main window in the dark theme: the app bar, then repo cards in the Favorites section and in the
 Internal and Client Work groups, listed in the user's own order; the Client Work header has a teal color bar, and the
 repos of that group without a card color of their own, including the favorite payments-api, have teal
-tiles](images/main-window-dark.png)
+tiles; each card's Launch Copilot button has an arrow for launching with another launch
+profile](images/main-window-dark.png)
 
 The top of the main window is one compact **app bar** below the window's normal title bar. From left to right it
 holds:
@@ -106,9 +110,10 @@ The picture below shows the window a moment after it opened: the first two cards
 are still being read.
 
 ![The main window while AgentControl starts: the progress strip under the app bar reads "Refreshing repositories 2 of
-4..."; payments-api and docs-site have been read and show their branch main, while web-portal and mobile-app still
-show a dimmed "..." branch chip, a grey status bar and a small spinning busy badge at the right of the path
-row](images/startup-refreshing.png)
+4..."; payments-api and docs-site have been read and show their branch main and a green status bar, while web-portal
+and mobile-app still show a dimmed "..." branch chip and a grey status bar; every card still shows a small spinning
+busy badge at the right of the path row, as the check of its working tree is still to
+come](images/startup-refreshing.png)
 
 The upgrade check of a card follows once it has been read. A card that is busy with an action when its check comes
 (for example a **Launch** or **Git Pull** you started while it was still being read) is checked as soon as that action
@@ -201,35 +206,35 @@ Each repo card shows:
   **Favorites** - the first section, or the top of the list while there are no groups - and click it again to
   remove it from there; it is a gold filled star when favorited and an outline otherwise) and
   the repo's name (its folder name) right beside it
-- On the same line at the right, the **Launch** button, labeled with your agent tool (see *Launching*), and a
-  "..." menu
+- On the same line at the right, the **Launch** button, labeled with the agent tool of the repo's launch profile (see
+  *Launching* and *Launch Profiles*), with an arrow that launches once with another profile, and a "..." menu
 - Below the first line, the repo's **picture tile** (see *Giving a Repo a Card Icon*) beside a row of **chips** —
   small rounded labels, each with a hover tooltip that explains it in full (see *Reading the Chips* below) —
   and, in smaller muted text below them, the repo's full path. When the window is narrow a long name is
   shortened at its end and a long path in the middle, so the repo's own folder name at the end of the path stays
   visible (hover over either for the full text)
-- The "..." menu is grouped. **Repository**: **Git Pull** (see *Pulling Changes*), **Switch branch...** (see
-  *Switching Branches*) and **Refresh** (re-checks
-  the repo's git state, upgrade status and committed-agent-files chip without waiting for the next app
-  launch - its read goes ahead of any background reading of the other cards - and re-reads all your package sources -
-  NuGet, zip folders and Git repositories - so that a newly
-  published version or pushed tag shows up at
-  once; for a repo whose folder is missing it reads **Check again** and checks whether the folder is
-  available again). **Agent files**: **Select Package...** (a repo with no package yet), **Change package...** (a
-  repo that already has one) and **Upgrade to x.y.z** (when a newer version exists); the group is hidden when none
-  of them applies - see below. **Organize**: **Move to group**, **Reorder** (a submenu with **Move to top**,
-  **Move up**, **Move down** and **Move to bottom**) and **Card color...** (see *Organizing Repos with Groups*,
-  *Ordering Your Repos* and *Choosing a Card Color*). Then **Remove from list**; when several cards are selected
-  and you open the menu **of one of the selected cards**, this item removes all of them (see *Selecting Several
-  Repos*).
+- The "..." menu is grouped. **Repository**: **Git Pull** (see *Pulling Changes*), **Switch branch...** (see *Switching
+  Branches*) and **Refresh** (re-checks the repo's git state, upgrade status and committed-agent-files chip without
+  waiting for the next app launch - its read goes ahead of any background reading of the other cards - and re-reads all
+  your package sources - NuGet, zip folders and Git repositories - so that a newly published version or pushed tag shows
+  up at once; for a repo whose folder is missing it reads **Check again** and checks whether the folder is available
+  again). **Agent files**: **Select Package...** (a repo with no package yet), **Change package...** (a repo that
+  already has one) and **Upgrade to x.y.z** (when a newer version exists); the group is hidden when none of them
+  applies - see below. **Organize**: **Move to group**, **Reorder** (a submenu with **Move to top**, **Move up**, **Move
+  down** and **Move to bottom**), **Card color...** and **Default launch profile** (see *Organizing Repos with Groups*,
+  *Ordering Your Repos*, *Choosing a Card Color* and *Launch Profiles*). Then **Remove from list**; when several cards
+  are selected and you open the menu **of one of the selected cards**, this item removes all of them (see *Selecting
+  Several Repos*).
 
 ![A card with the repo's own picture and an up-to-date package, a group header with its teal color bar, and a card
-with a teal tile from its group, an upgrade chip and an uncommitted-changes warning](images/repo-card-anatomy.png)
+with a teal tile from its group, an upgrade chip and an uncommitted-changes warning; each card has the Launch Copilot
+button with its arrow for another launch profile, and a "..." menu button](images/repo-card-anatomy.png)
 
-![The open "..." menu of a card: Git Pull (disabled, as the working tree has uncommitted changes) and Refresh under
-Repository, Change package... and Upgrade to 1.1.0 under Agent files, Move to group, Reorder (its submenu open, with
-Move to top and Move up disabled, as the card is the first of its group, and Move down and Move to bottom) and Card
-color... under Organize, and Remove from list](images/card-menu.png)
+![The open "..." menu of a card: Git Pull (disabled, as the working tree has uncommitted changes), Switch branch...,
+Clean... and Refresh under Repository, Change package... and Upgrade to 1.1.0 under Agent files, Move to group,
+Reorder (its submenu open, with Move to top and Move up disabled, as the card is the first of its group, and Move down
+and Move to bottom), Card color... and Default launch profile (with a submenu) under Organize, and Remove from
+list](images/card-menu.png)
 
 Removing a repo from the list prompts for confirmation first, since it is a destructive
 action against AgentControl's own repo list state (it does not touch the repository
@@ -348,15 +353,16 @@ tells you so; if you cancel the picker, nothing changes). **New subgroup...** cr
 *Nested Groups*). **Pull all** and **Refresh** pull or read again every repo of the group and the groups inside it, and
 **Switch branch...** moves them all onto one branch (see *Pulling All Repos of a Group*, *Refreshing All Repos of a
 Group* and *Switching the Branch of a Group*). After a separator come **Move up** and **Move down** (see *Ordering Your
-Repos*), **Move into group** (see *Nested Groups*), **Sort by name** (see *Sorting a Group*) and **Group color...** (see
-*Choosing a Group Color*), and after another separator **Rename group...** (the same prompt; another group's name is
-refused) and the two ways to delete a group, **Delete group, keep contents** and **Delete group and its contents** (see
-*Deleting a Group*). Nothing on disk changes. The built-in **Favorites** and **Ungrouped** headers have no menu.
+Repos*), **Move into group** (see *Nested Groups*), **Sort by name** (see *Sorting a Group*), **Group color...** (see
+*Choosing a Group Color*) and **Default launch profile** (see *Launch Profiles*), and after another separator **Rename
+group...** (the same prompt; another group's name is refused) and the two ways to delete a group, **Delete group, keep
+contents** and **Delete group and its contents** (see *Deleting a Group*). Nothing on disk changes. The built-in
+**Favorites** and **Ungrouped** headers have no menu.
 
-![The open "..." menu of the Client Work group header, which has a teal color bar: Add repository... and New
-subgroup..., then Move up, Move down (disabled, as Client Work is the last group), Move into group (with a submenu),
-Sort by name and Group color..., then Rename group..., Delete group, keep contents and Delete group and its
-contents](images/group-menu.png)
+![The open "..." menu of the Client Work group header, which has a teal color bar: Add repository..., New
+subgroup..., Pull all, Refresh and Switch branch..., then Move up and Move down (both disabled, as Client Work is the
+only group), Move into group (with a submenu), Sort by name, Group color... and Default launch profile (with a
+submenu), then Rename group..., Delete group, keep contents and Delete group and its contents](images/group-menu.png)
 
 The **filter box** always searches all repos: while it has text, every section is shown expanded and a section
 without a match disappears, so a repo is never hidden inside a collapsed group; clear the filter and your collapsed
@@ -408,21 +414,21 @@ in, and then by its own repo payments-api](images/nested-groups.png)
   ignored). The new group is created **in the place of the group** - inside the same parent group, or at the top level
   for a top-level group, and at the same position among its neighbors - and the group, with its repos and subgroups,
   is put inside it. Cancel changes nothing.
-- **Select several groups.** **Ctrl+click** a group's header to add it to the selection or, when it is selected, take
-  it out; **Shift+click** selects the headers from the last one you clicked to the one you click, in the order the
-  list shows them (the repos between them are not selected). A selected header has a tinted, outlined box and a check
-  mark, and assistive technology reports it as selected. These clicks do not collapse or expand the group; a plain
-  click works as before. **Favorites** and **Ungrouped** cannot be selected, and selected groups and selected repos
-  exclude each other: selecting a header clears the selected repos and selecting a repo clears the selected headers.
-  When you use the menu of a selected header, **Move into group** says how many groups it moves ("Move 3 selected
-  groups into group") and, with **New group...** and **Move to top level**, acts on **all** the selected groups,
-  keeping the order the list shows them. Only groups that every selected group can go into are listed, and **Move to
-  top level** is offered only when every selected group is inside another group. **New group...** creates the group in
-  the place of the first selected group and puts all of them inside it. A selected group that is inside another
-  selected group stays inside it and moves with it. Dragging one of the selected headers moves all of them to where
-  you drop it. **Pull all**, **Refresh** and **Switch branch...** also act on all the selected groups,
-  each repo once. Every other item of the menu (color, rename, sort, delete, new subgroup) acts on the group whose menu
-  you opened only. The move is one change, saved once.
+- **Select several groups.** **Ctrl+click** a group's header to add it to the selection or, when it is selected, take it
+  out; **Shift+click** selects the headers from the last one you clicked to the one you click, in the order the list
+  shows them (the repos between them are not selected). A selected header has a tinted, outlined box and a check mark,
+  and assistive technology reports it as selected. These clicks do not collapse or expand the group; a plain click works
+  as before. **Favorites** and **Ungrouped** cannot be selected, and selected groups and selected repos exclude each
+  other: selecting a header clears the selected repos and selecting a repo clears the selected headers. When you use the
+  menu of a selected header, **Move into group** says how many groups it moves ("Move 3 selected groups into group")
+  and, with **New group...** and **Move to top level**, acts on **all** the selected groups, keeping the order the list
+  shows them. Only groups that every selected group can go into are listed, and **Move to top level** is offered only
+  when every selected group is inside another group. **New group...** creates the group in the place of the first
+  selected group and puts all of them inside it. A selected group that is inside another selected group stays inside it
+  and moves with it. Dragging one of the selected headers moves all of them to where you drop it. **Pull all**,
+  **Refresh** and **Switch branch...** also act on all the selected groups, each repo once. Every other item of the menu
+  (color, default launch profile, rename, sort, delete, new subgroup) acts on the group whose menu you opened only. The
+  move is one change, saved once.
 - **Move up and Move down** move a group one place among the groups of its own level. They are disabled at the ends
   of the level, and while the filter has text.
 - **Rename** keeps a group's place in the tree, its color, and everything inside it.
@@ -1160,8 +1166,8 @@ red **Sign-in needed** chip; sign in with Git as above, then click the chip or c
 A Git repository source runs the `git` program installed on your computer - the same one used for **Git Pull**,
 **Switch branch...** (see *Switching Branches*) and **Clone repository** (see *Cloning a Repository*) - and
 needs a recent Git: **install the latest Git**. With a Git that is too old, **Test connection** and the other actions
-report **Git is too old** and say which version was found. Install a newer Git, or set **Git executable path
-override** in Settings (see *Settings*) to a newer `git`.
+report **Git is too old** and say which version was found. Install a newer Git, or set **Git executable** in
+Settings (see *Settings*) to a newer `git`.
 
 ### What Git Does and Never Does
 
@@ -1238,8 +1244,17 @@ in its own folder under your user profile.
 | The user name and password or token you type in the sign-in dialog | **Never by AgentControl** - memory only |
 | The same sign-in, when you tick **Remember on this computer** | Only by **your Git credential helper** |
 | A Git repository's sign-in (https credentials, SSH keys) | **Never by AgentControl** - your Git setup holds it |
-| Secrets in the log, the settings, a pin file or the repo | **Never** - the log redacts them |
+| Secrets in the log, the settings, a pin file or the repo | **Never** - redacted (arguments: see below) |
 | Release check: on or off, time of the last check, skipped version, end of a reminder | In `settings.json` only |
+| Launch profile arguments | Plain text in `settings.json` and **in the log, as typed** |
+| Launch profiles and every default launch profile | In `settings.json` only, never in a repo |
+
+**Secrets in the log: never** - the log redacts the secrets AgentControl handles. The arguments you type in a launch
+profile are different: they are your own text, stored as plain text in `settings.json`,
+never in a repo, and written to the log as typed, so a launch can be diagnosed. Do not type a secret into them; keep it
+in an environment variable and reference it from the arguments - `$env:NAME` in PowerShell, `%NAME%` in `cmd`,
+`$NAME` in a POSIX shell. AgentControl never expands the reference: the settings and the log hold `$env:NAME`, and only
+the shell puts in the value when it runs the tool.
 
 The log removes passwords, authorization headers (whatever their scheme) and the query strings and user
 information of addresses, and the same clean-up is applied to the error messages AgentControl shows -
@@ -1529,14 +1544,16 @@ still leaves the managed folders alone and skips the check of the agent files, a
 
 # Launching
 
-Click **Launch** on a repo card (the button names your configured agent tool, for example
-**Launch Copilot**, or just **Launch** when the tool has a long or unknown name) to start your
-configured agentic CLI tool in that repo's
-working directory. Agent-package state does **not block** a launch — an agentic
-CLI tool remains useful whether or not any agent files are present, and may even help you
-migrate away from agent files you've committed to the repo. The one thing that can stop a launch is your own
-**Cancel** when agent files that were needed could not be installed (see below). If the card is still being read
-when you click **Launch** (its busy badge spins), the launch waits for that read, without holding up the
+Click **Launch** on a repo card (the button names the agent tool of the repo's launch profile, for example **Launch
+Copilot**, or just **Launch** when the tool has a long or unknown name) to start your configured agentic CLI tool in
+that repo's working directory, with the repo's **launch profile** (its tool and arguments; see *Launch Profiles*). The
+Launch button's tooltip names the profile and where it was chosen, for example "with the launch profile Review (from the
+group Client A)". Launch is a **split button**: the small arrow next to it opens a list of all your launch profiles, the
+repo's own checked; choosing one launches **once** with it and changes no default.
+Agent-package state does **not block** a launch — an agentic CLI tool remains useful whether or not any agent files are
+present, and may even help you migrate away from agent files you've committed to the repo. The one thing that can stop a
+launch is your own **Cancel** when agent files that were needed could not be installed (see below). If the card is still
+being read when you click **Launch** (its busy badge spins), the launch waits for that read, without holding up the
 window, so the check below sees the repo as it is now (see *The Main Window*).
 
 Before starting the tool, Launch checks that the agent files in the repo are those of the package the repo is pinned
@@ -1596,6 +1613,71 @@ tool without (all of) its agent files. After an **Update from package** that fai
 partially updated or incomplete (the update replaces the managed folders before it copies the package's files), and
 the window says so; **Launch anyway** then starts the tool with the files as they are on disk. **Cancel** starts
 nothing and records no launch. If you cancel the wait itself while the check is running, the tool is launched as well.
+
+## Launch Profiles
+
+A **launch profile** is a name, an agent tool (one of the well-known tools or a custom command line of its own) and its
+arguments - for example **Review** = Claude Code with `--agent reviewer`, or **Long session** = GitHub Copilot CLI
+with `--context long_context`. Launch profiles are the **only** place where you choose what **Launch** runs: Settings
+has no separate agent tool or arguments, only the default **Launch profile**. There is **always at least one** profile.
+
+Open **Settings** > **Profiles...** to manage them: **+** adds a profile, **-** removes the selected one (asking first
+when repos, groups or the Settings default use it; it is unavailable while only one profile is left, and its tooltip
+says why), the arrows change the order (the order of the menus), and on the right you change the selected profile's:
+
+- **Name** - unique ignoring letter case, up to 40 characters; **+** names a new profile "New profile",
+  "New profile (2)"...
+- **Agent tool** - **GitHub Copilot CLI**, **Cursor**, **Claude Code**, or a **Custom command** line that you supply
+  yourself (a custom-command profile needs one). In a custom command line, quote the executable path if it contains
+  spaces, for example `"C:\Program Files\My Tool\tool.exe" --flag`. Double quotes work in every shell; single quotes
+  (`'C:\Program Files\My Tool\tool.exe' --flag`) work in PowerShell and POSIX shells but not in `cmd`, which only
+  understands double quotes (AgentControl hands `cmd` the command exactly as typed, quotes included). When the launch
+  shell is PowerShell, AgentControl automatically adds the PowerShell call operator (`&`) in front of a command that
+  starts with a quote, so you do not need to type it yourself (a command you already start with `&` is left alone).
+  Commands launched through `cmd` or a POSIX shell are used exactly as typed.
+- **Arguments** - flags added after the tool's command each time the profile is launched, for example
+  `--model claude-opus-5.5 --reasoning-effort high`. Point at the box to see the chosen tool's common flags with an
+  example (the help follows the tool when you change it): GitHub Copilot CLI's `--model <id>`,
+  `--context default|long_context`, `--reasoning-effort none|minimal|low|medium|high|xhigh|max` and `--agent <name>`;
+  Claude Code's `--model <alias or id>` (add `[1m]` for the long context, for example `opus[1m]`), `--effort
+  low|medium|high|xhigh|max` and `--agent <name>`; Cursor's `--model <id>`; for a custom command, the arguments are
+  appended to it. The arguments are **yours, like a custom command line**: AgentControl adds them after a space and
+  passes them to the shell **as typed**, without quoting or checking them, so the shell's own rules apply (PowerShell
+  treats `$`, backticks and `;` specially; `cmd` treats `&`, `|`, `^` and `%` specially). They are kept on one line: a
+  line break you paste shows as a space at once. The arguments are saved as plain text in `settings.json` and written
+  to the log as typed, so **do not type a secret** (a token, a password) here: keep it in an environment variable and
+  reference it - `$env:NAME` in PowerShell, `%NAME%` in `cmd`, `$NAME` in a POSIX shell. AgentControl never expands
+  the reference itself; only the shell puts in the value, after AgentControl has logged the text, so the log and the
+  settings show `$env:NAME`, not the secret.
+
+While a profile breaks a rule the problem is shown and **OK** is unavailable. **OK** keeps the changes and **Save** in
+Settings stores them; **Cancel** or **Esc** changes nothing. Removing the profile chosen as the Settings **Launch
+profile** makes the first remaining profile the default, which takes effect when you **Save**.
+
+![The Launch profiles window: on the left the list of profiles, Review (Claude Code, selected) and Long session (GitHub
+Copilot CLI), with the add, remove, move up and move down buttons under it; on the right the selected profile's Name
+Review, Agent tool Claude Code and Arguments --agent reviewer; Cancel and OK at the bottom](images/launch-profiles.png)
+
+Each repo launches with the profile chosen nearest to it:
+
+1. the repo's own choice - card menu **...** > **Default launch profile**;
+2. otherwise the choice of the repo's group, or of the nearest group it is inside (see *Nested Groups*) - group
+   header menu **...** > **Default launch profile**;
+3. otherwise the **Launch profile** chosen in Settings, which always names one of your profiles.
+
+Both menus offer **Inherit (now: *profile*)**, which removes the choice at that level and shows what you would get,
+then every profile; the current choice is checked. The Launch button's arrow and the Settings **Launch profile** list
+only your profiles. Renaming a profile keeps every choice of it; removing a profile makes the repos and groups that
+chose it inherit again. Renaming a group keeps its choice; deleting a group forgets it.
+
+**Your first launch profile.** The first time this version of AgentControl starts with settings from an earlier
+version, which stored one agent tool (and, in some development builds, arguments for each tool) in Settings, it turns
+them into one launch profile: the agent tool you had chosen, its custom command line if you used one, and the arguments
+you had typed for that tool, named after the tool - for example **GitHub Copilot CLI** or **Custom command** - and
+chosen as the Settings **Launch profile**. Every repo and group launches with it exactly as before until you choose
+otherwise; rename it or add more profiles like any other. A first run with no settings starts with a **GitHub Copilot
+CLI** profile. If you go back to an earlier version, it no longer finds the agent tool it stored and uses its own
+default, GitHub Copilot CLI with no arguments.
 
 # Pulling Changes
 
@@ -1815,8 +1897,9 @@ the About dialog (see *About*), whatever these choices say.
 
 Open Settings from the **Settings** button (the gear icon) in the main window's app bar to configure:
 
-![The Settings window in the dark theme: the package sources, the Appearance section, the Tools section and the
-Updates section](images/settings-dark.png)
+![The Settings window in the dark theme: the package sources, the Appearance section, the Tools section (Git
+executable, the default Launch profile with the Profiles... button, the shell and Keep the shell open) and the Updates
+section](images/settings-dark.png)
 
 - **Package sources** — the list of configured package sources, with one **Add** button (a menu of
   **Zip-package folder**, **NuGet-package folder**, **NuGet-package server** and **Git repository**), **Edit** and
@@ -1831,20 +1914,13 @@ Updates section](images/settings-dark.png)
   **Light** or **Dark**. The choice applies as soon as you save Settings - no restart - to every window. A
   settings file from an older version, or with a value AgentControl does not recognize, simply means System
   default.
-- **Tools** — the next three settings:
-- **Git executable path override** — a specific `git` executable to use instead of resolving
+- **Tools** — the next settings:
+- **Git executable** — an override: a specific `git` executable to use instead of resolving
   `git` from the process `PATH` (used for everything AgentControl asks Git: the repo card's state, **Git Pull**,
   **Switch branch...**, **Clone repository** and the Git repository sources; see *Git on Your Computer*).
-- **Agent tool selection** — which agentic CLI tool Launch starts: **GitHub Copilot CLI**,
-  **Cursor**, **Claude Code**, or a **Custom command** line that you supply yourself. In a custom command
-  line, quote the executable path if it contains spaces, for example
-  `"C:\Program Files\My Tool\tool.exe" --flag`. Double quotes work in every shell; single quotes
-  (`'C:\Program Files\My Tool\tool.exe' --flag`) work in PowerShell and POSIX shells but not in
-  `cmd`, which only understands double quotes. When the launch shell
-  is PowerShell, AgentControl automatically adds the PowerShell call operator (`&`) in front of
-  a command that starts with a quote, so you do not need to type it yourself (a command you
-  already start with `&` is left alone). Commands launched through `cmd` or a POSIX shell are
-  used exactly as typed.
+- **Launch profile** — the default launch profile, used for every repo and group that has not chosen one (see *Launch
+  Profiles*). The list holds only your launch profiles, which are the only place where you choose the agent tool and
+  its arguments. **Profiles...** next to it opens the launch profile editor.
 - **Shell/terminal preference** — the shell AgentControl launches the agent tool in, chosen
   from an editable dropdown of OS-appropriate presets (`pwsh`/`powershell`/`cmd` on Windows,
   `bash`/`zsh`/`sh` on macOS/Linux) or a custom path you type in. Leave this unset (the blank

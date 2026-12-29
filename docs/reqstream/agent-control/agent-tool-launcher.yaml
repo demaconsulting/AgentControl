@@ -58,3 +58,25 @@ sections:
         tests:
           - AgentToolLauncherSubsystem_KeepShellOpen_PowerShellAndCmd_OnKeepsOpenOffEndsWithTool
           - AgentToolLauncherSubsystem_KeepShellOpen_PosixShell_IsUnaffected
+
+      - id: AgentControl-AgentToolLauncherSubsystem-CommandArguments
+        title: >-
+          The AgentToolLauncher subsystem shall run the agent tool's command followed by the user's
+          arguments as one line of script text in every shell it supports, adding no quoting or escaping
+          of its own and expanding no environment variable, so each shell interprets the text by its own
+          rules; it shall refuse arguments with a line break.
+        justification: |
+          The arguments select the model, effort and agent of the tool; they are user-authored, like the
+          custom command, and must reach the shell as written, with the user's own quotes intact. A line
+          break would start another command; a secret referenced through an environment variable is
+          expanded only by the shell, so the logged command line holds the reference.
+        children:
+          - AgentControl-AgentToolLauncher-ComposeCommandLine
+          - AgentControl-AgentToolLauncher-ComposedQuotedCommand
+          - AgentControl-AgentToolLauncher-ArgumentsOneLine
+          - AgentControl-AgentToolLauncher-CmdCommandLineAsTyped
+          - AgentControl-AgentToolLauncher-EnvironmentNotExpanded
+        tests:
+          - AgentToolLauncherSubsystem_CommandArguments_ComposedCommand_ReachesTheShell
+          - AgentToolLauncherSubsystem_CommandArguments_PosixShell_ReceivesComposedCommand
+          - AgentToolLauncherSubsystem_CommandArguments_CmdQuotedPathAndArguments_ReachTheShellAsTyped

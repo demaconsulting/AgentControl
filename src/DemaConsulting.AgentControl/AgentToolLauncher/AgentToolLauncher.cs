@@ -21,6 +21,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using DemaConsulting.AgentControl.Logging;
+using DemaConsulting.AgentControl.PackageCredentials;
 using Microsoft.Extensions.Logging;
 
 namespace DemaConsulting.AgentControl.AgentToolLauncher;
@@ -49,6 +50,41 @@ internal static class AgentToolLauncher
     private const string LoggerCategoryName = "DemaConsulting.AgentControl.AgentToolLauncher.AgentToolLauncher";
 
     /// <summary>
+    ///     Composes the command line that is run in the shell from the tool's command and the arguments
+    ///     the user added for it.
+    /// </summary>
+    /// <remarks>
+    ///     The arguments are user-authored and treated exactly like a custom command: appended after one
+    ///     space and never quoted or escaped, so the shell interprets them by its own rules (in
+    ///     PowerShell <c>$</c>, backticks and <c>;</c> are special; in cmd <c>&amp;</c>, <c>|</c>,
+    ///     <c>^</c> and <c>%</c>). The result is still one script text for <see cref="BuildProcessStartInfo"/>, so a
+    ///     command that begins with a quoted path keeps PowerShell's call operator. Arguments must be one
+    ///     line: a carriage return or line feed would end the shell's command line and start another
+    ///     command, so it is refused. Nothing is expanded: an environment variable referenced as
+    ///     <c>$env:NAME</c>, <c>%NAME%</c> or <c>$NAME</c> stays a reference in the result (and in the log),
+    ///     and only the shell puts in its value. Pure and thread-safe.
+    /// </remarks>
+    /// <param name="command">The tool's command, for example <c>copilot</c> or a custom command line.</param>
+    /// <param name="arguments">The arguments to append; <see langword="null"/> or blank for none.</param>
+    /// <returns>The trimmed command when there are no arguments; otherwise the trimmed command, one space
+    ///     and the trimmed arguments.</returns>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="command"/> is null, empty, or
+    ///     whitespace, or when <paramref name="arguments"/> contains a carriage return or line
+    ///     feed.</exception>
+    public static string ComposeCommandLine(string command, string? arguments)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(command);
+        if (arguments is not null && arguments.AsSpan().IndexOfAny('\r', '\n') >= 0)
+        {
+            throw new ArgumentException("The agent tool arguments must be one line.", nameof(arguments));
+        }
+
+        return string.IsNullOrWhiteSpace(arguments)
+            ? command.Trim()
+            : command.Trim() + " " + arguments.Trim();
+    }
+
+    /// <summary>
     ///     Builds a <see cref="ProcessStartInfo"/> that launches <paramref name="command"/> inside
     ///     <paramref name="shell"/>, in <paramref name="workingDirectory"/>.
     /// </summary>
@@ -68,7 +104,10 @@ internal static class AgentToolLauncher
     ///     <paramref name="keepShellOpen"/> is <see langword="true"/> the shell is started with
     ///     <c>-NoExit</c> (PowerShell) or <c>/K</c> (cmd) so the window remains open for the user
     ///     to interact with the launched tool; when <see langword="false"/> PowerShell omits
-    ///     <c>-NoExit</c> and cmd uses <c>/C</c>, so the shell ends with the command. POSIX shells
+    ///     <c>-NoExit</c> and cmd uses <c>/C</c>, so the shell ends with the command. cmd receives the
+    ///     raw command line <c>/S /K "command"</c> (or <c>/S /C "command"</c>) in
+    ///     <see cref="ProcessStartInfo.Arguments"/>, so the quotes inside the command reach it unchanged;
+    ///     the other shells receive <see cref="ProcessStartInfo.ArgumentList"/>. POSIX shells
     ///     run the command via <c>-c</c>. For PowerShell, a command beginning with a quoted
     ///     executable path is prefixed with the call operator (<c>&amp;</c>) so that it is
     ///     executed rather than echoed.
@@ -112,9 +151,12 @@ internal static class AgentToolLauncher
 
             case ShellKind.Cmd:
                 // /K keeps the cmd window open after the command completes (mirroring -NoExit);
-                // /C runs the command and ends the shell.
-                startInfo.ArgumentList.Add(keepShellOpen ? "/K" : "/C");
-                startInfo.ArgumentList.Add(command);
+                // /C runs the command and ends the shell. The command line is given raw rather than
+                // through ArgumentList: .NET would escape each " as \", which cmd does not undo, so a
+                // quoted argument would reach the tool as \"a b\" and a quoted program path would not
+                // start. With /S cmd removes exactly the outer pair of quotes added here and runs the
+                // rest as typed, whatever quotes the command itself holds.
+                startInfo.Arguments = $"/S {(keepShellOpen ? "/K" : "/C")} \"{command}\"";
                 break;
 
             case ShellKind.Posix:
@@ -169,7 +211,10 @@ internal static class AgentToolLauncher
     /// <remarks>
     ///     Isolated from <see cref="BuildProcessStartInfo"/> specifically so unit tests can verify
     ///     the constructed <see cref="ProcessStartInfo"/> without invoking this method (which
-    ///     spawns a real OS process).
+    ///     spawns a real OS process). The shell's file name and arguments (the composed command line,
+    ///     as typed) are logged through a <see cref="SecretRedactingLogger"/>. Environment variables are
+    ///     never expanded here: a secret the user references as <c>$env:NAME</c>, <c>%NAME%</c> or
+    ///     <c>$NAME</c> is logged as that reference, and only the shell puts in its value.
     /// </remarks>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="startInfo"/> is
     ///     <see langword="null"/>.</exception>
@@ -178,12 +223,18 @@ internal static class AgentToolLauncher
     {
         ArgumentNullException.ThrowIfNull(startInfo);
 
-        var effectiveLogger = logger ?? AppLogging.Factory.CreateLogger(LoggerCategoryName);
+        // What is logged passes through the redacting wrapper, which removes key=value secrets and the
+        // like. The shell's arguments are logged as typed: AgentControl never expands an environment
+        // variable itself, so a secret referenced as $env:NAME, %NAME% or $NAME is logged as that
+        // reference and only the shell, after this, puts in its value.
+        var effectiveLogger = new SecretRedactingLogger(logger ?? AppLogging.Factory.CreateLogger(LoggerCategoryName));
 
-        // Lazily computed so the join is performed at most once per call, and only if some
-        // enabled log statement (or the failure path) actually needs it - avoids formatting the
-        // same argument list twice when both Debug and Information logging are enabled.
-        var argumentsText = new Lazy<string>(() => string.Join(' ', startInfo.ArgumentList));
+        // Lazily computed so the text is built at most once per call, and only if some enabled log
+        // statement (or the failure path) needs it. cmd receives a raw command line, the other shells
+        // an argument list.
+        var argumentsText = new Lazy<string>(() => string.IsNullOrEmpty(startInfo.Arguments)
+            ? string.Join(' ', startInfo.ArgumentList)
+            : startInfo.Arguments);
 
         if (effectiveLogger.IsEnabled(LogLevel.Debug))
         {

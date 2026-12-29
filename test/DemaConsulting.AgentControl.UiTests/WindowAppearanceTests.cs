@@ -167,11 +167,11 @@ public sealed class WindowAppearanceTests
             return;
         }
 
-        // Arrange: the theme persisted, and no agent tool command, so Launch ends in a message
-        using var context = new AgentControlTestContext(customizeSettings: (settings, _) =>
+        // Arrange: the theme persisted, and a shell that cannot be started, so Launch ends in a message
+        using var context = new AgentControlTestContext(customizeSettings: (settings, current) =>
         {
             settings["Theme"] = theme;
-            settings["CustomAgentCommand"] = string.Empty;
+            settings["ShellPreference"] = Path.Combine(current.RootDirectory, "no-such-shell.exe");
         });
         var mainWindow = context.Launch();
         mainWindow.SetForeground();
@@ -196,7 +196,7 @@ public sealed class WindowAppearanceTests
         Find(confirmation, "ConfirmationNoButton").AsButton().Invoke();
         Assert.True(DialogInputProbe.WaitForEnabled(mainWindow, expected: true));
 
-        // Act / Assert: Launch without a configured tool shows a message box
+        // Act / Assert: Launch with a shell that cannot be started shows a message box
         Find(mainWindow, "LaunchButton").AsButton().Invoke();
         var messageBox = context.WaitForDialog("MessageText", TimeSpan.FromSeconds(15));
         Assert.NotNull(messageBox);
