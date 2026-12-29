@@ -205,6 +205,7 @@ reviews:
       - "test/**/LauncherUI/MainWindowViewModelSwitchBranchAllTests.cs"
       - "test/**/LauncherUI/MainWindowViewModelCleanTests.cs"
       - "test/**/LauncherUI/MainWindowViewModelPullAllTests.cs"
+      - "test/**/LauncherUI/MainWindowViewModelSkippedUpgradeCheckTests.cs"
       - "test/**/LauncherUI/RepoGroupSelectionTests.cs"
       - "test/**/LauncherUI/RepoGroupingTests.cs"
       - "test/**/LauncherUI/RepoGroupTreeTests.cs"

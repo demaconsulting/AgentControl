@@ -163,7 +163,11 @@ sync and changes nothing); Select Package, Change package and Upgrade offer to c
 **IsCheckingUpgrade** and **IsUpgradeStatusUnknown** ("checking" and "check failed") belong to the upgrade check
 that is current: a private generation counter, `_upgradeCheckGeneration`, is incremented by every check that starts and
 by `InvalidateUpgradeCheck`, and a check publishes its answer, or its failure, only while its own number is still the
-current one (`AgentControl-RepoCardViewModel-StaleUpgradeCheckDiscarded`).
+current one (`AgentControl-RepoCardViewModel-StaleUpgradeCheckDiscarded`). Because that counter also moves when a result
+is merely dropped (`InvalidateUpgradeCheck`, `Retire`), a separate count, `_upgradeChecksPublished`, is incremented only
+when a check puts its result on the card (missing folder, no pin or no source decided by `EvaluatePinnedSource`, an
+answer, or a failure); a canceled or superseded check does not count. It tells the operation runner whether a check
+finished during an operation (see *Owed upgrade check* under **RunOperationForOutcomeAsync**).
 
 **CanPull**: `bool` — Reflects working-tree cleanliness, refreshed lazily
 (`AgentControl-RepoCardViewModel-PullGating`).
@@ -520,6 +524,18 @@ same runner with the outcome discarded, since those actions report only through 
 card methods (`PullFastForwardOnlyAsync`, `RefreshAsPartOfGroupAsync`, `SwitchBranchAsPartOfGroupAsync`) map the outcome
 directly to their result records, so no result depends on the card's status text.
 
+- *Owed upgrade check*: `MarkUpgradeCheckOwed` (internal, UI thread) is called by `MainWindowViewModel`'s background
+  upgrade check when it skips the card because `IsBusy` is set; it records `_upgradeCheckOwed` and the current
+  `_upgradeChecksPublished` (a later skip during the same operation records again) and does nothing for a card that is
+  not busy. The runner's `finally`, after `IsBusy` returns to `false`, calls `SettleOwedUpgradeCheck`: when a check is
+  owed it clears the mark and, unless the card was retired or a check published its result since the skip, raises
+  `UpgradeCheckOwed` so the owner checks the card in the background
+  (`AgentControl-MainWindowViewModel-SkippedUpgradeCheckResumed`). Every card operation - Launch, Clean, Refresh, Pull,
+  Upgrade, Select Package, Switch branch and the group actions' card methods - ends in that `finally`, so an operation
+  that ends without a check of its own (refused, canceled, failed, or with nothing to change) still leaves the card with
+  its upgrade state. `NotStarted` returns before the `try`, so a skip while another operation holds the card is settled
+  by that operation's `finally`.
+
 **WhenRepoStateSettledAsync** / **WhenCheapFactsSettledAsync** (internal): Await, without promoting, until no
 cheap-facts and working-tree read (or no cheap-facts read) of the card waits or runs, looping while newer reads start;
 never fault. `MainWindowViewModel`'s upgrade checks wait for `WhenCheapFactsSettledAsync` before taking a slot, because
@@ -547,7 +563,7 @@ operation (`CancelOperation`; the operation ends cancelled, which is never repor
 `_retiredCancellation` so its reads still waiting in the refresh queue are given up (and shuts down a private queue,
 stopping its running git), sets every event of the card (`ErrorOccurred`, `ReleaseNotesReady`,
 `AgentsMdTemplateOfferRequested`, `FavoriteChanged`, `GroupChanged`, `CardColorChanged`, `LaunchRecorded`,
-`NewGroupRequested`, `RemoveRequested`, `SelectPackageRequested`, `SwitchBranchRequested`,
+`NewGroupRequested`, `RemoveRequested`, `UpgradeCheckOwed`, `SelectPackageRequested`, `SwitchBranchRequested`,
 `ContentChangeConfirmationRequested`, `CommittedFilesConversionRequested`, `AgentFilesChoiceRequested`) to `null` so
 that nothing it still does can show an error box, release notes or a prompt, and clears the picture, which disposes it
 (`AgentControl-RepoCardViewModel-RetiredCardReportsNothing`, `-RetireCancelsRunningWork`). A retired card ignores
@@ -1376,7 +1392,8 @@ for a read that failed (the dialog names the repo), but never for a fetch that f
 
 - **MainWindowViewModel** — constructs one `RepoCardViewModel` per `RecentRepo`, passing its `commitChange` callback
   (which applies each of the card's changes at once and saves it in the background), subscribes to
-  `FavoriteChanged`/`GroupChanged` to re-section the displayed list (it deliberately does not subscribe to
+  `FavoriteChanged`/`GroupChanged` to re-section the displayed list and to `UpgradeCheckOwed` to check, in the
+  background, a card its upgrade check skipped while busy (it deliberately does not subscribe to
   `LaunchRecorded`: a launch never reorders the list; settings are already applied by then; `CardColorChanged` needs no
   re-ordering), and retires a card when its repo is removed. It also drives a drop in another section through
   `IsFavorite` and `MoveToGroup`, the same paths as the star and the menu, and calls `RaiseGroupPropertiesChanged` on

@@ -3036,6 +3036,7 @@ sections:
         children:
           - AgentControl-MainWindowViewModel-StartupReadsQueued
           - AgentControl-MainWindowViewModel-BackgroundUpgradeCheck
+          - AgentControl-MainWindowViewModel-SkippedUpgradeCheckResumed
           - AgentControl-RepoCardViewModel-RefreshingState
         tests:
           - MainWindow_Startup_GitHeld_WindowRespondsCardsShowRefreshingAndStrip

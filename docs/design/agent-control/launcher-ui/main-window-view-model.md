@@ -472,20 +472,29 @@ seam for code that must act on settled cards.
   only the cards that show a problem (`RecheckAfterSettingsClosed`, below).
 - *Busy cards*: `CheckUpgradesAsync` (the check behind `BeginUpgradeRefresh`, `ApplySettingsAsync`, an added repo and
   `RecheckAfterSettingsClosed`) skips a card that `IsBusy` with an action of its own (Refresh, Upgrade, Select Package,
-  Launch, Pull) when its turn comes, as a periodic round does: a check beside the action would break the card's
-  one-action-at-a-time rule and, being the card's newest check, could replace the action's result with its own. The
-  card is not checked when it is queued but once it holds one of the few slots, immediately before its
-  `RefreshUpgradeStatusAsync` starts, so an action the user started while the card waited for a slot is seen. The test
-  of `IsBusy` and the synchronous start of `RefreshUpgradeStatusAsync` (which claims the card's newest check generation
-  and sets `IsCheckingUpgrade`) run with no `await` between them, and the continuation after the slot wait resumes on
-  the UI thread (the check is started there and its `await`s capture the UI synchronization context), the thread where
-  the card's commands set `IsBusy`; so no action can start between the test and the start of the check. The wait for
-  the card's state comes before the slot wait, never between the test and the start. An action started while the
-  check waits for the card's state makes the card busy (its own promote-and-await sets `IsBusy` first), so the check
-  skips it. A card whose
-  background check is running is not busy and is checked: the newer check's result replaces the older one's, which
-  `RecheckAfterSettingsClosed` relies on. A skipped card keeps its state until the action checks it (Refresh, Upgrade,
-  Select Package and Pull do) or until the next periodic round.
+  Launch, Pull) when its turn comes: a check beside the action would break the card's one-action-at-a-time rule and,
+  being the card's newest check, could replace the action's result with its own. The card is not checked when it is
+  queued but once it holds one of the few slots, immediately before its `RefreshUpgradeStatusAsync` starts, so an action
+  the user started while the card waited for a slot is seen. The test of `IsBusy` and the synchronous start of
+  `RefreshUpgradeStatusAsync` (which claims the card's newest check generation and sets `IsCheckingUpgrade`) run with no
+  `await` between them, and the continuation after the slot wait resumes on the UI thread (the check is started there
+  and its `await`s capture the UI synchronization context), the thread where the card's commands set `IsBusy`; so no
+  action can start between the test and the start of the check. The wait for the card's state comes before the slot
+  wait, never between the test and the start. An action started while the check waits for the card's state makes the
+  card busy (its own promote-and-await sets `IsBusy` first), so the check skips it. A card whose background check is
+  running is not busy and is checked: the newer check's result replaces the older one's, which
+  `RecheckAfterSettingsClosed` relies on. A skipped card is not forgotten
+  (`AgentControl-MainWindowViewModel-SkippedUpgradeCheckResumed`): in the same synchronous block the check calls
+  `card.MarkUpgradeCheckOwed()`, and when the card's action ends the card raises `UpgradeCheckOwed` unless an upgrade
+  check of the card published its result since the skip (Refresh, Upgrade, Select Package and a pull that changed the
+  repo check the card themselves). `AttachCardEvents` subscribes `OnCardUpgradeCheckOwed`, which passes the card to
+  `BeginCardsUpgradeRefresh`: the background check (no sign-in prompt) through the same shared slots, merged into
+  `PendingRefresh` and counted in `_launchChecksInFlight`, a no-op once the view model is disposed. So an action that
+  ends without a check - a pull with nothing to pull or that was skipped, failed or canceled, a launch, a switch to the
+  branch the repo is on, a refused, failed or canceled Clean or switch - no longer leaves the card without its upgrade
+  chip until a periodic round. A card busy again when the owed check's turn comes is skipped and owes the check again.
+  The periodic round still skips a busy card without an owed mark: it refreshes a state the card already shows, and its
+  next round checks the card.
 
 **StartPeriodicUpgradeRecheck**: Starts a timer that checks every card's upgrade availability again every
 `_upgradeRecheckInterval` (five minutes) until the view model is disposed
@@ -1303,7 +1312,9 @@ finishes (`AgentControl-MainWindowViewModel-SwitchBranchAllCancel`). `StartSwitc
 (internal, called by the window after the dialog) awaits it and logs an unexpected failure instead of faulting.
 
 **AttachCardEvents**
-(private): Subscribes to each card's `FavoriteChanged` and `GroupChanged` events so the displayed list is refreshed. It
+(private): Subscribes to each card's `FavoriteChanged` and `GroupChanged` events so the displayed list is refreshed, and
+to its `UpgradeCheckOwed` event (`OnCardUpgradeCheckOwed`, which starts `BeginCardsUpgradeRefresh` for that card; see
+*Busy cards* under **BeginUpgradeRefresh**). It
 deliberately does **not** subscribe to `LaunchRecorded` (the card still raises it): nothing displayed depends on a
 launch any more, so a launch cannot move a card - structurally, not just through the sort
 (`AgentControl-MainWindowViewModel-StableOrder`). The change itself was already applied (and scheduled to be written) by

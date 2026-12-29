@@ -84,6 +84,20 @@ internal sealed class GatedBackgroundWorkRunner : IBackgroundWorkRunner
     public void Release() => Volatile.Read(ref _gate).TrySetResult();
 
     /// <summary>
+    ///     Lets the work held so far run and holds the work handed over from now on, in one step, so a
+    ///     test can let one phase run (for example the window's startup reads) while the next piece of
+    ///     work (for example the action those reads were holding up) waits at the gate until the next
+    ///     <see cref="Release"/>, with no race between the two. <see cref="FirstCall"/> waits for the next
+    ///     piece, as after <see cref="Close"/>.
+    /// </summary>
+    public void ReleaseHeldAndClose()
+    {
+        var held = Volatile.Read(ref _gate);
+        Close();
+        held.TrySetResult();
+    }
+
+    /// <summary>
     ///     Closes the gate again, so work handed over from now on is held until the next
     ///     <see cref="Release"/> (work released earlier is not affected), and <see cref="FirstCall"/>
     ///     waits for the next piece. Lets a test let one phase run (for example the window's startup

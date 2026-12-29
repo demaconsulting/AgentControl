@@ -9,9 +9,11 @@ and removing a group inside another), `RepoOrderingTests.cs` (the user's own ord
 seed, Move, drag and drop, filtering, persistence, and the order of the groups),
 `MainWindowViewModelPersistenceTests.cs` (every change the user makes when the settings file cannot be written,
 including the Retry/Discard question of a background add), `MainWindowViewModelRecheckTests.cs` (the periodic upgrade
-re-check, on a fake clock) and `MainWindowViewModelCloneTests.cs` (the group choices of the clone dialog and the clone:
-on a `GitStub` whose `clone` can create the destination and hang, plus a clone of a local bare repository with the real
-git, never the network). The background add and the background card refresh after a settings save are verified
+re-check, on a fake clock), `MainWindowViewModelSkippedUpgradeCheckTests.cs` (a card the background upgrade check
+skipped while busy is checked once its action ends, on a real clone with its start-up read held at a
+`GatedBackgroundWorkRunner`) and `MainWindowViewModelCloneTests.cs` (the group choices of the clone dialog and the
+clone: on a `GitStub` whose `clone` can create the destination and hang, plus a clone of a local bare repository with
+the real git, never the network). The background add and the background card refresh after a settings save are verified
 through the view model's two constructor seams rather than timing: `backgroundWork` takes a `GatedBackgroundWorkRunner`
 (a test helper that counts every piece of work and holds it until the test releases it), so a test asserts what holds
 while the folders are still being checked - the add has returned to its caller, nothing is added, the global progress
@@ -697,6 +699,22 @@ newest result. This scenario is tested by
 `MainWindowViewModel_AddRepo_PinnedRepo_UpgradeCheckRunsInBackground`, and
 `MainWindowViewModel_LaunchCheck_WaitingCardBecomesBusy_IsNotChecked`, covering
 `AgentControl-MainWindowViewModel-BackgroundUpgradeCheck`.
+
+**MainWindowViewModel_SkippedUpgradeCheck_CheckedWhenActionEnds**: In `MainWindowViewModelSkippedUpgradeCheckTests.cs`,
+one repo - a real clone, level with its remote, pinned to `contoso-agents` 1.0.0, in a group - has its start-up read
+held at a gate, and its only source (in memory) offers 1.0.0 and 1.1.0. The window's upgrade check starts and waits for
+the read; an action is started on the card (so it is busy), the held read is let run while the action's next piece of
+background work is held, and the check ends while the card is busy - asserted as a precondition - before the action is
+let run. The action ends without a check of its own, and the card then shows the upgrade to 1.1.0: a group Pull all that
+finds the repo already up to date (summary up to date 1;
+`MainWindowViewModel_Startup_CardBusyWithUpToDatePull_IsCheckedWhenPullEnds`), a launch with the four managed folders
+present and a pin without a files identity, so no source is read and the tool is started once
+(`MainWindowViewModel_Startup_CardBusyWithLaunch_IsCheckedWhenLaunchEnds`), and a group Switch branch to `main`, which
+the repo is already on (summary already on 1;
+`MainWindowViewModel_Startup_CardBusyWithGroupSwitchToCurrentBranch_IsCheckedWhenSwitchEnds`). Each fails without the
+owed check. An action that checks the card itself owes nothing: the busy card's own Refresh reads the source exactly
+once (`MainWindowViewModel_Startup_BusyCardSkippedByUpgradeCheck`). These cover
+`AgentControl-MainWindowViewModel-SkippedUpgradeCheckResumed`.
 
 **MainWindowViewModel_ConnectionTestProvider_UsesTheSharedCredentialFacilities**: The view model hands out a
 real `NuGetSourceProvider` for the settings window's connection test of a NuGet source,

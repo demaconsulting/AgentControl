@@ -467,7 +467,9 @@ sections:
           locations; one offline source must not hide the upgrade state of repos served by
           other sources. A background check running beside an action the user started on the
           card would break the card's one-action-at-a-time rule and could replace the action's
-          result with its own. A card's repo state is read in the background, and applying it
+          result with its own; the skipped card is not forgotten but checked once its action ends
+          (AgentControl-MainWindowViewModel-SkippedUpgradeCheckResumed). A card's repo state is read
+          in the background, and applying it
           makes a check started against the older state irrelevant, so a check started before the
           read landed would be lost. Checks that overlap (startup, an add, Settings, the periodic
           round) must not multiply the number of sources read at once.
@@ -479,6 +481,29 @@ sections:
           - MainWindowViewModel_Startup_UpgradeCheckWaitsForCardState
           - MainWindowViewModel_Startup_BusyCardSkippedByUpgradeCheck
           - MainWindowViewModel_UpgradeChecks_OverlappingChecks_ShareOneLimit
+
+      - id: AgentControl-MainWindowViewModel-SkippedUpgradeCheckResumed
+        title: >-
+          The MainWindowViewModel class shall check, in the background and without asking for a
+          sign-in, the upgrade availability of a repo card that a background upgrade check other
+          than the periodic re-check skipped because the card was busy, once the card's action has
+          ended, unless an upgrade check of the card finished after the skip and before the action
+          ended.
+        justification: |
+          A background check skips a card that is busy with an action. Many actions end without
+          checking the card themselves - a pull with nothing to pull, a skipped, failed or canceled
+          pull, a launch, a switch to the branch the repo is already on, a refused or failed action -
+          so without this the card showed no upgrade chip until a periodic round, up to two rounds
+          later, although a newer package was available (relevant to
+          AgentControl-RepoCardViewModel-UpgradeBadge). An action that checked the card itself
+          already shows the current state, so the card is not read twice for it. The periodic
+          re-check only refreshes a state the card already shows, and its next round checks the
+          card, so it owes nothing.
+        tests:
+          - MainWindowViewModel_Startup_CardBusyWithUpToDatePull_IsCheckedWhenPullEnds
+          - MainWindowViewModel_Startup_CardBusyWithLaunch_IsCheckedWhenLaunchEnds
+          - MainWindowViewModel_Startup_CardBusyWithGroupSwitchToCurrentBranch_IsCheckedWhenSwitchEnds
+          - MainWindowViewModel_Startup_BusyCardSkippedByUpgradeCheck
 
       - id: AgentControl-MainWindowViewModel-ConnectionTestProvider
         title: >-
