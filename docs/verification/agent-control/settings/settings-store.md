@@ -330,8 +330,13 @@ own arguments on one line, chosen as the global default; the group and the repo 
 
 **SettingsStore_SaveAfterMigration_WritesNoLegacyAgentToolValues**: A migrated custom-command file, saved and loaded
 again, has no top-level `AgentTool`, `CustomAgentCommand` or `AgentToolArguments`, keeps the same profile (same id,
-command and arguments) and its default, and makes no second profile. These three cover
-`AgentControl-SettingsStore-LaunchProfileMigration`.
+command and arguments) and its default, and makes no second profile.
+
+**SettingsStore_Load_LegacyFileNotSaved_MigratesEquivalentlyEachTimeAndKeepsIdOnceSaved**: A released-format
+custom-command file already marked as holding the user's repo order is loaded twice without a save: the file text is
+unchanged and both loads make an equivalent profile (`Custom command`, the custom tool, the command and the arguments)
+chosen as their default (the ids may differ); after the second load is saved, two more loads keep that id as
+the profile's and the default's. These four cover `AgentControl-SettingsStore-LaunchProfileMigration`.
 
 **SettingsStore_Load_NoFile_HasOneCopilotProfileAsDefault**,
 **SettingsStore_Load_NoUsableProfiles_RepairMakesOne** and

@@ -26,7 +26,7 @@ level down, with deliberately slow and failing package sources, because a frozen
 UI automation without an artificially slow share; those behaviors are specified by the `LauncherUI` requirements and
 are not claimed as system-level behavior.
 
-Five groups of system requirements state only what the end-to-end tests can observe; the rest of what the
+Eight groups of system requirements state only what the end-to-end tests can observe; the rest of what the
 corresponding `LauncherUI` and `Settings` requirements say is verified one level down, and is not claimed here:
 
 - Modal dialogs and keyboard (`AgentControl-System-DialogModal`, `AgentControl-System-DialogKeyboard`): the real
@@ -74,6 +74,11 @@ corresponding `LauncherUI` and `Settings` requirements say is verified one level
   a gate and a save that fails on demand, which the published application cannot be made to do; they are verified in
   the headless window tests and unit tests of the `LauncherUI` subsystem, and concurrent git queries in the
   `GitIntegration` subsystem tests.
+- Launch profile migration (`AgentControl-System-LaunchProfileMigration`): end to end, settings in the released
+  version's format holding a custom command launch that command, and Settings offers the migrated "Custom command"
+  profile as the chosen default (`LaunchProfileTests.cs`). That the migration happens only once, that the stored agent
+  tool values are never written again, and the migration of the other tools and of damaged values need the settings
+  file loaded, saved and inspected again, and are verified in the `Settings` subsystem and `SettingsStore` unit tests.
 
 `AgentControl-System-AgentsMdOfferBeforeReleaseNotes` is verified end to end by
 `MainWindow_UpgradeWithAgentsMdOfferInRealUi_ShowsQuestionFirstThenReleaseNotes` in `AgentsMdTemplateOfferTests.cs`; the
@@ -1247,7 +1252,14 @@ names, with nothing written into the repository (`MainWindow_CardDefaultLaunchPr
 `AgentControl-System-LaunchProfilesSettingsOnly`); and the drop-down lists only the profiles and launches once without
 changing the default (`MainWindow_LaunchProfileMenu_ChoiceLaunchesOnceAndKeepsDefault`, covering
 `AgentControl-System-LaunchOnceWithProfile`). The first-run migration - settings written before launch profiles
-existed becoming one profile named after the stored tool, chosen as the default, once - is verified by the `Settings`
-subsystem test `Settings_LaunchProfileMigration_LegacyAgentToolBecomesOneProfileOnce`, covering
+existed becoming one profile named after the stored tool, chosen as the default, once - is exercised end to end in the
+published application: a `settings.json` in the released version's format (`AgentTool` as the number `3`, the custom
+tool, and `CustomAgentCommand` running the arg-logger stub with its marker argument, with no `LaunchProfiles` or
+`DefaultLaunchProfileId`) is seeded, the card's Launch button starts the stub with exactly its marker argument, and the
+Settings default launch profile picker (`DefaultLaunchProfileComboBox`) offers one profile, "Custom command", as the
+choice. This is tested by
+`windows@ReleasedFormatSettings_LaunchAndOpenSettings_RunsCustomCommandAndPickerShowsMigratedProfile`; that the
+migration happens once and the stored agent tool values are not written again is verified by the `Settings` subsystem
+test `Settings_LaunchProfileMigration_LegacyAgentToolBecomesOneProfileOnce`. Both cover
 `AgentControl-System-LaunchProfileMigration`. The resolution order (repo, nearest group, Settings default) and the
 repair of removed profiles are verified at the `Settings` subsystem and unit levels.

@@ -464,6 +464,7 @@ sections:
           - SettingsStore_Load_ReleasedFormatFile_MigratesToOneProfileNamedAfterTool
           - SettingsStore_Load_EarlierBuildFormatWithArguments_MigratesArgumentsOfItsTool
           - SettingsStore_SaveAfterMigration_WritesNoLegacyAgentToolValues
+          - SettingsStore_Load_LegacyFileNotSaved_MigratesEquivalentlyEachTimeAndKeepsIdOnceSaved
 
       - id: AgentControl-SettingsStore-AlwaysAProfile
         title: >-

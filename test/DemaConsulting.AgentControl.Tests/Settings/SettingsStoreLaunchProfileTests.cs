@@ -272,6 +272,62 @@ public class SettingsStoreLaunchProfileTests
             Directory.Delete(configDir, recursive: true);
         }
     }
+
+    /// <summary>
+    ///     Test that a released-format file that is loaded but never saved is left as it is (the legacy
+    ///     values stay in the file), so each load migrates it again to an equivalent profile (same name,
+    ///     tool, custom command and arguments, though a new id); and that once the migrated settings are
+    ///     saved, every later load keeps the saved profile's id.
+    /// </summary>
+    [Fact]
+    public void SettingsStore_Load_LegacyFileNotSaved_MigratesEquivalentlyEachTimeAndKeepsIdOnceSaved()
+    {
+        // Arrange
+        var configDir = CreateTempDirectory();
+        try
+        {
+            var filePath = Path.Combine(configDir, "settings.json");
+            const string legacyText =
+                "{ \"AgentTool\": 3, \"CustomAgentCommand\": \"my-agent --y\", \"AgentToolArguments\": { \"Custom\": \"--x\" }," +
+                " \"HasUserRepoOrder\": true }";
+            File.WriteAllText(filePath, legacyText);
+
+            // Act: load twice without saving, then save and load twice more
+            var first = SettingsStore.Load(configDir);
+            var second = SettingsStore.Load(configDir);
+            var textAfterLoads = File.ReadAllText(filePath);
+            SettingsStore.Save(second, configDir);
+            var afterSave = SettingsStore.Load(configDir);
+            var afterSaveAgain = SettingsStore.Load(configDir);
+
+            // Assert
+            var firstProfile = Assert.Single(first.LaunchProfiles);
+            var secondProfile = Assert.Single(second.LaunchProfiles);
+            var savedProfile = Assert.Single(afterSave.LaunchProfiles);
+            var savedAgainProfile = Assert.Single(afterSaveAgain.LaunchProfiles);
+            Assert.Multiple(
+                () => Assert.Equal(legacyText, textAfterLoads),
+                () => Assert.Equal(
+                    ("Custom command", AgentToolKind.Custom, "my-agent --y", "--x"),
+                    (firstProfile.Name, firstProfile.AgentTool!.Value, firstProfile.CustomCommand, firstProfile.Arguments)),
+                () => Assert.Equal(
+                    (firstProfile.Name, firstProfile.AgentTool, firstProfile.CustomCommand, firstProfile.Arguments),
+                    (secondProfile.Name, secondProfile.AgentTool, secondProfile.CustomCommand, secondProfile.Arguments)),
+                () => Assert.Equal(firstProfile.Id, first.DefaultLaunchProfileId),
+                () => Assert.Equal(secondProfile.Id, second.DefaultLaunchProfileId),
+                () => Assert.Equal(secondProfile.Id, savedProfile.Id),
+                () => Assert.Equal(secondProfile.Id, savedAgainProfile.Id),
+                () => Assert.Equal(secondProfile.Id, afterSaveAgain.DefaultLaunchProfileId),
+                () => Assert.Equal(
+                    (secondProfile.Name, secondProfile.AgentTool, secondProfile.CustomCommand, secondProfile.Arguments),
+                    (savedAgainProfile.Name, savedAgainProfile.AgentTool, savedAgainProfile.CustomCommand, savedAgainProfile.Arguments)));
+        }
+        finally
+        {
+            Directory.Delete(configDir, recursive: true);
+        }
+    }
+
     /// <summary>
     ///     Test that the launch profiles, the global default, the group defaults and a repo's default
     ///     survive a save and a load, with the tool written as a number and nothing written for a repo that

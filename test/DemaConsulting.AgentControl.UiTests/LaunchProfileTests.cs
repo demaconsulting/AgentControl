@@ -25,7 +25,8 @@ namespace DemaConsulting.AgentControl.UiTests;
 
 /// <summary>
 ///     End-to-end test of the launch profiles: the card's Launch drop-down launches once with another
-///     profile, appending that profile's arguments, without changing the repo's stored default.
+///     profile, appending that profile's arguments, without changing the repo's stored default; and settings
+///     written by the released version, before launch profiles existed, launch the same command afterwards.
 /// </summary>
 /// <remarks>
 ///     The profile runs the arg-logger stub (the same custom command every UI test uses) with an extra
@@ -89,6 +90,76 @@ public sealed class LaunchProfileTests
         // ... and the launch once stored no default for the repo
         var settingsText = SharedFile.ReadAllText(Path.Combine(context.ConfigDirectory, "settings.json"));
         Assert.DoesNotContain("\"LaunchProfileId\"", settingsText, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Settings written by the released version (a custom agent tool command, no launch profiles) are
+    ///     migrated on the first load into one launch profile named "Custom command": the card's Launch
+    ///     button runs that command, and Settings offers that profile, chosen, as the only default.
+    /// </summary>
+    [Fact]
+    public void ReleasedFormatSettings_LaunchAndOpenSettings_RunsCustomCommandAndPickerShowsMigratedProfile()
+    {
+        if (!System.OperatingSystem.IsWindows())
+        {
+            Assert.Skip("FlaUI end-to-end tests require Windows UI Automation.");
+            return;
+        }
+
+        // Arrange: the agent tool members exactly as the released version wrote them (the tool as the
+        // plain-integer AgentToolKind.Custom, the stub as its custom command), with no launch profile
+        // members at all
+        var stubCommand = TestSettingsWriter.AgentStubCommand(TestPaths.ResolveArgLoggerStubExe());
+        using var context = new AgentControlTestContext(
+            customizeSettings: (settings, _) =>
+            {
+                settings.Remove("LaunchProfiles");
+                settings.Remove("DefaultLaunchProfileId");
+                settings["AgentTool"] = 3; // AgentToolKind.Custom
+                settings["CustomAgentCommand"] = stubCommand;
+            });
+        var seededText = SharedFile.ReadAllText(Path.Combine(context.ConfigDirectory, "settings.json"));
+        Assert.DoesNotContain("\"LaunchProfiles\"", seededText, StringComparison.Ordinal);
+        var mainWindow = context.Launch();
+        var launchButton = Find(mainWindow, "LaunchButton").AsButton();
+        Assert.True(Retry.WhileFalse(() => launchButton.IsEnabled, TimeSpan.FromSeconds(30), TimeSpan.FromMilliseconds(200)).Result);
+
+        // Act: launch the repo with the default launch profile
+        launchButton.Invoke();
+
+        // Assert: the migrated profile ran the released version's custom command (the stub, with its marker
+        // argument and nothing else) in the repo
+        var invocation = ArgLoggerLog.WaitForInvocation(
+            context.ArgLoggerOutputFile,
+            record => record.Arguments.Contains(TestSettingsWriter.AgentToolMarkerArgument),
+            TimeSpan.FromSeconds(15));
+        Assert.NotNull(invocation);
+        Assert.Equal([TestSettingsWriter.AgentToolMarkerArgument], invocation.Arguments);
+        Assert.True(context.WaitForLaunchedShellToExit(TimeSpan.FromSeconds(15)));
+
+        // Act: open Settings and drop down the default launch profile picker (a closed picker names its
+        // choice by the item's type, not by the text it shows)
+        mainWindow.SetForeground();
+        Find(mainWindow, "OpenSettingsButton").AsButton().Invoke();
+        var settingsWindow = context.WaitForWindowWithDescendant("DefaultLaunchProfileComboBox", TimeSpan.FromSeconds(15));
+        Assert.NotNull(settingsWindow);
+        var picker = Find(settingsWindow, "DefaultLaunchProfileComboBox").AsComboBox();
+        picker.Expand();
+
+        // Assert: the picker offers exactly the one migrated profile, named after the custom tool, and it is
+        // the chosen default
+        var offered = Retry.WhileNull(
+            () =>
+            {
+                var names = picker.Items.Select(item => item.Text).ToList();
+                return names.Count > 0 ? names : null;
+            },
+            timeout: TimeSpan.FromSeconds(10),
+            interval: TimeSpan.FromMilliseconds(200),
+            ignoreException: true).Result;
+        Assert.Equal(["Custom command"], offered);
+        Assert.Equal("Custom command", picker.SelectedItem?.Text);
+        picker.Collapse();
     }
 
     /// <summary>

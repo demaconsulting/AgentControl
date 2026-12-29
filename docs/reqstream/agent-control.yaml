@@ -2072,6 +2072,7 @@ sections:
           - AgentControl-Settings-LaunchProfileMigration
         tests:
           - Settings_LaunchProfileMigration_LegacyAgentToolBecomesOneProfileOnce
+          - windows@ReleasedFormatSettings_LaunchAndOpenSettings_RunsCustomCommandAndPickerShowsMigratedProfile
 
       - id: AgentControl-System-DefaultLaunchProfile
         title: >-
