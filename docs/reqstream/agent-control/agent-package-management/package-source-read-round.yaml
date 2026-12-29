@@ -28,8 +28,9 @@ sections:
         title: >-
           The PackageSourceReadRound class shall give a sign-in that was canceled or rejected on a source,
           met by the read of one package, to the reads of the other packages of that source that follow in
-          the round - not to other sources, not for any other kind of failure, and not after the round's
-          failures were forgotten.
+          the round - not to other sources, not for any other kind of failure, not from a read that ended by
+          throwing, and not after the round's failures were forgotten, a sign-in failure met after that being
+          given again.
         justification: |
           A sign-in is asked for the source, not for one package, so a user who declined it must not be
           asked again by the next repo that pins another package from the same server; once the user has
@@ -39,3 +40,5 @@ sections:
           - PackageSourceReadRound_RunInSourceTurn_SignInRejected_IsGivenToOtherPackages
           - PackageSourceReadRound_RunInSourceTurn_UnreachableSource_IsNotGivenToOtherPackages
           - PackageSourceReadRound_RunInSourceTurn_MemoClearedAfterSignInFailure_IsNotGivenAnyMore
+          - PackageSourceReadRound_RunInSourceTurn_NewSignInFailureAfterMemoCleared_IsGivenAgain
+          - PackageSourceReadRound_RunInSourceTurn_ReadThrowsAfterSignInFailure_RemembersNothing

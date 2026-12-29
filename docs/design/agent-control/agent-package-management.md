@@ -32,7 +32,8 @@ that match a pattern as the versions of one package, fetched shallow into a cach
 `-GitSourceLayoutSafety`, `-GitSourceSignIn` and `-GitSourceFailureReporting`, which support
 `AgentControl-System-GitSources`, `AgentControl-System-GitSourceSafety` and the other Git system requirements). It
 also lets an operation that checks many repos read each package source once and ask for a source's sign-in at most
-once (`AgentControl-AgentPackageManagement-SharedSourceReads`, which supports `AgentControl-System-RefreshAllGroup`).
+once (`AgentControl-AgentPackageManagement-SharedSourceReads`, which supports `AgentControl-System-RefreshAllGroup` and
+`AgentControl-System-SwitchBranchGroup`).
 The subsystem contains twelve units: `PackageSource`,
 `PackageVersion`, `PackageVersionCache`, `PackageSourceReadRound`, `PackageSourceRegistry`, `ZipFolderSourceProvider`,
 `NuGetSourceProvider`, `SignatureVerificationSupport`, `PackageContentIdentity`, `GitSourceProvider`,
@@ -404,7 +405,9 @@ drops the cached listings once and then lets the repos read through one `Package
 the `PackageVersionCache` and every later read of that package is a cache hit; a failed read is not cached but recorded
 in the round's `SourceFailureMemo`, so the reads of the same package that follow get the same failure without reading
 the source; and a sign-in canceled or rejected on a source is recorded by the round for every other package of that
-source before its read, so the user is asked at most once per source for the whole operation. The round is
+source before its read, so the user is asked at most once per source for the whole operation - unless the
+operation's owner clears the memo (a Settings save or closing Settings does, since the user may have signed in or
+changed the source there), after which the next read asks again. The round is
 deliberately ignorant of repo cards and windows: it lives here, beside the cache whose memo it drives, so the
 presentation layer depends on it and never the other way round.
 

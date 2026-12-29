@@ -65,9 +65,9 @@ no network. Otherwise standard test environment, with no external services or ha
   changed, renamed or added.
 - The offers of all configured sources are listed in configuration order, a source that cannot be read is skipped, and
   the newest version across them wins, a tie keeping the first source in configuration order.
-- The reads of one operation over many repos, sharing a source-read round over the version cache, read a source once
-  per package after the listings were dropped, and a canceled sign-in on a source is asked for once for every package
-  of that source.
+- The reads of one operation over many repos, started at once and sharing a source-read round over the version cache,
+  read a source once per package after the listings were dropped, and a canceled sign-in on a source is asked for once
+  across all the packages of that source.
 - Package discovery reflects only what is physically present in a source folder.
 - Upgrade detection produces a definite true/false answer for every input, including an
   unparsable pinned version or an empty source folder.
@@ -359,10 +359,12 @@ is tested by
 
 **AgentPackageManagement_SharedSourceReads_ReadEachPackageOnceAndAskForASignInOncePerSource**: Through a registry over
 an in-memory source that offers two packages and counts its listings, the version cache and one source-read round: after
-the cached listing was dropped, two repos of the same package reading in their turns read the source once; then, with
-the cache dropped again and the source answering that its sign-in was canceled, a repo of one package and a repo of the
-other package read in their turns, the source is read - the user asked - once, and both repos get the same sign-in
-failure. This scenario is tested by
+the cached listing was dropped, two repos of the same package start their reads at once while the source's listing is
+held open, and once it is released the source has been read once; then, with the cache dropped again and the source
+answering that its sign-in was canceled, a repo of one package and a repo of the other package start their reads at once
+while the first listing (the sign-in prompt) is held open, and once it is released the source has been read - the user
+asked - once, and both repos get the same sign-in failure. The reads overlap, so the counts hold only because the round
+gives them turns, not because the cache answers a read made after another has finished. This scenario is tested by
 `AgentPackageManagementSubsystem_SharedSourceReads_ReadEachPackageOnceAndAskForASignInOncePerSource`, covering
 `AgentControl-AgentPackageManagement-SharedSourceReads` (children: `AgentControl-PackageSourceReadRound-OneReadAtATime`,
 `-SignInPerSource` and `AgentControl-PackageVersionCache-RoundFailureMemo`).

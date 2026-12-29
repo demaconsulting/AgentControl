@@ -10,9 +10,15 @@ real `GlobalProgressViewModel` whose text, Cancel button and activity are observ
 two recording delegates, and the cache drop is observed on a real `PackageVersionCache` over an in-memory
 `FakePackageSourceProvider` that counts its listings. The clean plan and run use real cards over empty folders with a
 `.git` folder whose git is a `GitStub` answering `clean -n` and `clean -f` with canned text, and a
-`GatedBackgroundWorkRunner` to hold a card busy. The summaries' wording is tested on summary records built by hand.
-That Pull all, Refresh and Switch branch run the right card parts over the cards of the right groups is verified end to
-end in the `MainWindowViewModel` unit, whose tests run through its real runner.
+`GatedBackgroundWorkRunner` to hold a card busy. The three operations are tested through their internal seams
+(`RunPullAllAsync`, `RunRefreshAllAsync`, `RunSwitchBranchAllAsync`, which the public methods call with the real card
+method) with stand-in card parts that return each outcome or throw: the strip's wording and Cancel name, the counts,
+the problem lists in card order (with the first-ten limit) and the redacted failure reason. That the strip is changed
+only on the UI thread is tested by running a Pull all on a stand-in UI thread (a dedicated thread with its own
+`SynchronizationContext`, like the application's dispatcher) whose card parts finish on thread-pool threads, recording
+the thread of every change of the strip. The summaries' wording is also tested on summary records built by hand. That
+Pull all, Refresh and Switch branch run the right card parts over the cards of the right groups is verified end to end
+in the `MainWindowViewModel` unit, whose tests run through its real runner.
 
 #### Test Environment
 
@@ -23,13 +29,19 @@ test environment.
 
 - Every card's part starts at once; the strip shows "{verb} n repositories... (0 of n)" with a Cancel button named
   after the operation, counts each card as it finishes and is idle again at the end; the results are in card order.
+- Pull all, Refresh and Switch branch show "Pulling", "Refreshing" and "Switching" with the Cancel buttons "Cancel
+  pulling repositories", "Cancel refreshing repositories" and "Cancel switching repositories".
+- The strip is changed only on the thread of the caller's synchronization context, even when every card's part
+  finishes on another thread.
 - The strip's Cancel, the caller's token and `Stop` each cancel every card's part; after `Stop` no finished card is
   counted in the strip.
-- A card whose part throws gets the described failure while the others run to their end.
+- A card whose part throws gets the described failure while the others run to their end; in Pull all, Refresh and
+  Switch branch it is counted as failed with its reason, any secret removed.
 - An operation that reads the package sources begins one source-read scope before its round runs, uses the scope's memo
   in its round, drops the cached listings once (not at all for no card) and ends the scope, also when it throws.
 - The clean plan lists the repos with something to remove, the busy ones and the ones that could not be checked; the
   clean cleans every planned repo and isolates a failure.
+- Each operation counts every outcome and lists the repos that were not simply done, in card order with their reasons.
 - Each summary's text gives the counts (the canceled ones only when there are any; the branch for Switch branch), at
   most ten problems with their reasons and how many more.
 
@@ -38,7 +50,16 @@ test environment.
 **GroupOperationRunner_Progress**: Two cards held by task sources both start at once; the strip is active, cancelable,
 shows "Testing 2 repositories... (0 of 2)" and the Cancel name "Cancel testing repositories"; when the second card
 finishes it shows "(1 of 2)"; when both have finished the strip is idle and the results are "first", "second" in card
-order (`GroupOperationRunner_RunWithProgress_ShowsCountWithCancelAndEndsWhenEveryCardFinished`). This covers
+order (`GroupOperationRunner_RunWithProgress_ShowsCountWithCancelAndEndsWhenEveryCardFinished`). While their held
+stand-in parts run, a Pull all of five cards shows "Pulling 5 repositories... (0 of 5)" with "Cancel pulling
+repositories" (`GroupOperationRunner_PullAll_StandInParts_ShowsPullingAndCountsEveryOutcome`), a Refresh of four cards
+"Refreshing 4 repositories... (0 of 4)" with "Cancel refreshing repositories"
+(`GroupOperationRunner_RefreshAll_StandInParts_ShowsRefreshingAndCountsEveryOutcome`) and a Switch branch of five cards
+"Switching 5 repositories... (0 of 5)" with "Cancel switching repositories"
+(`GroupOperationRunner_SwitchBranchAll_StandInParts_ShowsSwitchingAndCountsEveryOutcome`), each strip idle at the end. A
+Pull all of three cards started on a stand-in UI thread, whose parts each end on a thread-pool thread, changes the strip
+only on the stand-in UI thread (`GroupOperationRunner_PullAll_PartsFinishOffTheUiThread_ReportsToTheStripOnTheUiThread`;
+it fails when the runner's await of a card's part is given `ConfigureAwait(false)`). This covers
 `AgentControl-GroupOperationRunner-Progress`.
 
 **GroupOperationRunner_Cancel**: Three cards waiting for their token all end canceled when the strip's Cancel is
@@ -51,8 +72,10 @@ canceled when the runner is stopped, the strip never shows a finished count afte
 
 **GroupOperationRunner_FailureIsolation**: Of three cards, the middle one's part throws "boom": the results are "done",
 "failed: boom", "done" and the strip is idle at the end
-(`GroupOperationRunner_RunWithProgress_OneCardThrows_GetsDescribedFailureAndOthersComplete`). This covers
-`AgentControl-GroupOperationRunner-FailureIsolation`.
+(`GroupOperationRunner_RunWithProgress_OneCardThrows_GetsDescribedFailureAndOthersComplete`). In each of Pull all,
+Refresh and Switch branch, a card whose stand-in part throws with a URL carrying a password is counted as failed with
+a reason that names the host but not the password, while every other card ends with its own outcome (the three
+`..._StandInParts_...` tests). This covers `AgentControl-GroupOperationRunner-FailureIsolation`.
 
 **GroupOperationRunner_SharedSourceReads**: With a cached listing, an operation over one card has begun exactly one
 scope (and ended none) when its round runs, its round's memo is the scope's, it ends the same scope once, and its two
@@ -83,5 +106,14 @@ error badge naming that and the other two are still cleaned
 problems, starts "Refreshed 2, skipped 0, failed 11." and ends "... and 1 more."
 (`GroupOperationRunner_RefreshAllSummary_ToText_ListsAtMostTenProblems`); a Switch branch summary to `main` with two
 canceled repos starts "Switched 3 to 'main', already on 1, skipped 12, failed 0, canceled 2." and ends "... and 2 more."
-(`GroupOperationRunner_SwitchBranchAllSummary_ToText_ListsCountsAndAtMostTenProblems`). This covers
+(`GroupOperationRunner_SwitchBranchAllSummary_ToText_ListsCountsAndAtMostTenProblems`). Run with one stand-in card per
+outcome, Pull all counts pulled 1, up to date 1, skipped 1, failed 1, canceled 1 and lists the skipped, failed and
+canceled repos in card order with their kinds and reasons; Refresh counts refreshed 1, skipped 1, failed 1, canceled 1,
+has problems and lists the three repos not refreshed; Switch branch to `main` names the branch, counts switched 1,
+already on 1, skipped 1, failed 1, canceled 1, has problems and lists the three repos left alone; no summary text shows
+the password (the three `..._StandInParts_...` tests). Run over twelve cards that all end skipped or failed, each
+operation lists all twelve as problems and its text names `card-01` to `card-10` with the reason, not `card-11` or
+`card-12`, and ends "... and 2 more." (`GroupOperationRunner_PullAll_TwelveSkipped_SummaryListsFirstTen`,
+`GroupOperationRunner_RefreshAll_TwelveFailed_SummaryListsFirstTen`,
+`GroupOperationRunner_SwitchBranchAll_TwelveSkipped_SummaryListsFirstTen`). This covers
 `AgentControl-GroupOperationRunner-Summaries`.

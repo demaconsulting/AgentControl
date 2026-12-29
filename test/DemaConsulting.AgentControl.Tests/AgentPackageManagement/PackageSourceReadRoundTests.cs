@@ -274,6 +274,73 @@ public sealed class PackageSourceReadRoundTests
     }
 
     /// <summary>
+    ///     Test that a new sign-in failure met after the memo was cleared is remembered again and given to
+    ///     the reads of the other packages of the source that follow.
+    /// </summary>
+    [Fact]
+    public async Task PackageSourceReadRound_RunInSourceTurn_NewSignInFailureAfterMemoCleared_IsGivenAgain()
+    {
+        // Arrange: a canceled sign-in met by package a, the memo cleared, then a new one met by package b
+        using var round = new PackageSourceReadRound(new SourceFailureMemo());
+        var first = new PackageSourceAccessException(PackageSourceFailureKind.SignInCanceled, "First sign-in canceled.");
+        await round.RunInSourceTurnAsync("a", Aliases, () => RecordFailure(round, Source, "a", first), TestContext.Current.CancellationToken);
+        round.Failures.Clear();
+        var second = new PackageSourceAccessException(PackageSourceFailureKind.SignInCanceled, "Second sign-in canceled.");
+        await round.RunInSourceTurnAsync("b", Aliases, () => RecordFailure(round, Source, "b", second), TestContext.Current.CancellationToken);
+
+        // Act: the read of package c looks at the memo inside its turn
+        Exception? given = null;
+        await round.RunInSourceTurnAsync(
+            "c",
+            Aliases,
+            () =>
+            {
+                round.Failures.TryGetFailure(Source, "c", out given);
+                return Task.CompletedTask;
+            },
+            TestContext.Current.CancellationToken);
+
+        // Assert: the failure met after the clear is the one given
+        Assert.Same(second, given);
+    }
+
+    /// <summary>
+    ///     Test that nothing is remembered from a read that throws: a sign-in failure it recorded before
+    ///     throwing is not given to the reads of the other packages of the source.
+    /// </summary>
+    [Fact]
+    public async Task PackageSourceReadRound_RunInSourceTurn_ReadThrowsAfterSignInFailure_RemembersNothing()
+    {
+        // Arrange: the read of package a records a canceled sign-in, then throws
+        using var round = new PackageSourceReadRound(new SourceFailureMemo());
+        var canceled = new PackageSourceAccessException(PackageSourceFailureKind.SignInCanceled, "Sign-in canceled.");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => round.RunInSourceTurnAsync(
+            "a",
+            Aliases,
+            async () =>
+            {
+                await RecordFailure(round, Source, "a", canceled);
+                throw new InvalidOperationException("broken");
+            },
+            TestContext.Current.CancellationToken));
+
+        // Act
+        var given = true;
+        await round.RunInSourceTurnAsync(
+            "b",
+            Aliases,
+            () =>
+            {
+                given = round.Failures.TryGetFailure(Source, "b", out _);
+                return Task.CompletedTask;
+            },
+            TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.False(given);
+    }
+
+    /// <summary>
     ///     Test that a read with no package still runs in its turn, and is neither given a sign-in failure
     ///     nor asked for the sources afterwards.
     /// </summary>

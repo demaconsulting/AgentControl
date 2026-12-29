@@ -1565,7 +1565,7 @@ sections:
           given and of the groups inside them - each repo once, however the groups overlap, and no repo
           of any other group - show the progress in the global strip with a Cancel button, and, when the
           pull has ended, report how many repos were pulled, were up to date, were skipped and failed,
-          with the reasons of those that were not.
+          with the reasons of the first ten that were not.
         justification: |
           Updating a whole group, with its subgroups, is the point of the action; the user needs to see
           that it is working and what became of each repo without opening every card.
@@ -1605,14 +1605,15 @@ sections:
           The MainWindowViewModel class shall refresh every repo of the groups it is given and of the groups
           inside them - each repo once, however the groups overlap, and no repo of any other group - show
           the progress in the global strip with a Cancel button, and, when the refresh has ended, report how
-          many repos were refreshed, skipped, failed and canceled, with the reasons of those that were not
-          refreshed.
+          many repos were refreshed, skipped, failed and canceled, with the reasons of the first ten that
+          were not refreshed.
         justification: |
           Bringing a whole group, with its subgroups, up to date on screen is the point of the action; the
           user needs to see that it is working and which repos it could not refresh.
         tests:
           - MainWindowViewModel_RefreshAll_Group_RefreshesSubgroupsAndNothingElse
           - MainWindowViewModel_RefreshAll_HeaderOfSeveralSelectedGroups_RefreshesEverySelectedGroup
+          - MainWindowViewModel_RefreshAll_BusyCard_IsSkippedWithReason
 
       - id: AgentControl-MainWindowViewModel-RefreshAllRelistsOnce
         title: >-
@@ -1683,13 +1684,14 @@ sections:
           The MainWindowViewModel class shall switch every repo of the groups it is given and of the groups
           inside them to a branch - each repo once and no repo of any other group - show the progress in the
           global strip with a Cancel button, and, when the switch has ended, report how many repos were
-          switched, already on the branch, skipped, failed and canceled, with the reasons of those that were
-          skipped, failed or canceled.
+          switched, already on the branch, skipped, failed and canceled, with the reasons of the first ten that
+          were skipped, failed or canceled.
         justification: |
           Moving a whole group, with its subgroups, onto one branch is the point of the action; the user needs
           to see that it is working and which repos it left where they were.
         tests:
           - MainWindowViewModel_SwitchBranchAll_Group_SwitchesSubgroupsAndNothingElse
+          - MainWindowViewModel_SwitchBranchAll_MixedRepos_SwitchesSafeOnesAndSkipsOthersWithReasons
 
       - id: AgentControl-MainWindowViewModel-SwitchBranchAllOutcomes
         title: >-

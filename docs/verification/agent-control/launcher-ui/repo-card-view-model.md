@@ -13,27 +13,34 @@ check without package access and the launch command's answer to each) `RepoCardL
 repo picture, `RepoCardImageTests.cs`, and for switching branches `RepoCardSwitchBranchTests.cs` (a stub git for the
 commands, the refusal and the guard against blocking calls; a real clone, built by `GitRepositoryFixture`, for what only
 git can show - the pin file following the branch, a switch that git refuses because an edit would be overwritten, a
-detached HEAD). Every test substitutes a stub script for the git executable (via `GitStub`, mirroring `GitClientTests`)
-and uses real temporary directories/zip fixtures for package-source and pin-file checks, so these tests never depend on
-a real git installation, a real repository, or a real package source. The exception is `RepoCardCommittedFilesTests.cs`,
-which builds a real temporary git repository (`GitRepositoryFixture`; skipped where git is not installed and failed when
-the environment variable `CI` is set), so that what git tracks before and after is observed rather than assumed, and
-serves its packages from an in-memory source that counts how often a package is acquired, so "before anything is
-downloaded" is checked directly; the question to the user is answered by a handler subscribed to the card's event.
-`RepoCardLaunchVerificationTests.cs` works the same way: it builds real repo trees from real zip, NuGet-folder and
-(where git is available, via `GitRepositoryFixture.CreateOrSkip`) Git packages, applies the package through the card so
-the pin records its real identity, then damages the tree (deletes half the files, changes a byte, adds a file, makes a
-managed folder a junction or symbolic link) and calls the launch check with a handler that answers the
-`AgentFilesChoiceRequest` and a source-registry factory that counts, or throws on, any package access. The tests that
-must control exactly when a package source answers (stale and retired upgrade checks, the busy guard) give the card an
-in-memory source whose answer a test releases, or that signals when it is read and then never answers, so no timing
-assumption is needed. The background cheap refresh and the background working-tree check are verified the same way: the
-card is given a `GatedBackgroundWorkRunner` (a test helper of the `LauncherUI` tests) through its `backgroundWork`
-constructor parameter, which holds the read until the test releases it, so a test asserts the state while the read is
-outstanding and after it ran, and whether a superseded or retired read applies anything. One test gives the card an
-owner callback that accepts the first change and refuses the rest; the other tests build cards without an owner. The
-server-source tests start the in-process `MockNuGetFeed` (Kestrel, plain HTTP on a fresh loopback port, optionally
-requiring a Basic sign-in) and a `FakeCredentialPrompt`, with the NuGet HTTP cache isolated per test process
+detached HEAD), for the badges `RepoCardBadgeTests.cs` (a stub git, with the background reads held at a
+`GatedBackgroundWorkRunner` the test opens), for Clean `RepoCardCleanTests.cs` (a stub git answering `clean -n` and
+`clean -f` with canned text, with the background work held at a gate), and for the fast-forward-only pull of a group's
+Pull all `RepoCardPullFastForwardTests.cs` (real clones of a local bare remote). Every other test substitutes a stub
+script for the git executable (via `GitStub`, mirroring `GitClientTests`) and uses real temporary directories/zip
+fixtures for package-source and pin-file checks, so these tests never depend on a real git installation, a real
+repository, or a real package source. The exceptions are `RepoCardPullFastForwardTests.cs`, which runs against real
+clones of a local bare remote built by `GitRepositoryFixture.CreateOrSkip` (skipped where git is not installed and
+failed when the environment variable `CI` is set), so that what a fast-forward, a diverged history or a missing upstream
+does to the repo is observed rather than assumed, the real clones of `RepoCardSwitchBranchTests.cs` named above, and
+`RepoCardCommittedFilesTests.cs`, which builds a real temporary git repository (`GitRepositoryFixture`; skipped where
+git is not installed and failed when the environment variable `CI` is set), so that what git tracks before and after is
+observed rather than assumed, and serves its packages from an in-memory source that counts how often a package is
+acquired, so "before anything is downloaded" is checked directly; the question to the user is answered by a handler
+subscribed to the card's event. `RepoCardLaunchVerificationTests.cs` works the same way: it builds real repo trees from
+real zip, NuGet-folder and (where git is available, via `GitRepositoryFixture.CreateOrSkip`) Git packages, applies the
+package through the card so the pin records its real identity, then damages the tree (deletes half the files, changes a
+byte, adds a file, makes a managed folder a junction or symbolic link) and calls the launch check with a handler that
+answers the `AgentFilesChoiceRequest` and a source-registry factory that counts, or throws on, any package access. The
+tests that must control exactly when a package source answers (stale and retired upgrade checks, the busy guard) give
+the card an in-memory source whose answer a test releases, or that signals when it is read and then never answers, so no
+timing assumption is needed. The background cheap refresh and the background working-tree check are verified the same
+way: the card is given a `GatedBackgroundWorkRunner` (a test helper of the `LauncherUI` tests) through its
+`backgroundWork` constructor parameter, which holds the read until the test releases it, so a test asserts the state
+while the read is outstanding and after it ran, and whether a superseded or retired read applies anything. One test
+gives the card an owner callback that accepts the first change and refuses the rest; the other tests build cards without
+an owner. The server-source tests start the in-process `MockNuGetFeed` (Kestrel, plain HTTP on a fresh loopback port,
+optionally requiring a Basic sign-in) and a `FakeCredentialPrompt`, with the NuGet HTTP cache isolated per test process
 (`HttpCacheIsolation`). Apart from the picture tests (`RepoCardImageTests.cs`), which show a card in a headless Avalonia
 window (using the `RepoImageLocator` unit with small generated PNG files or an injected decoder, and checking that
 replaced, cleared and overtaken bitmaps are disposed), no Avalonia `Window` is constructed; only the view-model class

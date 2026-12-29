@@ -40,7 +40,8 @@ Keeping the sign-in failures per source is what makes "asked once" hold across p
 and package, so on its own a canceled sign-in would be asked for again by the first read of every other package of that
 source. One turn at a time is what makes the reads "once": two concurrent cache misses for one package would both read,
 and two concurrent reads of a protected server would each ask for a sign-in; the cost is that first listings of
-different packages run one after another, while cache hits are instant.
+different packages run one after another, while cache hits are instant. The turn gate (a `SemaphoreSlim`) is not
+reentrant: a read must never call `RunInSourceTurnAsync` on the same round, or it waits for its own turn forever.
 
 **Dispose**: Releases the turn gate; the owner disposes the round after every read has finished.
 

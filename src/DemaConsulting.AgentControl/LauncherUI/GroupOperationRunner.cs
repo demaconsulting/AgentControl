@@ -274,8 +274,9 @@ internal sealed record GroupOperationProgress(string Verb, GlobalProgressCancelD
 ///     end a shared source-read scope (the owner counts the scope as a background check in flight, so no
 ///     periodic upgrade round starts and drops the listings meanwhile, and registers the scope's failure
 ///     memo, so a Settings save makes it forget). Not thread-safe: every member is called on the UI
-///     thread, like the cards it drives; a card's part may finish on another thread, which only counts
-///     towards the strip.
+///     thread, like the cards it drives. A card's part may do its work on another thread, but the runner
+///     goes on from each part in a continuation that resumes on the caller's synchronization context (no
+///     <c>ConfigureAwait(false)</c>), so the strip is only ever reported to on the UI thread.
 ///     </para>
 /// </remarks>
 internal sealed class GroupOperationRunner
@@ -458,15 +459,33 @@ internal sealed class GroupOperationRunner
     /// <returns>The summary; its problems are in the order of <paramref name="cards"/>.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="cards"/> is
     ///     <see langword="null"/>.</exception>
-    public async Task<PullAllSummary> PullAllAsync(
-        IReadOnlyList<RepoCardViewModel> cards, CancellationToken cancellationToken = default)
+    public Task<PullAllSummary> PullAllAsync(
+        IReadOnlyList<RepoCardViewModel> cards, CancellationToken cancellationToken = default) =>
+        RunPullAllAsync(cards, (card, token) => card.PullFastForwardOnlyAsync(token), cancellationToken);
+
+    /// <summary>
+    ///     Runs a "Pull all" with the given card part - the seam that lets the counting, the strip and the
+    ///     failure mapping be tested without git; see <see cref="PullAllAsync(IReadOnlyList{RepoCardViewModel}, CancellationToken)"/>.
+    /// </summary>
+    /// <param name="cards">The cards, in list order. Must not be <see langword="null"/>.</param>
+    /// <param name="pullCard">Pulls one card with the operation's token. Must not be
+    ///     <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Cancels the pull, like the strip's Cancel button.</param>
+    /// <returns>The summary; its problems are in the order of <paramref name="cards"/>.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="cards"/> or
+    ///     <paramref name="pullCard"/> is <see langword="null"/>.</exception>
+    internal async Task<PullAllSummary> RunPullAllAsync(
+        IReadOnlyList<RepoCardViewModel> cards,
+        Func<RepoCardViewModel, CancellationToken, Task<PullAllCardResult>> pullCard,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(cards);
+        ArgumentNullException.ThrowIfNull(pullCard);
 
         var results = await RunWithProgressAsync(
             cards,
             PullAllProgress,
-            (card, token) => card.PullFastForwardOnlyAsync(token),
+            pullCard,
             ex => new PullAllCardResult(PullAllCardKind.Failed, SecretRedactor.SafeMessage(ex)),
             cancellationToken);
 
@@ -501,15 +520,34 @@ internal sealed class GroupOperationRunner
     /// <returns>The summary; its problems are in the order of <paramref name="cards"/>.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="cards"/> is
     ///     <see langword="null"/>.</exception>
-    public async Task<RefreshAllSummary> RefreshAllAsync(
-        IReadOnlyList<RepoCardViewModel> cards, CancellationToken cancellationToken = default)
+    public Task<RefreshAllSummary> RefreshAllAsync(
+        IReadOnlyList<RepoCardViewModel> cards, CancellationToken cancellationToken = default) =>
+        RunRefreshAllAsync(cards, (card, round, token) => card.RefreshAsPartOfGroupAsync(round, token), cancellationToken);
+
+    /// <summary>
+    ///     Runs a group's "Refresh" with the given card part - the seam that lets the shared reads, the
+    ///     counting, the strip and the failure mapping be tested without git; see
+    ///     <see cref="RefreshAllAsync(IReadOnlyList{RepoCardViewModel}, CancellationToken)"/>.
+    /// </summary>
+    /// <param name="cards">The cards, in list order. Must not be <see langword="null"/>.</param>
+    /// <param name="refreshCard">Refreshes one card in the operation's round with the operation's
+    ///     token. Must not be <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Cancels the refresh, like the strip's Cancel button.</param>
+    /// <returns>The summary; its problems are in the order of <paramref name="cards"/>.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="cards"/> or
+    ///     <paramref name="refreshCard"/> is <see langword="null"/>.</exception>
+    internal async Task<RefreshAllSummary> RunRefreshAllAsync(
+        IReadOnlyList<RepoCardViewModel> cards,
+        Func<RepoCardViewModel, PackageSourceReadRound, CancellationToken, Task<RefreshAllCardResult>> refreshCard,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(cards);
+        ArgumentNullException.ThrowIfNull(refreshCard);
 
         var results = await RunWithSharedSourceReadsAsync(cards, round => RunWithProgressAsync(
             cards,
             RefreshAllProgress,
-            (card, token) => card.RefreshAsPartOfGroupAsync(round, token),
+            (card, token) => refreshCard(card, round, token),
             ex => new RefreshAllCardResult(RefreshAllCardKind.Failed, SecretRedactor.SafeMessage(ex)),
             cancellationToken));
 
@@ -547,16 +585,43 @@ internal sealed class GroupOperationRunner
     ///     <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">Thrown when <paramref name="branchName"/> is
     ///     <see langword="null"/>, empty or whitespace.</exception>
-    public async Task<SwitchBranchAllSummary> SwitchBranchAllAsync(
-        IReadOnlyList<RepoCardViewModel> cards, string branchName, CancellationToken cancellationToken = default)
+    public Task<SwitchBranchAllSummary> SwitchBranchAllAsync(
+        IReadOnlyList<RepoCardViewModel> cards, string branchName, CancellationToken cancellationToken = default) =>
+        RunSwitchBranchAllAsync(
+            cards,
+            branchName,
+            (card, round, token) => card.SwitchBranchAsPartOfGroupAsync(branchName, round, token),
+            cancellationToken);
+
+    /// <summary>
+    ///     Runs a group's "Switch branch" with the given card part - the seam that lets the shared reads,
+    ///     the counting, the strip and the failure mapping be tested without git; see
+    ///     <see cref="SwitchBranchAllAsync(IReadOnlyList{RepoCardViewModel}, string, CancellationToken)"/>.
+    /// </summary>
+    /// <param name="cards">The cards, in list order. Must not be <see langword="null"/>.</param>
+    /// <param name="branchName">The branch the summary names. Must not be blank.</param>
+    /// <param name="switchCard">Switches one card to the branch in the operation's round with the
+    ///     operation's token. Must not be <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Cancels the switch, like the strip's Cancel button.</param>
+    /// <returns>The summary; its problems are in the order of <paramref name="cards"/>.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="cards"/> or
+    ///     <paramref name="switchCard"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="branchName"/> is
+    ///     <see langword="null"/>, empty or whitespace.</exception>
+    internal async Task<SwitchBranchAllSummary> RunSwitchBranchAllAsync(
+        IReadOnlyList<RepoCardViewModel> cards,
+        string branchName,
+        Func<RepoCardViewModel, PackageSourceReadRound, CancellationToken, Task<SwitchBranchAllCardResult>> switchCard,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(cards);
         ArgumentException.ThrowIfNullOrWhiteSpace(branchName);
+        ArgumentNullException.ThrowIfNull(switchCard);
 
         var results = await RunWithSharedSourceReadsAsync(cards, round => RunWithProgressAsync(
             cards,
             SwitchBranchAllProgress,
-            (card, token) => card.SwitchBranchAsPartOfGroupAsync(branchName, round, token),
+            (card, token) => switchCard(card, round, token),
             ex => new SwitchBranchAllCardResult(SwitchBranchAllCardKind.Failed, SecretRedactor.SafeMessage(ex)),
             cancellationToken));
 
@@ -711,13 +776,17 @@ internal sealed class GroupOperationRunner
     ///     All cards are started together: the shared queue, not this loop, limits how many git processes
     ///     run. A card whose part throws gets <paramref name="describeFailure"/>'s result, so one card's
     ///     failure never stops another; <paramref name="cardFinished"/> is called once per card after its
-    ///     part has ended, however it ended.
+    ///     part has ended, however it ended. Each card's part is awaited without
+    ///     <c>ConfigureAwait(false)</c>, so <paramref name="cardFinished"/> runs on the synchronization
+    ///     context of the caller - the UI thread in the application - wherever the part itself finished.
     /// </remarks>
     /// <typeparam name="TResult">How one card's part ended.</typeparam>
     /// <param name="cards">The cards.</param>
     /// <param name="runOnCard">Runs the part on one card with <paramref name="cancellationToken"/>.</param>
     /// <param name="describeFailure">Describes an exception that escaped <paramref name="runOnCard"/>.</param>
-    /// <param name="cardFinished">Called when a card's part has ended; may run on any thread.</param>
+    /// <param name="cardFinished">Called when a card's part has ended, on the caller's synchronization
+    ///     context (the UI thread in the application; any thread only when the caller has no context, as
+    ///     in a test).</param>
     /// <param name="cancellationToken">Given to every card's part.</param>
     /// <returns>Each card with its result, in the order of <paramref name="cards"/>.</returns>
     private static Task<(RepoCardViewModel Card, TResult Result)[]> RunOnEveryCardAsync<TResult>(
@@ -735,6 +804,8 @@ internal sealed class GroupOperationRunner
             TResult result;
             try
             {
+                // Deliberately without ConfigureAwait(false): the rest of this card's continuation, and so
+                // cardFinished's report to the strip, resumes on the caller's (UI) synchronization context
                 result = await runOnCard(card, cancellationToken);
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)

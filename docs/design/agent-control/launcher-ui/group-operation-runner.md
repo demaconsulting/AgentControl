@@ -24,7 +24,11 @@ All in `GroupOperationRunner.cs`:
 `_packageVersionCache` (`PackageVersionCache`, shared by every card), `_beginSourceReads`
 (`Func<SourceFailureMemo>`) and `_endSourceReads` (`Action<SourceFailureMemo>`), the owner's source-read scope;
 `_running` (`List<CancellationTokenSource>`, the cancellations of the operations shown in the strip that are going;
-UI thread only) and `_stopped` (`bool`, set by `Stop`; volatile, because a card's part may finish on another thread).
+UI thread only) and `_stopped` (`bool`, set by `Stop`; volatile, so a read is never cached).
+**Threading**: every member is called on the UI thread. A card's part may do its work on another thread, but
+`RunOnEveryCardAsync` awaits each part without `ConfigureAwait(false)`, so the rest of that card's continuation - and
+with it `cardFinished` and its report to the strip - resumes on the caller's synchronization context, the UI thread
+(`GlobalProgressViewModel` may only be changed there).
 Invariant: an operation's cancellation is in `_running` exactly while its strip entry exists.
 
 **GroupOperationProgress** (record): `Verb` and `CancelDescription` - how an operation shows in the strip. Three
@@ -51,8 +55,9 @@ dependencies; a null one is an `ArgumentNullException`.
 `CancellationToken`): The core of Pull all, Refresh and Switch branch. It links the caller's token into its own
 `CancellationTokenSource`, adds it to `_running`, begins a strip operation "{verb} n repositories..." whose Cancel
 cancels that source (named by `display.CancelDescription`), reports "(0 of n)", and runs `RunOnEveryCardAsync` with a
-`cardFinished` callback that counts the finished cards with `Interlocked.Increment` and reports "(k of n)" unless the
-runner was stopped (`AgentControl-GroupOperationRunner-Progress`, `-Cancel`). In `finally` it disposes the strip
+`cardFinished` callback that counts the finished cards with `Interlocked.Increment` (harmless on the UI thread, and safe
+for a caller without a synchronization context) and reports "(k of n)" unless the runner was stopped
+(`AgentControl-GroupOperationRunner-Progress`, `-Cancel`). In `finally` it disposes the strip
 operation and removes the source from `_running`. Returns each card with its result in card order.
 
 **RunOnEveryCardAsync** (private static): Starts `runOnCard(card, token)` for every card together (the shared refresh
@@ -67,18 +72,25 @@ check in flight and registers the returned memo), creates one `PackageSourceRead
 `PackageVersionCache` once when there is at least one card - never once per card - and awaits `run(round)`; in `finally`
 it disposes the round and calls `_endSourceReads(memo)` (`AgentControl-GroupOperationRunner-SharedSourceReads`).
 
-**PullAllAsync** (`cards`, `CancellationToken`): `RunWithProgressAsync` with the Pull all wording, each card's
-`PullFastForwardOnlyAsync`, an escaped exception becoming `Failed` with `SecretRedactor.SafeMessage`; then a
+**PullAllAsync** (`cards`, `CancellationToken`): `RunPullAllAsync` with each card's `PullFastForwardOnlyAsync`.
+**RunPullAllAsync** (internal; `cards`, `pullCard`, `CancellationToken`): `RunWithProgressAsync` with the Pull all
+wording and the given card part, an escaped exception becoming `Failed` with `SecretRedactor.SafeMessage`; then a
 `PullAllSummary` counted per kind (`CountByKind`) with the skipped, failed and canceled cards as problems.
 
-**RefreshAllAsync** (`cards`, `CancellationToken`): `RunWithProgressAsync` with the Refresh wording inside
-`RunWithSharedSourceReadsAsync`, each card's `RefreshAsPartOfGroupAsync(round)`; then a `RefreshAllSummary` with every
-card that was not refreshed as a problem.
+**RefreshAllAsync** (`cards`, `CancellationToken`): `RunRefreshAllAsync` with each card's
+`RefreshAsPartOfGroupAsync(round)`. **RunRefreshAllAsync** (internal; `cards`, `refreshCard`, `CancellationToken`):
+`RunWithProgressAsync` with the Refresh wording inside `RunWithSharedSourceReadsAsync`, the given card part getting the
+round; then a `RefreshAllSummary` with every card that was not refreshed as a problem.
 
-**SwitchBranchAllAsync** (`cards`, `branchName`, `CancellationToken`): As `RefreshAllAsync`, with the Switch branch
-wording and each card's `SwitchBranchAsPartOfGroupAsync(branchName, round)`; then a `SwitchBranchAllSummary` with the
-skipped, failed and canceled cards as problems (`AgentControl-GroupOperationRunner-Summaries` for the wording of the
-three summaries).
+**SwitchBranchAllAsync** (`cards`, `branchName`, `CancellationToken`): `RunSwitchBranchAllAsync` with each card's
+`SwitchBranchAsPartOfGroupAsync(branchName, round)`. **RunSwitchBranchAllAsync** (internal; `cards`, `branchName`,
+`switchCard`, `CancellationToken`): As `RunRefreshAllAsync`, with the Switch branch wording; then a
+`SwitchBranchAllSummary` with the skipped, failed and canceled cards as problems
+(`AgentControl-GroupOperationRunner-Summaries` for the wording of the three summaries).
+
+The three internal `Run...Async` methods take the card part as a delegate so that the strip wording, the counting, the
+problem lists and the failure mapping can be unit tested with stand-in card parts; the public methods only supply the
+real card method.
 
 **PrepareCleanAsync** (static; `cards`, `CancellationToken`): `RunOnEveryCardAsync` without the strip (the user waits
 for the confirmation), each card's `PreviewCleanAsync` (an unexpected exception counts as a failed dry run), sorted into

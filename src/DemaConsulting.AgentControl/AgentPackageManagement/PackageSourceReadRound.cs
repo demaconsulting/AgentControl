@@ -50,8 +50,9 @@ namespace DemaConsulting.AgentControl.AgentPackageManagement;
 ///     Knows nothing of repo cards or windows: a read is any delegate, and the configured sources are
 ///     asked through a delegate, so the round serves any caller that reads package sources for many
 ///     repos at once. Safe for concurrent use: the turn gate is a <see cref="SemaphoreSlim"/>, the memo
-///     is thread-safe, and the per-source sign-in failures are only touched inside a turn. Disposed by
-///     its owner once every read has finished.
+///     is thread-safe, and the per-source sign-in failures are only touched inside a turn. The turn gate
+///     is not reentrant: a read must never call <see cref="RunInSourceTurnAsync"/> on the same round, or
+///     it waits for its own turn forever. Disposed by its owner once every read has finished.
 ///     </para>
 /// </remarks>
 internal sealed class PackageSourceReadRound : IDisposable

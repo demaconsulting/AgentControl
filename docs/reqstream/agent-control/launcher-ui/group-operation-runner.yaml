@@ -43,12 +43,18 @@ sections:
           The GroupOperationRunner class shall start a group's Pull all, Refresh or Switch branch on every
           card at once and, while it runs, show in the global progress strip how many repositories it acts
           on and how many have finished ("Pulling 4 repositories... (1 of 4)"), with a Cancel button named
-          after the operation, removing the operation from the strip when every card has finished.
+          after the operation, removing the operation from the strip when every card has finished, and
+          updating the strip only on the UI thread.
         justification: |
           A group operation over many repos takes time; the user must see that it is working and how far it
-          has come, and must be able to stop it from the same place.
+          has come, and must be able to stop it from the same place. The strip is bound to the window, so it
+          may only be changed on the UI thread, wherever a card's work finished.
         tests:
           - GroupOperationRunner_RunWithProgress_ShowsCountWithCancelAndEndsWhenEveryCardFinished
+          - GroupOperationRunner_PullAll_StandInParts_ShowsPullingAndCountsEveryOutcome
+          - GroupOperationRunner_RefreshAll_StandInParts_ShowsRefreshingAndCountsEveryOutcome
+          - GroupOperationRunner_SwitchBranchAll_StandInParts_ShowsSwitchingAndCountsEveryOutcome
+          - GroupOperationRunner_PullAll_PartsFinishOffTheUiThread_ReportsToTheStripOnTheUiThread
 
       - id: AgentControl-GroupOperationRunner-Cancel
         title: >-
@@ -66,12 +72,15 @@ sections:
       - id: AgentControl-GroupOperationRunner-FailureIsolation
         title: >-
           The GroupOperationRunner class shall report a card whose part of a group operation failed
-          unexpectedly as failed with the reason, and still run every other card's part to its end and
-          count that card as finished.
+          unexpectedly as failed with the reason, any secret removed from it, and still run every other
+          card's part to its end and count that card as finished.
         justification: |
           One broken repo must not stop the rest of a group operation, nor leave the progress unfinished.
         tests:
           - GroupOperationRunner_RunWithProgress_OneCardThrows_GetsDescribedFailureAndOthersComplete
+          - GroupOperationRunner_PullAll_StandInParts_ShowsPullingAndCountsEveryOutcome
+          - GroupOperationRunner_RefreshAll_StandInParts_ShowsRefreshingAndCountsEveryOutcome
+          - GroupOperationRunner_SwitchBranchAll_StandInParts_ShowsSwitchingAndCountsEveryOutcome
 
       - id: AgentControl-GroupOperationRunner-SharedSourceReads
         title: >-
@@ -101,3 +110,9 @@ sections:
           - GroupOperationRunner_PullAllSummary_ToText_ListsAtMostTenProblems
           - GroupOperationRunner_RefreshAllSummary_ToText_ListsAtMostTenProblems
           - GroupOperationRunner_SwitchBranchAllSummary_ToText_ListsCountsAndAtMostTenProblems
+          - GroupOperationRunner_PullAll_StandInParts_ShowsPullingAndCountsEveryOutcome
+          - GroupOperationRunner_RefreshAll_StandInParts_ShowsRefreshingAndCountsEveryOutcome
+          - GroupOperationRunner_SwitchBranchAll_StandInParts_ShowsSwitchingAndCountsEveryOutcome
+          - GroupOperationRunner_PullAll_TwelveSkipped_SummaryListsFirstTen
+          - GroupOperationRunner_RefreshAll_TwelveFailed_SummaryListsFirstTen
+          - GroupOperationRunner_SwitchBranchAll_TwelveSkipped_SummaryListsFirstTen

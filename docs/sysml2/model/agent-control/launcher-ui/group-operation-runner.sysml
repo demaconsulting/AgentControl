@@ -3,6 +3,7 @@ package AgentControl_GroupOperationRunner {
     private import AgentControl_GlobalProgressViewModel::*;
     private import AgentControl_PackageSourceReadRound::*;
     private import AgentControl_PackageVersionCache::*;
+    private import AgentControl_SecretRedactingLogger::*;
     private import SoftwareItemMetadata::*;
 
     part def GroupOperationRunner {
@@ -26,6 +27,9 @@ package AgentControl_GroupOperationRunner {
     // Gives the cards of a Refresh or Switch branch one shared source-read round
     dependency GroupOperationRunner to PackageSourceReadRound;
 
-    // Drops the cached package listings once before a Refresh or Switch branch
+    // Drops the cached package listings once before a Refresh or Switch branch, and takes the round's SourceFailureMemo from its owner
     dependency GroupOperationRunner to PackageVersionCache;
+
+    // Removes any secret from the reason of a card whose part threw (SecretRedactor.SafeMessage)
+    dependency GroupOperationRunner to SecretRedactingLogger;
 }

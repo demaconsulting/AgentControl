@@ -545,11 +545,14 @@ sections:
         title: >-
           The AgentPackageManagement subsystem shall let an operation that checks many repos read the package
           sources so that each source is read once per package for the whole operation, and a sign-in that was
-          canceled or rejected on a source is asked for at most once for the operation, whatever packages of
-          that source its repos pin.
+          canceled or rejected on a source is not asked for again in the operation, whatever packages of that
+          source its repos pin, until the operation's owner makes it forget the source's failures (as a
+          Settings save does).
         justification: |
-          Refreshing a whole group must not cost one listing, or one sign-in prompt, per repo, nor one prompt
-          per package when the repos pin several packages from the same protected server.
+          Refreshing a whole group, or refreshing the repos a group's Switch branch has switched, must not cost
+          one listing, or one sign-in prompt, per repo, nor one prompt per package when the repos pin several
+          packages from the same protected server. Once the user may have signed in or changed the source in
+          Settings, asking again is right.
         children:
           - AgentControl-PackageSourceReadRound-OneReadAtATime
           - AgentControl-PackageSourceReadRound-SignInPerSource

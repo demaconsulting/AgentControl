@@ -1226,7 +1226,9 @@ offer the upgrade) and leaves the third alone; the summary text is "Refreshed 2,
 `Alpha`, `Beta` and `Gamma`, all checked once, a newer version published since and `Alpha` and `Beta` selected, the
 Refresh command of `Alpha`'s header starts "Refreshing 2 repositories..." in the strip, both selected groups' repos
 offer the upgrade after one read of the source, and `Gamma`'s repo is left alone
-(`MainWindowViewModel_RefreshAll_HeaderOfSeveralSelectedGroups_RefreshesEverySelectedGroup`). This covers
+(`MainWindowViewModel_RefreshAll_HeaderOfSeveralSelectedGroups_RefreshesEverySelectedGroup`); the summary of a refresh
+that skipped a busy repo names it with its reason (`MainWindowViewModel_RefreshAll_BusyCard_IsSkippedWithReason`). The
+wording limit of the summaries (at most ten problems) is verified with the `GroupOperationRunner` unit. This covers
 `AgentControl-MainWindowViewModel-RefreshAll`.
 
 **MainWindowViewModelRefreshAll_RelistsOnce**: Five repos pinned to the same package, checked once, then a newer
@@ -1285,7 +1287,10 @@ view model for `Work` is titled "Switch branch - Work", reads two repos and list
 **MainWindowViewModelSwitchBranchAll_Scope**: Switch branch of `Work` and `Sub` together to `feature` switches the first
 two clones once each (git and the cards say `feature`) and leaves the third on `main`; the summary text is "Switched 2
 to 'feature', already on 0, skipped 0, failed 0." and no summary is raised
-(`MainWindowViewModel_SwitchBranchAll_Group_SwitchesSubgroupsAndNothingElse`). This covers
+(`MainWindowViewModel_SwitchBranchAll_Group_SwitchesSubgroupsAndNothingElse`); the summary of a switch that skipped
+repos names each with its reason
+(`MainWindowViewModel_SwitchBranchAll_MixedRepos_SwitchesSafeOnesAndSkipsOthersWithReasons`). The wording limit of the
+summaries (at most ten problems) is verified with the `GroupOperationRunner` unit. This covers
 `AgentControl-MainWindowViewModel-SwitchBranchAll`.
 
 **MainWindowViewModelSwitchBranchAll_Outcomes**: In one group, a clone without `feature`, one that knows it only on

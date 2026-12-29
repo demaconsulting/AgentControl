@@ -38,7 +38,7 @@ package AgentControl_MainWindowViewModel {
     // Builds the group branch dialog's view model over the cards of a group, for the window to show
     dependency MainWindowViewModel to GroupSwitchBranchViewModel;
 
-    // Has the group operations (Pull all, Refresh, Switch branch) run on the cards it resolves, and presents their summaries
+    // Has the group operations (Clean of the selected cards, Pull all, Refresh, Switch branch) run on the cards it resolves, reads the runner's CleanPlan to word the clean confirmation, presents the summaries, and stops the runner when it is disposed
     dependency MainWindowViewModel to GroupOperationRunner;
 
     // Logs through the Microsoft.Extensions.Logging contract

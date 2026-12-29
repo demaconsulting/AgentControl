@@ -1047,11 +1047,11 @@ reports it - and a `Failed` result (`AgentControl-RepoCardViewModel-RefreshAsPar
 
 **The group's source-read round** (`PackageSourceReadRound`, an explicit dependency for the operation): What the cards
 of one group action that reads package sources - a group's Refresh or a group's Switch branch - share is a
-`PackageSourceReadRound` (`AgentPackageManagement` unit, see its own design), created and owned for the action by the
-`GroupOperationRunner` and handed to each card's `RefreshAsPartOfGroupAsync` or `SwitchBranchAsPartOfGroupAsync`. The
-card only uses it: `RefreshCoreAsync` runs its upgrade check through `round.RunInSourceTurnAsync`, passing its
-`PinnedPackageName`, the aliases of `GetEffectiveSources()` and the check with `failureMemo: round.Failures`. The turns,
-the memo replay and the per-source sign-in failures are the round's.
+`PackageSourceReadRound` (a unit of the `AgentPackageManagement` subsystem, see its own design), created and owned for
+the action by the `GroupOperationRunner` and handed to each card's `RefreshAsPartOfGroupAsync` or
+`SwitchBranchAsPartOfGroupAsync`. The card only uses it: `RefreshCoreAsync` runs its upgrade check through
+`round.RunInSourceTurnAsync`, passing its `PinnedPackageName`, the aliases of `GetEffectiveSources()` and the check with
+`failureMemo: round.Failures`. The turns, the memo replay and the per-source sign-in failures are the round's.
 `RefreshAllCardKind` / `RefreshAllCardResult` are the result types, next to `PullAllCardKind` / `PullAllCardResult`.
 `RefreshKeepingOutcomeAsync` takes an optional round too, which it passes to `RefreshCoreAsync`, so the refresh after a
 group's switch reads the sources in the group's round while a pull or a clean still relists on its own.
@@ -1089,7 +1089,7 @@ not valid. Nothing was changed.". The wrapper maps the execution's outcome, ever
 `AlreadyOn` sets the status "Already on 'x'." only; a skip plan is `MarkSkipped` with the plan's reason ("Uncommitted
 changes.", "No branch 'x' in this repository.", "'x' is on several remotes (...); switch this repository from its
 card."), and a job problem is `FailSwitch` with the problem; a refusal or a time-out is `FailSwitch` with the
-execution's message (the error badge through `FailQuietly`); git that cannot be started is
+execution's message (the error badge through `FailQuietly`); git that cannot be started for the switch itself is
 `FailSwitch(DescribeJobFailure("Switch", ...))`; a switch that was made is `Switched` with "Switched to branch 'x'.",
 after the execution's refresh in the group's round, so the branch chip, the pin of the new branch and the launch that
 follows that pin are current (`AgentControl-RepoCardViewModel-SwitchBranchFollowsPin`); a job given up before git was

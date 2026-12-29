@@ -29,14 +29,18 @@ namespace DemaConsulting.AgentControl.Tests.LauncherUI;
 /// <summary>
 ///     Unit tests for <see cref="GroupOperationRunner"/>: running a card's part on every card with the
 ///     progress and Cancel in the global progress strip, isolating a card's failure, stopping, the shared
-///     source-read scope, the clean plan and run, and the wording of the summaries.
+///     source-read scope, the clean plan and run, the three group operations, and the wording of the
+///     summaries.
 /// </summary>
 /// <remarks>
 ///     The orchestration is tested with stand-in card parts (delegates held by task sources the test
-///     completes), so nothing waits on a timer and no git runs; the clean plan and run use real cards over
-///     empty folders with a <c>.git</c> folder whose git is a stub script (see <see cref="GitStub"/>) that
-///     answers <c>clean -n</c> and <c>clean -f</c> with canned text. The shared source reads use a
-///     <see cref="FakePackageSourceProvider"/> to count reads of a source.
+///     completes), so nothing waits on a timer and no git runs; Pull all, Refresh and Switch branch are
+///     run through their internal seams with such parts, one of them on a stand-in UI thread (a dedicated
+///     thread with its own synchronization context) to show the strip is changed only there. The clean
+///     plan and run use real cards over empty folders with a <c>.git</c> folder whose git is a stub
+///     script (see <see cref="GitStub"/>) that answers <c>clean -n</c> and <c>clean -f</c> with canned
+///     text. The shared source reads use a <see cref="FakePackageSourceProvider"/> to count reads of a
+///     source.
 /// </remarks>
 [Collection("RealProcess")]
 public sealed class GroupOperationRunnerTests : IDisposable
@@ -48,9 +52,313 @@ public sealed class GroupOperationRunnerTests : IDisposable
         "Testing", new GlobalProgressCancelDescription("Cancel testing repositories", "Stop testing"));
 
     /// <summary>
+    ///     A failure message that carries a secret in a URL's user information, which a summary must never
+    ///     show.
+    /// </summary>
+    private const string SecretFailureMessage = "Could not reach https://user:hunter2@example.com/repo.git";
+
+    /// <summary>
     ///     The files and folders the test created, removed when the test ends.
     /// </summary>
     private readonly List<string> _tempPaths = [];
+
+    /// <summary>
+    ///     Test that a "Pull all" shows "Pulling {n} repositories..." with the Cancel button named "Cancel
+    ///     pulling repositories" while its cards run, then counts every outcome and lists the skipped,
+    ///     failed and canceled repos in card order with their reasons, a card whose part threw being
+    ///     failed with its reason redacted.
+    /// </summary>
+    [Fact]
+    public async Task GroupOperationRunner_PullAll_StandInParts_ShowsPullingAndCountsEveryOutcome()
+    {
+        // Arrange: one card per outcome, all held until the test has looked at the strip
+        var (runner, strip) = CreateRunner();
+        var cards = new[]
+        {
+            CreateBareCard("pulled"), CreateBareCard("current"), CreateBareCard("no-upstream"),
+            CreateBareCard("broken"), CreateBareCard("late"),
+        };
+        var outcomes = new Dictionary<string, PullAllCardResult>
+        {
+            ["pulled"] = new(PullAllCardKind.Pulled, string.Empty),
+            ["current"] = new(PullAllCardKind.UpToDate, string.Empty),
+            ["no-upstream"] = new(PullAllCardKind.Skipped, "No upstream branch."),
+            ["late"] = new(PullAllCardKind.Canceled, "Canceled before it started."),
+        };
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        // Act: start, look at the strip, then let every card end
+        var running = runner.RunPullAllAsync(
+            cards,
+            async (card, _) =>
+            {
+                await release.Task;
+                return card.RepoName == "broken" ? throw new InvalidOperationException(SecretFailureMessage) : outcomes[card.RepoName];
+            },
+            TestContext.Current.CancellationToken);
+        var textAtStart = strip.Text;
+        var cancelName = strip.CancelAccessibleName;
+        release.SetResult();
+        var summary = await running;
+
+        // Assert: the strip's wording, the counts, and the problems in card order with redacted reasons
+        Assert.Equal("Pulling 5 repositories... (0 of 5)", textAtStart);
+        Assert.Equal("Cancel pulling repositories", cancelName);
+        Assert.False(strip.IsActive);
+        Assert.Equal((1, 1, 1, 1, 1), (summary.Pulled, summary.UpToDate, summary.Skipped, summary.Failed, summary.Canceled));
+        Assert.Equal(["no-upstream", "broken", "late"], summary.Problems.Select(problem => problem.RepoName));
+        Assert.Equal(
+            [PullAllCardKind.Skipped, PullAllCardKind.Failed, PullAllCardKind.Canceled],
+            summary.Problems.Select(problem => problem.Kind));
+        Assert.Equal("No upstream branch.", summary.Problems[0].Reason);
+        Assert.Contains("example.com", summary.Problems[1].Reason, StringComparison.Ordinal);
+        Assert.DoesNotContain("hunter2", summary.Problems[1].Reason, StringComparison.Ordinal);
+        Assert.DoesNotContain("hunter2", summary.ToText(), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that the summary of a "Pull all" with more than ten problems lists the first ten in card
+    ///     order and says how many more there are.
+    /// </summary>
+    [Fact]
+    public async Task GroupOperationRunner_PullAll_TwelveSkipped_SummaryListsFirstTen()
+    {
+        // Arrange
+        var (runner, _) = CreateRunner();
+        var cards = CreateNumberedCards(12);
+
+        // Act
+        var summary = await runner.RunPullAllAsync(
+            cards,
+            (_, _) => Task.FromResult(new PullAllCardResult(PullAllCardKind.Skipped, "No upstream branch.")),
+            TestContext.Current.CancellationToken);
+        var text = summary.ToText();
+
+        // Assert
+        Assert.Equal(12, summary.Problems.Count);
+        AssertListsFirstTenOfTwelve(text, "No upstream branch.");
+    }
+
+    /// <summary>
+    ///     Test that a group's "Refresh" shows "Refreshing {n} repositories..." with the Cancel button named
+    ///     "Cancel refreshing repositories", gives every card the same shared source-read round inside one
+    ///     scope at the owner, then counts every outcome and lists the repos not refreshed in card order with
+    ///     their reasons, a card whose part threw being failed with its reason redacted.
+    /// </summary>
+    [Fact]
+    public async Task GroupOperationRunner_RefreshAll_StandInParts_ShowsRefreshingAndCountsEveryOutcome()
+    {
+        // Arrange: one card per outcome, all held until the test has looked at the strip
+        var strip = new GlobalProgressViewModel();
+        var scopes = 0;
+        var runner = new GroupOperationRunner(strip, new PackageVersionCache(), () =>
+        {
+            scopes++;
+            return new SourceFailureMemo();
+        }, _ => { });
+        var cards = new[] { CreateBareCard("fresh"), CreateBareCard("busy"), CreateBareCard("broken"), CreateBareCard("late") };
+        var outcomes = new Dictionary<string, RefreshAllCardResult>
+        {
+            ["fresh"] = new(RefreshAllCardKind.Refreshed, string.Empty),
+            ["busy"] = new(RefreshAllCardKind.Skipped, "Busy with another operation."),
+            ["late"] = new(RefreshAllCardKind.Canceled, "Canceled before it started."),
+        };
+        var rounds = new HashSet<PackageSourceReadRound>();
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        // Act: start, look at the strip, then let every card end
+        var running = runner.RunRefreshAllAsync(
+            cards,
+            async (card, round, _) =>
+            {
+                lock (rounds)
+                {
+                    rounds.Add(round);
+                }
+
+                await release.Task;
+                return card.RepoName == "broken" ? throw new InvalidOperationException(SecretFailureMessage) : outcomes[card.RepoName];
+            },
+            TestContext.Current.CancellationToken);
+        var textAtStart = strip.Text;
+        var cancelName = strip.CancelAccessibleName;
+        release.SetResult();
+        var summary = await running;
+
+        // Assert: the strip's wording, one shared round, the counts, and the problems in card order
+        Assert.Equal("Refreshing 4 repositories... (0 of 4)", textAtStart);
+        Assert.Equal("Cancel refreshing repositories", cancelName);
+        Assert.False(strip.IsActive);
+        Assert.Equal(1, scopes);
+        Assert.Single(rounds);
+        Assert.Equal((1, 1, 1, 1), (summary.Refreshed, summary.Skipped, summary.Failed, summary.Canceled));
+        Assert.True(summary.HasProblems);
+        Assert.Equal(["busy", "broken", "late"], summary.Problems.Select(problem => problem.RepoName));
+        Assert.Equal(
+            [RefreshAllCardKind.Skipped, RefreshAllCardKind.Failed, RefreshAllCardKind.Canceled],
+            summary.Problems.Select(problem => problem.Kind));
+        Assert.Equal("Busy with another operation.", summary.Problems[0].Reason);
+        Assert.Contains("example.com", summary.Problems[1].Reason, StringComparison.Ordinal);
+        Assert.DoesNotContain("hunter2", summary.ToText(), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that the summary of a group's "Refresh" with more than ten problems lists the first ten in
+    ///     card order and says how many more there are.
+    /// </summary>
+    [Fact]
+    public async Task GroupOperationRunner_RefreshAll_TwelveFailed_SummaryListsFirstTen()
+    {
+        // Arrange
+        var (runner, _) = CreateRunner();
+        var cards = CreateNumberedCards(12);
+
+        // Act
+        var summary = await runner.RunRefreshAllAsync(
+            cards,
+            (_, _, _) => Task.FromResult(new RefreshAllCardResult(RefreshAllCardKind.Failed, "Refresh failed.")),
+            TestContext.Current.CancellationToken);
+        var text = summary.ToText();
+
+        // Assert
+        Assert.Equal(12, summary.Problems.Count);
+        AssertListsFirstTenOfTwelve(text, "Refresh failed.");
+    }
+
+    /// <summary>
+    ///     Test that a group's "Switch branch" shows "Switching {n} repositories..." with the Cancel button
+    ///     named "Cancel switching repositories", gives every card the same shared source-read round, then
+    ///     counts every outcome under the branch's name and lists the skipped, failed and canceled repos in
+    ///     card order with their reasons, a card whose part threw being failed with its reason redacted.
+    /// </summary>
+    [Fact]
+    public async Task GroupOperationRunner_SwitchBranchAll_StandInParts_ShowsSwitchingAndCountsEveryOutcome()
+    {
+        // Arrange: one card per outcome, all held until the test has looked at the strip
+        var (runner, strip) = CreateRunner();
+        var cards = new[]
+        {
+            CreateBareCard("switched"), CreateBareCard("there"), CreateBareCard("dirty"),
+            CreateBareCard("broken"), CreateBareCard("late"),
+        };
+        var outcomes = new Dictionary<string, SwitchBranchAllCardResult>
+        {
+            ["switched"] = new(SwitchBranchAllCardKind.Switched, string.Empty),
+            ["there"] = new(SwitchBranchAllCardKind.AlreadyOn, string.Empty),
+            ["dirty"] = new(SwitchBranchAllCardKind.Skipped, "Uncommitted changes."),
+            ["late"] = new(SwitchBranchAllCardKind.Canceled, "Canceled before it started."),
+        };
+        var rounds = new HashSet<PackageSourceReadRound>();
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        // Act: start, look at the strip, then let every card end
+        var running = runner.RunSwitchBranchAllAsync(
+            cards,
+            "main",
+            async (card, round, _) =>
+            {
+                lock (rounds)
+                {
+                    rounds.Add(round);
+                }
+
+                await release.Task;
+                return card.RepoName == "broken" ? throw new InvalidOperationException(SecretFailureMessage) : outcomes[card.RepoName];
+            },
+            TestContext.Current.CancellationToken);
+        var textAtStart = strip.Text;
+        var cancelName = strip.CancelAccessibleName;
+        release.SetResult();
+        var summary = await running;
+
+        // Assert: the strip's wording, one shared round, the counts, and the problems in card order
+        Assert.Equal("Switching 5 repositories... (0 of 5)", textAtStart);
+        Assert.Equal("Cancel switching repositories", cancelName);
+        Assert.False(strip.IsActive);
+        Assert.Single(rounds);
+        Assert.Equal("main", summary.BranchName);
+        Assert.Equal(
+            (1, 1, 1, 1, 1),
+            (summary.Switched, summary.AlreadyOn, summary.Skipped, summary.Failed, summary.Canceled));
+        Assert.True(summary.HasProblems);
+        Assert.Equal(["dirty", "broken", "late"], summary.Problems.Select(problem => problem.RepoName));
+        Assert.Equal(
+            [SwitchBranchAllCardKind.Skipped, SwitchBranchAllCardKind.Failed, SwitchBranchAllCardKind.Canceled],
+            summary.Problems.Select(problem => problem.Kind));
+        Assert.Equal("Uncommitted changes.", summary.Problems[0].Reason);
+        Assert.Contains("example.com", summary.Problems[1].Reason, StringComparison.Ordinal);
+        Assert.DoesNotContain("hunter2", summary.ToText(), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that the summary of a group's "Switch branch" with more than ten problems lists the first ten
+    ///     in card order and says how many more there are.
+    /// </summary>
+    [Fact]
+    public async Task GroupOperationRunner_SwitchBranchAll_TwelveSkipped_SummaryListsFirstTen()
+    {
+        // Arrange
+        var (runner, _) = CreateRunner();
+        var cards = CreateNumberedCards(12);
+
+        // Act
+        var summary = await runner.RunSwitchBranchAllAsync(
+            cards,
+            "main",
+            (_, _, _) => Task.FromResult(new SwitchBranchAllCardResult(SwitchBranchAllCardKind.Skipped, "No such branch.")),
+            TestContext.Current.CancellationToken);
+        var text = summary.ToText();
+
+        // Assert
+        Assert.Equal(12, summary.Problems.Count);
+        AssertListsFirstTenOfTwelve(text, "No such branch.");
+    }
+
+    /// <summary>
+    ///     Test that the strip is only ever reported to on the thread of the caller's synchronization
+    ///     context (the UI thread in the application), even when every card's part finishes on a
+    ///     thread-pool thread.
+    /// </summary>
+    [Fact]
+    public async Task GroupOperationRunner_PullAll_PartsFinishOffTheUiThread_ReportsToTheStripOnTheUiThread()
+    {
+        // Arrange: a stand-in UI thread with its own synchronization context, and a strip that records the
+        // thread of every change
+        using var uiThread = new SingleThreadSynchronizationContext();
+        var (runner, strip) = CreateRunner();
+        var cards = new[] { CreateBareCard("one"), CreateBareCard("two"), CreateBareCard("three") };
+        var stripThreads = new List<int>();
+        var partThreads = new List<int>();
+        strip.PropertyChanged += (_, _) =>
+        {
+            lock (stripThreads)
+            {
+                stripThreads.Add(Environment.CurrentManagedThreadId);
+            }
+        };
+
+        // Act: run the pull on the stand-in UI thread; each part ends on a thread-pool thread
+        var summary = await uiThread.RunAsync(() => runner.RunPullAllAsync(
+            cards,
+            async (_, token) =>
+            {
+                await Task.Run(() => { }, token).ConfigureAwait(false);
+                lock (partThreads)
+                {
+                    partThreads.Add(Environment.CurrentManagedThreadId);
+                }
+
+                return new PullAllCardResult(PullAllCardKind.Pulled, string.Empty);
+            },
+            TestContext.Current.CancellationToken));
+
+        // Assert: the parts ended off the UI thread, yet every change of the strip was made on it
+        Assert.Equal(3, summary.Pulled);
+        Assert.Equal(3, partThreads.Count);
+        Assert.DoesNotContain(uiThread.ThreadId, partThreads);
+        Assert.NotEmpty(stripThreads);
+        Assert.All(stripThreads, threadId => Assert.Equal(uiThread.ThreadId, threadId));
+    }
 
     /// <summary>
     ///     Test that an operation runs on every card at once, shows "{verb} {n} repositories... ({k} of
@@ -567,6 +875,29 @@ public sealed class GroupOperationRunnerTests : IDisposable
     }
 
     /// <summary>
+    ///     Creates cards named <c>card-01</c>, <c>card-02</c> and so on, over folders that are never read.
+    /// </summary>
+    /// <param name="count">How many cards.</param>
+    /// <returns>The cards, in number order.</returns>
+    private RepoCardViewModel[] CreateNumberedCards(int count) =>
+        [.. Enumerable.Range(1, count).Select(i => CreateBareCard($"card-{i:00}"))];
+
+    /// <summary>
+    ///     Asserts that a summary's text over twelve numbered cards with the same reason lists the first ten
+    ///     cards with that reason, not the last two, and says there are two more.
+    /// </summary>
+    /// <param name="text">The summary's text.</param>
+    /// <param name="reason">The reason every card gave.</param>
+    private static void AssertListsFirstTenOfTwelve(string text, string reason)
+    {
+        Assert.Contains($"- card-01: {reason}", text, StringComparison.Ordinal);
+        Assert.Contains($"- card-10: {reason}", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("card-11", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("card-12", text, StringComparison.Ordinal);
+        Assert.EndsWith("... and 2 more.", text, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Creates cards over repo folders of the given names (each with a <c>.git</c> folder) whose git is
     ///     a stub that answers the given clean command, and reads their state.
     /// </summary>
@@ -617,6 +948,98 @@ public sealed class GroupOperationRunnerTests : IDisposable
         {
             Assert.True(DateTime.UtcNow < deadline, "The condition was not met in time.");
             await Task.Delay(20, TestContext.Current.CancellationToken);
+        }
+    }
+
+    /// <summary>
+    ///     A stand-in UI thread: one dedicated thread that runs everything posted to its synchronization
+    ///     context, one item at a time, like the application's dispatcher.
+    /// </summary>
+    private sealed class SingleThreadSynchronizationContext : SynchronizationContext, IDisposable
+    {
+        /// <summary>
+        ///     The work posted to the thread, in order.
+        /// </summary>
+        private readonly System.Collections.Concurrent.BlockingCollection<(SendOrPostCallback Callback, object? State)> _queue = new();
+
+        /// <summary>
+        ///     The thread that runs the posted work.
+        /// </summary>
+        private readonly Thread _thread;
+
+        /// <summary>
+        ///     Initializes a new context and starts its thread.
+        /// </summary>
+        public SingleThreadSynchronizationContext()
+        {
+            _thread = new Thread(Pump) { IsBackground = true, Name = "Stand-in UI thread" };
+            _thread.Start();
+        }
+
+        /// <summary>
+        ///     Gets the managed thread id of the context's thread.
+        /// </summary>
+        public int ThreadId => _thread.ManagedThreadId;
+
+        /// <inheritdoc />
+        public override void Post(SendOrPostCallback d, object? state) => _queue.Add((d, state));
+
+        /// <inheritdoc />
+        public override void Send(SendOrPostCallback d, object? state) => throw new NotSupportedException();
+
+        /// <inheritdoc />
+        public override SynchronizationContext CreateCopy() => this;
+
+        /// <summary>
+        ///     Starts work on the context's thread and completes with its result.
+        /// </summary>
+        /// <typeparam name="T">The work's result.</typeparam>
+        /// <param name="work">The work.</param>
+        /// <returns>A task that completes with the work's result or fault.</returns>
+        public Task<T> RunAsync<T>(Func<Task<T>> work)
+        {
+            var done = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+            Post(state => _ = RunAndCompleteAsync(work, done), null);
+            return done.Task;
+        }
+
+        /// <inheritdoc />
+        public void Dispose()
+        {
+            _queue.CompleteAdding();
+            _thread.Join();
+            _queue.Dispose();
+        }
+
+        /// <summary>
+        ///     Runs work and hands its result or fault to a task source.
+        /// </summary>
+        /// <typeparam name="T">The work's result.</typeparam>
+        /// <param name="work">The work.</param>
+        /// <param name="done">Receives the result or fault.</param>
+        /// <returns>A task that completes when the work has ended.</returns>
+        private static async Task RunAndCompleteAsync<T>(Func<Task<T>> work, TaskCompletionSource<T> done)
+        {
+            try
+            {
+                done.SetResult(await work());
+            }
+            catch (Exception ex)
+            {
+                done.SetException(ex);
+            }
+        }
+
+        /// <summary>
+        ///     Runs the posted work, one item at a time, until the context is disposed.
+        /// </summary>
+        private void Pump()
+        {
+            SetSynchronizationContext(this);
+            foreach (var (callback, state) in _queue.GetConsumingEnumerable())
+            {
+                callback(state);
+            }
         }
     }
 }

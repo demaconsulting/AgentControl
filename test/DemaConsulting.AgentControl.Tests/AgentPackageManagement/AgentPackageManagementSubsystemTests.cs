@@ -273,10 +273,10 @@ public sealed class AgentPackageManagementSubsystemTests : IDisposable, IAsyncLi
     }
 
     /// <summary>
-    ///     Test that the reads of an operation over many repos, sharing one source-read round over the
-    ///     version cache, read a source once per package after the cached listings were dropped, and that a
-    ///     sign-in the user canceled on that source is given to the repos of the source's other packages
-    ///     without reading the source again.
+    ///     Test that the reads of an operation over many repos, started at once and sharing one source-read
+    ///     round over the version cache, read a source once per package after the cached listings were
+    ///     dropped, and that a sign-in the user canceled on that source is given to the repos of the source's
+    ///     other packages without reading the source again.
     /// </summary>
     [Fact]
     public async Task AgentPackageManagementSubsystem_SharedSourceReads_ReadEachPackageOnceAndAskForASignInOncePerSource()
@@ -292,29 +292,34 @@ public sealed class AgentPackageManagementSubsystemTests : IDisposable, IAsyncLi
         using var round = new PackageSourceReadRound(new SourceFailureMemo());
         cache.Invalidate();
 
-        // Act: two repos of package a read in their turns
-        foreach (var _ in Enumerable.Range(0, 2))
-        {
-            await round.RunInSourceTurnAsync(
+        // Act: two repos of package a start their reads at once, while the source's listing is held open
+        var listingHeld = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        provider.ListVersionsGate = listingHeld.Task;
+        var reads = Enumerable.Range(0, 2)
+            .Select(_ => round.RunInSourceTurnAsync(
                 "pkg-a",
                 () => ["Feed"],
                 () => cache.GetVersionsDescendingAsync(registry, "Feed", "pkg-a", TestContext.Current.CancellationToken, round.Failures),
-                TestContext.Current.CancellationToken);
-        }
+                TestContext.Current.CancellationToken))
+            .ToList();
+        await provider.WaitForListVersionsCallsAsync(callsBefore + 1).WaitAsync(TestContext.Current.CancellationToken);
+        listingHeld.SetResult();
+        await Task.WhenAll(reads);
 
         // Assert: the dropped listing was read again once for both repos
         Assert.Equal(callsBefore + 1, provider.ListVersionsCalls);
 
-        // Act: the source now needs a sign-in the user cancels; a repo of package a reads it, then a repo
-        // of package b follows
+        // Act: the source now needs a sign-in the user cancels; a repo of package a and a repo of package b
+        // start their reads at once, while the first listing (the sign-in prompt) is held open
         cache.Invalidate();
         provider.ListVersionsException = new PackageSourceAccessException(
             PackageSourceFailureKind.SignInCanceled, "The sign-in to Feed was canceled.");
         var callsBeforeSignIn = provider.ListVersionsCalls;
+        var signInHeld = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        provider.ListVersionsGate = signInHeld.Task;
         var failures = new List<Exception>();
-        foreach (var package in new[] { "pkg-a", "pkg-b" })
-        {
-            await round.RunInSourceTurnAsync(
+        var signInReads = new[] { "pkg-a", "pkg-b" }
+            .Select(package => round.RunInSourceTurnAsync(
                 package,
                 () => ["Feed"],
                 async () =>
@@ -326,11 +331,17 @@ public sealed class AgentPackageManagementSubsystemTests : IDisposable, IAsyncLi
                     }
                     catch (PackageSourceAccessException ex)
                     {
-                        failures.Add(ex);
+                        lock (failures)
+                        {
+                            failures.Add(ex);
+                        }
                     }
                 },
-                TestContext.Current.CancellationToken);
-        }
+                TestContext.Current.CancellationToken))
+            .ToList();
+        await provider.WaitForListVersionsCallsAsync(callsBeforeSignIn + 1).WaitAsync(TestContext.Current.CancellationToken);
+        signInHeld.SetResult();
+        await Task.WhenAll(signInReads);
 
         // Assert: the source was read (and the user asked) once; both repos got the same sign-in failure
         Assert.Equal(callsBeforeSignIn + 1, provider.ListVersionsCalls);

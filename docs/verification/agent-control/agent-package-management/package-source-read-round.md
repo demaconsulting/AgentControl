@@ -20,7 +20,7 @@ N/A - standard test environment.
   read with no package runs without the sources being asked for.
 - A canceled or rejected sign-in met on a source is given to the reads of the other packages of that source, not to
   another source; a failure of another kind is not given; a sign-in failure met before the memo was cleared is not
-  given.
+  given, while one met after the clear is given again; nothing is remembered from a read that throws.
 
 #### Test Scenarios
 
@@ -41,5 +41,9 @@ sign-in is given likewise (`PackageSourceReadRound_RunInSourceTurn_SignInRejecte
 unreachable source is not given to package `b`
 (`PackageSourceReadRound_RunInSourceTurn_UnreachableSource_IsNotGivenToOtherPackages`); a canceled sign-in followed by a
 `Clear` of the memo is not given to package `b`
-(`PackageSourceReadRound_RunInSourceTurn_MemoClearedAfterSignInFailure_IsNotGivenAnyMore`). This covers
+(`PackageSourceReadRound_RunInSourceTurn_MemoClearedAfterSignInFailure_IsNotGivenAnyMore`); after that `Clear`, a new
+canceled sign-in met by package `b` is given to package `c`
+(`PackageSourceReadRound_RunInSourceTurn_NewSignInFailureAfterMemoCleared_IsGivenAgain`); a read of package `a` that
+records a canceled sign-in and then throws leaves nothing for package `b`
+(`PackageSourceReadRound_RunInSourceTurn_ReadThrowsAfterSignInFailure_RemembersNothing`). This covers
 `AgentControl-PackageSourceReadRound-SignInPerSource`.
