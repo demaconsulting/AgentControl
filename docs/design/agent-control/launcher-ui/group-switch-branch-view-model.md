@@ -37,13 +37,13 @@ again (`LoadTask` exposes that load to the tests). **FilterText** / **Items** / 
 that match it (case-insensitive substring of the name) and the selection. **EmptyText** / **HasEmptyText**:
 `No repository could be read.`, `The repositories have no branches yet.` or `No branch matches the filter.` in place of
 an empty list, `null` while loading. **NotesText** / **HasNotes**: one line per thing the user should know - the
-repositories with uncommitted changes, which will be skipped, then each repository that could not be read (`Could not
-read C: reason`) or whose fetch failed (`C: Fetch failed: ...`), at most ten problem lines. **HintText**: the constant
-`Hint` while nothing is selected, otherwise what the selected branch would do (`Switches 7 repositories, 2 already on
-it, skips 3.`, or `Nothing to switch: ...`). **CanSwitch**: not loading and the selected row would switch a repository.
-**SwitchCommand** (available while `CanSwitch`), **CancelCommand**, the **ConfirmationRequested** event
-(`EventHandler<string>`, the question) and the **Completed** event (`EventHandler<string?>`, raised once with the branch
-name or `null`).
+repositories with uncommitted changes, which are skipped unless already on the chosen branch, then each repository that
+could not be read (`Could not read C: reason`) or whose fetch failed (`C: Fetch failed: ...`), at most ten problem
+lines. **HintText**: the constant `Hint` while nothing is selected, otherwise what the selected branch would do
+(`Switches 7 repositories, 2 already on it, skips 3.`, or `Nothing to switch: ...`). **CanSwitch**: not loading and the
+selected row would switch a repository. **SwitchCommand** (available while `CanSwitch`), **CancelCommand**, the
+**ConfirmationRequested** event (`EventHandler<string>`, the question) and the **Completed** event
+(`EventHandler<string?>`, raised once with the branch name or `null`).
 
 #### Key Methods
 
@@ -66,8 +66,9 @@ selects it, so typing a name and pressing Enter is enough (`-Filter`). The rule 
 different row type.
 
 **Switch** (via `SwitchCommand`) and **Confirm(item)** (a double-click or Enter on a row): nothing unless `CanSwitch`
-(`-NothingToSwitch`); a branch some repositories that were read lack raises `ConfirmationRequested` with the preview's
-`ConfirmationText` and waits, otherwise the dialog completes with the branch (`-ConfirmPartial`).
+(`-NothingToSwitch`); a branch some repositories that were read lack (`Preview.NeedsConfirmation`, decided by coverage
+alone, so also when each repository lacking it is skipped for uncommitted changes first) raises `ConfirmationRequested`
+with the preview's `ConfirmationText` and waits, otherwise the dialog completes with the branch (`-ConfirmPartial`).
 **ConfirmSwitch**: completes with the branch the user was asked about; does nothing when no question was asked.
 
 **Cancel** (via `CancelCommand`, also called by the window when it closes by any other route): cancels the load in

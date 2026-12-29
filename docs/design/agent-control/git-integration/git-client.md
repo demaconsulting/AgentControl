@@ -334,7 +334,7 @@ undone.
 - *Postconditions*: tracked files and the changes made to them are untouched, which is git's own semantics
   (`AgentControl-GitClient-Clean`).
 
-**Fetch**: Updates what a repo knows of the branches of all its remotes (`git fetch --all`).
+**Fetch**: Updates what a repo knows of the branches of all its remotes (`git fetch --all --no-prune`).
 
 - *Parameters*: `string repositoryPath`, `CancellationToken cancellationToken = default` (stops git: the normal way out
   of a fetch from a slow or unreachable remote).
@@ -342,12 +342,14 @@ undone.
   git refuses or cannot finish is a result that has not `Succeeded`, with git's explanation, not an exception
   (`AgentControl-GitClient-Fetch`).
 - *Algorithm*: `ArgumentException` for a blank path; then `RunGit` under the `Pull` limit (a fetch talks to the remotes
-  and may wait for the credential helper's own sign-in window) with exactly `fetch --all` - every remote, because the
-  group branch dialog merges the branches of every remote; neither `--prune` nor `--force`, so nothing the repo knows
-  is deleted. Like every command it runs under the environment policy (no terminal prompt) and the blocking-call guard.
-- *Postconditions*: only remote-tracking refs (and tags) changed; the working tree, the index and every local branch,
-  the current one included, are as before. A fetch that is canceled or times out is killed and may leave a `.lock` file
-  under `.git` that a later fetch reports.
+  and may wait for the credential helper's own sign-in window) with exactly `fetch --all --no-prune` - every remote
+  (except one configured with `remote.<name>.skipFetchAll`), because the group branch dialog merges the branches of
+  every remote; `--no-prune` overrides the user's `fetch.prune` and `remote.<name>.prune` settings, and with pruning off
+  `fetch.pruneTags` has no effect either, so no remote-tracking branch and no tag is deleted; `--force` is not passed.
+  Like every command it runs under the environment policy (no terminal prompt) and the blocking-call guard.
+- *Postconditions*: with the default fetch configuration only remote-tracking refs (and tags) changed, and none was
+  deleted; the working tree, the index and every local branch, the current one included, are as before. A fetch that is
+  canceled or times out is killed and may leave a `.lock` file under `.git` that a later fetch reports.
 
 **PullFastForwardOnly**: Moves the current branch of a repo forward to its upstream when that is a fast-forward, and
 says why not otherwise.
@@ -385,8 +387,9 @@ says why not otherwise.
 
 Every public method throws `ArgumentException` for a null/empty/whitespace `repositoryPath` and
 `InvalidOperationException` when the git executable cannot be started or the underlying git subcommand exits non-zero
-(except `Pull`, whose non-zero exit is reported via `GitCommandResult.Succeeded` rather than thrown, since a failed pull
-is an expected outcome; `SwitchBranch` and `Clone` report a refusal by git the same way, as a result, and throw
+(except `Pull` and `Fetch`, whose non-zero exit is reported via `GitCommandResult.Succeeded` rather than thrown, since a
+failed pull or fetch is an expected outcome; `SwitchBranch` and `Clone` report a refusal by git the same way, as a
+result, and throw
 `ArgumentException` for a value they refuse before git starts: a blank or option-like branch name, a refused address or
 destination; `PreviewClean` and `Clean` do the same for a folder that is not a repository root, and
 `PullFastForwardOnly` returns every refusal as an outcome). `IsRepositoryRoot` throws `ArgumentException` for a

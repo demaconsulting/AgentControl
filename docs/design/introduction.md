@@ -64,20 +64,21 @@ the dialog in which the user chooses the branch a repo card is switched to; `Gro
 `LauncherUI`, with its `GroupSwitchBranchWindow` view, a supporting type) is the view model of the dialog in which the
 user chooses the branch every repo of a group is switched to, reading each repo's branches live, and
 `GroupBranchCoverage` (in `LauncherUI`) holds the pure rules of that group switch - which branch names the group's repos
-share and how far, and what the switch does with each repo; `CloneRepositoryViewModel` (in `LauncherUI`,
-with its `CloneRepositoryWindow` view, a supporting type) is the view model of the dialog in which the user enters the
-address, folder and group of a repository to clone; `GlobalProgressViewModel` (in `LauncherUI`) backs the progress strip
-under the app bar that shows bulk work (adding repositories, cloning a repository, refreshing the cards at start-up and
-after Settings are saved); `RepoRefreshQueue` (in `LauncherUI`) is the one queue every lazy read of a repo's state goes
-through, two at a time; `SettingsWriter` (in `Settings`) writes the settings in the background, so the window never
-waits for the settings file; `BlockingCallGuard` (in `Utilities`) lets the tests refuse a git or disk call made on the
-UI thread; `BackgroundPackageSourceProvider` is a documented supporting type of the `PackageSourceRegistry` unit (in
-`AgentPackageManagement`), not a unit: the registry wraps every built-in package source in it so that listing and
-acquiring a package, and hashing what was delivered, run on the thread pool; `PathEllipsisText`, `ColorPalettePanel`
-(the shared content of the card and group color pop-ups), `ThemePreferenceDisplayNameConverter`, `GroupIndentConverter`
-(turns a nesting depth into the indentation of a header or card), `RepoListBox` (the repo list control that keeps a
-multi-selection while a selected card is pressed to start a drag) and `BackgroundWorkRunner` (the seam that runs
-file-system and git reads off the UI thread) are documented supporting types of `LauncherUI`, not units.
+share and how far, and what the switch does with each repo; `CloneRepositoryViewModel` (in `LauncherUI`, with its
+`CloneRepositoryWindow` view, a supporting type) is the view model of the dialog in which the user enters the address,
+folder and group of a repository to clone; `GlobalProgressViewModel` (in `LauncherUI`) backs the progress strip under
+the app bar that shows bulk work (adding repositories, cloning a repository, refreshing the cards at start-up and after
+Settings are saved, and a group's Pull all, Refresh and Switch branch); `RepoRefreshQueue` (in `LauncherUI`) is the one
+queue every lazy read of a repo's state goes through, two at a time; `SettingsWriter` (in `Settings`) writes the
+settings in the background, so the window never waits for the settings file; `BlockingCallGuard` (in `Utilities`) lets
+the tests refuse a git or disk call made on the UI thread; `BackgroundPackageSourceProvider` is a documented supporting
+type of the `PackageSourceRegistry` unit (in `AgentPackageManagement`), not a unit: the registry wraps every built-in
+package source in it so that listing and acquiring a package, and hashing what was delivered, run on the thread pool;
+`PathEllipsisText`, `ColorPalettePanel` (the shared content of the card and group color pop-ups),
+`ThemePreferenceDisplayNameConverter`, `GroupIndentConverter` (turns a nesting depth into the indentation of a header or
+card), `RepoListBox` (the repo list control that keeps a multi-selection while a selected card is pressed to start a
+drag) and `BackgroundWorkRunner` (the seam that runs file-system and git reads off the UI thread) are documented
+supporting types of `LauncherUI`, not units.
 
 ![Software Structure](SoftwareStructureView.svg)
 

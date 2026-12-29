@@ -196,8 +196,10 @@ internal enum SwitchBranchAllCardKind
     AlreadyOn,
 
     /// <summary>
-    ///     The repo was left alone: busy with another operation, uncommitted changes, no such branch, or
-    ///     the branch on several remotes (see <see cref="SwitchBranchAllCardResult.Reason"/>).
+    ///     The repo was left alone: busy with another operation, uncommitted changes, no such branch, the
+    ///     branch on several remotes with no local branch, or the switch did not run because the card
+    ///     said why not (its folder is missing, or the card was removed) (see
+    ///     <see cref="SwitchBranchAllCardResult.Reason"/>).
     /// </summary>
     Skipped,
 
@@ -222,8 +224,9 @@ internal enum SwitchBranchAllCardKind
 internal sealed record SwitchBranchAllCardResult(SwitchBranchAllCardKind Kind, string Reason);
 
 /// <summary>
-///     What the cards of one group "Refresh" share so that each package source is read once for the
-///     whole refresh rather than once per card.
+///     What the cards of one group action that reads package sources - a group's "Refresh" or a
+///     group's "Switch branch" - share so that each package source is read once for the whole action
+///     rather than once per card.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -2916,7 +2919,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
     ///     <see langword="null"/> for a refresh of this card alone.</param>
     /// <returns>A task that completes when every property is current.</returns>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="token"/> is
-    ///     cancelled (also while the card waits for its turn); the card keeps whatever was already
+    ///     canceled (also while the card waits for its turn); the card keeps whatever was already
     ///     applied.</exception>
     private async Task RefreshCoreAsync(CancellationToken token, RefreshAllRound? round)
     {

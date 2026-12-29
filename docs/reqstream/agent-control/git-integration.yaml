@@ -456,7 +456,7 @@ sections:
         title: >-
           The GitIntegration subsystem shall, on request, update what a repo knows of the branches of all
           its remotes without changing its working tree, its index or any local branch, and report a fetch
-          that failed with git's explanation instead of throwing.
+          that git reports as failed with git's explanation instead of throwing.
         justification: |
           A group's Switch branch dialog lists the branches the repos already know; a branch pushed since
           the last fetch is only known after a fetch, which must never touch the developer's work.
@@ -465,3 +465,4 @@ sections:
           - AgentControl-GitClient-EnvironmentPolicy
         tests:
           - GitIntegrationSubsystem_FetchThenListBranches_OnRealRepository_SeesBranchPushedMeanwhile
+          - GitIntegrationSubsystem_Fetch_OnRealRepositoryWithMissingOrigin_ReturnsFailureWithGitText

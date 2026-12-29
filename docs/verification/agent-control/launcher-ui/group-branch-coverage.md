@@ -36,11 +36,13 @@ N/A - standard test environment (no window, no files and no processes are involv
 
 **GroupBranchCoverage_CoverageTiers**: Three repositories give the rows `main`, `zeta` (both in all three; `zeta` once
 only as a remote branch), `Beta` (in two), then `alpha` and `solo` (in one), with the coverage texts "in all 3", "in 2
-of 3" and "in 1 of 3" (`GroupBranchCoverage_Aggregate_OrdersBranchesInAllReposFirstThenByCoverageAndName`); in twelve
-repositories, eleven on `main` and one on `feature`, which two have, the `main` row says "11 on it", the `feature` row
-"1 on it", "in 2 of 12" and "Not in: r3, ..., r12", a single repository on its branch says "all on it", and thirteen
-missing names list ten and "and 2 more" (`GroupBranchCoverage_Aggregate_CountsReposOnTheBranchAndNamesReposWithout`); a
-repository that could not be read between two that have `main` leaves `main` "in all 2" and "all on it"
+of 3" and "in 1 of 3" (`GroupBranchCoverage_Aggregate_OrdersBranchesInAllReposFirstThenByCoverageAndName`); `Beta` and
+`alpha`, both in all repositories, come as `alpha`, `Beta` (an ordinal order would put `Beta` first)
+(`GroupBranchCoverage_Aggregate_SameCoverageMixedLetterCase_OrdersIgnoringCase`); in twelve repositories, eleven on
+`main` and one on `feature`, which two have, the `main` row says "11 on it", the `feature` row "1 on it", "in 2 of 12"
+and "Not in: r3, ..., r12", a single repository on its branch says "all on it", and twelve missing names list ten and
+"and 2 more" (`GroupBranchCoverage_Aggregate_CountsReposOnTheBranchAndNamesReposWithout`); a repository that could not
+be read between two that have `main` leaves `main` "in all 2" and "all on it"
 (`GroupBranchCoverage_Aggregate_UnreadableRepo_IsLeftOutOfTheCount`). This covers
 `AgentControl-GroupBranchCoverage-CoverageTiers`.
 
@@ -62,5 +64,7 @@ missing, dirty, ambiguous and unreadable repositories named, 3 skipped, a questi
 repositories to 'feature' and skip 3?" followed by one line per reason and "1 is already on it."
 (`GroupBranchCoverage_Preview_BranchInSomeRepos_CountsAndAsksToSkipTheRest`); a branch both repositories have needs no
 question, and `main`, which both are on, has nothing to switch
-(`GroupBranchCoverage_Preview_BranchInEveryRepo_AsksNothing`). This covers
+(`GroupBranchCoverage_Preview_BranchInEveryRepo_AsksNothing`); a branch whose only repository without it also has
+uncommitted changes, so it is listed under them and not as missing, still asks "Switch 1 repository to 'feature' and
+skip 1?" (`GroupBranchCoverage_Preview_EveryRepoLackingBranchIsDirty_StillAsks`). This covers
 `AgentControl-GroupBranchCoverage-Confirmation`.

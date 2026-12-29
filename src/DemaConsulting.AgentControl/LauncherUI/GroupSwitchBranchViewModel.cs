@@ -631,13 +631,15 @@ internal sealed class GroupSwitchBranchViewModel : ViewModelBase
     {
         var lines = new List<string>();
 
-        // The switch skips these, so the user learns it before choosing
+        // The switch skips these (except where one is on the chosen branch already, which it leaves as it is),
+        // so the user learns it before choosing
         var dirty = results.Where(repo => repo.Snapshot is { IsWorkingTreeClean: false }).Select(repo => repo.RepoName).ToList();
         if (dirty.Count > 0)
         {
             lines.Add(
                 $"{GroupBranchCoverage.CountRepositories(dirty.Count)} {(dirty.Count == 1 ? "has" : "have")} uncommitted " +
-                $"changes and will be skipped: {GroupBranchCoverage.ListNames(dirty)}.");
+                $"changes and {(dirty.Count == 1 ? "is" : "are")} skipped unless already on the chosen branch: " +
+                $"{GroupBranchCoverage.ListNames(dirty)}.");
         }
 
         // Each problem on its own line, so its reason can be read whole

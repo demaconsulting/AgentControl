@@ -34,9 +34,11 @@ branch checked out), `ReposWith` and `ReposWithout` (names, in group order). Der
 `<remote>/<name>` for `SwitchRemote`, otherwise `null`), `Reason` (the user's sentence) and derived `Switches`.
 
 **GroupSwitchPreview** (record): `BranchName`, `ToSwitch`, `AlreadyOn`, and the names of the repositories that are
-`Missing` the branch, have `Uncommitted` changes, have it on several remotes (`Ambiguous`) or were `Unreadable`.
-Derived: `HasWork` (`ToSwitch > 0`), `NeedsConfirmation` (`Missing` is not empty), `SkipCount` (missing, uncommitted
-and ambiguous) and `ConfirmationText`.
+`Missing` the branch, have `Uncommitted` changes, have it on several remotes (`Ambiguous`) or were `Unreadable`, and
+`LackingBranch`, how many repositories that were read lack the branch whatever else is true of them (a repository with
+uncommitted changes is listed under `Uncommitted` even when it also lacks the branch). Derived: `HasWork`
+(`ToSwitch > 0`), `NeedsConfirmation` (`LackingBranch > 0`, so decided by the branch's coverage alone), `SkipCount`
+(missing, uncommitted and ambiguous) and `ConfirmationText`.
 
 #### Key Methods
 
@@ -61,8 +63,9 @@ branch from scratch, forces, merges or stashes.
 unreadable repositories are listed apart (the switch tries them again, because each card reads again). The question,
 `ConfirmationText`, is `Switch 7 repositories to 'x' and skip 5?` followed by one line per reason with the repositories
 named (`4 do not have the branch: A, B, C, D.`, `1 has uncommitted changes: E.`, `... has the branch on several
-remotes ...`, `... could not be read and will be tried again ...`) and how many are already on it; it is asked only when
-a repository that was read lacks the branch (`AgentControl-GroupBranchCoverage-Confirmation`).
+remotes ...`, `... could not be read and will be tried again ...`) and how many are already on it; it is asked whenever
+a repository that was read lacks the branch, even when every such repository is skipped for uncommitted changes first
+(`AgentControl-GroupBranchCoverage-Confirmation`).
 
 **ListNames(names)** and **CountRepositories(count)**: the shared wording - `A, B, C` (at most ten, then `and n more`)
 and `1 repository` / `7 repositories`.

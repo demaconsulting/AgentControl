@@ -2,7 +2,7 @@
 
 ### Verification Approach
 
-The `LauncherUI` subsystem is verified by the combined unit tests of its fourteen units (`MainWindowViewModelTests.cs`
+The `LauncherUI` subsystem is verified by the combined unit tests of its sixteen units (`MainWindowViewModelTests.cs`
 and `RepoGroupingTests.cs`, `RepoCardViewModelTests.cs`, `RepoCardLaunchVerificationTests.cs` (the checks of a repo's
 agent files before launch), `RepoCardServerSourceTests.cs` and `RepoCardImageTests.cs`,
 `SelectPackageWindowViewModelTests.cs` and `SelectPackageRetryTests.cs`, `SettingsWindowViewModelTests.cs`,
@@ -13,40 +13,42 @@ names, and how a source row classifies a remote Git source), `PackageSourceStatu
 source" status, the folder statuses and the "Signed only" badge of a source row, with the Settings window showing it),
 `CredentialPromptViewModelTests.cs`, `RepoImageLocatorTests.cs`, `RepoGroupHeaderViewModelTests.cs`,
 `GroupNameViewModelTests.cs`, `SwitchBranchViewModelTests.cs`, `CloneRepositoryViewModelTests.cs`,
-`DialogBehaviorTests.cs`, `GlobalProgressViewModelTests.cs` and `RepoRefreshQueueTests.cs`, every unit having its own
-verification document), plus `AsyncRelayCommandTests.cs` for the shared asynchronous command, which together exercise
-the full recent-repos/card/select-package/settings/sign-in interaction surface without ever constructing an Avalonia
-`Window` (apart from the picture decoder and `DialogBehavior`, which need Avalonia's headless session). The windows
-themselves are exercised by headless Avalonia tests (`DialogWindowTests.cs` - including the confirmation window's custom
-button labels -, `MainWindowTests.cs`, `SwitchBranchWindowTests.cs` (the branch dialog), `CloneRepositoryWindowTests.cs`
-(the clone dialog), `UsabilityWindowTests.cs` for the favorite star with real pointer and key input, the "Check again"
-menu item, the up-to-date check mark, the narrow card, the Settings sections, the keyboard behavior of the dialogs, the
-About version row, the order of the AGENTS.md question and the release notes and the keep-or-update and launch-anyway
-questions about a repo's agent files, `RepoGroupWindowTests.cs` for the group headers (including that a window whose
-data context is cleared and assigned again handles each header request once, and stops handling a view model that
-another one replaced: `MainWindow_DataContextAssignedAgain_HandlesEachRequestOnceAndOnlyForTheCurrentViewModel`), the
-card menu's "Move to group" submenu, the group-name prompt, the card and group color palette pop-ups (and the shared
-`ColorPalettePanel`), and adding several folders from the picker, `RepoReorderWindowTests.cs` for the user's own repo
-order (cards that stay put, the card menu's Reorder submenu, drag and drop through the window's drag-source seam and the
-platform's drop events, the insertion line and header tint, reordering turned off by the filter, the order after a
-restart; the real operating-system drag is covered only by the FlaUI tests), the user's order of the groups (the header
-menu's Move items and header drags through the same `DragStarter` seam, pressing the header's toggle) and that a group's
-color and place follow a rename (through the name prompt), are forgotten when the group is removed or its last repo
-leaves it, and are kept when the Settings window is saved, that the user's organizing choices made through the window (a
-group, a card color, a group color, the group order and a collapsed section) are written to the settings file only,
-never into a repo folder, and folders dropped from the file manager (a `DataTransfer` of `DataTransferItem.CreateFile`
-items for storage items obtained from the window's `StorageProvider` - `TryGetFolderFromPathAsync` /
-`TryGetFileFromPathAsync`, since user code cannot implement `IStorageItem` - raised with `window.DragDrop` offering
-Copy, Move and Link), `RepoOrderingTests.cs` for the view model's rules behind them,
-`SettingsWindowServerSourceTests.cs` for the Settings window, the source editor window and its connection test,
-`SourceEditorSignatureWindowTests.cs` for the signature section and "Forget saved sign-in" of the source editor,
-`SourceEditorGitWindowTests.cs` for the Git editor's sections, tag pattern error, tag preview and Save (against a
-`FakeGitSourceProvider`, so no git or network is needed), `RepoCardSignatureTests.cs` for the signature shield in the
-main window's package chip, and `CredentialPromptWindowTests.cs` for the sign-in dialog, its "Remember on this computer"
-option and `AvaloniaCredentialPrompt`), and the end-to-end flows - adding a zip and a NuGet folder source through the
-dialogs, adding a NuGet server and testing its connection with a typed sign-in, selecting a package from the NuGet
-sources, a source that requires signed packages refusing an unsigned upgrade, and the chips on a repo card - by the
-FlaUI `DemaConsulting.AgentControl.UiTests` project. At the subsystem boundary, collaborating subsystems
+`DialogBehaviorTests.cs`, `GlobalProgressViewModelTests.cs`, `RepoRefreshQueueTests.cs`, `GroupBranchCoverageTests.cs`
+(the rules of a group's Switch branch) and `GroupSwitchBranchViewModelTests.cs` (the group branch dialog), every unit
+having its own verification document), plus `AsyncRelayCommandTests.cs` for the shared asynchronous command, which
+together exercise the full recent-repos/card/select-package/settings/sign-in interaction surface without ever
+constructing an Avalonia `Window` (apart from the picture decoder and `DialogBehavior`, which need Avalonia's headless
+session). The windows themselves are exercised by headless Avalonia tests (`DialogWindowTests.cs` - including the
+confirmation window's custom button labels -, `MainWindowTests.cs`, `SwitchBranchWindowTests.cs` (the branch dialog),
+`GroupSwitchBranchWindowTests.cs` (a group's branch dialog), `CloneRepositoryWindowTests.cs` (the clone dialog),
+`UsabilityWindowTests.cs` for the favorite star with real pointer and key input, the "Check again" menu item, the
+up-to-date check mark, the narrow card, the Settings sections, the keyboard behavior of the dialogs, the About version
+row, the order of the AGENTS.md question and the release notes and the keep-or-update and launch-anyway questions about
+a repo's agent files, `RepoGroupWindowTests.cs` for the group headers (including that a window whose data context is
+cleared and assigned again handles each header request once, and stops handling a view model that another one replaced:
+`MainWindow_DataContextAssignedAgain_HandlesEachRequestOnceAndOnlyForTheCurrentViewModel`), the card menu's "Move to
+group" submenu, the group-name prompt, the card and group color palette pop-ups (and the shared `ColorPalettePanel`),
+and adding several folders from the picker, `RepoReorderWindowTests.cs` for the user's own repo order (cards that stay
+put, the card menu's Reorder submenu, drag and drop through the window's drag-source seam and the platform's drop
+events, the insertion line and header tint, reordering turned off by the filter, the order after a restart; the real
+operating-system drag is covered only by the FlaUI tests), the user's order of the groups (the header menu's Move items
+and header drags through the same `DragStarter` seam, pressing the header's toggle) and that a group's color and place
+follow a rename (through the name prompt), are forgotten when the group is removed or its last repo leaves it, and are
+kept when the Settings window is saved, that the user's organizing choices made through the window (a group, a card
+color, a group color, the group order and a collapsed section) are written to the settings file only, never into a repo
+folder, and folders dropped from the file manager (a `DataTransfer` of `DataTransferItem.CreateFile` items for storage
+items obtained from the window's `StorageProvider` - `TryGetFolderFromPathAsync` / `TryGetFileFromPathAsync`, since user
+code cannot implement `IStorageItem` - raised with `window.DragDrop` offering Copy, Move and Link),
+`RepoOrderingTests.cs` for the view model's rules behind them, `SettingsWindowServerSourceTests.cs` for the Settings
+window, the source editor window and its connection test, `SourceEditorSignatureWindowTests.cs` for the signature
+section and "Forget saved sign-in" of the source editor, `SourceEditorGitWindowTests.cs` for the Git editor's sections,
+tag pattern error, tag preview and Save (against a `FakeGitSourceProvider`, so no git or network is needed),
+`RepoCardSignatureTests.cs` for the signature shield in the main window's package chip, and
+`CredentialPromptWindowTests.cs` for the sign-in dialog, its "Remember on this computer" option and
+`AvaloniaCredentialPrompt`), and the end-to-end flows - adding a zip and a NuGet folder source through the dialogs,
+adding a NuGet server and testing its connection with a typed sign-in, selecting a package from the NuGet sources, a
+source that requires signed packages refusing an unsigned upgrade, and the chips on a repo card - by the FlaUI
+`DemaConsulting.AgentControl.UiTests` project. At the subsystem boundary, collaborating subsystems
 (`AgentPackageManagement`, `RepoSync`, `RepoConfig`, `GitIntegration`, `AgentToolLauncher`, `Settings`) are exercised
 through their real implementations against real temporary directories and package-zip fixtures, and git is substituted
 with a stub script (`GitStub`, shared with `GitClientTests`) wherever a test needs only what git answers, so most tests
@@ -1858,6 +1860,10 @@ the hint says "Switches 1 repository, skips 2."
 button closes the dialog with `feature`
 (`GroupSwitchBranchWindow_BranchInSomeReposSwitchClicked_AsksThenReturnsTheBranch`); checking Fetch first reads the
 three repos again with a fetch and lists the branch the fetch revealed
-(`GroupSwitchBranchWindow_FetchFirstChecked_ReadsAgainWithFetch`); Escape and the Cancel button each return no branch
-(`GroupSwitchBranchWindow_EscapeAndCancel_ReturnNull`). This covers `AgentControl-LauncherUI-GroupSwitchBranchDialog`;
-its rules are verified by the `GroupSwitchBranchViewModel` and `GroupBranchCoverage` units.
+(`GroupSwitchBranchWindow_FetchFirstChecked_ReadsAgainWithFetch`). Over two clean repos that both have `feature` and
+`release`, typing "rel" in the filter box leaves only `release`, and Enter in the box closes the dialog with `release`
+without a question (`GroupSwitchBranchWindow_FilterThenEnter_ChoosesTheOnlyMatchingBranch`), and a double-click on the
+`feature` row closes it with `feature` (`GroupSwitchBranchWindow_DoubleClickOnBranch_ReturnsIt`). Escape and the Cancel
+button each return no branch (`GroupSwitchBranchWindow_Close_EscapeOrCancel_ReturnsNull`). This covers
+`AgentControl-LauncherUI-GroupSwitchBranchDialog`; its rules are verified by the `GroupSwitchBranchViewModel` and
+`GroupBranchCoverage` units.

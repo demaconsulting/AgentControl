@@ -6,18 +6,21 @@
 
 `RepoGroupHeaderViewModel` is the collapsible header row that starts a section of the main window's repo list: the
 section's name, how many repos match in it, and - for the user's own groups - the group's color and the actions that add
-a repository to, move, sort, color, rename or delete the group. Its single responsibility is to describe one section to
-the user and to assistive technology and to report what the user asked for (collapse or expand, add a repository, move
-up or down, sort by name, rename, delete, delete with contents); it never changes any state itself. The `RepoGroupKind`
-enumeration that accompanies it (`Favorites`, `Group`, `Ungrouped`) is part of this unit. Its behavior is specified by
-the unit requirements `AgentControl-RepoGroupHeaderViewModel-SectionKind`, `-DescribesSection`, `-AccessibleNameIsText`,
-`-UpdatesInPlace`, `-Toggle`, `-ToggleUnavailable`, `-ToggleExplained`, `-GroupActions`, `-RemoveGroupRequest`,
-`-AddRepoRequest`, `-NewSubgroupRequest`, `-NestedPlace`, `-RequiresName`, `-ShowsGroupColor`, `-MoveRequests`,
-`-SortByNameRequest` and `-RemoveGroupWithContentsRequest` (each prefixed `AgentControl-RepoGroupHeaderViewModel`), and
-together with `MainWindowViewModel` (which decides which headers the list has) it provides
-`AgentControl-LauncherUI-RepoGroups`, `AgentControl-LauncherUI-GroupColor`, `AgentControl-LauncherUI-GroupMoveMenu`,
-`AgentControl-LauncherUI-GroupSortByName`, `AgentControl-LauncherUI-GroupDeleteKeepContents` and
-`AgentControl-LauncherUI-GroupDeleteWithContents`.
+a repository to, move, sort, color, rename or delete the group, and that pull (Pull all), refresh (Refresh) or switch
+the branch of (Switch branch) all its repos. Its single responsibility is to describe one section to the user and to
+assistive technology and to report what the user asked for (collapse or expand, add a repository, move up or down, sort
+by name, rename, delete, delete with contents, Pull all, Refresh, Switch branch); it never changes any state itself. The
+`RepoGroupKind` enumeration that accompanies it (`Favorites`, `Group`, `Ungrouped`) is part of this unit. Its behavior
+is specified by the unit requirements `AgentControl-RepoGroupHeaderViewModel-SectionKind`, `-DescribesSection`,
+`-AccessibleNameIsText`, `-UpdatesInPlace`, `-Toggle`, `-ToggleUnavailable`, `-ToggleExplained`, `-GroupActions`,
+`-RemoveGroupRequest`, `-AddRepoRequest`, `-NewSubgroupRequest`, `-NestedPlace`, `-RequiresName`, `-ShowsGroupColor`,
+`-MoveRequests`, `-SortByNameRequest`, `-RemoveGroupWithContentsRequest`, `-GroupSelection`, `-PullAllRequest`,
+`-RefreshAllRequest` and `-SwitchBranchAllRequest` (each prefixed `AgentControl-RepoGroupHeaderViewModel`), and together
+with `MainWindowViewModel` (which decides which headers the list has) it provides `AgentControl-LauncherUI-RepoGroups`,
+`AgentControl-LauncherUI-GroupColor`, `AgentControl-LauncherUI-GroupMoveMenu`,
+`AgentControl-LauncherUI-GroupSortByName`, `AgentControl-LauncherUI-GroupDeleteKeepContents`,
+`AgentControl-LauncherUI-GroupDeleteWithContents`, `AgentControl-LauncherUI-PullAllGroup`,
+`AgentControl-LauncherUI-RefreshAllGroup` and `AgentControl-LauncherUI-SwitchBranchGroup`.
 
 #### Data Model
 
@@ -155,8 +158,10 @@ have the group branch dialog shown, and does nothing else. `SwitchBranchAllMenuT
 `UpdateSelection` recorded more than one selected group, "Switch branch in {n} selected groups..." (notified with the
 selection); the static `SwitchBranchAllTooltip` says it switches every repo of the group and the groups inside it to a
 branch they share, that the dialog reads each repo's branches now and shows how many repos have each, that a repo with
-uncommitted changes, without the branch or busy is skipped with the reason on its card, and that branches are never
+uncommitted changes, without the branch, with the branch on several remotes but no local branch, or busy is skipped with
+the reason on its card, and that branches are never
 created from scratch, forced or stashed (`AgentControl-RepoGroupHeaderViewModel-SwitchBranchAllRequest`).
+
 **ToString()**: Returns `AccessibleName`.
 
 #### Error Handling
@@ -176,7 +181,10 @@ simply ignored.
 
 - **MainWindowViewModel** (`LauncherUI`) - creates one header per section, calls `Update`, `UpdateColor`, `UpdateOrder`,
   `UpdateSort` and `UpdateContents` whenever the list is recomputed and handles the request events (a move request moves
-  the group, a sort request sorts its repos).
-- **MainWindow** (view) - binds each header row to it (the accent bar, the Move up / Move down / Sort by name items with
-  their tooltips, the group palette's heading and chosen color) and shows the group-name prompt, the removal
-  confirmation and the folder picker for the requests the view model forwards.
+  the group, a sort request sorts its repos, `PullAllRequested` and `RefreshAllRequested` start a group's Pull all and
+  Refresh over `GetActionGroups`, and `SwitchBranchAllRequested` raises `GroupSwitchBranchRequested` for the dialog),
+  and passes the number of selected groups to `UpdateSelection`.
+- **MainWindow** (view) - binds each header row to it (the accent bar, the Move up / Move down / Sort by name items and
+  the Pull all / Refresh / Switch branch items with their texts and tooltips, the group palette's heading and chosen
+  color) and shows the group-name prompt, the removal confirmation and the folder picker for the requests the view model
+  forwards.

@@ -679,12 +679,77 @@ public class GitIntegrationSubsystemTests
     /// <summary>
     ///     Test, with the real git and a local bare repository (no network), that a branch pushed after a
     ///     clone is unknown to the clone until a fetch, and then listed as a remote-tracking branch that
-    ///     can be switched to; the fetch alone changes neither the current branch nor the working tree.
+    ///     can be switched to; the fetch moves the remote-tracking branch of a remote branch that advanced,
+    ///     but leaves the local branch's commit, the current branch, the index and the working tree as they
+    ///     were.
     /// </summary>
     [Fact]
     public void GitIntegrationSubsystem_FetchThenListBranches_OnRealRepository_SeesBranchPushedMeanwhile()
     {
-        // Arrange: a clone of main; then a branch is pushed to the remote from elsewhere
+        // Arrange: a clone of main with a staged and an unstaged change; then main advances on the remote
+        // and a new branch is pushed to it from elsewhere
+        using var fixture = AgentPackageManagement.GitRepositoryFixture.CreateOrSkip();
+        fixture.Commit(new Dictionary<string, string> { ["branch.txt"] = "main", ["notes.md"] = "notes" }, "Initial");
+        fixture.Git(fixture.WorkPath, "push", "-q", fixture.RemotePath, "main");
+        fixture.Git(fixture.RemotePath, "symbolic-ref", "HEAD", "refs/heads/main");
+        var client = new GitClient("git", extraEnvironment: fixture.IsolationEnvironment);
+        var clone = Path.Combine(fixture.Root, "clone");
+        Assert.True(client.Clone(fixture.RemotePath, clone, TestContext.Current.CancellationToken).Succeeded);
+        File.WriteAllText(Path.Combine(clone, "notes.md"), "my unstaged edit");
+        File.WriteAllText(Path.Combine(clone, "staged.txt"), "my staged file");
+        fixture.Git(clone, "add", "staged.txt");
+        fixture.Git(fixture.WorkPath, "switch", "-q", "-c", "later");
+        fixture.Commit(new Dictionary<string, string> { ["branch.txt"] = "later" }, "Later");
+        fixture.Git(fixture.WorkPath, "switch", "-q", "main");
+        fixture.Commit(new Dictionary<string, string> { ["main-later.txt"] = "main later" }, "Main later");
+        fixture.Git(fixture.WorkPath, "push", "-q", fixture.RemotePath, "main", "later");
+        var remoteMain = fixture.Git(fixture.WorkPath, "rev-parse", "main").Trim();
+        var localMainBefore = fixture.Git(clone, "rev-parse", "refs/heads/main").Trim();
+        var originMainBefore = fixture.Git(clone, "rev-parse", "refs/remotes/origin/main").Trim();
+        var indexBefore = fixture.Git(clone, "diff", "--cached");
+        var statusBefore = fixture.Git(clone, "status", "--porcelain");
+
+        // Act
+        var before = client.GetBranches(clone, TestContext.Current.CancellationToken);
+        var fetched = client.Fetch(clone, TestContext.Current.CancellationToken);
+        var after = client.GetBranches(clone, TestContext.Current.CancellationToken);
+        var localMainAfter = fixture.Git(clone, "rev-parse", "refs/heads/main").Trim();
+        var originMainAfter = fixture.Git(clone, "rev-parse", "refs/remotes/origin/main").Trim();
+        var indexAfter = fixture.Git(clone, "diff", "--cached");
+        var statusAfter = fixture.Git(clone, "status", "--porcelain");
+        var contentAfterFetch = File.ReadAllText(Path.Combine(clone, "branch.txt"));
+        var notesAfterFetch = File.ReadAllText(Path.Combine(clone, "notes.md"));
+        var mainLaterAfterFetch = File.Exists(Path.Combine(clone, "main-later.txt"));
+        var switched = client.SwitchBranch(clone, "origin/later", createTrackingFromRemote: true, TestContext.Current.CancellationToken);
+
+        // Assert: only the remote-tracking branches moved; the switch then carries both changes along
+        Assert.Multiple(
+            () => Assert.Empty(before.Remote),
+            () => Assert.True(fetched.Succeeded, fetched.StandardError),
+            () => Assert.Equal(["origin/later"], after.Remote.Select(branch => branch.FullName)),
+            () => Assert.NotEqual(remoteMain, originMainBefore),
+            () => Assert.Equal(remoteMain, originMainAfter),
+            () => Assert.Equal(localMainBefore, localMainAfter),
+            () => Assert.Equal("main", after.CurrentBranch),
+            () => Assert.Equal(indexBefore, indexAfter),
+            () => Assert.Contains("staged.txt", indexAfter, StringComparison.Ordinal),
+            () => Assert.Equal(statusBefore, statusAfter),
+            () => Assert.Equal("main", contentAfterFetch),
+            () => Assert.Equal("my unstaged edit", notesAfterFetch),
+            () => Assert.False(mainLaterAfterFetch),
+            () => Assert.True(switched.Succeeded, switched.StandardError),
+            () => Assert.Equal("later", File.ReadAllText(Path.Combine(clone, "branch.txt"))));
+    }
+
+    /// <summary>
+    ///     Test, with the real git, that a fetch git reports as failed (the clone's origin names a folder
+    ///     that no longer exists) is returned as a failed result carrying git's explanation, not thrown,
+    ///     and changes nothing in the clone.
+    /// </summary>
+    [Fact]
+    public void GitIntegrationSubsystem_Fetch_OnRealRepositoryWithMissingOrigin_ReturnsFailureWithGitText()
+    {
+        // Arrange: a clone whose origin is then pointed at a folder that does not exist
         using var fixture = AgentPackageManagement.GitRepositoryFixture.CreateOrSkip();
         fixture.Commit(new Dictionary<string, string> { ["branch.txt"] = "main" }, "Initial");
         fixture.Git(fixture.WorkPath, "push", "-q", fixture.RemotePath, "main");
@@ -692,26 +757,19 @@ public class GitIntegrationSubsystemTests
         var client = new GitClient("git", extraEnvironment: fixture.IsolationEnvironment);
         var clone = Path.Combine(fixture.Root, "clone");
         Assert.True(client.Clone(fixture.RemotePath, clone, TestContext.Current.CancellationToken).Succeeded);
-        fixture.Git(fixture.WorkPath, "switch", "-q", "-c", "later");
-        fixture.Commit(new Dictionary<string, string> { ["branch.txt"] = "later" }, "Later");
-        fixture.Git(fixture.WorkPath, "push", "-q", fixture.RemotePath, "later");
+        fixture.Git(clone, "remote", "set-url", "origin", Path.Combine(fixture.Root, "missing.git"));
+        var headBefore = fixture.Git(clone, "rev-parse", "HEAD").Trim();
 
         // Act
-        var before = client.GetBranches(clone, TestContext.Current.CancellationToken);
-        var fetched = client.Fetch(clone, TestContext.Current.CancellationToken);
-        var after = client.GetBranches(clone, TestContext.Current.CancellationToken);
-        var contentAfterFetch = File.ReadAllText(Path.Combine(clone, "branch.txt"));
-        var switched = client.SwitchBranch(clone, "origin/later", createTrackingFromRemote: true, TestContext.Current.CancellationToken);
+        GitCommandResult? fetched = null;
+        var thrown = Record.Exception(() => fetched = client.Fetch(clone, TestContext.Current.CancellationToken));
 
         // Assert
-        Assert.Multiple(
-            () => Assert.Empty(before.Remote),
-            () => Assert.True(fetched.Succeeded, fetched.StandardError),
-            () => Assert.Equal(["origin/later"], after.Remote.Select(branch => branch.FullName)),
-            () => Assert.Equal("main", after.CurrentBranch),
-            () => Assert.Equal("main", contentAfterFetch),
-            () => Assert.True(switched.Succeeded, switched.StandardError),
-            () => Assert.Equal("later", File.ReadAllText(Path.Combine(clone, "branch.txt"))));
+        Assert.Null(thrown);
+        Assert.NotNull(fetched);
+        Assert.False(fetched.Succeeded);
+        Assert.False(string.IsNullOrWhiteSpace(fetched.StandardError));
+        Assert.Equal(headBefore, fixture.Git(clone, "rev-parse", "HEAD").Trim());
     }
 
     /// <summary>

@@ -964,15 +964,16 @@ answers by showing `GroupSwitchBranchWindow` over `CreateGroupSwitchBranchViewMo
 box, a **Fetch first** check box (off), a determinate bar with "Reading branches... (k of n)" while the repos are read,
 the list - one row per branch name (`main` and `origin/main` are one), the ones in every repo that was read first, each
 captioned with its coverage ("in all 12", "in 7 of 12") and how many repos are on it ("2 on it", "all on it"), a partial
-row's tooltip naming the repos that lack it - the notes (repos with uncommitted changes, which will be skipped; repos
-that could not be read or fetched, with the reason), a hint that says what the selected branch would do ("Switches 7
-repositories, 2 already on it, skips 3.") and Cancel/Switch. Switch is available only for a branch that would switch a
-repo; one that some repos that were read lack is confirmed first ("Switch 7 repositories to 'x' and skip 5?" with the
-reasons and names). When the dialog returns a branch, `StartSwitchBranchAllAsync` runs `SwitchBranchAllAsync`: over the
-same repos (`GetGroupCards`), through `RunOnCardsAsync` (the strip shows "Switching n repositories... (k of n)" with a
-Cancel button) inside `RunWithSharedSourceReadsAsync` - the helper it shares with the group Refresh, which counts the
-run in `_launchChecksInFlight`, registers one `SourceFailureMemo`, invalidates the package listings once and gives the
-cards one `RefreshAllRound`. Each card runs `SwitchBranchAsPartOfGroupAsync(branch, round)`: a busy card is skipped;
+row's tooltip naming the repos that lack it - the notes (repos with uncommitted changes, which are skipped unless
+already on the chosen branch; repos that could not be read or fetched, with the reason), a hint that says what the
+selected branch would do ("Switches 7 repositories, 2 already on it, skips 3.") and Cancel/Switch. Switch is available
+only for a branch that would switch a repo; one that some repos that were read lack is confirmed first ("Switch 7
+repositories to 'x' and skip 5?" with the reasons and names). When the dialog returns a branch,
+`StartSwitchBranchAllAsync` runs `SwitchBranchAllAsync`: over the same repos (`GetGroupCards`), through
+`RunOnCardsAsync` (the strip shows "Switching n repositories... (k of n)" with a Cancel button) inside
+`RunWithSharedSourceReadsAsync` - the helper it shares with the group Refresh, which counts the run in
+`_launchChecksInFlight`, registers one `SourceFailureMemo`, invalidates the package listings once and gives the cards
+one `RefreshAllRound`. Each card runs `SwitchBranchAsPartOfGroupAsync(branch, round)`: a busy card is skipped;
 otherwise, as an operation of the card, one queue job (`RepoRefreshKind.SwitchBranch`) reads the branches and the
 working tree again, decides with `GroupBranchCoverage.PlanSwitch` and, only when that is safe, runs
 `GitClient.SwitchBranch` (the local branch, or the one remote branch with `--track`; never forced). Already on the

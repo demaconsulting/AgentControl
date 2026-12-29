@@ -67,7 +67,7 @@ internal sealed partial class GroupSwitchBranchWindow : Window
         viewModel.Completed += (_, branchName) => Close(branchName);
         viewModel.ConfirmationRequested += async (_, question) => await ConfirmSwitchAsync(viewModel, question);
 
-        // However the window closes, an unanswered dialog counts as "cancelled", and the reads that are
+        // However the window closes, an unanswered dialog counts as "canceled", and the reads that are
         // still running are given up
         Closed += (_, _) =>
         {

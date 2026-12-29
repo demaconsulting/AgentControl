@@ -51,8 +51,8 @@ it), with the accessible texts "main, in all 3, 2 on it" and "hotfix, in 1 of 3"
 `AgentControl-GroupSwitchBranchViewModel-ListsCoverage`.
 
 **GroupSwitchBranchViewModel_UncommittedListed**: With one clean and two dirty repositories that all have `feature`, the
-notes say "2 repositories have uncommitted changes and will be skipped: Dirty1, Dirty2.", the hint is the constant hint
-until `feature` is selected and then "Switches 1 repository, skips 2."
+notes say "2 repositories have uncommitted changes and are skipped unless already on the chosen branch: Dirty1,
+Dirty2.", the hint is the constant hint until `feature` is selected and then "Switches 1 repository, skips 2."
 (`GroupSwitchBranchViewModel_Load_DirtyRepos_AreNamedAsSkipped`). This covers
 `AgentControl-GroupSwitchBranchViewModel-UncommittedListed`.
 
@@ -71,14 +71,17 @@ failed lists the known branches and the note "A: Fetch failed: could not resolve
 **GroupSwitchBranchViewModel_ConfirmPartial**: Confirming `feature`, which B lacks, asks "Switch 1 repository to
 'feature' and skip 1?\n1 does not have the branch: B." and completes nothing until `ConfirmSwitch`, which completes once
 with `feature` (a second call adds nothing)
-(`GroupSwitchBranchViewModel_Switch_BranchInSomeRepos_AsksBeforeCompleting`); filtering to `feature`, which both
-repositories have, and executing Switch completes with `feature` without a question
+(`GroupSwitchBranchViewModel_Switch_BranchInSomeRepos_AsksBeforeCompleting`); confirming `feature` when the only
+repository lacking it, B, also has uncommitted changes still asks "Switch 1 repository to 'feature' and skip 1?\n1 has
+uncommitted changes: B." and completes only after `ConfirmSwitch`
+(`GroupSwitchBranchViewModel_Switch_BranchMissingOnlyInDirtyRepo_AsksBeforeCompleting`); filtering to `feature`, which
+both repositories have, and executing Switch completes with `feature` without a question
 (`GroupSwitchBranchViewModel_Switch_BranchInEveryRepo_CompletesWithoutAsking`). This covers
 `AgentControl-GroupSwitchBranchViewModel-ConfirmPartial`.
 
 **GroupSwitchBranchViewModel_NothingToSwitch**: Selecting `main`, which both repositories are on ("all on it"), leaves
 Switch and its command unavailable, the hint starting with "Nothing to switch", and executing Switch completes nothing
-(`GroupSwitchBranchViewModel_BranchEveryRepoIsOn_CannotSwitch`). This covers
+(`GroupSwitchBranchViewModel_Select_BranchEveryRepoIsOn_CannotSwitch`). This covers
 `AgentControl-GroupSwitchBranchViewModel-NothingToSwitch`.
 
 **GroupSwitchBranchViewModel_CancelCompletesWithNone**: With a read held, `Cancel` and then the cancel command complete

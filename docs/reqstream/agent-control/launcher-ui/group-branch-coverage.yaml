@@ -32,6 +32,7 @@ sections:
           lacks it so the user knows which repositories would stay behind.
         tests:
           - GroupBranchCoverage_Aggregate_OrdersBranchesInAllReposFirstThenByCoverageAndName
+          - GroupBranchCoverage_Aggregate_SameCoverageMixedLetterCase_OrdersIgnoringCase
           - GroupBranchCoverage_Aggregate_CountsReposOnTheBranchAndNamesReposWithout
           - GroupBranchCoverage_Aggregate_UnreadableRepo_IsLeftOutOfTheCount
 
@@ -58,7 +59,8 @@ sections:
         title: >-
           The GroupBranchCoverage class shall work out what a group switch to one branch would do - how many
           repositories it switches, how many are on the branch already, and which it skips and why - ask for
-          confirmation only when a repository that was read lacks the branch, and word the question as
+          confirmation only when a repository that was read lacks the branch (whether or not it is also skipped
+          for uncommitted changes), and word the question as
           "Switch 7 repositories to 'x' and skip 5?" followed by the reasons with the repositories named.
         justification: |
           Choosing a branch only part of the group has leaves the rest on another branch; the user must agree
@@ -66,3 +68,4 @@ sections:
         tests:
           - GroupBranchCoverage_Preview_BranchInSomeRepos_CountsAndAsksToSkipTheRest
           - GroupBranchCoverage_Preview_BranchInEveryRepo_AsksNothing
+          - GroupBranchCoverage_Preview_EveryRepoLackingBranchIsDirty_StillAsks

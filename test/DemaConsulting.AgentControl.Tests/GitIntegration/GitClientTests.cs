@@ -1340,12 +1340,13 @@ public class GitClientTests
     }
 
     /// <summary>
-    ///     Test that a fetch is exactly <c>git fetch --all</c> (no prune, no force) and runs under the pull
+    ///     Test that a fetch is exactly <c>git fetch --all --no-prune</c> (pruning off whatever the user's
+    ///     configuration says, no force) and runs under the pull
     ///     limit, not the much shorter local-command limit: a fetch that takes longer than the local limit
     ///     completes.
     /// </summary>
     [Fact]
-    public void GitClient_Fetch_RunsFetchAllUnderThePullLimit()
+    public void GitClient_Fetch_SlowerThanLocalLimit_RunsFetchAllNoPruneUnderPullLimit()
     {
         // Arrange: a fetch that takes two seconds, a one-second local limit and a generous pull limit
         var argumentLog = TempFilePath();
@@ -1366,7 +1367,7 @@ public class GitClientTests
             // Assert: the one command, run to its end
             Assert.True(result.Succeeded);
             Assert.True(stub.WroteFinishedMarker());
-            Assert.Equal(["fetch --all"], ReadLines(argumentLog));
+            Assert.Equal(["fetch --all --no-prune"], ReadLines(argumentLog));
         }
         finally
         {

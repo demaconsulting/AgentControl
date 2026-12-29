@@ -147,7 +147,7 @@ public sealed class GroupSwitchBranchViewModelTests
         viewModel.SelectedItem = viewModel.Items.Single(item => item.Name == "feature");
 
         // Assert
-        Assert.Equal("2 repositories have uncommitted changes and will be skipped: Dirty1, Dirty2.", viewModel.NotesText);
+        Assert.Equal("2 repositories have uncommitted changes and are skipped unless already on the chosen branch: Dirty1, Dirty2.", viewModel.NotesText);
         Assert.Equal(GroupSwitchBranchViewModel.Hint, hintBefore);
         Assert.Equal("Switches 1 repository, skips 2.", viewModel.HintText);
         Assert.True(viewModel.CanSwitch);
@@ -269,6 +269,38 @@ public sealed class GroupSwitchBranchViewModelTests
     }
 
     /// <summary>
+    ///     Test that choosing a branch that the only repository lacking it would skip anyway for its
+    ///     uncommitted changes still asks first: the question depends on who has the branch, not on why a
+    ///     repository is skipped.
+    /// </summary>
+    [Fact]
+    public async Task GroupSwitchBranchViewModel_Switch_BranchMissingOnlyInDirtyRepo_AsksBeforeCompleting()
+    {
+        // Arrange: B lacks feature and has uncommitted changes
+        var viewModel = new GroupSwitchBranchViewModel(
+            "Work",
+            [
+                FakeRepo.Answering("A", Snapshot("main", ["main", "feature"])).ToRepo(),
+                FakeRepo.Answering("B", Snapshot("main", ["main"], clean: false)).ToRepo()
+            ]);
+        await viewModel.LoadAsync(TestContext.Current.CancellationToken);
+        var questions = new List<string>();
+        var results = new List<string?>();
+        viewModel.ConfirmationRequested += (_, question) => questions.Add(question);
+        viewModel.Completed += (_, branch) => results.Add(branch);
+
+        // Act: choose feature; nothing completes until the user agrees
+        viewModel.Confirm(viewModel.Items.Single(item => item.Name == "feature"));
+        var completedBeforeAnswer = results.Count;
+        viewModel.ConfirmSwitch();
+
+        // Assert
+        Assert.Equal("Switch 1 repository to 'feature' and skip 1?\n1 has uncommitted changes: B.", Assert.Single(questions));
+        Assert.Equal(0, completedBeforeAnswer);
+        Assert.Equal(["feature"], results);
+    }
+
+    /// <summary>
     ///     Test that choosing a branch every repository has completes at once, without a question.
     /// </summary>
     [Fact]
@@ -301,7 +333,7 @@ public sealed class GroupSwitchBranchViewModelTests
     ///     and the hint says so.
     /// </summary>
     [Fact]
-    public async Task GroupSwitchBranchViewModel_BranchEveryRepoIsOn_CannotSwitch()
+    public async Task GroupSwitchBranchViewModel_Select_BranchEveryRepoIsOn_CannotSwitch()
     {
         // Arrange
         var viewModel = new GroupSwitchBranchViewModel(

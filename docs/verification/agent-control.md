@@ -1188,12 +1188,15 @@ no error badge, and no summary dialog opens because every repo was refreshed. Th
 canceled repos and the summary are verified at the `LauncherUI` subsystem and unit levels.
 
 **AgentControl_SwitchBranchGroup_SwitchesTheReposThatHaveTheBranch**: In the published application with the real git,
-three clones of a local bare repository are in the group "Work"; the third is cloned before a branch `feature` is
-pushed, so only the first two know it (as `origin/feature`). Choosing the group header's menu > Switch branch..., typing
-`feature` in the dialog's filter and Switch asks "Switch 2 repositories to 'feature' and skip 1?" naming the third;
-after Switch in that question the summary says "Switched 2 to 'feature'", "skipped 1" and "No branch 'feature' in this
-repository."; git then reports the first two clones on `feature` (with its file) and the third on `main`, exactly one
-card shows a skipped badge named "Skipped: No branch 'feature' in this repository.", and no card shows an error. This
-scenario is tested by `windows@GroupSwitchBranchMenuItem_BranchOnlySomeReposHave_AsksThenSwitchesThemAndSkipsTheRest`,
-covering `AgentControl-System-SwitchBranchGroup`. The fetch, the other skip reasons, Cancel and the single reading of
-the package sources are verified at the `GitIntegration` and `LauncherUI` subsystem and unit levels.
+four clones of a local bare repository are in the group "Work"; the third is cloned before a branch `feature` is pushed,
+so it does not know it, while the others know it (as `origin/feature`) and the fourth has an untracked file. Choosing
+the group header's menu > Switch branch..., typing `feature` in the dialog's filter and Switch asks "Switch 2
+repositories to 'feature' and skip 2?" naming the third and "1 has uncommitted changes: fourth."; after Switch in that
+question the summary says "Switched 2 to 'feature'", "skipped 2", "No branch 'feature' in this repository." and
+"Uncommitted changes."; git then reports the first two clones on `feature` (with its file) and the third and the fourth
+on `main`, the fourth with its untracked file untouched and without the branch's file, exactly two cards show a skipped
+badge, named "Skipped: No branch 'feature' in this repository." and "Skipped: Uncommitted changes.", and no card shows
+an error. This scenario is tested by
+`windows@GroupSwitchBranchMenuItem_BranchOnlySomeReposHave_AsksThenSwitchesThemAndSkipsTheRest`, covering
+`AgentControl-System-SwitchBranchGroup`. The fetch, the remaining skip reasons, Cancel and the single reading of the
+package sources are verified at the `GitIntegration` and `LauncherUI` subsystem and unit levels.

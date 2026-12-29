@@ -81,6 +81,27 @@ public sealed class GroupBranchCoverageTests
     }
 
     /// <summary>
+    ///     Test that, at the same coverage, names that differ in letter case are ordered ignoring it: an
+    ///     ordinal order would put <c>Beta</c> before <c>alpha</c>.
+    /// </summary>
+    [Fact]
+    public void GroupBranchCoverage_Aggregate_SameCoverageMixedLetterCase_OrdersIgnoringCase()
+    {
+        // Arrange: Beta and alpha are both in all repositories, so they are in the same tier
+        var repos = new[]
+        {
+            Read("A", Snapshot("main", ["main", "Beta", "alpha"], [])),
+            Read("B", Snapshot("main", ["main", "Beta", "alpha"], []))
+        };
+
+        // Act
+        var rows = GroupBranchCoverage.Aggregate(repos);
+
+        // Assert
+        Assert.Equal(["alpha", "Beta", "main"], rows.Select(row => row.Name));
+    }
+
+    /// <summary>
     ///     Test that a row counts the repositories on the branch and names the repositories without it,
     ///     at most ten of them.
     /// </summary>
@@ -149,8 +170,11 @@ public sealed class GroupBranchCoverageTests
     [Fact]
     public void GroupBranchCoverage_PlanSwitch_AlreadyOnBranch_IsNoOp()
     {
+        // Arrange
+        var snapshot = Snapshot("main", ["main"], [], clean: false);
+
         // Act
-        var plan = GroupBranchCoverage.PlanSwitch(Snapshot("main", ["main"], [], clean: false), "main");
+        var plan = GroupBranchCoverage.PlanSwitch(snapshot, "main");
 
         // Assert
         Assert.Equal(GroupSwitchPlanKind.AlreadyOn, plan.Kind);
@@ -165,8 +189,11 @@ public sealed class GroupBranchCoverageTests
     [Fact]
     public void GroupBranchCoverage_PlanSwitch_UncommittedChanges_Skips()
     {
+        // Arrange
+        var snapshot = Snapshot("main", ["main", "feature"], [], clean: false);
+
         // Act
-        var plan = GroupBranchCoverage.PlanSwitch(Snapshot("main", ["main", "feature"], [], clean: false), "feature");
+        var plan = GroupBranchCoverage.PlanSwitch(snapshot, "feature");
 
         // Assert
         Assert.Equal(GroupSwitchPlanKind.SkipUncommittedChanges, plan.Kind);
@@ -180,8 +207,11 @@ public sealed class GroupBranchCoverageTests
     [Fact]
     public void GroupBranchCoverage_PlanSwitch_LocalBranch_SwitchesLocal()
     {
+        // Arrange
+        var snapshot = Snapshot("main", ["main", "feature"], []);
+
         // Act
-        var plan = GroupBranchCoverage.PlanSwitch(Snapshot("main", ["main", "feature"], []), "feature");
+        var plan = GroupBranchCoverage.PlanSwitch(snapshot, "feature");
 
         // Assert
         Assert.Equal(GroupSwitchPlanKind.SwitchLocal, plan.Kind);
@@ -196,8 +226,11 @@ public sealed class GroupBranchCoverageTests
     [Fact]
     public void GroupBranchCoverage_PlanSwitch_RemoteOnOneRemote_SwitchesWithTracking()
     {
+        // Arrange
+        var snapshot = Snapshot("main", ["main"], ["upstream/feature/x"]);
+
         // Act
-        var plan = GroupBranchCoverage.PlanSwitch(Snapshot("main", ["main"], ["upstream/feature/x"]), "feature/x");
+        var plan = GroupBranchCoverage.PlanSwitch(snapshot, "feature/x");
 
         // Assert
         Assert.Equal(GroupSwitchPlanKind.SwitchRemote, plan.Kind);
@@ -211,8 +244,11 @@ public sealed class GroupBranchCoverageTests
     [Fact]
     public void GroupBranchCoverage_PlanSwitch_RemoteOnSeveralRemotes_SkipsAsAmbiguous()
     {
+        // Arrange
+        var snapshot = Snapshot("main", ["main"], ["origin/feature", "upstream/feature"]);
+
         // Act
-        var plan = GroupBranchCoverage.PlanSwitch(Snapshot("main", ["main"], ["origin/feature", "upstream/feature"]), "feature");
+        var plan = GroupBranchCoverage.PlanSwitch(snapshot, "feature");
 
         // Assert
         Assert.Equal(GroupSwitchPlanKind.SkipAmbiguous, plan.Kind);
@@ -227,8 +263,11 @@ public sealed class GroupBranchCoverageTests
     [Fact]
     public void GroupBranchCoverage_PlanSwitch_BranchMissing_Skips()
     {
+        // Arrange
+        var snapshot = Snapshot("main", ["main", "Feature"], []);
+
         // Act
-        var plan = GroupBranchCoverage.PlanSwitch(Snapshot("main", ["main", "Feature"], []), "feature");
+        var plan = GroupBranchCoverage.PlanSwitch(snapshot, "feature");
 
         // Assert
         Assert.Equal(GroupSwitchPlanKind.SkipMissing, plan.Kind);
@@ -241,8 +280,11 @@ public sealed class GroupBranchCoverageTests
     [Fact]
     public void GroupBranchCoverage_PlanSwitch_DetachedHead_Switches()
     {
+        // Arrange
+        var snapshot = Snapshot(null, ["main"], []);
+
         // Act
-        var plan = GroupBranchCoverage.PlanSwitch(Snapshot(null, ["main"], []), "main");
+        var plan = GroupBranchCoverage.PlanSwitch(snapshot, "main");
 
         // Assert
         Assert.Equal(GroupSwitchPlanKind.SwitchLocal, plan.Kind);
@@ -288,6 +330,36 @@ public sealed class GroupBranchCoverageTests
             "1 has the branch on several remotes: ambiguous.\n" +
             "1 could not be read and will be tried again: broken.\n" +
             "1 is already on it.",
+            preview.ConfirmationText);
+    }
+
+    /// <summary>
+    ///     Test that the question is asked whenever the branch is not in every repository that was read,
+    ///     even when each repository lacking it also has uncommitted changes and is therefore listed under
+    ///     them rather than as missing.
+    /// </summary>
+    [Fact]
+    public void GroupBranchCoverage_Preview_EveryRepoLackingBranchIsDirty_StillAsks()
+    {
+        // Arrange: "dirty" lacks feature and has uncommitted changes; "clean" has feature
+        var repos = new[]
+        {
+            Read("clean", Snapshot("main", ["main", "feature"], [])),
+            Read("dirty", Snapshot("main", ["main"], [], clean: false))
+        };
+
+        // Act
+        var preview = GroupBranchCoverage.Preview(repos, "feature");
+
+        // Assert
+        Assert.Empty(preview.Missing);
+        Assert.Equal(["dirty"], preview.Uncommitted);
+        Assert.Equal(1, preview.LackingBranch);
+        Assert.True(preview.HasWork);
+        Assert.True(preview.NeedsConfirmation);
+        Assert.Equal(
+            "Switch 1 repository to 'feature' and skip 1?\n" +
+            "1 has uncommitted changes: dirty.",
             preview.ConfirmationText);
     }
 

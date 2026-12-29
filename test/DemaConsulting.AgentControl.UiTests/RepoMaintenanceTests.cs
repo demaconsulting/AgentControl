@@ -165,7 +165,7 @@ public sealed class RepoMaintenanceTests
         Assert.False(File.Exists(Path.Combine(dirty, "pushed.txt")));
         Assert.True(File.Exists(Path.Combine(dirty, "scratch.txt")));
 
-        // Assert: exactly one card shows a skipped badge, with the reason as its accessible name
+        // Assert: exactly two cards show a skipped badge, each with its reason as its accessible name
         Assert.True(Retry.WhileFalse(
             () => mainWindow.FindAllDescendants(cf => cf.ByAutomationId("SkippedBadge"))
                 .Select(badge => badge.Name)
@@ -239,10 +239,11 @@ public sealed class RepoMaintenanceTests
     }
 
     /// <summary>
-    ///     Switch branch... in a group header's menu lists the branch two of the group's three repos know,
-    ///     asks before switching to a branch only some repos have, switches those two (creating the local
-    ///     branch from the remote one) and leaves the third on its branch with a skipped badge whose
-    ///     accessible name holds the reason, then shows a summary of what happened.
+    ///     Switch branch... in a group header's menu lists the branch three of the group's four repos know,
+    ///     asks before switching to a branch only some repos have, switches the two clean repos that have
+    ///     it (creating the local branch from the remote one) and leaves the third (without the branch) and
+    ///     the fourth (with the branch and an untracked file) on their branch, untouched, with skipped badges
+    ///     whose accessible names hold the reasons, then shows a summary of what happened.
     /// </summary>
     [Fact]
     public void GroupSwitchBranchMenuItem_BranchOnlySomeReposHave_AsksThenSwitchesThemAndSkipsTheRest()
@@ -253,22 +254,25 @@ public sealed class RepoMaintenanceTests
             return;
         }
 
-        // Arrange: three clones in the group "Work"; the third is cloned before "feature" is pushed, so it
-        // does not know the branch
+        // Arrange: four clones in the group "Work"; the third is cloned before "feature" is pushed, so it
+        // does not know the branch; the fourth knows it but has an untracked file
         using var fixture = GitFixtureRepository.CreateOrSkip();
         string? secondPath = null;
         string? thirdPath = null;
+        string? fourthPath = null;
         using var context = new AgentControlTestContext(
             useRealGit: true,
             customizeSettings: (settings, self) =>
             {
                 secondPath = Path.Combine(self.RootDirectory, "second");
                 thirdPath = Path.Combine(self.RootDirectory, "third");
+                fourthPath = Path.Combine(self.RootDirectory, "fourth");
                 settings["RecentRepos"] = new object[]
                 {
                     new { Path = self.RepoPath, GroupName = "Work" },
                     new { Path = secondPath, GroupName = "Work" },
-                    new { Path = thirdPath, GroupName = "Work" }
+                    new { Path = thirdPath, GroupName = "Work" },
+                    new { Path = fourthPath, GroupName = "Work" }
                 };
             })
         {
@@ -277,6 +281,7 @@ public sealed class RepoMaintenanceTests
         var first = context.RepoPath;
         var second = secondPath!;
         var third = thirdPath!;
+        var fourth = fourthPath!;
         fixture.Git(fixture.Root, "clone", "-q", fixture.BarePath, third);
         var pusher = Path.Combine(fixture.Root, "pusher");
         fixture.Git(fixture.Root, "clone", "-q", fixture.BarePath, pusher);
@@ -287,6 +292,8 @@ public sealed class RepoMaintenanceTests
         fixture.Git(pusher, "push", "-q", "origin", "feature");
         fixture.Git(fixture.Root, "clone", "-q", fixture.BarePath, first);
         fixture.Git(fixture.Root, "clone", "-q", fixture.BarePath, second);
+        fixture.Git(fixture.Root, "clone", "-q", fixture.BarePath, fourth);
+        File.WriteAllText(Path.Combine(fourth, "scratch.txt"), "scratch\n");
         var mainWindow = context.Launch();
         Assert.True(CardRefreshWait.WaitUntilCardsAreRead(mainWindow, TimeSpan.FromSeconds(30)));
 
@@ -301,12 +308,13 @@ public sealed class RepoMaintenanceTests
             () => switchButton.IsEnabled, TimeSpan.FromSeconds(30), TimeSpan.FromMilliseconds(200)).Result);
         switchButton.Invoke();
 
-        // Assert: the question says how many repos are switched and which one is skipped; agree
+        // Assert: the question says how many repos are switched and which ones are skipped; agree
         var question = context.WaitForWindowWithDescendant("ConfirmationYesButton", TimeSpan.FromSeconds(30));
         Assert.NotNull(question);
         var questionText = GitSourceTests.Find(question, "ConfirmationMessageText").Name;
-        Assert.Contains("Switch 2 repositories to 'feature' and skip 1?", questionText, StringComparison.Ordinal);
+        Assert.Contains("Switch 2 repositories to 'feature' and skip 2?", questionText, StringComparison.Ordinal);
         Assert.Contains("third", questionText, StringComparison.Ordinal);
+        Assert.Contains("1 has uncommitted changes: fourth.", questionText, StringComparison.Ordinal);
         GitSourceTests.Find(question, "ConfirmationYesButton").AsButton().Invoke();
 
         // Assert: the summary says what happened
@@ -314,21 +322,27 @@ public sealed class RepoMaintenanceTests
         Assert.NotNull(summary);
         var text = GitSourceTests.Find(summary, "MessageText").Name;
         Assert.Contains("Switched 2 to 'feature'", text, StringComparison.Ordinal);
-        Assert.Contains("skipped 1", text, StringComparison.Ordinal);
+        Assert.Contains("skipped 2", text, StringComparison.Ordinal);
         Assert.Contains("No branch 'feature' in this repository.", text, StringComparison.Ordinal);
+        Assert.Contains("Uncommitted changes.", text, StringComparison.Ordinal);
         GitSourceTests.Find(summary, "MessageBoxOkButton").AsButton().Invoke();
 
-        // Assert: the two repos that know the branch are on it, the third is still on main
+        // Assert: the two clean repos that know the branch are on it; the third and the fourth are still on
+        // main, and the fourth's untracked file is untouched
         Assert.Equal("feature", fixture.Git(first, "branch", "--show-current").Trim());
         Assert.Equal("feature", fixture.Git(second, "branch", "--show-current").Trim());
         Assert.Equal("main", fixture.Git(third, "branch", "--show-current").Trim());
+        Assert.Equal("main", fixture.Git(fourth, "branch", "--show-current").Trim());
+        Assert.Equal("scratch\n", File.ReadAllText(Path.Combine(fourth, "scratch.txt")));
+        Assert.False(File.Exists(Path.Combine(fourth, "feature.txt")));
         Assert.True(File.Exists(Path.Combine(first, "feature.txt")));
 
-        // Assert: exactly one card shows a skipped badge, with the reason as its accessible name
+        // Assert: exactly two cards show a skipped badge, each with its reason as its accessible name
         Assert.True(Retry.WhileFalse(
             () => mainWindow.FindAllDescendants(cf => cf.ByAutomationId("SkippedBadge"))
                 .Select(badge => badge.Name)
-                .SequenceEqual(["Skipped: No branch 'feature' in this repository."]),
+                .Order(StringComparer.Ordinal)
+                .SequenceEqual(["Skipped: No branch 'feature' in this repository.", "Skipped: Uncommitted changes."]),
             TimeSpan.FromSeconds(15),
             TimeSpan.FromMilliseconds(200)).Result);
         Assert.Empty(mainWindow.FindAllDescendants(cf => cf.ByAutomationId("ErrorBadge")));

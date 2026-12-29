@@ -48,7 +48,8 @@ internal enum RepoGroupKind
 ///     section's name, how many repos match in it, and (for the user's own groups) the group's
 ///     color, its place in the tree of groups inside groups, and the actions that add a repo to,
 ///     create a subgroup in, move, sort by name, color, rename or delete (keeping the contents or
-///     together with them) the group.
+///     together with them) the group, and that pull (Pull all), refresh (Refresh) or switch the branch
+///     of (Switch branch) every repo of the group, its subgroups and every other selected group.
 /// </summary>
 /// <remarks>
 ///     Headers sit among the repo cards in <see cref="MainWindowViewModel.DisplayedItems"/>. The
@@ -742,7 +743,7 @@ internal sealed class RepoGroupHeaderViewModel : ViewModelBase
     public static string SwitchBranchAllTooltip =>
         "Switch every repo in the group and the groups inside it to a branch they share: the dialog reads each " +
         "repo's branches now and shows how many repos have each one. A repo with uncommitted changes, without the " +
-        "branch, or busy with another operation is skipped, with the reason shown on its card. Branches are never " +
+        "branch, with the branch on several remotes but no local branch, or busy with another operation is skipped, with the reason shown on its card. Branches are never " +
         "created from scratch, forced or stashed.";
 
     /// <summary>

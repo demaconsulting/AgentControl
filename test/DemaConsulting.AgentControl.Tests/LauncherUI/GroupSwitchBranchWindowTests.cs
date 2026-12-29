@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
@@ -30,7 +31,8 @@ namespace DemaConsulting.AgentControl.Tests.LauncherUI;
 /// <summary>
 ///     Headless tests of a group's "Switch branch" dialog (<see cref="GroupSwitchBranchWindow"/>) as the
 ///     user meets it: opening, the list with coverage, the notes, the "Fetch first" option, choosing a
-///     branch only some repositories have (with its question), and canceling.
+///     branch by Enter in the filter box or by double-click, choosing a branch only some repositories
+///     have (with its question), and canceling.
 /// </summary>
 /// <remarks>
 ///     The repositories are canned readers, so no git runs; the rules themselves are tested in
@@ -57,7 +59,7 @@ public sealed class GroupSwitchBranchWindowTests
             Assert.Equal(["main", "feature"], items.Select(item => item.Name));
             Assert.Equal(["in all 3", "in 2 of 3"], items.Select(item => item.CoverageText));
             Assert.Equal("3 repositories in Work, subgroups included", window.FindControl<TextBlock>("GroupSwitchBranchScopeText")!.Text);
-            Assert.Contains("uncommitted changes and will be skipped: C", window.FindControl<TextBlock>("GroupSwitchBranchNotesText")!.Text, StringComparison.Ordinal);
+            Assert.Contains("uncommitted changes and is skipped unless already on the chosen branch: C", window.FindControl<TextBlock>("GroupSwitchBranchNotesText")!.Text, StringComparison.Ordinal);
             Assert.False(window.FindControl<ProgressBar>("GroupSwitchBranchProgress")!.IsEffectivelyVisible);
             Assert.False(window.FindControl<CheckBox>("GroupSwitchBranchFetchFirstCheckBox")!.IsChecked);
             Assert.Equal("Switch branch - Work", window.Title);
@@ -151,7 +153,7 @@ public sealed class GroupSwitchBranchWindowTests
     ///     Test that Escape and the Cancel button close the dialog with no branch.
     /// </summary>
     [Fact]
-    public void GroupSwitchBranchWindow_EscapeAndCancel_ReturnNull() => HeadlessTestApp.RunAsync(async () =>
+    public void GroupSwitchBranchWindow_Close_EscapeOrCancel_ReturnsNull() => HeadlessTestApp.RunAsync(async () =>
     {
         // Arrange
         var owner = new Window();
@@ -184,6 +186,80 @@ public sealed class GroupSwitchBranchWindowTests
     });
 
     /// <summary>
+    ///     Test that a filter that leaves one branch every repository has lets Enter in the filter box
+    ///     choose it, without a question.
+    /// </summary>
+    [Fact]
+    public void GroupSwitchBranchWindow_FilterThenEnter_ChoosesTheOnlyMatchingBranch() => HeadlessTestApp.RunAsync(async () =>
+    {
+        // Arrange
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            var viewModel = new GroupSwitchBranchViewModel("Work", CreateSharedRepos());
+            var dialog = new GroupSwitchBranchWindow(viewModel);
+            var result = dialog.ShowDialog<string?>(owner);
+            HeadlessTestApp.RunJobsUntil(() => !viewModel.IsLoading, "The branches were not read.");
+
+            // Act: type a filter that leaves one branch, then press Enter in the box
+            var filter = dialog.FindControl<TextBox>("GroupSwitchBranchFilterTextBox")!;
+            filter.Text = "rel";
+            Dispatcher.UIThread.RunJobs();
+            var listed = dialog.FindControl<ListBox>("GroupSwitchBranchList")!.Items.OfType<GroupBranchItemViewModel>().Select(item => item.Name).ToList();
+            filter.Focus(NavigationMethod.Tab);
+            dialog.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+
+            // Assert
+            Assert.Equal(["release"], listed);
+            Assert.Empty(dialog.OwnedWindows.OfType<ConfirmationWindow>());
+            Assert.Equal("release", await result);
+        }
+        finally
+        {
+            owner.Close();
+        }
+    });
+
+    /// <summary>
+    ///     Test that a double-click on a branch every repository has chooses it at once, without a
+    ///     question.
+    /// </summary>
+    [Fact]
+    public void GroupSwitchBranchWindow_DoubleClickOnBranch_ReturnsIt() => HeadlessTestApp.RunAsync(async () =>
+    {
+        // Arrange
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            var viewModel = new GroupSwitchBranchViewModel("Work", CreateSharedRepos());
+            var dialog = new GroupSwitchBranchWindow(viewModel);
+            var result = dialog.ShowDialog<string?>(owner);
+            HeadlessTestApp.RunJobsUntil(() => !viewModel.IsLoading, "The branches were not read.");
+            var list = dialog.FindControl<ListBox>("GroupSwitchBranchList")!;
+            var index = viewModel.Items.ToList().FindIndex(item => item.Name == "feature");
+            list.SelectedItem = viewModel.Items[index];
+            Dispatcher.UIThread.RunJobs();
+
+            // Act: two quick clicks on the selected row; the second press is the double-click, which
+            // closes the dialog
+            var row = list.ContainerFromIndex(index)!;
+            var point = row.TranslatePoint(new Point(row.Bounds.Width / 2, row.Bounds.Height / 2), dialog)!.Value;
+            dialog.MouseDown(point, MouseButton.Left);
+            dialog.MouseUp(point, MouseButton.Left);
+            dialog.MouseDown(point, MouseButton.Left);
+
+            // Assert
+            Assert.Equal("feature", await result);
+        }
+        finally
+        {
+            owner.Close();
+        }
+    });
+
+    /// <summary>
     ///     Creates three repositories: A on main with feature, B on main without it, C on main with
     ///     feature and uncommitted changes; a read with a fetch also reveals <c>pushed-later</c> in A.
     /// </summary>
@@ -204,6 +280,25 @@ public sealed class GroupSwitchBranchWindowTests
             Repo("A", ["feature", "main"], clean: true),
             Repo("B", ["main"], clean: true),
             Repo("C", ["feature", "main"], clean: false)
+        ];
+    }
+
+    /// <summary>
+    ///     Creates two clean repositories on main that both have <c>feature</c> and <c>release</c> (B
+    ///     knows <c>release</c> only as <c>origin/release</c>), so either branch is chosen without a
+    ///     question.
+    /// </summary>
+    /// <returns>The repositories.</returns>
+    private static List<GroupBranchRepo> CreateSharedRepos()
+    {
+        static GroupBranchRepo Repo(string name, string[] local, GitRemoteBranch[] remote) => new(
+            name,
+            (_, _) => Task.FromResult(new RepoBranchSnapshot(new GitBranchList("main", null, local, remote), true, null)));
+
+        return
+        [
+            Repo("A", ["feature", "main", "release"], []),
+            Repo("B", ["feature", "main"], [new GitRemoteBranch("origin", "release", "origin/release")])
         ];
     }
 

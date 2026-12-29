@@ -83,11 +83,11 @@ While AgentControl works on many repos at once - reading the cards when it start
 every card after you save Settings - a thin **progress strip** appears directly under the app bar: a progress bar and a
 short line that counts the work, such as "Adding 7 of 20 repositories..." or "Refreshing repositories 12 of 50...", with
 a **Cancel** button while repositories are being added (reading the cards at start-up and refreshing them after you save
-Settings cannot be canceled, and need not be: they only read). A group's **Pull all** and **Refresh** show their
-progress there too, with a **Cancel** button (see *Pulling All Repos of a Group* and *Refreshing All Repos of a
-Group*). The window stays usable meanwhile. The strip disappears, taking no space, as soon as the work is done. Work on
-a single card - its **Refresh**, a **Git Pull**, a launch - shows on that card instead, as a small spinning icon (see
-*Reading the Badges*).
+Settings cannot be canceled, and need not be: they only read). A group's **Pull all**, **Refresh** and **Switch
+branch...** show their progress there too, with a **Cancel** button (see *Pulling All Repos of a Group*, *Refreshing All
+Repos of a Group* and *Switching the Branch of a Group*). The window stays usable meanwhile. The strip disappears,
+taking no space, as soon as the work is done. Work on a single card - its **Refresh**, a **Git Pull**, a launch - shows
+on that card instead, as a small spinning icon (see *Reading the Badges*).
 
 **When AgentControl starts**, the window and every card appear at once, built from what AgentControl remembered, and
 each card is then filled in in the background: its pin file, Git branch and committed agent folders are read, the
@@ -340,17 +340,16 @@ name and how many repos it holds:
 
 Click a header (its chevron, name or count) to **collapse** or **expand** the section; AgentControl remembers which
 sections you collapsed. A group's header also has a "..." menu. Its first item, **Add repository...**, opens the same
-folder picker as the **Add repository** button in the app bar, where you can choose one or more folders, and puts
-the repos you choose straight into that group (a repo that is already in the list is moved into the group and a
-message tells you so; if you cancel the picker, nothing changes). **New subgroup...** creates a group inside this one
-(see *Nested Groups*). **Pull all** and **Refresh** pull or read again every repo of the group and the groups inside
-it (see *Pulling All Repos of a Group* and *Refreshing All Repos of a Group*). After a separator come **Move up** and
-**Move down** (see *Ordering Your Repos*), **Move into
-group** (see *Nested Groups*),
-**Sort by name** (see *Sorting a Group*) and **Group color...** (see *Choosing a Group Color*), and after another
-separator **Rename group...** (the same prompt; another group's name is refused) and the two ways to delete a group,
-**Delete group, keep contents** and **Delete group and its contents** (see *Deleting a Group*). Nothing on disk
-changes. The built-in **Favorites** and **Ungrouped** headers have no menu.
+folder picker as the **Add repository** button in the app bar, where you can choose one or more folders, and puts the
+repos you choose straight into that group (a repo that is already in the list is moved into the group and a message
+tells you so; if you cancel the picker, nothing changes). **New subgroup...** creates a group inside this one (see
+*Nested Groups*). **Pull all** and **Refresh** pull or read again every repo of the group and the groups inside it, and
+**Switch branch...** moves them all onto one branch (see *Pulling All Repos of a Group*, *Refreshing All Repos of a
+Group* and *Switching the Branch of a Group*). After a separator come **Move up** and **Move down** (see *Ordering Your
+Repos*), **Move into group** (see *Nested Groups*), **Sort by name** (see *Sorting a Group*) and **Group color...** (see
+*Choosing a Group Color*), and after another separator **Rename group...** (the same prompt; another group's name is
+refused) and the two ways to delete a group, **Delete group, keep contents** and **Delete group and its contents** (see
+*Deleting a Group*). Nothing on disk changes. The built-in **Favorites** and **Ungrouped** headers have no menu.
 
 ![The open "..." menu of the Client Work group header, which has a teal color bar: Add repository... and New
 subgroup..., then Move up, Move down (disabled, as Client Work is the last group), Move into group (with a submenu),
@@ -419,7 +418,8 @@ in, and then by its own repo payments-api](images/nested-groups.png)
   top level** is offered only when every selected group is inside another group. **New group...** creates the group in
   the place of the first selected group and puts all of them inside it. A selected group that is inside another
   selected group stays inside it and moves with it. Dragging one of the selected headers moves all of them to where
-  you drop it. Every other item of the menu (color, rename, sort, delete, new subgroup) acts on the group whose menu
+  you drop it. **Pull all**, **Refresh** and **Switch branch...** also act on all the selected groups,
+  each repo once. Every other item of the menu (color, rename, sort, delete, new subgroup) acts on the group whose menu
   you opened only. The move is one change, saved once.
 - **Move up and Move down** move a group one place among the groups of its own level. They are disabled at the ends
   of the level, and while the filter has text.
@@ -684,9 +684,9 @@ room):
 - **Failed** (a circle with an exclamation mark, red) - the last action on the card failed, or Git did not answer in
   time. Hover it for the complete message - for example the reason a **Git Pull** failed; a screen reader reads it as
   "Failed:" and the message. It goes away when you start the next action on the card, and when that action works.
-- **Skipped** (a circle with a forward arrow, amber) - **Pull all** or a group's **Refresh** left the repo alone; hover
-  it for the reason (see *Pulling All Repos of a Group* and *Refreshing All Repos of a Group*). It goes away when you
-  start the next action on the card.
+- **Skipped** (a circle with a forward arrow, amber) - **Pull all**, a group's **Refresh** or a group's **Switch
+  branch...** left the repo alone; hover it for the reason (see *Pulling All Repos of a Group*, *Refreshing All Repos of
+  a Group* and *Switching the Branch of a Group*). It goes away when you start the next action on the card.
 
 A success shows no badge. The three icons differ in shape as well as color, and their colors have enough contrast
 against the card in the light and the dark theme.
@@ -1673,17 +1673,19 @@ of 12" - hover such a row to see which repos do not have it. A row also says how
 left it is selected, so typing a few letters and pressing **Enter** is enough.
 
 - **Fetch first.** The list is what each repo already knows. To see branches pushed recently, check **Fetch first**:
-  every repo fetches all its remotes (`git fetch --all`, which changes no working tree and no local branch) and is read
-  again. It is off by default because it talks to the remotes and may ask you to sign in. A repo whose fetch fails is
-  named under the list, and the branches it already knew are still listed.
+  every repo fetches all its remotes (`git fetch --all --no-prune`, which changes no working tree and no local branch,
+  and deletes nothing it already knew, whatever your Git prune settings) and is read again. It is off by default because
+  it talks to the remotes and may ask you to sign in. A repo whose fetch fails is named under the list, and the branches
+  it already knew are still listed.
 - **Repos with uncommitted changes** (untracked files count) are named under the list: the switch skips them, so your
-  work never moves to another branch. A repo that could not be read is named there too, with the reason.
+  work never moves to another branch - except that one already on the branch you choose is simply left as it is and
+  counted as already on it. A repo that could not be read is named there too, with the reason.
 - **What the switch would do.** With a branch selected, the line under the list says, for example, "Switches 7
   repositories, 2 already on it, skips 3." A branch every repo is on already, or that only skipped repos have, cannot be
   chosen.
-- **A branch only some repos have.** Choosing it asks first, for example "Switch 7 repositories to 'release/2.0' and
-  skip 5?", followed by which repos do not have the branch, which have uncommitted changes and so on. Choose **Switch**
-  to go ahead, or **Cancel** to choose again.
+- **A branch only some repos have.** Choosing it asks first (also when every repo without it has uncommitted changes),
+  for example "Switch 7 repositories to 'release/2.0' and skip 5?", followed by which repos do not have the branch,
+  which have uncommitted changes and so on. Choose **Switch** to go ahead, or **Cancel** to choose again.
 
 **Enter** or a double-click on a branch, or **Switch**, starts the switch; **Cancel** or **Esc** closes the dialog and
 changes nothing. When the switch starts, each repo is checked again, just before it is switched:

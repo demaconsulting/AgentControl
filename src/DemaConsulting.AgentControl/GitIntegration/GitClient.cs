@@ -640,8 +640,8 @@ internal sealed partial class GitClient
     }
 
     /// <summary>
-    ///     Updates what a repository knows of the branches of all its remotes (<c>git fetch --all</c>),
-    ///     so that a branch pushed to a remote since the last fetch is listed by
+    ///     Updates what a repository knows of the branches of all its remotes
+    ///     (<c>git fetch --all --no-prune</c>), so that a branch pushed to a remote since the last fetch is listed by
     ///     <see cref="GetBranches"/>.
     /// </summary>
     /// <param name="repositoryPath">Absolute path to the repository working directory.</param>
@@ -654,10 +654,13 @@ internal sealed partial class GitClient
     ///     <para>
     ///     Exists for the group "Switch branch" dialog's "Fetch first" option: the dialog lists what each
     ///     repository already knows, and a fetch is the only way to learn about branches pushed since.
-    ///     <c>--all</c> fetches every remote, because the dialog merges the branches of every remote.
-    ///     Only remote-tracking refs (and tags) change: the working tree, the index and every local
-    ///     branch, the current one included, are left exactly as they were. Neither <c>--prune</c> nor
-    ///     <c>--force</c> is passed, so nothing the repository knows is deleted.
+    ///     <c>--all</c> fetches every remote (except one configured with <c>remote.&lt;name&gt;.skipFetchAll</c>),
+    ///     because the dialog merges the branches of every remote. With the default fetch configuration only
+    ///     remote-tracking refs (and tags) change: the working tree, the index and every local branch, the
+    ///     current one included, are left exactly as they were. <c>--no-prune</c> overrides the user's
+    ///     <c>fetch.prune</c> and <c>remote.&lt;name&gt;.prune</c> settings, and with pruning off
+    ///     <c>fetch.pruneTags</c> has no effect either, so no remote-tracking branch and no tag is deleted;
+    ///     <c>--force</c> is not passed.
     ///     </para>
     ///     <para>
     ///     Runs under the pull limit (<see cref="GitClientTimeouts.Pull"/>), because a fetch talks to the
@@ -680,8 +683,10 @@ internal sealed partial class GitClient
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(repositoryPath);
 
-        // Git's output can name a remote URL with credentials in it, so neither stream leaves unredacted
-        var result = RunGit(repositoryPath, _timeouts.Pull, cancellationToken, "fetch", "--all");
+        // --no-prune: the user's fetch.prune / remote.<name>.prune (and so fetch.pruneTags) must never delete
+        // what the repository knows. Git's output can name a remote URL with credentials in it, so neither
+        // stream leaves unredacted
+        var result = RunGit(repositoryPath, _timeouts.Pull, cancellationToken, "fetch", "--all", "--no-prune");
         return result with
         {
             StandardOutput = SecretRedactor.Redact(result.StandardOutput),

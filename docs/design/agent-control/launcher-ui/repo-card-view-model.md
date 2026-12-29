@@ -1031,7 +1031,9 @@ own Refresh, and are not failures. An exception that escapes the operation is lo
 `Failed` result (`AgentControl-RepoCardViewModel-RefreshAsPartOfGroup`). `RefreshCoreAsync(token)` is
 `RefreshCoreAsync(token, null)`, so `RefreshAsync` and the refresh after a pull are unchanged.
 
-**RefreshAllRound** (internal sealed class in the same file, `IDisposable`): What the cards of one group Refresh share:
+**RefreshAllRound** (internal sealed class in the same file, `IDisposable`): What the cards of one group action that
+reads package sources - a group's Refresh or a group's Switch branch - share (`MainWindowViewModel` creates and owns
+one per action in `RunWithSharedSourceReadsAsync`):
 `Failures` (the `SourceFailureMemo` the owner registered), a `SemaphoreSlim(1, 1)` source-turn gate and, per source
 alias (case-insensitive), the first sign-in failure of the refresh with the memo `Generation` it was found in.
 `RunInSourceTurnAsync(packageId, getSourceAliases, read, token)` waits for the gate (an `OperationCanceledException`
@@ -1341,13 +1343,18 @@ for a read that failed (the dialog names the repo), but never for a fetch that f
 - **MainWindowViewModel** — constructs one `RepoCardViewModel` per `RecentRepo`, passing its `commitChange` callback
   (which applies each of the card's changes at once and saves it in the background), subscribes to
   `FavoriteChanged`/`GroupChanged` to re-section the displayed list (it deliberately does not subscribe to
-  `LaunchRecorded`: a launch never reorders the list; settings are already
-  applied by then; `CardColorChanged` needs no re-ordering), and retires a card when its repo is removed. It also
-  drives a drop in another section through `IsFavorite` and `MoveToGroup`, the same paths as the star and the menu,
-  and calls `RaiseGroupPropertiesChanged` on the cards after a group is renamed, removed or given a color. It passes its
-  shared refresh queue and its git time limits to every card, creates the card of a repo being added from the facts
-  read in the background (`ApplyCheapFacts`), and after a settings save refreshes every card with
-  `RefreshRepoStateAsync` (background priority, counted; and, where needed, its working tree).
+  `LaunchRecorded`: a launch never reorders the list; settings are already applied by then; `CardColorChanged` needs no
+  re-ordering), and retires a card when its repo is removed. It also drives a drop in another section through
+  `IsFavorite` and `MoveToGroup`, the same paths as the star and the menu, and calls `RaiseGroupPropertiesChanged` on
+  the cards after a group is renamed, removed or given a color. It passes its shared refresh queue and its git time
+  limits to every card, creates the card of a repo being added from the facts read in the background
+  (`ApplyCheapFacts`), and after a settings save refreshes every card with `RefreshRepoStateAsync` (background priority,
+  counted; and, where needed, its working tree). For a group's actions it calls `PullFastForwardOnlyAsync` (Pull all),
+  `RefreshAsPartOfGroupAsync` (Refresh) and `SwitchBranchAsPartOfGroupAsync` (Switch branch) on every card of the
+  groups, passing the `RefreshAllRound` it owns for the action to the last two, and builds the group branch dialog with
+  one `GroupBranchRepo` per card whose read is the card's `ReadBranchesForGroupAsync`.
+- **GroupSwitchBranchViewModel** — calls each card's `ReadBranchesForGroupAsync` through the `GroupBranchRepo` delegate
+  `MainWindowViewModel` built, reading the branches (after a fetch when **Fetch first** is checked) for the dialog.
 - **MainWindow** (code-behind) — the first time a card's row is attached to the visual tree, promotes its waiting reads
   (`PrioritizeRepoState(Visible)`) and starts its working-tree check (`RefreshRepoStateAsync(Visible, workingTree)`),
   and subscribes to `RemoveRequested` (`AgentControl-RepoCardViewModel-RemoveRequest`), `SelectPackageRequested`,

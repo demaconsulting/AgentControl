@@ -166,6 +166,9 @@ internal sealed record GroupSwitchPlan(GroupSwitchPlanKind Kind, string? GitName
 ///     order.</param>
 /// <param name="Unreadable">The repositories that could not be read, in group order; they are still
 ///     tried when the switch runs, which reads each repository again.</param>
+/// <param name="LackingBranch">How many repositories that were read lack the branch, whatever else is
+///     true of them: unlike <paramref name="Missing"/>, it includes those listed under
+///     <paramref name="Uncommitted"/> because they also have uncommitted changes.</param>
 internal sealed record GroupSwitchPreview(
     string BranchName,
     int ToSwitch,
@@ -173,7 +176,8 @@ internal sealed record GroupSwitchPreview(
     IReadOnlyList<string> Missing,
     IReadOnlyList<string> Uncommitted,
     IReadOnlyList<string> Ambiguous,
-    IReadOnlyList<string> Unreadable)
+    IReadOnlyList<string> Unreadable,
+    int LackingBranch)
 {
     /// <summary>
     ///     Gets a value indicating whether at least one repository would be switched, so the switch is
@@ -183,9 +187,11 @@ internal sealed record GroupSwitchPreview(
 
     /// <summary>
     ///     Gets a value indicating whether the user is asked before the switch: the branch is not in every
-    ///     repository that was read, so some of the group would be left on another branch.
+    ///     repository that was read, so some of the group would be left on another branch. Decided by the
+    ///     branch's coverage alone, so it holds even when every repository lacking the branch is skipped
+    ///     for uncommitted changes first.
     /// </summary>
-    public bool NeedsConfirmation => Missing.Count > 0;
+    public bool NeedsConfirmation => LackingBranch > 0;
 
     /// <summary>
     ///     Gets how many repositories that were read would be skipped.
@@ -386,7 +392,8 @@ internal static class GroupBranchCoverage
             Named(GroupSwitchPlanKind.SkipMissing),
             Named(GroupSwitchPlanKind.SkipUncommittedChanges),
             Named(GroupSwitchPlanKind.SkipAmbiguous),
-            [.. repos.Where(repo => repo.Snapshot is null).Select(repo => repo.RepoName)]);
+            [.. repos.Where(repo => repo.Snapshot is null).Select(repo => repo.RepoName)],
+            repos.Count(repo => repo.Snapshot is not null && !GetBranchNames(repo.Snapshot.Branches).Contains(branchName)));
     }
 
     /// <summary>

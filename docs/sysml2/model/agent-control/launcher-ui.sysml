@@ -34,7 +34,7 @@ package AgentControl_LauncherUISubsystem {
          * thread and saved once per batch, queued and cancelable, with a Retry/Discard question when
          * the save fails, one combined summary), the global progress strip under the app bar for
          * bulk work (adding repos, reading the cards at start-up, refreshing the cards after
-         * Settings are saved),
+         * Settings are saved, a group's Pull all, Refresh and Switch branch),
          * the About dialog with its banner, per-repo cards, the
          * package-selection window (opened as Select Package or, for a pinned repo, Change package),
          * the settings window, the package-source editor window (including its signed-package

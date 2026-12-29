@@ -810,14 +810,15 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
     /// <summary>
     ///     How many launch-time (or settings-change, or added-repo) upgrade checks are still running,
-    ///     superseded and canceled ones included until they have unwound. A periodic round does not
-    ///     start while this is above zero.
+    ///     superseded and canceled ones included until they have unwound, and the group Refreshes and
+    ///     group Switch branches running (<see cref="RunWithSharedSourceReadsAsync"/>). A periodic round
+    ///     does not start while this is above zero.
     /// </summary>
     private int _launchChecksInFlight;
 
     /// <summary>
     ///     The failure memos of the background checks that are running (periodic rounds, launch-style
-    ///     checks and group Refreshes, superseded ones included until they have unwound), so that a
+    ///     checks, group Refreshes and group Switch branches, superseded ones included until they have unwound), so that a
     ///     Settings save (<see cref="AdoptSettings"/>) or closing Settings without saving
     ///     (<see cref="RecheckAfterSettingsClosed"/>) can make them forget the failures they recorded
     ///     before a sign-in, a returned connection or a changed source. Guarded by
@@ -3769,8 +3770,8 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     /// <summary>
     ///     Adopts settings from the Settings window once they were saved: keeps the live repo list and
     ///     organizing choices, applies the theme, drops the cached results of changed sources, makes the
-    ///     running checks forget the source failures they recorded (a group Refresh, which the save does
-    ///     not cancel, included) and starts the cards' refresh and the upgrade check (see
+    ///     running checks forget the source failures they recorded (a group Refresh or Switch branch, which
+    ///     the save does not cancel, included) and starts the cards' refresh and the upgrade check (see
     ///     <see cref="ApplySettingsAsync"/>).
     /// </summary>
     /// <param name="updated">The settings that were saved.</param>
@@ -3992,7 +3993,8 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     ///     on the UI thread.
     ///     </para>
     ///     <para>
-    ///     A check that is running (a periodic round, a launch-style check, or a group Refresh) may have
+    ///     A check that is running (a periodic round, a launch-style check, a group Refresh or a group
+    ///     Switch branch) may have
     ///     recorded a source failure in its <see cref="SourceFailureMemo"/> before the sign-in; when
     ///     Settings closes without a save it is made to forget it here (see
     ///     <see cref="ForgetRecordedSourceFailures"/>; a save already did so when the settings were
