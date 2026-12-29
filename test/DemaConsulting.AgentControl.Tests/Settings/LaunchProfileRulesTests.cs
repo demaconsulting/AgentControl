@@ -123,4 +123,139 @@ public class LaunchProfileRulesTests
         // Assert
         Assert.Equal(expected, tool?.ToString());
     }
+
+    /// <summary>
+    ///     Test that a profile name is cleaned up: runs of white space and control characters become one
+    ///     space and the ends are trimmed; nothing left means no name.
+    /// </summary>
+    /// <param name="typed">The typed name.</param>
+    /// <param name="expected">The expected name, or null for none.</param>
+    [Theory]
+    [InlineData("Review", "Review")]
+    [InlineData("  Quick \t\n fix  ", "Quick fix")]
+    [InlineData(" \r\n ", null)]
+    [InlineData(null, null)]
+    public void LaunchProfileRules_NormalizeName_TypedName_IsCleanedUp(string? typed, string? expected)
+    {
+        // Act
+        var name = LaunchProfileRules.NormalizeName(typed);
+
+        // Assert
+        Assert.Equal(expected, name);
+    }
+
+    /// <summary>
+    ///     Test the name rules: a name must not be empty, too long, the reserved name or another
+    ///     profile's name (all ignoring letter case).
+    /// </summary>
+    [Fact]
+    public void LaunchProfileRules_ValidateName_EachRule_ReportsProblem()
+    {
+        // Arrange
+        var others = new[] { "Review", null };
+
+        // Act / Assert
+        Assert.Multiple(
+            () => Assert.Equal(LaunchProfileNameProblem.None, LaunchProfileRules.ValidateName("Quick fix", others)),
+            () => Assert.Equal(LaunchProfileNameProblem.Empty, LaunchProfileRules.ValidateName("  ", others)),
+            () => Assert.Equal(LaunchProfileNameProblem.TooLong, LaunchProfileRules.ValidateName(new string('a', 41), others)),
+            () => Assert.Equal(LaunchProfileNameProblem.None, LaunchProfileRules.ValidateName(new string('a', 40), others)),
+            () => Assert.Equal(LaunchProfileNameProblem.Reserved, LaunchProfileRules.ValidateName("default", others)),
+            () => Assert.Equal(LaunchProfileNameProblem.Duplicate, LaunchProfileRules.ValidateName(" REVIEW ", others)));
+    }
+
+    /// <summary>
+    ///     Test that the profile repair drops profiles without a known tool or a name, numbers repeated
+    ///     and reserved names, gives new ids only to unusable or repeated ids, keeps the custom command only
+    ///     for the custom tool and cleans up the arguments.
+    /// </summary>
+    [Fact]
+    public void LaunchProfileRules_RepairProfiles_DamagedProfiles_AreRepairedOrDropped()
+    {
+        // Arrange
+        var created = 0;
+        var stored = new LaunchProfile?[]
+        {
+            null,
+            new() { Id = "a", Name = "Review", AgentTool = AgentToolKind.CopilotCli, Arguments = "--agent r\n" },
+            new() { Id = "b", Name = "No tool", AgentTool = null },
+            new() { Id = "c", Name = "Undefined tool", AgentTool = (AgentToolKind)42 },
+            new() { Id = "d", Name = "   ", AgentTool = AgentToolKind.Cursor },
+            new() { Id = "A", Name = "review", AgentTool = AgentToolKind.ClaudeCode, CustomCommand = "ignored" },
+            new() { Id = " default ", Name = "Default", AgentTool = AgentToolKind.Custom, CustomCommand = "  my-agent  " },
+            new() { Id = null, Name = new string('x', 50), AgentTool = AgentToolKind.Custom, CustomCommand = " " }
+        };
+
+        // Act
+        var repaired = LaunchProfileRules.RepairProfiles(stored, () => $"new{++created}");
+
+        // Assert
+        Assert.Equal(4, repaired.Count);
+        Assert.Multiple(
+            () => Assert.Equal(["a", "new1", "new2", "new3"], repaired.Select(profile => profile.Id)),
+            () => Assert.Equal(["Review", "review (2)", "Default (2)", new string('x', 40)], repaired.Select(profile => profile.Name)),
+            () => Assert.Equal("--agent r", repaired[0].Arguments),
+            () => Assert.Null(repaired[1].CustomCommand),
+            () => Assert.Equal("my-agent", repaired[2].CustomCommand),
+            () => Assert.Null(repaired[3].CustomCommand),
+            () => Assert.Equal("Review", stored[1]!.Name));
+    }
+
+    /// <summary>
+    ///     Test that repairing a repaired list of profiles changes nothing and creates no id.
+    /// </summary>
+    [Fact]
+    public void LaunchProfileRules_RepairProfiles_RepairedProfiles_AreUnchanged()
+    {
+        // Arrange
+        var once = LaunchProfileRules.RepairProfiles(
+            [
+                new LaunchProfile { Name = "Review", AgentTool = AgentToolKind.CopilotCli },
+                new LaunchProfile { Name = "review", AgentTool = AgentToolKind.Custom, CustomCommand = "a" }
+            ]);
+
+        // Act
+        var twice = LaunchProfileRules.RepairProfiles(once, () => throw new InvalidOperationException("No id expected."));
+
+        // Assert
+        Assert.Equal(
+            once.Select(profile => (profile.Id, profile.Name, profile.AgentTool, profile.CustomCommand, profile.Arguments)),
+            twice.Select(profile => (profile.Id, profile.Name, profile.AgentTool, profile.CustomCommand, profile.Arguments)));
+    }
+
+    /// <summary>
+    ///     Test that a reference to the implicit default or an existing profile is kept (spelled as stored
+    ///     on the profile), and anything else - including a removed profile - reads as unset.
+    /// </summary>
+    [Fact]
+    public void LaunchProfileRules_RepairReference_Reference_KeptOnlyWhenItNamesSomething()
+    {
+        // Arrange
+        var profiles = new[] { new LaunchProfile { Id = "abc", Name = "Review", AgentTool = AgentToolKind.CopilotCli } };
+
+        // Act / Assert
+        Assert.Multiple(
+            () => Assert.Equal("default", LaunchProfileRules.RepairReference(" DEFAULT ", profiles)),
+            () => Assert.Equal("abc", LaunchProfileRules.RepairReference("ABC", profiles)),
+            () => Assert.Null(LaunchProfileRules.RepairReference("removed", profiles)),
+            () => Assert.Null(LaunchProfileRules.RepairReference("  ", profiles)),
+            () => Assert.Null(LaunchProfileRules.RepairReference(null, profiles)));
+    }
+
+    /// <summary>
+    ///     Test that new ids are distinct and not the reserved reference.
+    /// </summary>
+    [Fact]
+    public void LaunchProfileRules_CreateId_TwoCalls_ReturnDistinctIds()
+    {
+        // Act
+        var first = LaunchProfileRules.CreateId();
+        var second = LaunchProfileRules.CreateId();
+
+        // Assert
+        Assert.Multiple(
+            () => Assert.NotEqual(first, second),
+            () => Assert.NotEqual(LaunchProfileRules.DefaultProfileId, first),
+            () => Assert.InRange(first.Length, 1, LaunchProfileRules.MaxIdLength));
+    }
 }

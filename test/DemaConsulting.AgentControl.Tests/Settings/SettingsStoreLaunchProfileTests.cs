@@ -129,6 +129,163 @@ public class SettingsStoreLaunchProfileTests
     }
 
     /// <summary>
+    ///     Test that the launch profiles, the global default, the group defaults and a repo's default
+    ///     survive a save and a load, with the tool written as a number and nothing written for a repo that
+    ///     inherits.
+    /// </summary>
+    [Fact]
+    public void SettingsStore_SaveThenLoad_LaunchProfilesAndDefaults_RoundTrip()
+    {
+        // Arrange
+        var configDir = CreateTempDirectory();
+        try
+        {
+            var settings = new AppSettings
+            {
+                LaunchProfiles =
+                [
+                    new LaunchProfile { Id = "p1", Name = "Review", AgentTool = AgentToolKind.ClaudeCode, Arguments = "--agent reviewer" },
+                    new LaunchProfile { Id = "p2", Name = "My script", AgentTool = AgentToolKind.Custom, CustomCommand = "\"C:\\tools\\agent.exe\"" }
+                ],
+                DefaultLaunchProfileId = "p1",
+                GroupLaunchProfiles = new Dictionary<string, string> { ["Client"] = "p2", ["Sandbox"] = "default" },
+                RecentRepos =
+                [
+                    new RecentRepo { Path = @"C:\repos\a", GroupName = "Client", LaunchProfileId = "default" },
+                    new RecentRepo { Path = @"C:\repos\b", GroupName = "Sandbox" }
+                ]
+            };
+
+            // Act
+            SettingsStore.Save(settings, configDir);
+            var loaded = SettingsStore.Load(configDir);
+            var json = File.ReadAllText(Path.Combine(configDir, "settings.json"));
+
+            // Assert
+            Assert.Multiple(
+                () => Assert.Equal(["p1", "p2"], loaded.LaunchProfiles.Select(profile => profile.Id)),
+                () => Assert.Equal(["Review", "My script"], loaded.LaunchProfiles.Select(profile => profile.Name)),
+                () => Assert.Equal(AgentToolKind.Custom, loaded.LaunchProfiles[1].AgentTool),
+                () => Assert.Equal("\"C:\\tools\\agent.exe\"", loaded.LaunchProfiles[1].CustomCommand),
+                () => Assert.Equal("--agent reviewer", loaded.LaunchProfiles[0].Arguments),
+                () => Assert.Equal("p1", loaded.DefaultLaunchProfileId),
+                () => Assert.Equal("p2", loaded.FindGroupLaunchProfile("client")),
+                () => Assert.Equal("default", loaded.FindGroupLaunchProfile("Sandbox")),
+                () => Assert.Equal("default", loaded.RecentRepos[0].LaunchProfileId),
+                () => Assert.Null(loaded.RecentRepos[1].LaunchProfileId),
+                () => Assert.Contains("\"AgentTool\": 2", json, StringComparison.Ordinal),
+                () => Assert.Equal(1, CountOccurrences(json, "\"LaunchProfileId\"")));
+        }
+        finally
+        {
+            Directory.Delete(configDir, recursive: true);
+        }
+    }
+
+    /// <summary>
+    ///     Test that a settings file written before launch profiles existed loads with none, every level
+    ///     inheriting.
+    /// </summary>
+    [Fact]
+    public void SettingsStore_Load_FileWithoutLaunchProfiles_HasNoneAndNoDefaults()
+    {
+        // Arrange
+        var configDir = CreateTempDirectory();
+        try
+        {
+            File.WriteAllText(
+                Path.Combine(configDir, "settings.json"),
+                "{ \"RecentRepos\": [ { \"Path\": \"C:\\\\repos\\\\a\", \"GroupName\": \"Work\" } ] }");
+
+            // Act
+            var loaded = SettingsStore.Load(configDir);
+
+            // Assert
+            Assert.Multiple(
+                () => Assert.Empty(loaded.LaunchProfiles),
+                () => Assert.Null(loaded.DefaultLaunchProfileId),
+                () => Assert.Empty(loaded.GroupLaunchProfiles),
+                () => Assert.Null(Assert.Single(loaded.RecentRepos).LaunchProfileId));
+        }
+        finally
+        {
+            Directory.Delete(configDir, recursive: true);
+        }
+    }
+
+    /// <summary>
+    ///     Test that damaged launch profile values load without failing: a profile list that is not a list,
+    ///     entries that are not objects, members of the wrong type and a tool given by name or by an unknown
+    ///     number; and that references to profiles that were dropped, and group defaults of groups that do not
+    ///     exist, are forgotten.
+    /// </summary>
+    [Fact]
+    public void SettingsStore_Load_DamagedLaunchProfiles_LoadsAndRepairs()
+    {
+        // Arrange
+        var configDir = CreateTempDirectory();
+        try
+        {
+            File.WriteAllText(
+                Path.Combine(configDir, "settings.json"),
+                """
+                {
+                  "LaunchProfiles": [
+                    5, "text", [ 1 ], null,
+                    { "Id": "a", "Name": "Review", "AgentTool": "claudecode", "Arguments": 7 },
+                    { "Id": "b", "Name": "Broken", "AgentTool": 99 },
+                    { "Id": { "x": 1 }, "Name": "No id", "AgentTool": 0 }
+                  ],
+                  "DefaultLaunchProfileId": "b",
+                  "GroupLaunchProfiles": { "Work": "a", "Gone": "a", "Other": "b" },
+                  "RecentRepos": [ { "Path": "C:\\repos\\a", "GroupName": "Work", "LaunchProfileId": 3 },
+                                   { "Path": "C:\\repos\\b", "GroupName": "Other", "LaunchProfileId": "b" } ],
+                  "KeepShellOpen": false
+                }
+                """);
+
+            // Act
+            var loaded = SettingsStore.Load(configDir);
+
+            // Assert
+            Assert.Multiple(
+                () => Assert.False(loaded.KeepShellOpen),
+                () => Assert.Equal(["Review", "No id"], loaded.LaunchProfiles.Select(profile => profile.Name)),
+                () => Assert.Equal(AgentToolKind.ClaudeCode, loaded.LaunchProfiles[0].AgentTool),
+                () => Assert.Null(loaded.LaunchProfiles[0].Arguments),
+                () => Assert.False(string.IsNullOrEmpty(loaded.LaunchProfiles[1].Id)),
+                () => Assert.Null(loaded.DefaultLaunchProfileId),
+                () => Assert.Equal("a", loaded.FindGroupLaunchProfile("Work")),
+                () => Assert.Null(loaded.FindGroupLaunchProfile("Gone")),
+                () => Assert.Null(loaded.FindGroupLaunchProfile("Other")),
+                () => Assert.All(loaded.RecentRepos, repo => Assert.Null(repo.LaunchProfileId)));
+        }
+        finally
+        {
+            Directory.Delete(configDir, recursive: true);
+        }
+    }
+
+    /// <summary>
+    ///     Counts the occurrences of a text in another.
+    /// </summary>
+    /// <param name="text">The text to search.</param>
+    /// <param name="value">The text to count.</param>
+    /// <returns>The number of non-overlapping occurrences.</returns>
+    private static int CountOccurrences(string text, string value)
+    {
+        var count = 0;
+        for (var index = text.IndexOf(value, StringComparison.Ordinal);
+             index >= 0;
+             index = text.IndexOf(value, index + value.Length, StringComparison.Ordinal))
+        {
+            count++;
+        }
+
+        return count;
+    }
+
+    /// <summary>
     ///     Creates a fresh, empty temporary directory to act as the settings directory.
     /// </summary>
     /// <returns>The directory's path.</returns>

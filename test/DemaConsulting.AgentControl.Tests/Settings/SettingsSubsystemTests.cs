@@ -658,6 +658,71 @@ public class SettingsSubsystemTests
     }
 
     /// <summary>
+    ///     Test that launch profiles and the defaults chosen for the Settings default, a group and a repo
+    ///     are still there in a later session and resolve in the order repo, nearest group, Settings
+    ///     default; and that removing a profile makes every level that chose it fall back as unset.
+    /// </summary>
+    [Fact]
+    public void Settings_LaunchProfiles_DefaultsSurviveSessionsResolveInOrderAndFallBackWhenRemoved()
+    {
+        // Arrange
+        var configDir = CreateTempDirectory();
+        try
+        {
+            // Act: one session stores profiles and defaults, a later one loads them
+            SettingsStore.Save(
+                new AppSettings
+                {
+                    LaunchProfiles =
+                    [
+                        new LaunchProfile { Id = "review", Name = "Review", AgentTool = AgentToolKind.ClaudeCode, Arguments = "--agent reviewer" },
+                        new LaunchProfile { Id = "quick", Name = "Quick fix", AgentTool = AgentToolKind.CopilotCli, Arguments = "--model m" }
+                    ],
+                    DefaultLaunchProfileId = "quick",
+                    GroupParents = new Dictionary<string, string> { ["Project"] = "Client", ["Client"] = "" },
+                    GroupLaunchProfiles = new Dictionary<string, string> { ["Client"] = "review" },
+                    RecentRepos =
+                    [
+                        new RecentRepo { Path = @"C:\repos\own", GroupName = "Project", LaunchProfileId = "default" },
+                        new RecentRepo { Path = @"C:\repos\nested", GroupName = "Project" },
+                        new RecentRepo { Path = @"C:\repos\loose" }
+                    ]
+                },
+                configDir);
+            var nextSession = SettingsStore.Load(configDir);
+            var own = LaunchProfileResolver.Resolve(nextSession, nextSession.RecentRepos[0].LaunchProfileId, nextSession.RecentRepos[0].GroupName);
+            var nested = LaunchProfileResolver.Resolve(nextSession, null, nextSession.RecentRepos[1].GroupName);
+            var loose = LaunchProfileResolver.Resolve(nextSession, null, null);
+
+            // Assert
+            Assert.Multiple(
+                () => Assert.Equal(LaunchProfileOrigin.Repo, own.Origin),
+                () => Assert.Null(own.Profile),
+                () => Assert.Equal("Review", nested.Profile?.Name),
+                () => Assert.Equal("Client", nested.Group),
+                () => Assert.Equal(
+                    new LaunchSpec(AgentToolKind.ClaudeCode, null, "--agent reviewer"),
+                    LaunchProfileResolver.GetLaunchSpec(nextSession, nested.Profile)),
+                () => Assert.Equal("Quick fix", loose.Profile?.Name));
+
+            // Act: remove the Review profile, as a later Settings save would, and repair the references
+            nextSession.LaunchProfiles.RemoveAll(profile => profile.Id == "review");
+            nextSession.RepairGroupSettings();
+            SettingsStore.Save(nextSession, configDir);
+            var afterRemoval = SettingsStore.Load(configDir);
+
+            // Assert: the group that chose it inherits again, so its repos get the Settings default
+            Assert.Multiple(
+                () => Assert.Empty(afterRemoval.GroupLaunchProfiles),
+                () => Assert.Equal("Quick fix", LaunchProfileResolver.Resolve(afterRemoval, null, "Project").Profile?.Name));
+        }
+        finally
+        {
+            Directory.Delete(configDir, recursive: true);
+        }
+    }
+
+    /// <summary>
     ///     Creates a unique, empty temporary configuration folder.
     /// </summary>
     /// <returns>The path of the new folder.</returns>

@@ -85,7 +85,8 @@ internal sealed class AppSettings
     ///     Replaces every collection (and source text field) that an explicit JSON <c>null</c> may
     ///     have left <see langword="null"/> with an empty value, drops null list entries, and
     ///     repairs the organizing values (group names, unknown card colors, and the group hierarchy,
-    ///     group colors and group order - see <see cref="RepairGroupSettings"/>) and the skipped release
+    ///     group colors and group order - see <see cref="RepairGroupSettings"/>), the launch profiles and
+    ///     the references to them, and the skipped release
     ///     version (see <see cref="NormalizeSkippedUpdateVersion"/>).
     /// </summary>
     /// <remarks>
@@ -115,6 +116,10 @@ internal sealed class AppSettings
             // kept, so it is never written back either
             repo.CardColor = RecentRepo.NormalizeCardColor(repo.CardColor);
         }
+
+        // Launch profiles that cannot be launched, named or referred to are repaired or dropped before
+        // the references to them are repaired with the groups
+        LaunchProfiles = LaunchProfileRules.RepairProfiles(LaunchProfiles);
 
         NormalizeGroups();
 
@@ -182,7 +187,9 @@ internal sealed class AppSettings
     ///     that differ only in letter case are merged, the first one winning. Deterministic and
     ///     idempotent, as <c>MainWindowViewModel.CommitSettingsChange</c> requires; replaces the
     ///     collections with new instances. Also repairs the agent tool arguments (see
-    ///     <see cref="LaunchProfileRules.RepairArgumentsMap"/>), so they are repaired on load and after
+    ///     <see cref="LaunchProfileRules.RepairArgumentsMap"/>) and the launch profile defaults (a group's
+    ///     only for a group that exists, every reference naming a profile that exists - see
+    ///     <see cref="LaunchProfileRules.RepairReference"/>), so they are repaired on load and after
     ///     every change by the same call. Not thread-safe, like the rest of this type.
     /// </remarks>
     internal void RepairGroupSettings()
@@ -226,6 +233,23 @@ internal sealed class AppSettings
 
         // The arguments of each agent tool: known tools only, one line each
         AgentToolArguments = LaunchProfileRules.RepairArgumentsMap(AgentToolArguments);
+
+        // Launch profile defaults: a group's only for a group that exists, every reference naming a
+        // profile that exists (or the implicit default)
+        LaunchProfiles ??= [];
+        var groupProfiles = new Dictionary<string, string>(RepoGroupName.Comparer);
+        foreach (var (key, value) in GroupLaunchProfiles ?? new Dictionary<string, string>())
+        {
+            var name = RepoGroupName.Sanitize(key);
+            var reference = LaunchProfileRules.RepairReference(value, LaunchProfiles);
+            if (name is not null && reference is not null && spellings.TryGetValue(name, out var spelled))
+            {
+                groupProfiles.TryAdd(spelled, reference);
+            }
+        }
+
+        GroupLaunchProfiles = groupProfiles;
+        RepairLaunchProfileReferences();
     }
 
     /// <summary>
@@ -316,8 +340,9 @@ internal sealed class AppSettings
     /// <remarks>
     ///     The writer serializes the copy on another thread while the window keeps changing the live
     ///     settings, so nothing it reads may be shared with them: the repos, the sources, the collapsed
-    ///     sections, the group colors, the group order and the agent tool arguments are copied (the repos
-    ///     and sources entry by entry); the remaining values are immutable. Like <see cref="CreatePersistedCopy"/>, the copy
+    ///     sections, the group colors, the group order, the agent tool arguments, the launch profiles and
+    ///     the group launch profiles are copied (the repos, sources and profiles entry by entry); the
+    ///     remaining values are immutable. Like <see cref="CreatePersistedCopy"/>, the copy
     ///     holds the effective sources and no legacy <see cref="PackageSourcePath"/>. Reads only; call it
     ///     on the thread that changes these settings.
     /// </remarks>
@@ -345,6 +370,13 @@ internal sealed class AppSettings
         foreach (var (tool, arguments) in AgentToolArguments ?? new Dictionary<string, string>())
         {
             snapshot.AgentToolArguments.TryAdd(tool, arguments);
+        }
+
+        snapshot.LaunchProfiles = [.. (LaunchProfiles ?? []).Where(profile => profile is not null).Select(profile => profile.Clone())];
+        snapshot.GroupLaunchProfiles = new Dictionary<string, string>(RepoGroupName.Comparer);
+        foreach (var (group, profile) in GroupLaunchProfiles ?? new Dictionary<string, string>())
+        {
+            snapshot.GroupLaunchProfiles.TryAdd(group, profile);
         }
 
         return snapshot;
@@ -401,6 +433,124 @@ internal sealed class AppSettings
         var match = (AgentToolArguments ?? new Dictionary<string, string>())
             .FirstOrDefault(entry => string.Equals(entry.Key?.Trim(), name, StringComparison.OrdinalIgnoreCase));
         return LaunchProfileRules.NormalizeArguments(match.Value);
+    }
+
+    /// <summary>
+    ///     Gets or sets the user's launch profiles, in the order they arranged them: each a name, an agent
+    ///     tool (or a custom command) and arguments.
+    /// </summary>
+    /// <remarks>
+    ///     A per-user choice stored only in the settings file, never in a repository or its
+    ///     <c>.agentcontrol.json</c>. Defaults refer to a profile by its id (see
+    ///     <see cref="DefaultLaunchProfileId"/>, <see cref="GroupLaunchProfiles"/> and
+    ///     <see cref="RecentRepo.LaunchProfileId"/>). Anything in the file that is not a list of objects
+    ///     reads as empty or loses the offending entries, and <see cref="NormalizeNulls"/> repairs the rest
+    ///     (see <see cref="LaunchProfileRules.RepairProfiles(IEnumerable{LaunchProfile?}?)"/>), so the value
+    ///     can never keep the application from starting. Always written.
+    /// </remarks>
+    [JsonConverter(typeof(LaunchProfile.ListJsonConverter))]
+    public List<LaunchProfile> LaunchProfiles { get; set; } = [];
+
+    /// <summary>
+    ///     Gets or sets the id of the launch profile used where no repo or group chose one, or
+    ///     <see langword="null"/> for the implicit default: <see cref="AgentTool"/> with its arguments.
+    /// </summary>
+    /// <remarks>
+    ///     Persisted only when set; a value that is not a string, or that names no profile, reads as the
+    ///     implicit default (see <see cref="RepairGroupSettings"/>).
+    /// </remarks>
+    [JsonConverter(typeof(RecentRepo.OptionalStringJsonConverter))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? DefaultLaunchProfileId { get; set; }
+
+    /// <summary>
+    ///     Gets or sets the default launch profile each of the user's groups chose: the group's name mapped
+    ///     to a profile id, or to <see cref="LaunchProfileRules.DefaultProfileId"/> for the implicit default.
+    /// </summary>
+    /// <remarks>
+    ///     A group without an entry inherits from the group it is inside (see
+    ///     <see cref="LaunchProfileResolver"/>). Keyed by group name ignoring letter case, like
+    ///     <see cref="GroupColors"/>, and repaired the same way by <see cref="RepairGroupSettings"/>:
+    ///     entries of groups that do not exist and entries that name no profile are dropped. Stored only in
+    ///     the settings file. Always written.
+    /// </remarks>
+    [JsonConverter(typeof(StringMapJsonConverter))]
+    public Dictionary<string, string> GroupLaunchProfiles { get; set; } = new(RepoGroupName.Comparer);
+
+    /// <summary>
+    ///     Finds a launch profile by its id.
+    /// </summary>
+    /// <param name="id">The id; letter case and surrounding white space are ignored. May be
+    ///     <see langword="null"/>.</param>
+    /// <returns>The profile, or <see langword="null"/> when no profile has the id (including
+    ///     <see cref="LaunchProfileRules.DefaultProfileId"/>, which is no profile). Pure; reads only.</returns>
+    internal LaunchProfile? FindLaunchProfile(string? id)
+    {
+        var trimmed = id?.Trim();
+        return string.IsNullOrEmpty(trimmed)
+            ? null
+            : (LaunchProfiles ?? []).FirstOrDefault(profile =>
+                string.Equals(profile?.Id, trimmed, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    ///     Finds the default launch profile a group chose.
+    /// </summary>
+    /// <param name="groupName">The group's name; letter case is ignored.</param>
+    /// <returns>The stored reference (a profile id or <see cref="LaunchProfileRules.DefaultProfileId"/>),
+    ///     or <see langword="null"/> when the group inherits. Pure; reads only.</returns>
+    internal string? FindGroupLaunchProfile(string? groupName)
+    {
+        var name = RepoGroupName.Sanitize(groupName);
+        if (name is null || GroupLaunchProfiles is null)
+        {
+            return null;
+        }
+
+        return GroupLaunchProfiles.TryGetValue(name, out var direct)
+            ? direct
+            : GroupLaunchProfiles.FirstOrDefault(pair => RepoGroupName.Comparer.Equals(pair.Key, name)).Value;
+    }
+
+    /// <summary>
+    ///     Moves a group's default launch profile to its new name when the group is renamed.
+    /// </summary>
+    /// <param name="oldName">The group's old name; letter case is ignored.</param>
+    /// <param name="newName">The group's new name.</param>
+    internal void RenameGroupLaunchProfile(string oldName, string newName)
+    {
+        var profile = FindGroupLaunchProfile(oldName);
+        GroupLaunchProfiles ??= new Dictionary<string, string>(RepoGroupName.Comparer);
+        foreach (var key in GroupLaunchProfiles.Keys.Where(key => RepoGroupName.Comparer.Equals(key, oldName)).ToList())
+        {
+            GroupLaunchProfiles.Remove(key);
+        }
+
+        if (profile is not null)
+        {
+            GroupLaunchProfiles[newName] = profile;
+        }
+    }
+
+    /// <summary>
+    ///     Repairs the references to launch profiles that are not tied to a group: the global default and
+    ///     each repo's default.
+    /// </summary>
+    /// <remarks>
+    ///     A reference that names no profile (a profile was removed, or the value was edited by hand) is
+    ///     forgotten, so the repo or the global default falls back as unset (see
+    ///     <see cref="LaunchProfileRules.RepairReference"/>). The global default naming the implicit default
+    ///     is the same as no global default and is stored as <see langword="null"/>. Deterministic and
+    ///     idempotent; called by <see cref="RepairGroupSettings"/>.
+    /// </remarks>
+    private void RepairLaunchProfileReferences()
+    {
+        var reference = LaunchProfileRules.RepairReference(DefaultLaunchProfileId, LaunchProfiles);
+        DefaultLaunchProfileId = reference == LaunchProfileRules.DefaultProfileId ? null : reference;
+        foreach (var repo in (RecentRepos ?? []).Where(repo => repo is not null))
+        {
+            repo.LaunchProfileId = LaunchProfileRules.RepairReference(repo.LaunchProfileId, LaunchProfiles);
+        }
     }
 
     /// <summary>

@@ -28,7 +28,7 @@ namespace DemaConsulting.AgentControl.Settings;
 ///     added after its command.
 /// </summary>
 /// <remarks>
-///     A per-user choice stored only in AgentControl's settings file (<c>AppSettings.LaunchProfiles</c>),
+///     A per-user choice stored only in AgentControl's settings file (<see cref="AppSettings.LaunchProfiles"/>),
 ///     never in a repository or its <c>.agentcontrol.json</c>. Defaults refer to a profile by its
 ///     <see cref="Id"/>, so renaming a profile never touches them. Every member reads a value of the
 ///     wrong JSON type as <see langword="null"/>, and <see cref="LaunchProfileRules.RepairProfiles(IEnumerable{LaunchProfile?}?)"/>

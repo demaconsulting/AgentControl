@@ -135,6 +135,20 @@ internal sealed class RecentRepo
     public string? CardColor { get; set; }
 
     /// <summary>
+    ///     Gets or sets the default launch profile the user chose for this repo: a profile id,
+    ///     <see cref="LaunchProfileRules.DefaultProfileId"/> for the implicit default, or
+    ///     <see langword="null"/> to inherit from the repo's group (see <see cref="LaunchProfileResolver"/>).
+    /// </summary>
+    /// <remarks>
+    ///     A per-user choice stored only in the settings file, never in the repository or its
+    ///     <c>.agentcontrol.json</c>. Persisted only when set; a value that is not a string, or names no
+    ///     profile, reads as "inherit" (see <see cref="AppSettings.RepairGroupSettings"/>).
+    /// </remarks>
+    [JsonConverter(typeof(OptionalStringJsonConverter))]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? LaunchProfileId { get; set; }
+
+    /// <summary>
     ///     The names of the colors a repo card's tile can be given, in the order of the palette (a
     ///     name's position is its palette index); the single source of truth for which
     ///     <see cref="CardColor"/> values are valid.
