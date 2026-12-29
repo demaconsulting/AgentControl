@@ -62,7 +62,7 @@ public class LaunchProfileRulesTests
         // Arrange: a map as a hand-edited file might hold it
         var stored = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["copilotcli"] = "--model a\n--agent b",
+            ["copilotCli"] = "--model a\n--agent b",
             ["CopilotCli"] = "--model second",
             ["ClaudeCode"] = "   ",
             ["0"] = "--number",
@@ -91,7 +91,7 @@ public class LaunchProfileRulesTests
     {
         // Arrange
         var once = LaunchProfileRules.RepairArgumentsMap(
-            new Dictionary<string, string> { ["claudecode"] = " --effort high " });
+            new Dictionary<string, string> { ["claudeCode"] = " --effort high " });
 
         // Act
         var twice = LaunchProfileRules.RepairArgumentsMap(once);

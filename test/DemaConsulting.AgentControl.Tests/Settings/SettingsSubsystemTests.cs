@@ -723,6 +723,26 @@ public class SettingsSubsystemTests
     }
 
     /// <summary>
+    ///     Test that every agent tool the user can choose has a command (the custom tool through its custom
+    ///     command), a friendly name, a short name for the Launch button and a help text for its arguments,
+    ///     the help of the built-in tools listing common flags.
+    /// </summary>
+    [Fact]
+    public void Settings_AgentToolFacts_EveryToolHasCommandNamesAndArgumentsHelp()
+    {
+        // Act / Assert: every tool, as the Settings window and the launch use them together
+        foreach (var tool in Enum.GetValues<AgentToolKind>())
+        {
+            var command = AgentToolCatalog.GetCommand(tool, "my-agent --fast");
+            var help = AgentToolCatalog.GetArgumentsHelp(tool);
+            Assert.False(string.IsNullOrWhiteSpace(command));
+            Assert.False(string.IsNullOrWhiteSpace(AgentToolCatalog.GetDisplayName(tool)));
+            Assert.NotNull(AgentToolCatalog.GetShortName(tool, "my-agent --fast"));
+            Assert.Contains(tool == AgentToolKind.Custom ? "custom command" : "--model", help, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
     ///     Creates a unique, empty temporary configuration folder.
     /// </summary>
     /// <returns>The path of the new folder.</returns>

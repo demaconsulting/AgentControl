@@ -75,6 +75,9 @@ flowchart TD
         SettingsStore
         RepoGroupName
         RepoGroupHierarchy
+        AgentToolCatalog
+        LaunchProfileRules
+        LaunchProfileResolver
     end
     subgraph Logging
         LoggingSetup
@@ -115,6 +118,15 @@ flowchart TD
     GroupNameViewModel --> RepoGroupName
     SettingsStore --> RepoGroupName
     SettingsStore -->|repairs the stored group tree| RepoGroupHierarchy
+    SettingsStore -->|repairs arguments and launch profiles| LaunchProfileRules
+    RepoCardViewModel -->|which profile to launch with| LaunchProfileResolver
+    RepoCardViewModel -->|command and short name| AgentToolCatalog
+    MainWindowViewModel -->|group default launch profile| LaunchProfileResolver
+    SettingsWindowViewModel -->|default launch profile, arguments help| LaunchProfileResolver
+    SettingsWindowViewModel -.->|Settings view shows the editor| LaunchProfilesViewModel
+    LaunchProfilesViewModel --> LaunchProfileRules
+    LaunchProfileResolver --> LaunchProfileRules
+    LaunchProfileResolver --> AgentToolCatalog
     MainWindowViewModel -.->|dialog windows apply| DialogBehavior
     SettingsWindowViewModel -.->|dialog windows apply| DialogBehavior
     SourceEditorViewModel -.->|dialog windows apply| DialogBehavior
@@ -427,6 +439,21 @@ draws it, and - for what must persist - `Settings`. Nothing here touches a repo.
   macOS and Linux no terminal window is opened (an existing limitation, unchanged), so the choice has no effect there.
   The card hands the resulting start information to an injected process starter (the real one by default), which is
   what lets tests verify a launch without opening a shell.
+- *Agent tool arguments and launch profiles* (`AgentControl-System-AgentToolArguments`,
+  `AgentControl-System-AgentToolArgumentsHelp`, `AgentControl-System-LaunchProfiles`,
+  `AgentControl-System-DefaultLaunchProfile`, `AgentControl-System-LaunchOnceWithProfile`,
+  `AgentControl-System-LaunchProfilesSettingsOnly`): Settings has an Arguments box on the agent tool's row, remembered
+  per tool in `AppSettings.AgentToolArguments`, whose tooltip is the tool's help from `AgentToolCatalog`. A launch
+  profile (`LaunchProfile`: name, tool or custom command, arguments) is edited in the launch profile editor
+  (`LaunchProfilesViewModel`) opened from Settings; the default launch profile is chosen in Settings
+  (`AppSettings.DefaultLaunchProfileId`), for a group from its header's menu (`AppSettings.GroupLaunchProfiles`) and
+  for a repo from its card's menu (`RecentRepo.LaunchProfileId`), all referring to a profile by a stable id and stored
+  only in the settings file. `LaunchProfileResolver` decides what a card launches - the repo's choice, the nearest
+  group's, the Settings default, else the Settings tool with its arguments - and `LaunchProfileRules` repairs damaged
+  values on load and forgets references to removed profiles after every change. The card composes the command line with
+  `AgentToolLauncher.ComposeCommandLine` (command, a space, the arguments as typed - user-authored, like the custom
+  command, never quoted or escaped) and launches through the unchanged shell path. The Launch button is a split button:
+  its drop-down launches once with another profile without changing any default.
 - *Modal dialogs and keyboard* (`AgentControl-System-DialogKeyboard`, `AgentControl-System-About`): every dialog
   (Settings, the source editors, the sign-in prompt, the package picker, confirmations, message boxes, the
   group-name prompt and About) is shown with its owner window, so the operating system disables the window behind it,

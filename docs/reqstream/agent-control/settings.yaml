@@ -270,3 +270,78 @@ sections:
           - AgentControl-SettingsStore-UpdateCheckInvalidRepaired
         tests:
           - Settings_UpdateCheckChoices_SurviveSessionsAndDamagedValuesAreRepaired
+
+      - id: AgentControl-Settings-AgentToolFacts
+        title: >-
+          The Settings subsystem shall provide, for every agent tool the user can choose, the command that
+          starts it, a friendly name, a short name for the Launch button and a help text for its arguments
+          that lists the common flags of a built-in tool or says that the arguments follow a custom command.
+        justification: |
+          The Settings window, the launch profile editor, the cards and the launch must agree on each
+          tool's facts, and a new tool or flag must be added in one place.
+        children:
+          - AgentControl-AgentToolCatalog-Commands
+          - AgentControl-AgentToolCatalog-DisplayNames
+          - AgentControl-AgentToolCatalog-ShortName
+          - AgentControl-AgentToolCatalog-ArgumentsHelp
+        tests:
+          - Settings_AgentToolFacts_EveryToolHasCommandNamesAndArgumentsHelp
+
+      - id: AgentControl-Settings-AgentToolArguments
+        title: >-
+          The Settings subsystem shall persist, only in the user's own settings file, the arguments of
+          each agent tool separately, kept on one line, and shall read a missing or damaged value as no
+          arguments instead of failing the load.
+        justification: |
+          Switching tools must never carry one tool's flags to another, the arguments must survive
+          restarts, and a damaged file must never keep the application from starting.
+        children:
+          - AgentControl-SettingsStore-AgentToolArguments
+          - AgentControl-SettingsStore-AgentToolArgumentsRepaired
+          - AgentControl-LaunchProfileRules-ArgumentsSingleLine
+          - AgentControl-LaunchProfileRules-RepairArgumentsMap
+        tests:
+          - Settings_AgentToolArguments_RememberedPerToolAcrossSessionsAndDamagedValueIsRepaired
+
+      - id: AgentControl-Settings-LaunchProfiles
+        title: >-
+          The Settings subsystem shall persist, only in the user's own settings file and never in a
+          repository, the user's launch profiles in order and the default launch profile chosen in
+          Settings, for each group and for each repo, referring to a profile by a stable identifier so a
+          rename changes no default, and shall repair damaged profiles and forget defaults that name a
+          removed profile or a group that does not exist.
+        justification: |
+          Launch profiles are a personal way of working that must survive restarts but must not be shared
+          through a repository; a removed profile must make its defaults fall back, and a damaged file
+          must never keep the application from starting.
+        children:
+          - AgentControl-SettingsStore-LaunchProfiles
+          - AgentControl-SettingsStore-LaunchProfilesRepaired
+          - AgentControl-LaunchProfileRules-NameRules
+          - AgentControl-LaunchProfileRules-RepairProfiles
+          - AgentControl-LaunchProfileRules-RepairReferences
+          - AgentControl-LaunchProfileRules-NewIds
+        tests:
+          - Settings_LaunchProfiles_DefaultsSurviveSessionsResolveInOrderAndFallBackWhenRemoved
+
+      - id: AgentControl-Settings-LaunchProfileResolution
+        title: >-
+          The Settings subsystem shall decide the launch profile of a repo as the repo's own choice, else
+          the choice of the nearest group it is in (its group, then each group outside it), else the
+          default chosen in Settings, else the agent tool and arguments chosen in Settings, a choice of the
+          latter stopping the search and a choice of a removed profile being skipped, and shall provide
+          what each choice runs and the entries of the launch profile menus.
+        justification: |
+          One rule decides what every repo launches with, so the cards, menus and launches agree.
+        children:
+          - AgentControl-LaunchProfileResolver-RepoFirst
+          - AgentControl-LaunchProfileResolver-NearestGroup
+          - AgentControl-LaunchProfileResolver-GlobalThenImplicit
+          - AgentControl-LaunchProfileResolver-ExplicitDefaultStops
+          - AgentControl-LaunchProfileResolver-MissingProfileSkipped
+          - AgentControl-LaunchProfileResolver-LaunchSpec
+          - AgentControl-LaunchProfileResolver-Labels
+          - AgentControl-LaunchProfileResolver-LaunchOnceChoices
+          - AgentControl-LaunchProfileResolver-DefaultChoices
+        tests:
+          - Settings_LaunchProfiles_DefaultsSurviveSessionsResolveInOrderAndFallBackWhenRemoved

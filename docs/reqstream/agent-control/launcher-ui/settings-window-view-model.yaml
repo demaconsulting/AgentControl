@@ -292,3 +292,46 @@ sections:
         tests:
           - SettingsWindowViewModel_UpdateChoices_ShownAndResetClearsThemOnSave
           - SettingsWindowViewModel_UpdateChoices_EndedOrImplausibleReminder_NotShownAndClearedOnSave
+
+      - id: AgentControl-SettingsWindowViewModel-AgentToolArguments
+        title: >-
+          The SettingsWindowViewModel class shall show the arguments of the chosen agent tool, remember
+          the arguments typed for each tool while the window is open so switching tools never carries
+          them over, and save every tool's arguments on one line.
+        justification: |
+          Each tool understands its own flags; switching the tool must not send one tool's flags to
+          another or lose what was typed.
+        tests:
+          - SettingsWindowViewModel_AgentToolArguments_SwitchingTools_RemembersArgumentsPerTool
+
+      - id: AgentControl-SettingsWindowViewModel-AgentToolArgumentsHelp
+        title: >-
+          The SettingsWindowViewModel class shall give the arguments box the help of the chosen agent
+          tool and update it, with the arguments, when the tool changes.
+        justification: |
+          The common flags shown must be those of the tool the arguments are for.
+        tests:
+          - SettingsWindowViewModel_AgentToolArgumentsHelp_ToolChanged_FollowsTool
+
+      - id: AgentControl-SettingsWindowViewModel-DefaultLaunchProfile
+        title: >-
+          The SettingsWindowViewModel class shall offer as the default launch profile the implicit
+          default, named after the chosen agent tool, and every profile, start from the saved default,
+          and save the choice, the implicit default as no default.
+        justification: |
+          The default applies to every repo and group that chose nothing, so it belongs with the other
+          tool settings and must start from what is in effect.
+        tests:
+          - SettingsWindowViewModel_DefaultLaunchProfile_ListedSelectedAndSaved
+
+      - id: AgentControl-SettingsWindowViewModel-LaunchProfilesEditor
+        title: >-
+          The SettingsWindowViewModel class shall open the launch profile editor on its working copy of
+          the profiles, with the number of places each profile is used, apply the editor's OK (resetting
+          a default that names a removed profile to the implicit default) and ignore its Cancel, saving
+          the profiles with the other settings.
+        justification: |
+          The Settings window saves everything at once, so the profiles follow the same rule: nothing is
+          written until Save.
+        tests:
+          - SettingsWindowViewModel_LaunchProfilesEditor_AppliedOnOkIgnoredOnCancel

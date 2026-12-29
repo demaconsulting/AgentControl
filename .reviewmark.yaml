@@ -159,6 +159,9 @@ reviews:
       - "src/**/LauncherUI/CloneRepositoryWindow.axaml.cs"
       - "src/**/LauncherUI/ThirdPartyDependencies.cs"
       - "src/**/LauncherUI/BackgroundWorkRunner.cs"
+      - "src/**/LauncherUI/LaunchProfilesWindow.axaml"
+      - "src/**/LauncherUI/LaunchProfilesWindow.axaml.cs"
+      - "src/**/LauncherUI/LaunchProfileMenus.cs"
       - "test/**/LauncherUI/AsyncRelayCommandTests.cs"
       - "test/**/LauncherUI/AgentToolKindDisplayNameConverterTests.cs"
       - "test/**/LauncherUI/ThemePreferenceDisplayNameConverterTests.cs"
@@ -186,6 +189,7 @@ reviews:
       - "test/**/LauncherUI/UsabilityWindowTests.cs"
       - "test/**/LauncherUI/ThirdPartyDependenciesTests.cs"
       - "test/**/LauncherUI/GatedBackgroundWorkRunner.cs"
+      - "test/**/LauncherUI/LaunchProfileWindowTests.cs"
 
   - id: AgentControl-LauncherUI-MainWindowViewModel
     title: Review of Agent Control MainWindowViewModel unit implementation
@@ -207,6 +211,7 @@ reviews:
       - "test/**/LauncherUI/MainWindowViewModelCleanTests.cs"
       - "test/**/LauncherUI/MainWindowViewModelPullAllTests.cs"
       - "test/**/LauncherUI/MainWindowViewModelSkippedUpgradeCheckTests.cs"
+      - "test/**/LauncherUI/MainWindowViewModelLaunchProfileTests.cs"
       - "test/**/LauncherUI/RepoGroupSelectionTests.cs"
       - "test/**/LauncherUI/RepoGroupingTests.cs"
       - "test/**/LauncherUI/RepoGroupTreeTests.cs"
@@ -228,6 +233,20 @@ reviews:
       - "docs/verification/agent-control/launcher-ui/repo-group-header-view-model.md"
       - "src/**/LauncherUI/RepoGroupHeaderViewModel.cs"
       - "test/**/LauncherUI/RepoGroupHeaderViewModelTests.cs"
+
+  - id: AgentControl-LauncherUI-LaunchProfilesViewModel
+    title: Review of Agent Control LaunchProfilesViewModel unit implementation
+    context:
+      - docs/design/agent-control.md
+      - docs/reqstream/agent-control.yaml
+      - docs/design/agent-control/launcher-ui.md
+      - docs/reqstream/agent-control/launcher-ui.yaml
+    paths:
+      - "docs/reqstream/agent-control/launcher-ui/launch-profiles-view-model.yaml"
+      - "docs/design/agent-control/launcher-ui/launch-profiles-view-model.md"
+      - "docs/verification/agent-control/launcher-ui/launch-profiles-view-model.md"
+      - "src/**/LauncherUI/LaunchProfilesViewModel.cs"
+      - "test/**/LauncherUI/LaunchProfilesViewModelTests.cs"
 
   - id: AgentControl-LauncherUI-GroupNameViewModel
     title: Review of Agent Control GroupNameViewModel unit implementation
@@ -416,6 +435,7 @@ reviews:
       - "test/**/LauncherUI/RepoCardSignatureTests.cs"
       - "test/**/LauncherUI/RepoCardViewModelTestExtensions.cs"
       - "test/**/LauncherUI/RepoCardPullFastForwardTests.cs"
+      - "test/**/LauncherUI/RepoCardLaunchProfileTests.cs"
       - "test/**/LauncherUI/RepoCardBadgeTests.cs"
       - "test/**/LauncherUI/RepoCardCleanTests.cs"
       - "test/**/LauncherUI/RepoCardOwedUpgradeCheckTests.cs"
@@ -1009,6 +1029,7 @@ reviews:
       - "src/**/Settings/RecentRepo.cs"
       - "src/**/Settings/AgentToolKind.cs"
       - "src/**/Settings/ThemePreference.cs"
+      - "src/**/Settings/LaunchProfile.cs"
       - "test/**/Settings/SettingsSubsystemTests.cs"
 
   - id: AgentControl-Settings-SettingsStore
@@ -1028,6 +1049,7 @@ reviews:
       - "test/**/Settings/SettingsStoreGroupHierarchyTests.cs"
       - "test/**/Settings/SettingsStoreRepoOrderTests.cs"
       - "test/**/Settings/SettingsStoreLockTests.cs"
+      - "test/**/Settings/SettingsStoreLaunchProfileTests.cs"
 
   - id: AgentControl-Settings-SettingsWriter
     title: Review of Agent Control SettingsWriter unit implementation
@@ -1070,6 +1092,48 @@ reviews:
       - "docs/verification/agent-control/settings/repo-group-hierarchy.md"
       - "src/**/Settings/RepoGroupHierarchy.cs"
       - "test/**/Settings/RepoGroupHierarchyTests.cs"
+
+  - id: AgentControl-Settings-AgentToolCatalog
+    title: Review of Agent Control AgentToolCatalog unit implementation
+    context:
+      - docs/design/agent-control.md
+      - docs/reqstream/agent-control.yaml
+      - docs/design/agent-control/settings.md
+      - docs/reqstream/agent-control/settings.yaml
+    paths:
+      - "docs/reqstream/agent-control/settings/agent-tool-catalog.yaml"
+      - "docs/design/agent-control/settings/agent-tool-catalog.md"
+      - "docs/verification/agent-control/settings/agent-tool-catalog.md"
+      - "src/**/Settings/AgentToolCatalog.cs"
+      - "test/**/Settings/AgentToolCatalogTests.cs"
+
+  - id: AgentControl-Settings-LaunchProfileRules
+    title: Review of Agent Control LaunchProfileRules unit implementation
+    context:
+      - docs/design/agent-control.md
+      - docs/reqstream/agent-control.yaml
+      - docs/design/agent-control/settings.md
+      - docs/reqstream/agent-control/settings.yaml
+    paths:
+      - "docs/reqstream/agent-control/settings/launch-profile-rules.yaml"
+      - "docs/design/agent-control/settings/launch-profile-rules.md"
+      - "docs/verification/agent-control/settings/launch-profile-rules.md"
+      - "src/**/Settings/LaunchProfileRules.cs"
+      - "test/**/Settings/LaunchProfileRulesTests.cs"
+
+  - id: AgentControl-Settings-LaunchProfileResolver
+    title: Review of Agent Control LaunchProfileResolver unit implementation
+    context:
+      - docs/design/agent-control.md
+      - docs/reqstream/agent-control.yaml
+      - docs/design/agent-control/settings.md
+      - docs/reqstream/agent-control/settings.yaml
+    paths:
+      - "docs/reqstream/agent-control/settings/launch-profile-resolver.yaml"
+      - "docs/design/agent-control/settings/launch-profile-resolver.md"
+      - "docs/verification/agent-control/settings/launch-profile-resolver.md"
+      - "src/**/Settings/LaunchProfileResolver.cs"
+      - "test/**/Settings/LaunchProfileResolverTests.cs"
 
   # AgentControl - Logging (documented at subsystem level only; LoggingSetupTests covers the setup unit)
   - id: AgentControl-Logging

@@ -1889,3 +1889,24 @@ reminder in local time, and an enabled **Reset**; clicking Reset leaves "No vers
 and disables Reset (`SettingsWindow_UpdatesSection_ShowsSwitchChoicesAndReset`). This covers
 `AgentControl-LauncherUI-UpdateCheckSetting`; saving the choices and applying them to the notice are verified by the
 `SettingsWindowViewModel`, `MainWindowViewModel` and `UpdateNoticeViewModel` units.
+
+**LauncherUI_AgentToolArgumentsAndLaunchProfiles**: Verified on the real windows under the headless platform
+(`LaunchProfileWindowTests.cs`), with a recording process starter so no shell is opened.
+`SettingsWindow_ToolsRows_ArgumentsAndLaunchProfileShareRows` shows the Settings window and finds the Arguments box on
+the agent tool's row (same parent, same top) with the chosen tool's help as its tooltip and its automation name, and the
+default launch profile picker on one row with "Profiles...", selecting "Default (Claude Code)"
+(`AgentControl-LauncherUI-AgentToolArguments`, `-DefaultLaunchProfileChoice`).
+`MainWindow_LaunchButton_AppendsArgumentsOfSettingsTool` runs the card's Launch button and the started shell receives
+`copilot --model m --agent a` (`AgentControl-LauncherUI-AgentToolArguments`).
+`SettingsWindow_ManageLaunchProfiles_EditorAddsProfile` clicks "Profiles...", which opens the editor as a dialog owned
+by Settings, adds a profile, names it and chooses OK: the editor closes and the picker offers the profile
+(`AgentControl-LauncherUI-LaunchProfilesEditor`). `MainWindow_LaunchProfileMenu_ChoiceLaunchesOnceAndKeepsDefault` opens
+the Launch drop-down, finds the entries (all `LaunchWithProfileItem`, the implicit default then "Review"), chooses
+"Review" and the shell receives the profile's command line while the repo's default and the Launch label are unchanged
+(`AgentControl-LauncherUI-LaunchSplitButton`). `MainWindow_CardDefaultLaunchProfileMenu_SetsRepoDefault` and
+`MainWindow_GroupDefaultLaunchProfileMenu_SetsGroupDefault` open the card's and the group header's menus, find the
+submenu entries (Inherit, Default, the profile, with their AutomationIds), choose the profile, and the repo's or group's
+default is stored, the Launch label or tooltip names it and nothing is written into the repository
+(`AgentControl-LauncherUI-DefaultLaunchProfileChoice`). The order of the header and card menus is checked by
+`MainWindow_HeaderMenu_AddRepositoryIsFirstItemBeforeSeparator` and
+`MainWindow_CardMenu_OrganizeGroupHasReorderSubmenuWithMoveItems`.

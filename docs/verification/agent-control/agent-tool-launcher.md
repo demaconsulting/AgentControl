@@ -60,3 +60,10 @@ process. This scenario is tested by
 `AgentControl-AgentToolLauncherSubsystem-KeepShellOpen` (children:
 `AgentControl-AgentToolLauncher-BuildCommand`, `AgentControl-AgentToolLauncher-ShellEndsWithTool`,
 `AgentControl-AgentToolProcessStarter-StartProcess`).
+
+**AgentToolLauncherSubsystem_CommandArguments_ComposedCommand_ReachesTheShell** and
+**AgentToolLauncherSubsystem_CommandArguments_PosixShell_ReceivesComposedCommand**: The command `copilot` composed with
+`--model m --agent a` is detected, built and started for PowerShell Core, Windows PowerShell and the Command shell, and
+`claude --effort high` for a POSIX shell; each started shell receives the composed command line as its one script
+argument. Cover `AgentControl-AgentToolLauncherSubsystem-CommandArguments` (children:
+`AgentControl-AgentToolLauncher-ComposeCommandLine`, `-ComposedQuotedCommand`, verified by the unit tests).

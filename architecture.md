@@ -293,7 +293,16 @@ AgentControl
   choice (on by default) decides whether that window stays open for the
   developer or closes together with the tool; it only changes how the shell is
   invoked, and the launch itself goes through a replaceable process starter so
-  tests never open a real shell.
+  tests never open a real shell. Each tool kind keeps its own free-text
+  arguments (model, effort, agent flags), appended after the tool's command
+  as typed - user-authored, like the custom command - with the tool's common
+  flags shown as a tooltip from one catalog of per-tool facts. Named launch
+  profiles (a tool or custom command plus arguments) can be chosen as the
+  default in Settings, per group and per repo; a repo launches with its own
+  choice, else its nearest group's, else the Settings default, else the
+  Settings tool with its arguments, and the card's split Launch button can
+  launch once with another profile. Arguments, profiles and these defaults are
+  personal and live only in AgentControl's settings file, never in a repo.
 
 - **Testability via config-dir override and stub executables.** A command-line
   option lets FlaUI-driven integration tests point AgentControl at an isolated

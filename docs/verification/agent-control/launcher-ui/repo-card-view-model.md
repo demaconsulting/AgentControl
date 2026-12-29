@@ -1368,3 +1368,24 @@ raises nothing, and the holder's end raises it once (`..._OperationNotStarted_No
 of the event that throws leaves the operation ended normally and the card free
 (`..._HandlerThrows_OperationStillEndsNormally`). Each name is prefixed `RepoCardViewModel_OwedUpgradeCheck`. These
 cover `AgentControl-RepoCardViewModel-OwedUpgradeCheck`.
+
+**RepoCardLaunchProfileTests**: The launch with arguments and launch profiles is verified in
+`RepoCardLaunchProfileTests.cs` with a `FakeAgentToolProcessStarter` and the deterministic shell detector (the Command
+shell that ends with the tool), over repos with no pin, so no package is read and no shell is opened.
+
+- **RepoCardViewModel_LaunchCommand_ToolArguments_AppendsArgumentsOfChosenTool** and
+  **RepoCardViewModel_LaunchCommand_CustomCommandWithArguments_AppendsArguments**: the Settings tool's arguments follow
+  its command, and another tool's after the tool changes; a custom command gets the custom tool's arguments. Cover
+  `AgentControl-RepoCardViewModel-LaunchArguments`.
+- **RepoCardViewModel_LaunchCommand_ResolvedProfile_LaunchesItsToolAndArguments**: a repo with its own custom-command
+  profile, a repo in a nested group whose outer group chose a profile, and a repo in no group with a Settings default
+  each launch their resolved profile. Covers `AgentControl-RepoCardViewModel-LaunchProfile`.
+- **RepoCardViewModel_LaunchWithProfileAsync_OtherProfile_UsedOnceDefaultUnchanged**: launching once with another
+  profile and once with the implicit default, then plainly, launches each once and then the stored default, which never
+  changed. Covers `AgentControl-RepoCardViewModel-LaunchOnceWithProfile`.
+- **RepoCardViewModel_SetLaunchProfile_ChoiceStoredAndLabelFollows**: a profile chosen in other letter case is stored,
+  the label and the exact tooltip follow and change notifications are raised; an unknown profile is refused; Inherit
+  clears it. Covers `AgentControl-RepoCardViewModel-RepoDefaultProfile` and `-LaunchProfile`.
+- **RepoCardViewModel_RemovedProfile_FallsBackAndMenusMarkCurrent**: a repo whose chosen profile is gone launches the
+  Settings default, the drop-down marks it and the default picker marks "Inherit (now: Quick fix)". Covers
+  `AgentControl-RepoCardViewModel-LaunchProfile`, `-LaunchOnceWithProfile` and `-RepoDefaultProfile`.

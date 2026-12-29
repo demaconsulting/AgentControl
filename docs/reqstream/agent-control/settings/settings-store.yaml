@@ -445,3 +445,48 @@ sections:
         tests:
           - SettingsStore_Load_DamagedUpdateCheckValues_AreRepaired
           - SettingsStore_Load_SkippedVersionWithMetadata_KeepsCanonicalVersion
+
+      - id: AgentControl-SettingsStore-AgentToolArguments
+        title: >-
+          The SettingsStore class shall save and load the arguments of each agent tool, and shall load a
+          settings file that has none as no arguments for any tool.
+        justification: |
+          The arguments are remembered separately for every tool and must survive restarts; a file
+          written before arguments existed must keep working.
+        tests:
+          - SettingsStore_SaveThenLoad_AgentToolArguments_RoundTrip
+          - SettingsStore_Load_FileWithoutArguments_HasNoArguments
+
+      - id: AgentControl-SettingsStore-AgentToolArgumentsRepaired
+        title: >-
+          The SettingsStore class shall load damaged agent tool arguments - a value that is not an object,
+          entries that are not text, keys that name no tool, arguments over several lines - without
+          failing, keeping the known tools' arguments on one line and the values after them.
+        justification: |
+          A hand-edited or damaged settings file must never keep the application from starting.
+        tests:
+          - SettingsStore_Load_DamagedArguments_LoadsAndRepairs
+
+      - id: AgentControl-SettingsStore-LaunchProfiles
+        title: >-
+          The SettingsStore class shall save and load the launch profiles in order, the default launch
+          profile, each group's default and each repo's default, writing a repo's default only when it is
+          set, and shall load a settings file without launch profiles as none, every level inheriting.
+        justification: |
+          Launch profiles and the defaults chosen for them are personal choices that must survive
+          restarts; a file written before profiles existed must keep working.
+        tests:
+          - SettingsStore_SaveThenLoad_LaunchProfilesAndDefaults_RoundTrip
+          - SettingsStore_Load_FileWithoutLaunchProfiles_HasNoneAndNoDefaults
+
+      - id: AgentControl-SettingsStore-LaunchProfilesRepaired
+        title: >-
+          The SettingsStore class shall load damaged launch profile values without failing: entries that
+          are not objects are skipped, members of the wrong type read as none, an agent tool may be given
+          by number or by name, a profile with no known tool is dropped, a profile without an identifier
+          gets one, and defaults that name a dropped profile or a group that does not exist are forgotten.
+        justification: |
+          A hand-edited or damaged settings file must never keep the application from starting, and a
+          default left behind must fall back rather than name nothing.
+        tests:
+          - SettingsStore_Load_DamagedLaunchProfiles_LoadsAndRepairs

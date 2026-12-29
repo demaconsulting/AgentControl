@@ -63,29 +63,35 @@ feature. `GitSourceProvider`, `GitRepositoryAddress` and `GitTagPattern` (in `Ag
 `GitRemoteClient` (in `GitIntegration`) belong to the Git repository source feature. `RepoGroupName` (in `Settings`) is
 the unit holding the rules for the names of the user's repo groups, `RepoGroupHierarchy` (in `Settings`) the unit
 holding the rules for how those groups nest (which group is inside which, the order within a level, which moves keep the
-tree a tree and how a stored tree is repaired), and `RepoImageLocator`, `RepoGroupHeaderViewModel`, `GroupNameViewModel`
-and `DialogBehavior` (in `LauncherUI`) belong to the repo-picture, repo-group and dialog features;
-`SwitchBranchViewModel` (in `LauncherUI`, with its `SwitchBranchWindow` view, a supporting type) is the view model of
-the dialog in which the user chooses the branch a repo card is switched to; `GroupSwitchBranchViewModel` (in
-`LauncherUI`, with its `GroupSwitchBranchWindow` view, a supporting type) is the view model of the dialog in which the
-user chooses the branch every repo of a group is switched to, reading each repo's branches live, and
-`GroupBranchCoverage` (in `LauncherUI`) holds the pure rules of that group switch - which branch names the group's repos
-share and how far, and what the switch does with each repo; `CloneRepositoryViewModel` (in `LauncherUI`, with its
-`CloneRepositoryWindow` view, a supporting type) is the view model of the dialog in which the user enters the address,
-folder and group of a repository to clone; `GlobalProgressViewModel` (in `LauncherUI`) backs the progress strip under
-the app bar that shows bulk work (adding repositories, cloning a repository, refreshing the cards at start-up and after
-Settings are saved, and a group's Pull all, Refresh and Switch branch); `RepoRefreshQueue` (in `LauncherUI`) is the one
-queue every lazy read of a repo's state goes through, two at a time; `GroupOperationRunner` (in `LauncherUI`) runs the
-operations that act on many repo cards at once - the clean of the selected cards and a group's Pull all, Refresh and
-Switch branch - with their progress and Cancel in the strip, their shared reading of the package sources and their
-summaries, while `MainWindowViewModel` decides which cards they act on; `PackageSourceReadRound` (in
-`AgentPackageManagement`) is what the reads of one such operation share so that each package source is read once and a
-source's sign-in is asked for at most once; `SettingsWriter` (in `Settings`) writes the settings in the background, so
-the window never waits for the settings file; `BlockingCallGuard` (in `Utilities`) lets the tests refuse a git or disk
-call made on the UI thread; `BackgroundPackageSourceProvider` is a documented supporting type of the
-`PackageSourceRegistry` unit (in `AgentPackageManagement`), not a unit: the registry wraps every built-in package source
-in it so that listing and acquiring a package, and hashing what was delivered, run on the thread pool;
-`PathEllipsisText`, `ColorPalettePanel` (the shared content of the card and group color pop-ups),
+tree a tree and how a stored tree is repaired), `AgentToolCatalog`, `LaunchProfileRules` and `LaunchProfileResolver` (in
+`Settings`) belong to the agent-tool-arguments and launch-profile features - the one place of each agent tool's facts
+(command, names, the help of its arguments), the rules and repair of arguments and launch profiles, and the decision
+which profile a repo launches with (its own, its nearest group's, the Settings default, else the agent tool and
+arguments from Settings) - with `LaunchProfilesViewModel` (in `LauncherUI`, with its `LaunchProfilesWindow` view, a
+supporting type) the view model of the launch profile editor opened from Settings, and `RepoImageLocator`,
+`RepoGroupHeaderViewModel`, `GroupNameViewModel` and `DialogBehavior` (in `LauncherUI`) belong to the repo-picture,
+repo-group and dialog features; `SwitchBranchViewModel` (in `LauncherUI`, with its `SwitchBranchWindow` view, a
+supporting type) is the view model of the dialog in which the user chooses the branch a repo card is switched to;
+`GroupSwitchBranchViewModel` (in `LauncherUI`, with its `GroupSwitchBranchWindow` view, a supporting type) is the view
+model of the dialog in which the user chooses the branch every repo of a group is switched to, reading each repo's
+branches live, and `GroupBranchCoverage` (in `LauncherUI`) holds the pure rules of that group switch - which branch
+names the group's repos share and how far, and what the switch does with each repo; `CloneRepositoryViewModel` (in
+`LauncherUI`, with its `CloneRepositoryWindow` view, a supporting type) is the view model of the dialog in which the
+user enters the address, folder and group of a repository to clone; `GlobalProgressViewModel` (in `LauncherUI`) backs
+the progress strip under the app bar that shows bulk work (adding repositories, cloning a repository, refreshing the
+cards at start-up and after Settings are saved, and a group's Pull all, Refresh and Switch branch); `RepoRefreshQueue`
+(in `LauncherUI`) is the one queue every lazy read of a repo's state goes through, two at a time; `GroupOperationRunner`
+(in `LauncherUI`) runs the operations that act on many repo cards at once - the clean of the selected cards and a
+group's Pull all, Refresh and Switch branch - with their progress and Cancel in the strip, their shared reading of the
+package sources and their summaries, while `MainWindowViewModel` decides which cards they act on;
+`PackageSourceReadRound` (in `AgentPackageManagement`) is what the reads of one such operation share so that each
+package source is read once and a source's sign-in is asked for at most once; `SettingsWriter` (in `Settings`) writes
+the settings in the background, so the window never waits for the settings file; `BlockingCallGuard` (in `Utilities`)
+lets the tests refuse a git or disk call made on the UI thread; `BackgroundPackageSourceProvider` is a documented
+supporting type of the `PackageSourceRegistry` unit (in `AgentPackageManagement`), not a unit: the registry wraps every
+built-in package source in it so that listing and acquiring a package, and hashing what was delivered, run on the thread
+pool; `PathEllipsisText`, `ColorPalettePanel` (the shared content of the card and group color pop-ups),
+`LaunchProfileMenus` (fills the card's Launch drop-down and the card's and group header's Default launch profile menus),
 `ThemePreferenceDisplayNameConverter`, `GroupIndentConverter` (turns a nesting depth into the indentation of a header or
 card), `RepoListBox` (the repo list control that keeps a multi-selection while a selected card is pressed to start a
 drag) and `BackgroundWorkRunner` (the seam that runs file-system and git reads off the UI thread) are documented
@@ -119,7 +125,8 @@ GitHub REST API's latest AgentControl release), supported by Settings, Logging, 
       group's switch (`GroupSwitchBranchViewModel`, `GroupSwitchBranchWindow`, `GroupBranchCoverage`), the clone dialog
       of the app bar
       (`CloneRepositoryViewModel`, `CloneRepositoryWindow`), the release notice under the progress strip
-      (`UpdateNoticeViewModel`) and the
+      (`UpdateNoticeViewModel`), the launch profile editor (`LaunchProfilesViewModel`, `LaunchProfilesWindow`) with
+      the card's split Launch button and the Default launch profile menus (`LaunchProfileMenus`) and the
       About window with its banner and its "Check for updates"
     - **AgentPackageManagement/** - package source model, source providers (zip folder, NuGet
       folder and server, Git repository) and registry (which wraps each built-in provider in
@@ -145,7 +152,10 @@ GitHub REST API's latest AgentControl release), supported by Settings, Logging, 
       unusable stored values on load - an unknown card color reads as automatic, unknown or stale group colors and
       positions are dropped, and a damaged group hierarchy is repaired), the `SettingsWriter` unit, which writes the
       settings in the background, the `RepoGroupName` unit, the rules for the names of the user's repo groups, and the
-      `RepoGroupHierarchy` unit, the rules for how those groups nest
+      `RepoGroupHierarchy` unit, the rules for how those groups nest; the agent tool arguments and launch profiles: the
+      `LaunchProfile` data type, the `AgentToolCatalog` unit (each agent tool's command, names and arguments help),
+      the `LaunchProfileRules` unit (rules and repair of arguments and profiles) and the `LaunchProfileResolver` unit
+      (which profile a repo launches with)
     - **Logging/** - diagnostic file logging setup
     - **Startup/** - startup-argument parsing
     - **Utilities/** - shared utilities subsystem (safe path combination, the test-enabled blocking-call guard)

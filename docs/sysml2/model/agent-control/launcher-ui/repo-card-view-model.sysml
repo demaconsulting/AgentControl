@@ -2,6 +2,9 @@ package AgentControl_RepoCardViewModel {
     private import AgentControl_RepoRefreshQueue::*;
     private import AgentControl_GroupBranchCoverage::*;
     private import AgentControl_PackageSourceReadRound::*;
+    private import AgentControl_LaunchProfileResolver::*;
+    private import AgentControl_LaunchProfileRules::*;
+    private import AgentControl_AgentToolCatalog::*;
     private import SoftwareItemMetadata::*;
 
     part def RepoCardViewModel {
@@ -9,7 +12,7 @@ package AgentControl_RepoCardViewModel {
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.AgentControl/LauncherUI/RepoCardViewModel.cs", "src/DemaConsulting.AgentControl/LauncherUI/RepoCardStatus.cs", "src/DemaConsulting.AgentControl/LauncherUI/CardColorPalette.cs", "src/DemaConsulting.AgentControl/LauncherUI/CommittedFilesConversionRequest.cs", "src/DemaConsulting.AgentControl/LauncherUI/AgentFilesChoiceRequest.cs");
-            testFiles = ("test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardViewModelTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardServerSourceTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardSignatureTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardImageTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardColorTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardContentIdentityTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardGitSourceTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardGitAwarenessTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardPortablePinTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardCommittedFilesTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardLaunchVerificationTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardSwitchBranchTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardBadgeTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardCleanTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardPullFastForwardTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardOwedUpgradeCheckTests.cs");
+            testFiles = ("test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardViewModelTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardServerSourceTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardSignatureTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardImageTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardColorTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardContentIdentityTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardGitSourceTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardGitAwarenessTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardPortablePinTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardCommittedFilesTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardLaunchVerificationTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardSwitchBranchTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardBadgeTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardCleanTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardPullFastForwardTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardOwedUpgradeCheckTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardLaunchProfileTests.cs");
             designFiles = ("docs/design/agent-control/launcher-ui/repo-card-view-model.md");
             verificationFiles = ("docs/verification/agent-control/launcher-ui/repo-card-view-model.md");
             requirementFiles = ("docs/reqstream/agent-control/launcher-ui/repo-card-view-model.yaml");
@@ -24,6 +27,15 @@ package AgentControl_RepoCardViewModel {
 
     // Its part of a group's Refresh or Switch branch takes its upgrade check's turn in the round the group operation gives it
     dependency RepoCardViewModel to PackageSourceReadRound;
+
+    // Launches with the launch profile resolved for the repo (or one chosen once), names it in the Launch tooltip and lists the Launch drop-down and Default launch profile choices
+    dependency RepoCardViewModel to LaunchProfileResolver;
+
+    // Checks a chosen default against the profiles that exist
+    dependency RepoCardViewModel to LaunchProfileRules;
+
+    // Gets the command and the Launch button's short name of the tool the profile runs
+    dependency RepoCardViewModel to AgentToolCatalog;
 
     // Holds the decoded repo picture as an Avalonia bitmap
     dependency RepoCardViewModel to OtsDependencies::Avalonia;

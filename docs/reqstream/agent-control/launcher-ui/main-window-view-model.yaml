@@ -1782,3 +1782,28 @@ sections:
           restart.
         tests:
           - MainWindowViewModel_ApplySettings_KeepsLastUpdateCheckRecordedMeanwhile
+
+      - id: AgentControl-MainWindowViewModel-GroupDefaultProfile
+        title: >-
+          The MainWindowViewModel class shall store a group's default launch profile (a profile, the
+          implicit default, or inherit) in the user's settings, refuse a group or profile that does not
+          exist, update the Launch label and tooltip of the cards that inherit it, and list the choices
+          with Inherit naming what the group gets from the group it is inside or from Settings.
+        justification: |
+          A choice made once for a customer's group must reach all of its repos, and the user must see
+          what Inherit gives.
+        tests:
+          - MainWindowViewModel_SetGroupLaunchProfile_SavedAndFollowedByCards
+          - MainWindowViewModel_SetGroupLaunchProfile_UnknownGroupOrProfile_Refused
+
+      - id: AgentControl-MainWindowViewModel-LaunchProfileDefaultsKept
+        title: >-
+          The MainWindowViewModel class shall move a group's default launch profile with the group when it
+          is renamed, forget it when the group is deleted, and keep the group and repo defaults when the
+          Settings window's settings are saved, forgetting every default of a profile the save removed.
+        justification: |
+          The defaults are organizing choices the Settings window does not carry; they must follow the
+          groups and must not name a profile that no longer exists.
+        tests:
+          - MainWindowViewModel_GroupRenamedOrRemoved_DefaultFollowsTheGroup
+          - MainWindowViewModel_ApplySettingsAsync_KeepsDefaultsAndForgetsRemovedProfile

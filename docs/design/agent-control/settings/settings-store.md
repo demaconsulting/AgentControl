@@ -169,8 +169,11 @@ programming error for a failed save) and writes nothing.
 - **RepoGroupName** (same subsystem, its own unit) — the rules that repair stored group names.
 - **RepoGroupHierarchy** (same subsystem, its own unit) — repairs the stored group tree on load (through
   `AppSettings.RepairGroupSettings`); `SettingsStore` itself only reads and writes the values.
-- **PackageSourceDefinition** (`AgentPackageManagement` subsystem) — the source data type held in
-  `AppSettings.Sources`.
+- **LaunchProfileRules** (same subsystem, its own unit) — repairs the agent tool arguments, the launch profiles and the
+  references to them on load (through `AppSettings.NormalizeNulls` and `AppSettings.RepairGroupSettings`); the
+  `LaunchProfile` data type reads damaged entries tolerantly (`AgentControl-SettingsStore-AgentToolArguments`,
+  `-AgentToolArgumentsRepaired`, `-LaunchProfiles`, `-LaunchProfilesRepaired`).- **PackageSourceDefinition**
+  (`AgentPackageManagement` subsystem) — the source data type held in `AppSettings.Sources`.
 - **.NET BCL** — `System.Text.Json`, `Environment.GetFolderPath`, `File.Move`, `Thread.Sleep` (the defaults of the
   replace and delay seams).
 - **AppLogging** (`Logging` subsystem) — the logger factory used to log a seeded repo order that could not be saved.

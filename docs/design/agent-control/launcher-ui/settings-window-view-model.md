@@ -166,6 +166,24 @@ the last release check (`AgentControl-MainWindowViewModel-UpdateChoicesKept`).
 **Dispose**: Cancels the folder checks still running and releases their cancellation source;
 the window calls it when it closes (`AgentControl-SettingsWindowViewModel-SourceList`).
 
+**Agent tool arguments**: `AgentToolArguments` shows the arguments of the chosen `AgentTool` from a per-tool working
+map seeded with `AppSettings.GetAgentToolArguments` for every tool, so switching the tool shows that tool's arguments
+and switching back shows the first tool's as typed; `AgentToolArgumentsHelp` is
+`AgentToolCatalog.GetArgumentsHelp(AgentTool)`, both raised when the tool changes. `SaveAsync` writes every tool's
+arguments through `LaunchProfileRules.RepairArgumentsMap`, one line each
+(`AgentControl-SettingsWindowViewModel-AgentToolArguments`, `-AgentToolArgumentsHelp`).
+
+**Launch profiles**: the window keeps a working copy of `AppSettings.LaunchProfiles` and, captured when it opened, how
+many repos, groups and the Settings default chose each profile. `DefaultLaunchProfileChoices`
+(`LaunchProfileResolver.GetDefaultChoices` without Inherit, the implicit default named after the chosen tool) and
+`SelectedDefaultLaunchProfile` back the default launch profile picker; the list is rebuilt, keeping the selection by
+reference, when the tool or the profiles change. `ManageLaunchProfilesCommand` raises `LaunchProfilesEditorRequested`
+with `CreateLaunchProfilesEditor()`, a `LaunchProfilesViewModel` over the working copy whose `Accepted` replaces it
+(a default that named a removed profile becomes the implicit default); Cancel changes nothing. `SaveAsync` writes the
+profiles through `LaunchProfileRules.RepairProfiles` and the default (`null` for the implicit default)
+(`AgentControl-SettingsWindowViewModel-DefaultLaunchProfile`, `-LaunchProfilesEditor`). The group and repo defaults are
+not the window's: `MainWindowViewModel.ApplySettingsAsync` keeps them.
+
 #### Error Handling
 
 The constructor throws `ArgumentNullException` for a null `initial` or `onSave`. `Save` checks
@@ -194,8 +212,10 @@ shows the source as missing.
   optional factory creates for the connection test.
 - **RelayCommand**, **AsyncRelayCommand** (`LauncherUI` subsystem, shared MVVM support) — back the commands
   (`AsyncRelayCommand` the Save command, so it is unavailable while the save runs).
-- **UpdatePolicy** (`UpdateCheck` subsystem) — `IsReminderActive` decides whether the stored reminder is seeded and
-  described.
+- **AgentToolCatalog**, **LaunchProfileRules**, **LaunchProfileResolver** (`Settings` subsystem) — the arguments help,
+  the clean-up of arguments and profiles, and the default launch profile choices.
+- **LaunchProfilesViewModel** (`LauncherUI` subsystem) — the launch profile editor it creates.- **UpdatePolicy**
+  (`UpdateCheck` subsystem) — `IsReminderActive` decides whether the stored reminder is seeded and described.
 
 #### Callers
 

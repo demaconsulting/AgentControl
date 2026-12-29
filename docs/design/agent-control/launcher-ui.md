@@ -1570,6 +1570,21 @@ before the changed content replaces the files (`AgentControl-LauncherUI-ChangePa
 `AgentControl-LauncherUI-ContentChangeConfirmation`). The Select Package dialog never replaces a choice the user made
 while the sources were loading with the repo's own source and package.
 
+**Agent tool arguments and launch profiles.** The Settings window's Tools section puts the agent tool, its Arguments box
+(tooltip: the tool's help from `AgentToolCatalog`) and, on the next row, the default launch profile picker with a
+"Profiles..." button on label-left rows sharing one label column (`Grid.IsSharedSizeScope`), and the Git executable row
+moved to the same layout, so the window is no taller than before. "Profiles..." opens `LaunchProfilesWindow`, the view
+of `LaunchProfilesViewModel`, as a dialog (`DialogBehavior`, Escape cancels, a `ConfirmationWindow` before removing a
+profile in use). A card's Launch is a split button made of two joined `Button`s (`splitStart`/`splitEnd` classes in
+`AppStyles.axaml`): `LaunchButton` stays a plain `Button` with its id, command and label, so the automation and tests
+that invoke it are unchanged, and `LaunchProfileMenuButton` (a chevron) opens a `MenuFlyout` filled when it opens
+(`LaunchProfileMenu_Opening`) with one `LaunchWithProfileItem` per choice, disabled while the card cannot launch. The
+card menu's `LaunchProfileMenuItem` and the group header menu's `GroupLaunchProfileMenuItem` are submenus filled in the
+existing `CardMenu_Opening` / `GroupMenu_Opening` handlers. All three menus are built by the `LaunchProfileMenus` view
+helper from `LaunchProfileChoice` lists (a `TextBlock` header so `_` is no access key, a check on the current entry,
+the AutomationId and the label as automation name, the tooltip) (`AgentControl-LauncherUI-AgentToolArguments`,
+`-LaunchProfilesEditor`, `-DefaultLaunchProfileChoice`, `-LaunchSplitButton`).
+
 ### Design Constraints
 
 **Never block the UI thread** (`AgentControl-System-ResponsiveOperations`, `AgentControl-System-ResponsiveRepoListWork`,

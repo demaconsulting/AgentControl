@@ -3,6 +3,9 @@ package AgentControl_SettingsSubsystem {
     public import AgentControl_SettingsWriter::*;
     public import AgentControl_RepoGroupName::*;
     public import AgentControl_RepoGroupHierarchy::*;
+    public import AgentControl_AgentToolCatalog::*;
+    public import AgentControl_LaunchProfileRules::*;
+    public import AgentControl_LaunchProfileResolver::*;
     private import SoftwareItemMetadata::*;
 
     part def SettingsSubsystem {
@@ -16,9 +19,12 @@ package AgentControl_SettingsSubsystem {
          * entries of groups that no repo is in and that are not part of the hierarchy are dropped, and a damaged
          * hierarchy is repaired, when loaded), and writes them in the background (one write at a
          * time, the newest state of a burst of changes, a failure reported once per failure streak) so the
-         * window never waits for the settings file. The data types AppSettings, RecentRepo, AgentToolKind
-         * and ThemePreference are documented as supporting types of this subsystem rather than
-         * as units of their own.
+         * window never waits for the settings file. It also keeps the arguments of each agent tool and the user's
+         * launch profiles with the default launch profile of Settings, of each group and of each repo (only in the
+         * settings file), knows each agent tool's facts (AgentToolCatalog), repairs damaged profiles and references
+         * (LaunchProfileRules) and decides which profile a repo launches with (LaunchProfileResolver). The data types
+         * AppSettings, RecentRepo, LaunchProfile, AgentToolKind and ThemePreference are documented as supporting
+         * types of this subsystem rather than as units of their own.
          */
 
         // Note - test/DemaConsulting.AgentControl.Tests/Settings/SettingsSubsystemTests.cs: the unit tests of SettingsStore, RepoGroupName and RepoGroupHierarchy are in the same folder
@@ -33,5 +39,8 @@ package AgentControl_SettingsSubsystem {
         part settingsWriter : SettingsWriter;
         part repoGroupName : RepoGroupName;
         part repoGroupHierarchy : RepoGroupHierarchy;
+        part agentToolCatalog : AgentToolCatalog;
+        part launchProfileRules : LaunchProfileRules;
+        part launchProfileResolver : LaunchProfileResolver;
     }
 }

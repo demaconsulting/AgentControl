@@ -56,6 +56,18 @@ detected shell.
   (`AgentControl-AgentToolLauncher-QuotedPathInvocation`). The adaptation is implemented by
   the private helper `ApplyPowerShellCallOperator`.
 
+**ComposeCommandLine**: Composes the command line run in the shell from the tool's command and the user's arguments.
+
+- *Parameters*: `string command` (must not be blank), `string? arguments`.
+- *Returns*: `string` — the trimmed command when the arguments are blank; otherwise the trimmed command, one space and
+  the trimmed arguments (`AgentControl-AgentToolLauncher-ComposeCommandLine`).
+- *Design*: the arguments are user-authored and treated exactly like a custom command: never quoted or escaped, so the
+  shell interprets them as typed (PowerShell treats `$`, backticks and `;` specially; cmd `&`, `|` and `^`). The result
+  is still one script text for `BuildProcessStartInfo`, so the call-operator rule above applies to the whole composed
+  text and `"C:\x y\tool.exe" --a` becomes `& "C:\x y\tool.exe" --a --model m`
+  (`AgentControl-AgentToolLauncher-ComposedQuotedCommand`). Line breaks never reach it: the callers keep the arguments
+  on one line (`LaunchProfileRules.NormalizeArguments`).
+- *Exceptions*: `ArgumentException` for a blank command.
 **Launch**: Starts a process from a previously built `ProcessStartInfo`.
 
 - *Parameters*: `ProcessStartInfo startInfo`, `ILogger? logger = null`.

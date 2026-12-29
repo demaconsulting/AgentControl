@@ -58,3 +58,17 @@ sections:
         tests:
           - AgentToolLauncherSubsystem_KeepShellOpen_PowerShellAndCmd_OnKeepsOpenOffEndsWithTool
           - AgentToolLauncherSubsystem_KeepShellOpen_PosixShell_IsUnaffected
+
+      - id: AgentControl-AgentToolLauncherSubsystem-CommandArguments
+        title: >-
+          The AgentToolLauncher subsystem shall run the agent tool's command followed by the user's
+          arguments, as typed, as one command line in every shell it supports.
+        justification: |
+          The arguments select the model, effort and agent of the tool; they are user-authored, like the
+          custom command, and must reach the tool exactly as written.
+        children:
+          - AgentControl-AgentToolLauncher-ComposeCommandLine
+          - AgentControl-AgentToolLauncher-ComposedQuotedCommand
+        tests:
+          - AgentToolLauncherSubsystem_CommandArguments_ComposedCommand_ReachesTheShell
+          - AgentToolLauncherSubsystem_CommandArguments_PosixShell_ReceivesComposedCommand

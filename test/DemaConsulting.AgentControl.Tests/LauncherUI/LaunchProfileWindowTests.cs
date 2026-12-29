@@ -188,6 +188,40 @@ public sealed class LaunchProfileWindowTests : IDisposable
             // Assert
             Assert.Equal("review", card.LaunchProfileId);
             Assert.Equal("Launch Claude", Assert.Single(window.GetVisualDescendantsOf<TextBlock>("LaunchButtonText")).Text);
+
+            // Assert: the choice is only in the settings; nothing was written into the repository
+            Assert.Empty(Directory.GetFileSystemEntries(card.RepoPath));
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    /// <summary>
+    ///     Test that the card's Launch button launches the agent tool chosen in Settings with the arguments
+    ///     stored for that tool appended to its command.
+    /// </summary>
+    [Fact]
+    public void MainWindow_LaunchButton_AppendsArgumentsOfSettingsTool() => HeadlessTestApp.RunAsync(async () =>
+    {
+        // Arrange: arguments for the Settings tool (GitHub Copilot CLI) and for another tool
+        var starter = new FakeAgentToolProcessStarter();
+        var (window, viewModel) = CreateWindow(
+            starter, group: null,
+            new Dictionary<string, string> { ["CopilotCli"] = "--model m --agent a", ["ClaudeCode"] = "--effort high" });
+        try
+        {
+            var card = Assert.Single(viewModel.RepoCards);
+            await WaitUntilAsync(() => card.LaunchCommand.CanExecute(null));
+
+            // Act: the button's command, as a click runs it
+            var button = Assert.Single(window.GetVisualDescendantsOf<Button>("LaunchButton"));
+            button.Command!.Execute(button.CommandParameter);
+            await WaitUntilAsync(() => starter.Started.Count == 1 && !card.IsBusy);
+
+            // Assert
+            Assert.Equal(["/C", "copilot --model m --agent a"], starter.Started[0].ArgumentList);
         }
         finally
         {
@@ -267,14 +301,17 @@ public sealed class LaunchProfileWindowTests : IDisposable
     /// </summary>
     /// <param name="starter">The recording process starter.</param>
     /// <param name="group">The repo's group, or <see langword="null"/>.</param>
+    /// <param name="arguments">The arguments of each agent tool, or <see langword="null"/> for none.</param>
     /// <returns>The shown window and its view model.</returns>
-    private (MainWindow Window, MainWindowViewModel ViewModel) CreateWindow(FakeAgentToolProcessStarter starter, string? group)
+    private (MainWindow Window, MainWindowViewModel ViewModel) CreateWindow(
+        FakeAgentToolProcessStarter starter, string? group, Dictionary<string, string>? arguments = null)
     {
         var settings = new AppSettings
         {
             CheckForUpdates = false,
             ShellPreference = "cmd",
             KeepShellOpen = false,
+            AgentToolArguments = arguments ?? [],
             LaunchProfiles = [new LaunchProfile { Id = "review", Name = "Review", AgentTool = AgentToolKind.ClaudeCode, Arguments = "--agent reviewer" }],
             RecentRepos = [new RecentRepo { Path = CreateTempDirectory(), GroupName = group }]
         };

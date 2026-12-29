@@ -1240,6 +1240,7 @@ in its own folder under your user profile.
 | A Git repository's sign-in (https credentials, SSH keys) | **Never by AgentControl** - your Git setup holds it |
 | Secrets in the log, the settings, a pin file or the repo | **Never** - the log redacts them |
 | Release check: on or off, time of the last check, skipped version, end of a reminder | In `settings.json` only |
+| Agent tool arguments, launch profiles and every default launch profile | In `settings.json` only, never in a repo |
 
 The log removes passwords, authorization headers (whatever their scheme) and the query strings and user
 information of addresses, and the same clean-up is applied to the error messages AgentControl shows -
@@ -1529,15 +1530,17 @@ still leaves the managed folders alone and skips the check of the agent files, a
 
 # Launching
 
-Click **Launch** on a repo card (the button names your configured agent tool, for example
-**Launch Copilot**, or just **Launch** when the tool has a long or unknown name) to start your
-configured agentic CLI tool in that repo's
-working directory. Agent-package state does **not block** a launch — an agentic
-CLI tool remains useful whether or not any agent files are present, and may even help you
-migrate away from agent files you've committed to the repo. The one thing that can stop a launch is your own
-**Cancel** when agent files that were needed could not be installed (see below). If the card is still being read
-when you click **Launch** (its busy badge spins), the launch waits for that read, without holding up the
-window, so the check below sees the repo as it is now (see *The Main Window*).
+Click **Launch** on a repo card (the button names your configured agent tool, for example **Launch Copilot**, or just
+**Launch** when the tool has a long or unknown name) to start your configured agentic CLI tool in that repo's working
+directory, with the repo's **launch profile** (its tool and arguments; see *Launch Profiles*). The Launch button's
+tooltip names the profile and where it was chosen, for example "with the launch profile Review (from the group Client
+A)". Launch is a **split button**: the small arrow next to it opens a list of **Default (*tool*)** and all your launch
+profiles, the repo's own checked; choosing one launches **once** with it and changes no default. Agent-package state
+does **not block** a launch — an agentic CLI tool remains useful whether or not any agent files are present, and may
+even help you migrate away from agent files you've committed to the repo. The one thing that can stop a launch is your
+own **Cancel** when agent files that were needed could not be installed (see below). If the card is still being read
+when you click **Launch** (its busy badge spins), the launch waits for that read, without holding up the window, so the
+check below sees the repo as it is now (see *The Main Window*).
 
 Before starting the tool, Launch checks that the agent files in the repo are those of the package the repo is pinned
 to. The check looks at the **files themselves** in the four managed agent folders (`.github/agents`,
@@ -1596,6 +1599,29 @@ tool without (all of) its agent files. After an **Update from package** that fai
 partially updated or incomplete (the update replaces the managed folders before it copies the package's files), and
 the window says so; **Launch anyway** then starts the tool with the files as they are on disk. **Cancel** starts
 nothing and records no launch. If you cancel the wait itself while the check is running, the tool is launched as well.
+
+## Launch Profiles
+
+A **launch profile** is a name, an agent tool (one of the well-known tools or a custom command line of its own) and its
+arguments - for example **Review** = Claude Code with `--agent reviewer`, or **Long session** = GitHub Copilot CLI
+with `--context long_context`. Open **Settings** > **Profiles...** to manage them: **+** adds a profile, **-** removes
+the selected one (asking first when repos, groups or the Settings default use it), the arrows change the order (the
+order of the menus), and on the right you change the selected profile's name (unique, up to 40 characters, not
+**Default**), tool, custom command and arguments (point at the arguments to see the tool's common flags). **OK** keeps
+the changes and **Save** in Settings stores them; **Cancel** or **Esc** changes nothing.
+
+Each repo launches with the profile chosen nearest to it:
+
+1. the repo's own choice - card menu **...** > **Default launch profile**;
+2. otherwise the choice of the repo's group, or of the nearest group it is inside (see *Nested Groups*) - group
+   header menu **...** > **Default launch profile**;
+3. otherwise the **Launch profile** chosen in Settings;
+4. otherwise **Default (*tool*)**: the agent tool and arguments chosen in Settings.
+
+Both menus offer **Inherit (now: *profile*)**, which removes the choice at that level and shows what you would get,
+**Default (*tool*)**, which uses the Settings tool and arguments even when a group or Settings chose a profile, and
+every profile; the current choice is checked. Renaming a profile keeps every choice of it; removing a profile makes the
+repos and groups that chose it inherit again. Renaming a group keeps its choice; deleting a group forgets it.
 
 # Pulling Changes
 
@@ -1831,8 +1857,8 @@ Updates section](images/settings-dark.png)
   **Light** or **Dark**. The choice applies as soon as you save Settings - no restart - to every window. A
   settings file from an older version, or with a value AgentControl does not recognize, simply means System
   default.
-- **Tools** — the next three settings:
-- **Git executable path override** — a specific `git` executable to use instead of resolving
+- **Tools** — the next settings:
+- **Git executable** — an override: a specific `git` executable to use instead of resolving
   `git` from the process `PATH` (used for everything AgentControl asks Git: the repo card's state, **Git Pull**,
   **Switch branch...**, **Clone repository** and the Git repository sources; see *Git on Your Computer*).
 - **Agent tool selection** — which agentic CLI tool Launch starts: **GitHub Copilot CLI**,
@@ -1845,6 +1871,20 @@ Updates section](images/settings-dark.png)
   a command that starts with a quote, so you do not need to type it yourself (a command you
   already start with `&` is left alone). Commands launched through `cmd` or a POSIX shell are
   used exactly as typed.
+- **Arguments** — a box on the same row as the agent tool, for flags added after the tool's command each time it is
+  launched, for example `--model claude-opus-5.5 --reasoning-effort high`. The arguments are remembered **separately
+  for each agent tool**, so switching between GitHub Copilot CLI and Claude Code never gives one tool the other's flags,
+  and switching back shows what you typed before. Point at the box to see the chosen tool's common flags with an
+  example: GitHub Copilot CLI's `--model <id>`, `--context default|long_context`,
+  `--reasoning-effort none|minimal|low|medium|high|xhigh|max` and `--agent <name>`; Claude Code's
+  `--model <alias or id>` (add `[1m]` for the long context, for example `opus[1m]`), `--effort
+  low|medium|high|xhigh|max` and `--agent <name>`; Cursor's `--model <id>`; for a custom command, the arguments are
+  appended to it. The arguments are **yours, like a custom command line**: AgentControl adds them after a space and
+  passes them to the shell **as typed**, without quoting or checking them, so the shell's own rules apply (PowerShell
+  treats `$`, backticks and `;` specially; `cmd` treats `&`, `|` and `^` specially). They are kept on one line.
+- **Launch profile** — the default launch profile, used for every repo and group that has not chosen one (see *Launch
+  Profiles*). **Default (GitHub Copilot CLI)** - named after the agent tool above - means the agent tool and arguments
+  above. **Profiles...** next to it opens the launch profile editor.
 - **Shell/terminal preference** — the shell AgentControl launches the agent tool in, chosen
   from an editable dropdown of OS-appropriate presets (`pwsh`/`powershell`/`cmd` on Windows,
   `bash`/`zsh`/`sh` on macOS/Linux) or a custom path you type in. Leave this unset (the blank

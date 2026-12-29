@@ -84,3 +84,25 @@ sections:
           - AgentToolLauncher_BuildProcessStartInfo_EmptyCommand_ThrowsArgumentException
           - AgentToolLauncher_BuildProcessStartInfo_EmptyWorkingDirectory_ThrowsArgumentException
           - AgentToolLauncher_BuildProcessStartInfo_UnrecognizedShellKind_ThrowsArgumentOutOfRangeException
+
+      - id: AgentControl-AgentToolLauncher-ComposeCommandLine
+        title: >-
+          The AgentToolLauncher class shall compose the command line run in the shell from the tool's
+          trimmed command, one space and the trimmed arguments as typed, leave the command alone when
+          there are no arguments, and refuse a blank command.
+        justification: |
+          User-authored arguments are treated like the custom command: passed to the shell as typed,
+          never quoted or escaped, so the user's own quoting works.
+        tests:
+          - AgentToolLauncher_ComposeCommandLine_CommandAndArguments_AppendsArgumentsAfterSpace
+          - AgentToolLauncher_ComposeCommandLine_BlankCommand_ThrowsArgumentException
+
+      - id: AgentControl-AgentToolLauncher-ComposedQuotedCommand
+        title: >-
+          The AgentToolLauncher class shall start a composed command line that begins with a quoted
+          program path in PowerShell with the call operator, so the program runs with its arguments.
+        justification: |
+          PowerShell would only print a leading quoted string; adding arguments must not change that the
+          quoted program is run.
+        tests:
+          - AgentToolLauncher_BuildProcessStartInfo_PowerShellComposedQuotedCommand_PrefixesCallOperator

@@ -309,3 +309,24 @@ after them is still read (`SettingsStore_Load_DamagedUpdateCheckValues_AreRepair
 white space and build metadata loads as `1.3.0`
 (`SettingsStore_Load_SkippedVersionWithMetadata_KeepsCanonicalVersion`). These cover
 `AgentControl-SettingsStore-UpdateCheckInvalidRepaired`.
+
+**SettingsStore_SaveThenLoad_AgentToolArguments_RoundTrip** and
+**SettingsStore_Load_FileWithoutArguments_HasNoArguments**: The arguments of two tools survive a save and a load, a
+third has none; a file without arguments loads with none. Cover `AgentControl-SettingsStore-AgentToolArguments`.
+
+**SettingsStore_Load_DamagedArguments_LoadsAndRepairs**: A theory over `null`, a number, an array, an object of
+non-strings and an object with an unknown key and a multi-line value in other letter case: the load never fails, the
+value after them is read, unknown keys are gone and the known tool's arguments are one line. Covers
+`AgentControl-SettingsStore-AgentToolArgumentsRepaired`.
+
+**SettingsStore_SaveThenLoad_LaunchProfilesAndDefaults_RoundTrip** and
+**SettingsStore_Load_FileWithoutLaunchProfiles_HasNoneAndNoDefaults**: Two profiles (one with a quoted custom command),
+the Settings default, two group defaults and a repo default survive a save and a load; the tool is written as a number
+and a repo that inherits writes no `LaunchProfileId`; a file without profiles loads with none and nothing chosen. Cover
+`AgentControl-SettingsStore-LaunchProfiles`.
+
+**SettingsStore_Load_DamagedLaunchProfiles_LoadsAndRepairs**: A file with non-object entries, a tool given by name, a
+member of the wrong type, an unknown tool number, an object as id, a Settings default and group and repo defaults naming
+the dropped profile, a group that does not exist and a number as a repo's default loads without failing: the two usable
+profiles are kept (the one without an id gets one) and every reference to the dropped profile or to the missing group is
+forgotten. Covers `AgentControl-SettingsStore-LaunchProfilesRepaired`.

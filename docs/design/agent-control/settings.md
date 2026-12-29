@@ -28,8 +28,15 @@ nest)
 `AgentControl-Settings-RepoOrganization`, `AgentControl-Settings-RepoOrder`, `AgentControl-Settings-GroupOrganization`,
 `AgentControl-Settings-GroupHierarchy`, `AgentControl-Settings-UpdateCheckChoices`),
 and of writing them in the background so the window never waits for the settings file
-(`AgentControl-Settings-BackgroundWriter`). The subsystem contains four units:
-`SettingsStore`, `SettingsWriter`, `RepoGroupName` and `RepoGroupHierarchy`. `SettingsWriter`
+(`AgentControl-Settings-BackgroundWriter`), and of the agent tool arguments and launch profiles
+(`AgentControl-Settings-AgentToolFacts`, `AgentControl-Settings-AgentToolArguments`,
+`AgentControl-Settings-LaunchProfiles`, `AgentControl-Settings-LaunchProfileResolution`). The subsystem contains seven
+units: `SettingsStore`, `SettingsWriter`, `RepoGroupName`, `RepoGroupHierarchy`, `AgentToolCatalog` (each agent
+tool's command, names and arguments help; `docs/design/agent-control/settings/agent-tool-catalog.md`),
+`LaunchProfileRules` (the rules and repair of arguments and launch profiles;
+`docs/design/agent-control/settings/launch-profile-rules.md`) and `LaunchProfileResolver` (which profile a repo launches
+with; `docs/design/agent-control/settings/launch-profile-resolver.md`); `LaunchProfile.cs` is a supporting data type.
+`SettingsWriter`
 (`docs/design/agent-control/settings/settings-writer.md`) writes settings snapshots one at a time on a worker thread,
 the newest state of a burst of changes winning; it calls the save delegate its owner gives it, `SettingsStore.Save`
 in the application.
@@ -198,6 +205,41 @@ file ignores `GroupParents` and shows the groups as a flat list; nothing is lost
 group. Colors, collapsed state and order of a group are unaffected by where the group is in the tree
 (`AgentControl-Settings-GroupHierarchy`, `AgentControl-SettingsStore-GroupParents`, `-GroupParentsDefaults`,
 `-InvalidGroupParentsRepaired`, `-RegisteredGroupKept`).
+
+**Agent tool arguments and launch profiles.** These are per-user choices stored only in the settings file, never
+in a repository or its `.agentcontrol.json`; the JSON shape is:
+
+```json
+{
+  "AgentTool": 0,
+  "AgentToolArguments": { "CopilotCli": "--model m --reasoning-effort high", "ClaudeCode": "--model opus[1m]" },
+  "LaunchProfiles": [
+    { "Id": "9f1c...", "Name": "Review", "AgentTool": 2, "Arguments": "--agent reviewer" },
+    { "Id": "4b7e...", "Name": "My script", "AgentTool": 3, "CustomCommand": "my-agent", "Arguments": "--fast" }
+  ],
+  "DefaultLaunchProfileId": "9f1c...",
+  "GroupLaunchProfiles": { "Client A": "4b7e...", "Sandbox": "default" },
+  "RecentRepos": [ { "Path": "C:\\src\\repo", "LaunchProfileId": "default" } ]
+}
+```
+
+`AppSettings.AgentToolArguments` maps a tool's member name (ignoring letter case) to the arguments appended to its
+command, so every tool keeps its own; `GetAgentToolArguments` reads one cleaned up. `AppSettings.LaunchProfiles` is
+a list of `LaunchProfile` (the supporting type in `LaunchProfile.cs`: `Id`, `Name`, `AgentTool` written as a
+number like `AppSettings.AgentTool`, `CustomCommand` and `Arguments`, the last two only when set). The defaults refer
+to a profile by its stable `Id`, so a rename changes no default: `DefaultLaunchProfileId` (written only when set; unset
+is the implicit default - the Settings tool with its arguments), `GroupLaunchProfiles` (keyed by group name ignoring
+letter case, like `GroupColors`; always written) and `RecentRepo.LaunchProfileId` (written only when set; unset is
+inherit). A value of `default` (`LaunchProfileRules.DefaultProfileId`) chooses the implicit default explicitly.
+Reading is tolerant: `LaunchProfile.ListJsonConverter` reads the object entries of an array (anything else is skipped
+or read as empty), each member through a converter that reads a value of the wrong type as `null`, and the tool from a
+number or a member's name. `NormalizeNulls` then repairs the profiles with `LaunchProfileRules.RepairProfiles` (drops a
+profile without a known tool or a name, numbers repeated names, gives a missing, reserved or repeated id a new one), and
+`RepairGroupSettings` - on load and after every change - repairs the arguments map and the references: a group's entry
+is kept only for a group that exists and spelled like it, and every reference that names no profile is forgotten, so a
+removed profile makes the repos and groups that chose it inherit again. `LaunchProfileResolver` decides what a repo
+launches with from these values; the `AgentToolCatalog` holds each tool's command, names and arguments help
+(`AgentControl-Settings-AgentToolArguments`, `-LaunchProfiles`, `-LaunchProfileResolution`, `-AgentToolFacts`).
 
 `AgentToolKind` enumerates the well-known agent
 tools (`CopilotCli`, `Cursor`, `ClaudeCode`) plus `Custom`, per architecture.md's

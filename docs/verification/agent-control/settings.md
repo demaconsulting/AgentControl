@@ -27,8 +27,12 @@ temporary configuration directory.
 
 - All subsystem tests and all unit tests for `SettingsStore`, `SettingsWriter`, `RepoGroupName` and
   `RepoGroupHierarchy` pass with zero failures.
-- The hierarchy of nested groups survives a later session, a group that takes part in it survives with no repo in it, a
-  file from before groups nested reads as a flat list, and a damaged hierarchy is repaired without failing the load.
+- All unit tests for `AgentToolCatalog`, `LaunchProfileRules` and `LaunchProfileResolver` pass with zero failures.
+- Every agent tool has its command, names and arguments help; each tool's arguments survive sessions separately and a
+  damaged value reads as none; launch profiles and the Settings, group and repo defaults survive sessions, resolve in
+  the order repo, nearest group, Settings default, implicit default, and fall back when their profile is removed.- The
+  hierarchy of nested groups survives a later session, a group that takes part in it survives with no repo in it, a file
+  from before groups nested reads as a flat list, and a damaged hierarchy is repaired without failing the load.
 - Changes handed to the background writer on a thread guarded against blocking calls are written once, with the newest
   state, off that thread and read by the next session; a direct save on that thread is refused.
 - Saved settings survive a save-then-load round trip unchanged.
@@ -189,3 +193,28 @@ with checking on, no time, nothing skipped and no reminder, and the value after 
 tested by `Settings_UpdateCheckChoices_SurviveSessionsAndDamagedValuesAreRepaired`, covering
 `AgentControl-Settings-UpdateCheckChoices` (children: `AgentControl-SettingsStore-UpdateCheckChoices`,
 `-UpdateCheckDefaults`, `-UpdateCheckInvalidRepaired`, each verified by its unit tests).
+
+**Settings_AgentToolFacts_EveryToolHasCommandNamesAndArgumentsHelp**: For every agent tool the user can choose, the
+command (the custom tool through a custom command), the friendly name, the Launch button's short name and the arguments
+help exist, the built-in tools' help listing `--model` and the custom tool's naming the custom command. This scenario is
+tested by `Settings_AgentToolFacts_EveryToolHasCommandNamesAndArgumentsHelp`, covering
+`AgentControl-Settings-AgentToolFacts` (children: `AgentControl-AgentToolCatalog-Commands`, `-DisplayNames`,
+`-ShortName`, `-ArgumentsHelp`, each verified by its unit tests).
+
+**Settings_AgentToolArguments_RememberedPerToolAcrossSessionsAndDamagedValueIsRepaired**: One session saves arguments
+for two tools; the next loads each tool's own arguments and none for a third. A file whose arguments are an array loads
+as no arguments, and the value after it is still read. This scenario is tested by
+`Settings_AgentToolArguments_RememberedPerToolAcrossSessionsAndDamagedValueIsRepaired`, covering
+`AgentControl-Settings-AgentToolArguments` (children: `AgentControl-SettingsStore-AgentToolArguments`,
+`-AgentToolArgumentsRepaired`, `AgentControl-LaunchProfileRules-ArgumentsSingleLine`, `-RepairArgumentsMap`).
+
+**Settings_LaunchProfiles_DefaultsSurviveSessionsResolveInOrderAndFallBackWhenRemoved**: One session saves two
+profiles, a Settings default, a group default on the outer of two nested groups and a repo default of the implicit
+default; the next session resolves the repo with its own choice to the implicit default, a repo of the inner group to
+the outer group's profile with its tool and arguments, and a repo in no group to the Settings default. When the outer
+group's profile is removed and the settings repaired and saved, the group default is gone and the inner group's repos
+get the Settings default. This scenario is tested by
+`Settings_LaunchProfiles_DefaultsSurviveSessionsResolveInOrderAndFallBackWhenRemoved`, covering
+`AgentControl-Settings-LaunchProfiles` and `AgentControl-Settings-LaunchProfileResolution` (children: the
+`SettingsStore`, `LaunchProfileRules` and `LaunchProfileResolver` unit requirements listed in the requirements, each
+verified by its unit tests).

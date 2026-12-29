@@ -94,3 +94,9 @@ and never open a shell. The subsystem has no dependency on other tool subsystems
 `Settings` (the configured agent-tool command, shell preference and keep-shell-open choice
 are read by the caller, not by this subsystem itself, and passed in as explicit parameters,
 keeping `ShellDetector`/`AgentToolLauncher` functions of their explicit parameters).
+
+**Arguments.** The caller composes the agent tool's command with the user's arguments through
+`AgentToolLauncher.ComposeCommandLine` (the command, one space, the arguments as typed) before building the start
+information, so every shell runs the composed text as one script exactly as it ran a plain command
+(`AgentControl-AgentToolLauncherSubsystem-CommandArguments`). Which arguments - those stored for the Settings tool, or a
+launch profile's - is decided in `Settings` (`LaunchProfileResolver`); the subsystem itself stays tool-agnostic.

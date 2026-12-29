@@ -74,3 +74,12 @@ kind, each with a clear exception type. This scenario is tested by
 `AgentToolLauncher_BuildProcessStartInfo_EmptyWorkingDirectory_ThrowsArgumentException`, and
 `AgentToolLauncher_BuildProcessStartInfo_UnrecognizedShellKind_ThrowsArgumentOutOfRangeException`,
 covering `AgentControl-AgentToolLauncher-Validation`.
+
+**AgentToolLauncher_ComposeCommandLine_CommandAndArguments_AppendsArgumentsAfterSpace** and
+**AgentToolLauncher_ComposeCommandLine_BlankCommand_ThrowsArgumentException**: A theory over plain, padded and quoted
+commands and arguments (including arguments with their own quotes) and blank or missing arguments; a blank command is
+refused. Cover `AgentControl-AgentToolLauncher-ComposeCommandLine`.
+
+**AgentToolLauncher_BuildProcessStartInfo_PowerShellComposedQuotedCommand_PrefixesCallOperator**: A quoted program path
+composed with arguments is started in PowerShell with the call operator before the whole composed text. Covers
+`AgentControl-AgentToolLauncher-ComposedQuotedCommand`.

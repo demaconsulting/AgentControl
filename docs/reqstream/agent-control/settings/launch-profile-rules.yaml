@@ -1,0 +1,82 @@
+---
+# Software Unit Requirements for the LaunchProfileRules Class
+#
+# LaunchProfileRules holds the rules for the agent tool arguments the user types and for launch
+# profiles: how arguments and names are cleaned up, which profile names can be used, and how stored
+# arguments, profiles and references to profiles are repaired so a damaged settings file never keeps
+# the application from starting. Each requirement states one observable behavior.
+
+sections:
+  - title: LaunchProfileRules Unit Requirements
+    requirements:
+      - id: AgentControl-LaunchProfileRules-ArgumentsSingleLine
+        title: >-
+          The LaunchProfileRules class shall turn every line break and other control character of
+          typed arguments into a space, trim the ends, leave the rest as typed, and read blank
+          arguments as none.
+        justification: |
+          The arguments are appended to one line of shell script text; a line break would end that
+          line or start another command.
+        tests:
+          - LaunchProfileRules_NormalizeArguments_TypedText_IsOneTrimmedLine
+
+      - id: AgentControl-LaunchProfileRules-RepairArgumentsMap
+        title: >-
+          The LaunchProfileRules class shall repair stored per-tool arguments to one entry per known
+          agent tool, named by the tool's name in any letter case, dropping entries that name no tool,
+          numbers and blank arguments, keeping the first of entries that name the same tool, and
+          changing nothing in arguments it has repaired before.
+        justification: |
+          A hand-edited or damaged settings file must never keep the application from starting or
+          give one tool's flags to another.
+        tests:
+          - LaunchProfileRules_RepairArgumentsMap_DamagedMap_KeepsKnownToolsOnly
+          - LaunchProfileRules_RepairArgumentsMap_RepairedMap_IsUnchanged
+          - LaunchProfileRules_ParseToolName_Key_ReturnsNamedTool
+
+      - id: AgentControl-LaunchProfileRules-NameRules
+        title: >-
+          The LaunchProfileRules class shall clean up a profile name (each run of white space or
+          control characters becomes one space, the ends trimmed) and refuse a name that is empty,
+          longer than 40 characters, the reserved name Default, or another profile's name, ignoring
+          letter case.
+        justification: |
+          Profiles are chosen by name in menus, so names must be unique and must not be confused with
+          the implicit default, which is shown as "Default (tool)".
+        tests:
+          - LaunchProfileRules_NormalizeName_TypedName_IsCleanedUp
+          - LaunchProfileRules_ValidateName_EachRule_ReportsProblem
+
+      - id: AgentControl-LaunchProfileRules-RepairProfiles
+        title: >-
+          The LaunchProfileRules class shall repair stored launch profiles by dropping a profile with
+          no known agent tool or no name, cutting a name to 40 characters, numbering a repeated or
+          reserved name, giving a new identifier to a profile whose identifier is missing, too long,
+          reserved or repeated, keeping a custom command only for the custom tool and cleaning up the
+          arguments, without changing the stored profiles or a list it has repaired before.
+        justification: |
+          A hand-edited or damaged settings file must never keep the application from starting, and
+          every profile that is kept must be able to launch, have a name and be referred to.
+        tests:
+          - LaunchProfileRules_RepairProfiles_DamagedProfiles_AreRepairedOrDropped
+          - LaunchProfileRules_RepairProfiles_RepairedProfiles_AreUnchanged
+
+      - id: AgentControl-LaunchProfileRules-RepairReferences
+        title: >-
+          The LaunchProfileRules class shall keep a stored reference to the implicit default or to an
+          existing profile (ignoring letter case) and read any other reference, including one to a
+          removed profile, as unset.
+        justification: |
+          A repo or group default that names a removed profile must fall back as if nothing had been
+          chosen rather than fail or launch something unexpected.
+        tests:
+          - LaunchProfileRules_RepairReference_Reference_KeptOnlyWhenItNamesSomething
+
+      - id: AgentControl-LaunchProfileRules-NewIds
+        title: >-
+          The LaunchProfileRules class shall create a distinct identifier for every new launch profile.
+        justification: |
+          Defaults refer to a profile by its identifier, so a rename never changes which profile they
+          name.
+        tests:
+          - LaunchProfileRules_CreateId_TwoCalls_ReturnDistinctIds

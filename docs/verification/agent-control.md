@@ -1220,3 +1220,26 @@ an error. This scenario is tested by
 `windows@GroupSwitchBranchMenuItem_BranchOnlySomeReposHave_AsksThenSwitchesThemAndSkipsTheRest`, covering
 `AgentControl-System-SwitchBranchGroup`. The fetch, the remaining skip reasons, Cancel and the single reading of the
 package sources are verified at the `GitIntegration` and `LauncherUI` subsystem and unit levels.
+
+**AgentControl_AgentToolArgumentsAndLaunchProfiles_LaunchWithTheChosenProfileStoredInSettingsOnly**: The agent tool
+arguments and launch profiles are verified end to end in two ways. In the published application, a launch profile
+"Review" running the arg-logger stub with the marker argument `--profile-marker` is seeded into the settings; choosing
+it in the card's Launch drop-down (`LaunchProfileMenuButton`, entry `LaunchWithProfileItem` "Review") starts the stub
+with both its own and the profile's argument, the shell ends with it, and the settings file gains no per-repo launch
+profile. This part is tested by
+`windows@LaunchProfileMenuButton_ChooseProfile_LaunchesOnceWithItsArgumentsAndKeepsDefault`, covering
+`AgentControl-System-LaunchOnceWithProfile`, `AgentControl-System-AgentToolArguments` and
+`AgentControl-System-LaunchProfilesSettingsOnly`. The remaining behaviors are verified on the real windows under the
+headless platform, with a recording process starter: the Arguments box shares the agent tool's row and shows the tool's
+help as its tooltip (`SettingsWindow_ToolsRows_ArgumentsAndLaunchProfileShareRows`, covering
+`AgentControl-System-AgentToolArgumentsHelp`); the Launch button launches the Settings tool with its arguments
+(`MainWindow_LaunchButton_AppendsArgumentsOfSettingsTool`, covering `AgentControl-System-AgentToolArguments`); the
+"Profiles..." editor adds a profile that the default picker then offers
+(`SettingsWindow_ManageLaunchProfiles_EditorAddsProfile`, covering `AgentControl-System-LaunchProfiles`); the card's and
+the group header's "Default launch profile" menus set the repo's and the group's default, which the Launch button then
+uses and names, with nothing written into the repository (`MainWindow_CardDefaultLaunchProfileMenu_SetsRepoDefault`,
+`MainWindow_GroupDefaultLaunchProfileMenu_SetsGroupDefault`, covering `AgentControl-System-DefaultLaunchProfile` and
+`AgentControl-System-LaunchProfilesSettingsOnly`); and the drop-down launches once without changing the default
+(`MainWindow_LaunchProfileMenu_ChoiceLaunchesOnceAndKeepsDefault`, covering
+`AgentControl-System-LaunchOnceWithProfile`). The resolution order (repo, nearest group, Settings default, implicit
+default) and the repair of removed profiles are verified at the `Settings` subsystem and unit levels.

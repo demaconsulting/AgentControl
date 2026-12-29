@@ -102,7 +102,7 @@ public class SettingsStoreLaunchProfileTests
     [InlineData("42", null)]
     [InlineData("[ \"--model m\" ]", null)]
     [InlineData("{ \"CopilotCli\": 5, \"Cursor\": { \"a\": 1 } }", null)]
-    [InlineData("{ \"Unknown\": \"--x\", \"copilotcli\": \"--model m\\n--agent a\" }", "--model m --agent a")]
+    [InlineData("{ \"Unknown\": \"--x\", \"copilotCli\": \"--model m\\n--agent a\" }", "--model m --agent a")]
     public void SettingsStore_Load_DamagedArguments_LoadsAndRepairs(string argumentsJson, string? expectedCopilot)
     {
         // Arrange
@@ -232,7 +232,7 @@ public class SettingsStoreLaunchProfileTests
                 {
                   "LaunchProfiles": [
                     5, "text", [ 1 ], null,
-                    { "Id": "a", "Name": "Review", "AgentTool": "claudecode", "Arguments": 7 },
+                    { "Id": "a", "Name": "Review", "AgentTool": "claudeCode", "Arguments": 7 },
                     { "Id": "b", "Name": "Broken", "AgentTool": 99 },
                     { "Id": { "x": 1 }, "Name": "No id", "AgentTool": 0 }
                   ],
