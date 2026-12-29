@@ -27,6 +27,8 @@ parts:
       - agent-control/launcher-ui/group-name-view-model.md
       - agent-control/launcher-ui/clone-repository-view-model.md
       - agent-control/launcher-ui/switch-branch-view-model.md
+      - agent-control/launcher-ui/group-switch-branch-view-model.md
+      - agent-control/launcher-ui/group-branch-coverage.md
       - agent-control/launcher-ui/dialog-behavior.md
       - agent-control/launcher-ui/global-progress-view-model.md
       - agent-control/launcher-ui/repo-refresh-queue.md

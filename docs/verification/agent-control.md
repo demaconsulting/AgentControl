@@ -225,6 +225,11 @@ test's temporary folder as its last location for `AgentControl.exe`.
 - A source that requires signed packages is refused an unsigned package end to end and the repo is left unchanged;
   a valid signature, the publisher pin and the platform fail-closed behavior are proven at the subsystem and unit
   levels.
+- A group header's Refresh reads the package source again for the group's repos, so a version published after the
+  launch-time check is offered on the card at once, and a refresh where every repo was refreshed shows no summary.
+- A group header's Switch branch, for a branch two of three repos know, asks before skipping the third, switches the
+  two (creating the local branch from the remote one), leaves the third on its branch with a skipped badge naming the
+  reason, and shows a summary.
 
 ## Test Scenarios
 
@@ -1172,3 +1177,26 @@ a manual check on a machine with a private https repository.
   hands the same user-started options to every one of them). This part is tested by
   `windows@RepoCard_PrivateGitRepositoryNeedingSignIn_RefreshMayPromptAndThenSignsIn` and
   `windows@SettingsWindow_TestConnectionToPrivateGitRepository_MaySignInAndListsTheTags`.
+
+**AgentControl_RefreshAllGroup_VersionPublishedAfterLaunchIsOffered**: In the published application, a repo in the group
+"Work" is pinned to version 1.0.0 of a package from a local zip folder, the only version there at launch; once the
+cards were read, version 1.1.0 is published to the folder, and the group header's menu > Refresh is chosen. The card's
+upgrade chip then shows "1.1.0" - the listing cached at launch (kept for five minutes) was not reused - the card shows
+no error badge, and no summary dialog opens because every repo was refreshed. This scenario is tested by
+`windows@GroupRefreshMenuItem_VersionPublishedAfterLaunch_ShowsUpgradeChip`, covering
+`AgentControl-System-RefreshAllGroup`. That each source is read once for the whole group, the skipped, failed and
+canceled repos and the summary are verified at the `LauncherUI` subsystem and unit levels.
+
+**AgentControl_SwitchBranchGroup_SwitchesTheReposThatHaveTheBranch**: In the published application with the real git,
+four clones of a local bare repository are in the group "Work"; the third is cloned before a branch `feature` is pushed,
+so it does not know it, while the others know it (as `origin/feature`) and the fourth has an untracked file. Choosing
+the group header's menu > Switch branch..., typing `feature` in the dialog's filter and Switch asks "Switch 2
+repositories to 'feature' and skip 2?" naming the third and "1 has uncommitted changes: fourth."; after Switch in that
+question the summary says "Switched 2 to 'feature'", "skipped 2", "No branch 'feature' in this repository." and
+"Uncommitted changes."; git then reports the first two clones on `feature` (with its file) and the third and the fourth
+on `main`, the fourth with its untracked file untouched and without the branch's file, exactly two cards show a skipped
+badge, named "Skipped: No branch 'feature' in this repository." and "Skipped: Uncommitted changes.", and no card shows
+an error. This scenario is tested by
+`windows@GroupSwitchBranchMenuItem_BranchOnlySomeReposHave_AsksThenSwitchesThemAndSkipsTheRest`, covering
+`AgentControl-System-SwitchBranchGroup`. The fetch, the remaining skip reasons, Cancel and the single reading of the
+package sources are verified at the `GitIntegration` and `LauncherUI` subsystem and unit levels.

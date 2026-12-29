@@ -22,7 +22,8 @@ namespace DemaConsulting.AgentControl.LauncherUI;
 
 /// <summary>
 ///     What a read through the <see cref="RepoRefreshQueue"/> finds out about a repo; part of the
-///     read's identity, so two requests to read the same thing about the same repo are coalesced.
+///     read's identity, so two requests to read the same thing about the same repo are coalesced (the
+///     per-repo git jobs never are; see <see cref="RepoRefreshQueue"/>).
 /// </summary>
 internal enum RepoRefreshKind
 {
@@ -58,7 +59,27 @@ internal enum RepoRefreshKind
     ///     The <c>git clean</c> that removes the untracked and ignored files of the repo. Not a read:
     ///     it shares the queue only for its concurrency limit and its cancel-while-waiting behavior.
     /// </summary>
-    Clean
+    Clean,
+
+    /// <summary>
+    ///     The branches the repo knows and whether its working tree has uncommitted changes, read for a
+    ///     group's "Switch branch" dialog.
+    /// </summary>
+    BranchListing,
+
+    /// <summary>
+    ///     A <c>git fetch</c> of every remote of the repo, for the "Fetch first" option of a group's
+    ///     "Switch branch" dialog. Not a read: it shares the queue only for its concurrency limit and its
+    ///     cancel-while-waiting behavior.
+    /// </summary>
+    Fetch,
+
+    /// <summary>
+    ///     A repo's part of a group's "Switch branch": its branches and working tree read again, then the
+    ///     switch when it is safe. Not a read: it shares the queue only for its concurrency limit and its
+    ///     cancel-while-waiting behavior.
+    /// </summary>
+    SwitchBranch
 }
 
 /// <summary>
@@ -85,8 +106,8 @@ internal enum RepoRefreshPriority
 
 /// <summary>
 ///     Identifies a read through the <see cref="RepoRefreshQueue"/>: the repo and what is read about
-///     it. Two requests with equal keys read the same thing, so a waiting request is joined rather than
-///     queued again.
+///     it. Two requests with equal keys for a read read the same thing, so a waiting request is joined
+///     rather than queued again; two requests for a per-repo git job are always two jobs.
 /// </summary>
 /// <remarks>
 ///     The path is compared ignoring letter case, like every repo path in the application; callers
@@ -143,7 +164,13 @@ internal readonly record struct RepoRefreshProgress(int Completed, int Total, bo
 ///     request asks for it, and uses the newest request's read delegate (which captured the newest
 ///     settings). A request whose key matches a read that is already running queues a new read, because
 ///     the running one may predate the change the requester reacts to; that new read can itself be
-///     joined. So a waiting read is never queued twice, and nothing reads stale data.
+///     joined. So a waiting read is never queued twice, and nothing reads stale data. Only the reads
+///     (<see cref="RepoRefreshKind.CheapFacts"/>, <see cref="RepoRefreshKind.WorkingTree"/> and
+///     <see cref="RepoRefreshKind.FolderInspection"/>) are joined: their delegates differ only in the
+///     settings they captured. The per-repo git jobs (below) are never joined, because each request's
+///     delegate carries what that request alone asked for - the branch to switch to, the requester's
+///     own cancellation, a fetch problem to report - and a joined request would get the result of a
+///     job it did not ask for.
 ///     </para>
 ///     <para>
 ///     <b>Priority.</b> When a slot frees, the waiting read with the highest
@@ -166,10 +193,13 @@ internal readonly record struct RepoRefreshProgress(int Completed, int Total, bo
 ///     </para>
 ///     <para>
 ///     <b>Per-repo git jobs.</b> The queue is also the concurrency limit of the per-repo git jobs that
-///     are not reads (<see cref="RepoRefreshKind.PullFastForward"/>, <see cref="RepoRefreshKind.CleanPreview"/>
-///     and <see cref="RepoRefreshKind.Clean"/>): they follow the same limit, coalescing, priority and
-///     cancellation rules. Two slow pulls can therefore occupy both slots; a read a user action waits
-///     for still jumps ahead of the <i>waiting</i> jobs.
+///     are not reads (<see cref="RepoRefreshKind.PullFastForward"/>, <see cref="RepoRefreshKind.CleanPreview"/>,
+///     <see cref="RepoRefreshKind.Clean"/>, <see cref="RepoRefreshKind.Fetch"/> and
+///     <see cref="RepoRefreshKind.SwitchBranch"/>) and of the branch listing a group's "Switch branch"
+///     dialog reads (<see cref="RepoRefreshKind.BranchListing"/>): they follow the same limit, priority
+///     and cancellation rules, but each request is a job of its own that is never joined to another
+///     (see <b>Coalescing</b>) and cannot be promoted. Two slow pulls or fetches can therefore occupy
+///     both slots; a read a user action waits for still jumps ahead of the <i>waiting</i> jobs.
 ///     </para>
 ///     <para>
 ///     <b>Threads.</b> Every member is safe to call from any thread. The bookkeeping runs under one
@@ -235,7 +265,8 @@ internal sealed class RepoRefreshQueue : IDisposable
     private readonly List<QueuedRead> _waiting = [];
 
     /// <summary>
-    ///     The waiting reads by key, so a request can join one.
+    ///     The waiting reads that can be joined (see <see cref="IsJoinable"/>) by key, so a request can
+    ///     join one; the per-repo git jobs are never in it.
     /// </summary>
     private readonly Dictionary<RepoRefreshKey, QueuedRead> _waitingByKey = [];
 
@@ -345,7 +376,8 @@ internal sealed class RepoRefreshQueue : IDisposable
     /// <remarks>
     ///     Returns at once: the read runs later, through the background runner, when a slot is free and
     ///     no waiting read has a higher priority. See the class remarks for how requests are coalesced
-    ///     and how progress is counted.
+    ///     (only reads are joined; a per-repo git job is always queued as a job of its own) and how
+    ///     progress is counted.
     /// </remarks>
     /// <typeparam name="T">The read's result type; every request for a key must use the same
     ///     type.</typeparam>
@@ -388,7 +420,9 @@ internal sealed class RepoRefreshQueue : IDisposable
                 return Task.FromCanceled<T>(new CancellationToken(canceled: true));
             }
 
-            if (_waitingByKey.TryGetValue(key, out var existing))
+            // Only a read can be joined; a per-repo git job always gets its own place in the queue
+            var joinable = IsJoinable(key.Kind);
+            if (joinable && _waitingByKey.TryGetValue(key, out var existing))
             {
                 // Join the waiting read: same result for both requesters, the newest delegate, the
                 // higher priority, and counted when either request asks for it
@@ -407,7 +441,11 @@ internal sealed class RepoRefreshQueue : IDisposable
             {
                 queued = new QueuedRead<T>(key, priority, _nextSequence++, read) { Requesters = 1 };
                 _waiting.Add(queued);
-                _waitingByKey.Add(key, queued);
+                if (joinable)
+                {
+                    _waitingByKey.Add(key, queued);
+                }
+
                 if (reportsProgress)
                 {
                     queued.ReportsProgress = true;
@@ -431,11 +469,13 @@ internal sealed class RepoRefreshQueue : IDisposable
     /// </summary>
     /// <remarks>
     ///     A read that is already running, or none at all, is left alone; a lower priority than the
-    ///     read already has changes nothing.
+    ///     read already has changes nothing. A per-repo git job cannot be promoted: it is not found by
+    ///     key, because several jobs with the same key can wait.
     /// </remarks>
     /// <param name="key">The read to promote.</param>
     /// <param name="priority">The priority it should have at least.</param>
-    /// <returns><see langword="true"/> when a read with the key was waiting.</returns>
+    /// <returns><see langword="true"/> when a read with the key was waiting; always
+    ///     <see langword="false"/> for a per-repo git job's kind.</returns>
     public bool Promote(RepoRefreshKey key, RepoRefreshPriority priority)
     {
         lock (_lock)
@@ -584,6 +624,24 @@ internal sealed class RepoRefreshQueue : IDisposable
     }
 
     /// <summary>
+    ///     Tells whether a waiting request of a kind can be joined by a later request with the same key.
+    /// </summary>
+    /// <remarks>
+    ///     Only the reads can: two requests to read a repo's cheap facts, working tree or folder want the
+    ///     same answer, and their delegates differ only in the settings they captured, so running the
+    ///     newest one serves both. A per-repo git job's delegate carries what its one request asked for
+    ///     (the branch to switch to, the requester's own cancellation, a fetch problem to report with the
+    ///     branches) and its caller tracks whether its own delegate started, so joining two would hand
+    ///     one caller the result of a job it never asked for. Pure and thread-safe.
+    /// </remarks>
+    /// <param name="kind">The request's kind.</param>
+    /// <returns><see langword="true"/> for <see cref="RepoRefreshKind.CheapFacts"/>,
+    ///     <see cref="RepoRefreshKind.WorkingTree"/> and <see cref="RepoRefreshKind.FolderInspection"/>;
+    ///     <see langword="false"/> for every per-repo git job.</returns>
+    private static bool IsJoinable(RepoRefreshKind kind) =>
+        kind is RepoRefreshKind.CheapFacts or RepoRefreshKind.WorkingTree or RepoRefreshKind.FolderInspection;
+
+    /// <summary>
     ///     Starts waiting reads, highest priority first, while slots are free.
     /// </summary>
     private void StartReads()
@@ -603,7 +661,11 @@ internal sealed class RepoRefreshQueue : IDisposable
                 }
 
                 _waiting.Remove(next);
-                _waitingByKey.Remove(next.Key);
+                if (IsJoinable(next.Key.Kind))
+                {
+                    _waitingByKey.Remove(next.Key);
+                }
+
                 _running++;
                 starting.Add(next);
             }
@@ -678,15 +740,18 @@ internal sealed class RepoRefreshQueue : IDisposable
     {
         lock (_lock)
         {
+            // Only a read that still waits is taken out; one that started (or already ended) runs on
             queued.Requesters--;
-            if (queued.Requesters > 0 || !_waitingByKey.TryGetValue(queued.Key, out var waiting) ||
-                !ReferenceEquals(waiting, queued))
+            if (queued.Requesters > 0 || !_waiting.Remove(queued))
             {
                 return;
             }
 
-            _waiting.Remove(queued);
-            _waitingByKey.Remove(queued.Key);
+            if (IsJoinable(queued.Key.Kind))
+            {
+                _waitingByKey.Remove(queued.Key);
+            }
+
             if (queued.ReportsProgress)
             {
                 RemoveCountedRead(finished: false);

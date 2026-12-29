@@ -433,22 +433,25 @@ public class RepoRefreshQueueTests
     }
 
     /// <summary>
-    ///     Test that the pull and clean job kinds obey the same concurrency limit as the reads, and that
-    ///     jobs of different kinds for one repo are separate jobs (they are not coalesced).
+    ///     Test that the pull, clean, fetch, branch-switch and branch-listing job kinds obey the same
+    ///     concurrency limit as the reads, and that jobs of different kinds for one repo are separate jobs
+    ///     (they are not coalesced).
     /// </summary>
     [Fact]
     public async Task RepoRefreshQueue_NewKinds_ShareTheConcurrencyLimit()
     {
-        // Arrange: six jobs of the three new kinds (two per kind), all blocked on gates; the same repo
+        // Arrange: twelve jobs of the six new kinds (two per kind), all blocked on gates; the same repo
         // is used for every kind
         using var queue = CreateQueue();
         var probe = new ReadProbe();
         var kinds = new[]
         {
             RepoRefreshKind.PullFastForward, RepoRefreshKind.CleanPreview, RepoRefreshKind.Clean,
-            RepoRefreshKind.PullFastForward, RepoRefreshKind.CleanPreview, RepoRefreshKind.Clean
+            RepoRefreshKind.BranchListing, RepoRefreshKind.Fetch, RepoRefreshKind.SwitchBranch,
+            RepoRefreshKind.PullFastForward, RepoRefreshKind.CleanPreview, RepoRefreshKind.Clean,
+            RepoRefreshKind.BranchListing, RepoRefreshKind.Fetch, RepoRefreshKind.SwitchBranch
         };
-        var repos = new[] { "same", "same", "same", "other", "other", "other" };
+        var repos = new[] { "same", "same", "same", "same", "same", "same", "other", "other", "other", "other", "other", "other" };
 
         // Act: request them all, then wait until the queue has started as many as it will
         var jobs = kinds
@@ -465,9 +468,9 @@ public class RepoRefreshQueueTests
 
         // Assert: two ran at a time, no job was coalesced into another, every job delivered its result
         Assert.Equal(RepoRefreshQueue.DefaultMaxConcurrentReads, runningWhileHeld);
-        Assert.Equal(6, probe.Starts.Count);
+        Assert.Equal(12, probe.Starts.Count);
         Assert.Equal(2, probe.MaxRunning);
-        Assert.Equal(Enumerable.Range(0, 6), results);
+        Assert.Equal(Enumerable.Range(0, 12), results);
     }
 
     /// <summary>
@@ -502,6 +505,76 @@ public class RepoRefreshQueueTests
         // Assert: the running job completed and the canceled one never started
         Assert.Equal(0, result);
         Assert.Equal(["a"], probe.Starts);
+    }
+
+    /// <summary>
+    ///     Test that two requests for a per-repo git job of the same kind for the same repo, made while
+    ///     the first still waits, are never joined: each runs its own delegate and gets its own result,
+    ///     for every job kind (two switches of one repo to different branches must both run as asked).
+    /// </summary>
+    [Fact]
+    public async Task RepoRefreshQueue_JobKinds_SameKeyWhileWaiting_RunsEachRequestAsItsOwnJob()
+    {
+        // Arrange: one slot, held by a blocker, so every job waits
+        using var queue = CreateQueue(maxConcurrentReads: 1);
+        var probe = new ReadProbe();
+        var blocker = Enqueue(queue, Key("blocker"), RepoRefreshPriority.Background, probe.Read("blocker", -1));
+        await probe.WaitForStartsAsync(1);
+        var kinds = new[]
+        {
+            RepoRefreshKind.PullFastForward, RepoRefreshKind.CleanPreview, RepoRefreshKind.Clean,
+            RepoRefreshKind.BranchListing, RepoRefreshKind.Fetch, RepoRefreshKind.SwitchBranch
+        };
+
+        // Act: two requests per kind for the same repo while both wait, each with its own delegate
+        var jobs = kinds
+            .SelectMany((kind, index) => new[]
+            {
+                Enqueue(queue, new RepoRefreshKey(Path.Combine(Path.GetTempPath(), "repo"), kind),
+                    RepoRefreshPriority.Background, probe.Read($"{kind}-first", 2 * index)),
+                Enqueue(queue, new RepoRefreshKey(Path.Combine(Path.GetTempPath(), "REPO"), kind),
+                    RepoRefreshPriority.Background, probe.Read($"{kind}-second", (2 * index) + 1))
+            })
+            .ToList();
+        probe.ReleaseAll();
+        await blocker;
+        var results = await Task.WhenAll(jobs);
+
+        // Assert: every request ran its own delegate, in request order, and got its own result
+        Assert.Equal(Enumerable.Range(0, 12), results);
+        Assert.Equal(
+            ["blocker", .. kinds.SelectMany(kind => new[] { $"{kind}-first", $"{kind}-second" })],
+            probe.Starts);
+    }
+
+    /// <summary>
+    ///     Test that when one of two waiting per-repo git jobs with the same key is given up, only that
+    ///     job is removed: the other still runs and delivers its own result.
+    /// </summary>
+    [Fact]
+    public async Task RepoRefreshQueue_JobKinds_OneOfTwoSameKeyJobsCanceledWhileWaiting_OtherStillRuns()
+    {
+        // Arrange: one slot, held by a blocker; two switch jobs for the same repo wait behind it
+        using var queue = CreateQueue(maxConcurrentReads: 1);
+        var probe = new ReadProbe();
+        var blocker = Enqueue(queue, Key("blocker"), RepoRefreshPriority.Background, probe.Read("blocker", 0));
+        await probe.WaitForStartsAsync(1);
+        var key = new RepoRefreshKey(Path.Combine(Path.GetTempPath(), "repo"), RepoRefreshKind.SwitchBranch);
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var first = queue.EnqueueAsync(key, RepoRefreshPriority.Background, probe.Read("first", 1), false, cancellation.Token);
+        var second = Enqueue(queue, key, RepoRefreshPriority.Background, probe.Read("second", 2));
+
+        // Act: the first requester gives up while both wait, then the slot frees
+        await cancellation.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first);
+        probe.ReleaseAll();
+        await blocker;
+        var result = await second;
+        await queue.WhenIdleAsync();
+
+        // Assert: the canceled job never started; the other ran its own delegate
+        Assert.Equal(2, result);
+        Assert.Equal(["blocker", "second"], probe.Starts);
     }
 
     /// <summary>

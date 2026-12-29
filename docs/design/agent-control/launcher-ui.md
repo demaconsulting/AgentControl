@@ -10,27 +10,32 @@ window and the sign-in dialog (`MainWindowViewModel`, `RepoCardViewModel`, `Sele
 `SettingsWindowViewModel`, `SourceEditorViewModel` (one class in two files: `SourceEditorViewModel.cs` and, for a Git
 repository source, `SourceEditorViewModel.Git.cs`), `CredentialPromptViewModel`), plus their `.axaml` Views
 (`MainWindow`, `AboutWindow`, `ConfirmationWindow`, `MessageBoxWindow`, `SelectPackageWindow`, `SettingsWindow`,
-`SourceEditorWindow`, `CredentialPromptWindow`, `GroupNameWindow`, `SwitchBranchWindow`, `CloneRepositoryWindow`) and
-shared MVVM support types (`RelayCommand`, `AsyncRelayCommand`, `ViewModelBase`, `PackageSourceIcons`,
-`PackageSourceItemViewModel`, `SelectPackageSourceViewModel`, `AvaloniaCredentialPrompt`, `ConnectionTestResultKind`,
-`RepoCardStatus`, `CardColorPalette`, `ThirdPartyDependencies`, `ColorPalettePanel`, `BranchItemViewModel`,
-`BranchChoice`, `CloneGroupChoice`, `CloneRepositoryRequest`, `CloneRepositoryOutcome`, `CloneRepositoryResult`), the
-shared theme resources and styles (`AppStyles.axaml`, included by `App.axaml`). The subsystem contains fourteen units:
-the six view-model units `MainWindowViewModel`, `RepoCardViewModel`, `SelectPackageWindowViewModel`,
-`SettingsWindowViewModel`, `SourceEditorViewModel` and `CredentialPromptViewModel`, and eight further independently
-testable classes with behavior of their own, each with its own requirements, design, verification document and review
-set: `RepoImageLocator` (finds and decodes a repo's untrusted picture; security-relevant), `RepoGroupHeaderViewModel`
-(with `RepoGroupKind`; the header row of a repo-list section), `GroupNameViewModel` (the validating view model of the
-group-name prompt), `SwitchBranchViewModel` (the view model of the "Switch branch" dialog: the branches a repo knows,
-the filter and the choice; its rows `BranchItemViewModel` and its answer `BranchChoice` are in the same file),
-`CloneRepositoryViewModel` (the view model of the "Clone repository" dialog: the address, the folder, the group and the
-checks on them; its group choice `CloneGroupChoice` and its answer `CloneRepositoryRequest` are in the same file),
-`DialogBehavior` (the keyboard behavior every dialog shares) and `GlobalProgressViewModel` (with
-`GlobalProgressOperation`; the progress strip under the app bar that shows bulk work - adding repositories, cloning a
-repository, and refreshing the cards at start-up and after Settings are saved - with Cancel for an add or a clone) and
-`RepoRefreshQueue` (the one queue every lazy read of a repo's state goes through - the cards' start-up reads, the folder
-checks of an add, the cards' refresh after a settings save, the working-tree checks of the cards shown, and the reads of
-Refresh, Pull and the card actions - so at most two run at once across all of them).
+`SourceEditorWindow`, `CredentialPromptWindow`, `GroupNameWindow`, `SwitchBranchWindow`, `GroupSwitchBranchWindow`,
+`CloneRepositoryWindow`) and shared MVVM support types (`RelayCommand`, `AsyncRelayCommand`, `ViewModelBase`,
+`PackageSourceIcons`, `PackageSourceItemViewModel`, `SelectPackageSourceViewModel`, `AvaloniaCredentialPrompt`,
+`ConnectionTestResultKind`, `RepoCardStatus`, `CardColorPalette`, `ThirdPartyDependencies`, `ColorPalettePanel`,
+`BranchItemViewModel`, `BranchChoice`, `GroupBranchItemViewModel`, `GroupBranchRepo`, `CloneGroupChoice`,
+`CloneRepositoryRequest`, `CloneRepositoryOutcome`, `CloneRepositoryResult`), the shared theme resources and styles
+(`AppStyles.axaml`, included by `App.axaml`). The subsystem contains sixteen units: the six view-model units
+`MainWindowViewModel`, `RepoCardViewModel`, `SelectPackageWindowViewModel`, `SettingsWindowViewModel`,
+`SourceEditorViewModel` and `CredentialPromptViewModel`, and ten further independently testable classes with behavior of
+their own, each with its own requirements, design, verification document and review set: `RepoImageLocator` (finds and
+decodes a repo's untrusted picture; security-relevant), `RepoGroupHeaderViewModel` (with `RepoGroupKind`; the header row
+of a repo-list section), `GroupNameViewModel` (the validating view model of the group-name prompt),
+`SwitchBranchViewModel` (the view model of the "Switch branch" dialog: the branches a repo knows, the filter and the
+choice; its rows `BranchItemViewModel` and its answer `BranchChoice` are in the same file), `GroupSwitchBranchViewModel`
+(the view model of a group's "Switch branch" dialog: the live read of every repo of the group, the branch names they
+share with their coverage, the filter, Fetch first and the confirmation; its rows `GroupBranchItemViewModel` and its
+repos `GroupBranchRepo` are in the same file), `GroupBranchCoverage` (the pure rules of a group's Switch branch: one row
+per branch name with its coverage, the decision for one repo and the preview of a switch with its confirmation; its
+records are in the same file), `CloneRepositoryViewModel` (the view model of the "Clone repository" dialog: the address,
+the folder, the group and the checks on them; its group choice `CloneGroupChoice` and its answer
+`CloneRepositoryRequest` are in the same file), `DialogBehavior` (the keyboard behavior every dialog shares) and
+`GlobalProgressViewModel` (with `GlobalProgressOperation`; the progress strip under the app bar that shows bulk work -
+adding repositories, cloning a repository, and refreshing the cards at start-up and after Settings are saved - with
+Cancel for an add or a clone) and `RepoRefreshQueue` (the one queue every lazy read of a repo's state goes through - the
+cards' start-up reads, the folder checks of an add, the cards' refresh after a settings save, the working-tree checks of
+the cards shown, and the reads of Refresh, Pull and the card actions - so at most two run at once across all of them).
 
 **Supporting types.** The remaining types are documented here, as supporting types of the subsystem, rather than as
 units: the `RelayCommand`/`ViewModelBase`/`PackageSourceItemViewModel`-style MVVM plumbing and the `.axaml` Views are
@@ -368,6 +373,17 @@ the events that need a dialog.
   is shown as text. The filter, the choice by button, Enter and double-click, and Cancel/Escape end in one `Completed`
   event - with a `BranchChoice` or `null` - which closes the window. The dialog only chooses: the code-behind then calls
   `RepoCardViewModel.SwitchBranchAsync`, which runs the switch as an operation of the card (see *Switching branches*).
+- *`GroupSwitchBranchViewModel`, `GroupSwitchBranchWindow` and `GroupBranchCoverage`*: the group header does not show
+  the dialog; `MainWindowViewModel` forwards the header's `SwitchBranchAllRequested` as `GroupSwitchBranchRequested`
+  (with the group's name), and the window's code-behind resolves the groups (`GetActionGroups`), builds the dialog's
+  view model with `MainWindowViewModel.CreateGroupSwitchBranchViewModel(groups)` - one `GroupBranchRepo` per card of the
+  groups and their subgroups, reading through `RepoCardViewModel.ReadBranchesForGroupAsync`, so the dialog never builds
+  a git client - and shows `GroupSwitchBranchWindow` modally. `GroupSwitchBranchViewModel.LoadAsync`, run when the
+  window opens and again when **Fetch first** changes, starts every repo's read at once (the cards queue them, two at
+  a time), counts them in a determinate bar, and lists what `GroupBranchCoverage.Aggregate` makes of them; the window
+  asks the view model's confirmation question in a `ConfirmationWindow` and calls `ConfirmSwitch` when the user agrees.
+  The dialog only chooses: it ends in one `Completed` event with the branch name or `null`, and the code-behind then
+  calls `MainWindowViewModel.StartSwitchBranchAllAsync(groups, branch)` (see *Switching the branch of a group*).
 - *`CloneRepositoryViewModel` and `CloneRepositoryWindow`*: the window's code-behind shows the dialog when the app bar's
   `CloneRepoButton` is pressed (`MainWindow.CloneRepositoryAsync`): it builds the dialog's view model with the group
   choices of `MainWindowViewModel.GetGroupChoices()` (Ungrouped first, then every group in tree order named by its path)
@@ -382,7 +398,8 @@ the events that need a dialog.
 - *`DialogBehavior`*: a stateless helper that every dialog window's code-behind calls once from its constructor
   (`DialogBehavior.Apply(window, initial-focus control, cancel action)`): `SettingsWindow`, `SourceEditorWindow`,
   `CredentialPromptWindow`, `SelectPackageWindow`, `ConfirmationWindow`, `MessageBoxWindow`, `AboutWindow`,
-  `GroupNameWindow`, `SwitchBranchWindow` and `CloneRepositoryWindow`. It knows no view-model; a window that has a
+  `GroupNameWindow`, `SwitchBranchWindow`, `GroupSwitchBranchWindow` and `CloneRepositoryWindow`. It knows no
+  view-model; a window that has a
   view-model passes its `Cancel` as the cancel action. The release-notes window is the only window that does not apply
   it.
 - *Resizable `SettingsWindow` and `SourceEditorWindow`*: both are `CanResize` with a `MinWidth` of 500 and a
@@ -874,7 +891,8 @@ an ellipsis, and an `Auto` column for the badges), none taller than the path tex
   else the git problem; credentials removed) and the accessible name is `Failed: ` and the same text, so the full text
   reaches UI Automation. It clears when the card's next operation starts, as the failed state always did.
 - *Skipped* (`SkippedBadge`): a `SkipNextCircleOutline` icon with the reason as tooltip and accessible name
-  (`Skipped: <reason>`), for a repo a Pull all left alone; not an error, cleared when the next operation starts.
+  (`Skipped: <reason>`), for a repo a Pull all, a group's Refresh or a group's Switch branch left alone; not an error,
+  cleared when the next operation starts.
 - A success shows no badge.
 
 The icons are distinct shapes, so the meaning is not carried by color alone, and are drawn with the chip foreground
@@ -913,7 +931,60 @@ that reason. Cancel (or closing the window) gives up every pull whose git has no
 ones and a job handed over but not begun does not start git - and reports them as canceled without an error; a pull
 whose git has started finishes and keeps its outcome. At the end `PullAllCompleted` carries a `PullAllSummary` (pulled,
 up to date, skipped, failed, canceled, and the first ten problems with their reasons), which the window shows in a
-message box (`AgentControl-LauncherUI-PullAllGroup`). **Switching branches.** *Switch branch...*
+message box (`AgentControl-LauncherUI-PullAllGroup`).
+
+**Refreshing all repos of a group.** *Refresh* (`GroupRefreshMenuItem`, right after *Pull all* in the group header's
+menu, bound to `RefreshAllCommand`, available under the same rule as Pull all: the group and its subgroups have a repo;
+the text says how many groups when several are selected) makes the header raise `RefreshAllRequested`;
+`MainWindowViewModel` runs `RefreshAllAsync(GetActionGroups(name))` over the same repos Pull all would cover
+(`GetGroupCards`), sharing its progress and cancel handling (`RunOnCardsAsync`): the strip shows "Refreshing n
+repositories... (k of n)" with a Cancel button. Before the cards start, the shared `PackageVersionCache` is invalidated
+once and one `RefreshAllRound` is created with a registered `SourceFailureMemo`; each card runs
+`RefreshAsPartOfGroupAsync(round)` - the same refresh as its own Refresh (busy badge "Refreshing...", the repo state
+through the shared queue at `UserAction` priority, then the upgrade check that may ask for a sign-in) except that the
+check does not relist the sources itself: it takes its turn with the round's other cards, so the first card of each
+package reads the sources and the others are answered from the cache, and a source that failed for a package (a
+sign-in the user canceled included) is replayed from the memo instead of being read, or asked for, again; a sign-in
+the user canceled or the server rejected is also kept per source by the round and given to the cards of every other
+package of that source, so a source that needs a sign-in asks at most once for the whole refresh. The run counts in
+`_launchChecksInFlight`, so no periodic round starts meanwhile (one already running is not stopped; it skips the busy
+cards). A card busy with another operation is
+skipped with that reason (no read), a failure is an error badge on that card only (no message box), and Cancel or
+closing the window gives up the repo reads that have not started (those cards are reported canceled and read no
+source) and cancels a package-source read in progress; a git read of a repo's state that has started finishes.
+`RefreshAllCompleted` carries a `RefreshAllSummary` only when a repo was
+skipped, failed or canceled; the window shows it in a message box like Pull all's, and a refresh where every repo was
+refreshed shows nothing beyond the cards (`AgentControl-LauncherUI-RefreshAllGroup`).
+
+**Switching the branch of a group.** *Switch branch...* (`GroupSwitchBranchMenuItem`, right after *Refresh* in the group
+header's menu, bound to `SwitchBranchAllCommand`, available under the same rule as Pull all; the text says how many
+groups when several are selected) makes the header raise `SwitchBranchAllRequested`, which the main window's code-behind
+answers by showing `GroupSwitchBranchWindow` over `CreateGroupSwitchBranchViewModel(GetActionGroups(name))`
+(`AgentControl-LauncherUI-GroupSwitchBranchDialog`): the scope ("12 repositories in Work, subgroups included"), a filter
+box, a **Fetch first** check box (off), a determinate bar with "Reading branches... (k of n)" while the repos are read,
+the list - one row per branch name (`main` and `origin/main` are one), the ones in every repo that was read first, each
+captioned with its coverage ("in all 12", "in 7 of 12") and how many repos are on it ("2 on it", "all on it"), a partial
+row's tooltip naming the repos that lack it - the notes (repos with uncommitted changes, which are skipped unless
+already on the chosen branch; repos that could not be read or fetched, with the reason), a hint that says what the
+selected branch would do ("Switches 7 repositories, 2 already on it, skips 3.") and Cancel/Switch. Switch is available
+only for a branch that would switch a repo; one that some repos that were read lack is confirmed first ("Switch 7
+repositories to 'x' and skip 5?" with the reasons and names). When the dialog returns a branch,
+`StartSwitchBranchAllAsync` runs `SwitchBranchAllAsync`: over the same repos (`GetGroupCards`), through
+`RunOnCardsAsync` (the strip shows "Switching n repositories... (k of n)" with a Cancel button) inside
+`RunWithSharedSourceReadsAsync` - the helper it shares with the group Refresh, which counts the run in
+`_launchChecksInFlight`, registers one `SourceFailureMemo`, invalidates the package listings once and gives the cards
+one `RefreshAllRound`. Each card runs `SwitchBranchAsPartOfGroupAsync(branch, round)`: a busy card is skipped;
+otherwise, as an operation of the card, one queue job (`RepoRefreshKind.SwitchBranch`) reads the branches and the
+working tree again, decides with `GroupBranchCoverage.PlanSwitch` and, only when that is safe, runs
+`GitClient.SwitchBranch` (the local branch, or the one remote branch with `--track`; never forced). Already on the
+branch changes nothing; uncommitted changes, a missing branch or a branch on several remotes is a skipped badge with the
+reason; a refusal by git is an error badge with git's words and no message box; after a switch the card is refreshed
+like after its own switch, its upgrade check taking its turn in the round, so the branch chip and the pin of the new
+branch show and the sources are read once for the whole switch. Cancel gives up the switches whose git has not started
+(reported canceled, nothing changed). `SwitchBranchAllCompleted` carries a `SwitchBranchAllSummary` only when a repo was
+skipped, failed or canceled, shown in a message box like Refresh's (`AgentControl-LauncherUI-SwitchBranchGroup`).
+
+**Switching branches.** *Switch branch...*
 (`SwitchBranchMenuItem`, bound to `SwitchBranchCommand`) opens the modal `SwitchBranchWindow`
 (`AgentControl-LauncherUI-SwitchBranchDialog`): a line saying where the repo is (`Currently on main` or
 `Detached HEAD at 1a2b3c4`), a filter box, an indeterminate bar while git is asked, the list - local branches first,

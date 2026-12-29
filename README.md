@@ -36,13 +36,14 @@ places them in the .github folders (normally git-ignored), and launches the agen
 - 🐚 **Shell Choice**: Picks the launch shell and can keep it open after the tool exits
 - 🌿 **Git Integration**: Shows the branch, runs Git Pull, switches branches from the repo card, cleans a repo of its
   untracked and git-ignored files (after showing what would go), pulls every repo of a group by fast-forward only (Pull
-  all), clones a repository from its address into a new folder (with progress and Cancel), and warns about committed
-  agent files
+  all), switches every repo of a group to a branch they share, skipping repos with uncommitted changes (Switch branch),
+  clones a repository from its address into a new folder (with progress and Cancel), and warns about committed agent
+  files
 - 🏷️ **Repo Cards**: Show a status bar and chips for package, upgrade, and branch, and small icon badges for busy,
   failed and skipped, so a card is the same height whatever it is doing
 - ⭐ **Groups and Favorites**: Organizes repos with favorites, colored groups that can nest inside each other, card
-  colors and a sort by name, all in your own order; select several repos or several groups to move them together, and
-  delete a group with or without its repos
+  colors and a sort by name, all in your own order; select several repos or several groups to move them together,
+  delete a group with or without its repos, and refresh every repo of a group at once
 - 🌗 **Light and Dark Themes**: Follows the system theme or uses a fixed choice
 - ⚡ **Responsive**: Opens at once; repo, source and settings work runs in the background, with progress and Cancel
 - 📦 **Easy Install**: Ships as an MSI installer with a self-contained .NET runtime

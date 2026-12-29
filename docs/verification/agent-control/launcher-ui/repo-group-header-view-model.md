@@ -41,6 +41,10 @@ N/A - standard test environment (no window, no files and no processes are involv
 - A header without a name (blank or `null`) is refused.
 
 - Pull all is available only for a group that has a repo, raises its request, and says how many groups it pulls.
+- Refresh is available only for a group that has a repo, raises only its own request, says how many groups it
+  refreshes, and its tooltip says what it reads and that a busy repo is skipped.
+- Switch branch is available only for a group that has a repo, raises only its own request, says how many groups it
+  switches, and its tooltip says what it skips and that nothing is forced.
 
 #### Test Scenarios
 
@@ -165,3 +169,18 @@ per execution, the tooltip says "fast-forward only" and "uncommitted changes", t
 groups" with three groups selected and "Pull all" again with none
 (`RepoGroupHeaderViewModel_PullAll_RaisesRequestAndSaysCountForSelection`). This covers
 `AgentControl-RepoGroupHeaderViewModel-PullAllRequest`.
+
+**RepoGroupHeaderViewModel_RefreshAll**: An empty group cannot refresh; with repos it can, the command raises one
+refresh request per execution and no pull request, the tooltip says it covers "groups inside it", reads each source
+"once for the whole group" and that a repo "busy with another operation is skipped", the menu text is "Refresh 3
+selected groups" with three groups selected and "Refresh" again with none, and the command is unavailable again once
+the group has no repo (`RepoGroupHeaderViewModel_RefreshAll_RaisesRequestAndSaysCountForSelection`). This covers
+`AgentControl-RepoGroupHeaderViewModel-RefreshAllRequest`.
+
+**RepoGroupHeaderViewModel_SwitchBranchAll**: An empty group cannot switch; with repos it can, the command raises one
+switch request per execution and no pull or refresh request, the tooltip says it covers "groups inside it", that repos
+with "uncommitted changes" are skipped and that branches are "never created from scratch, forced or stashed", the menu
+text is "Switch branch in 3 selected groups..." with three groups selected and "Switch branch..." again with none, and
+the command is unavailable again once the group has no repo
+(`RepoGroupHeaderViewModel_SwitchBranchAll_RaisesRequestAndSaysCountForSelection`). This covers
+`AgentControl-RepoGroupHeaderViewModel-SwitchBranchAllRequest`.

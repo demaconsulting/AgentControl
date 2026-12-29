@@ -22,10 +22,10 @@ sections:
 
       - id: AgentControl-RepoRefreshQueue-Coalesce
         title: >-
-          The RepoRefreshQueue class shall join a request to a read of the same kind for the same
-          repo that is still waiting - the read runs once, as the newest request asked, and every
-          requester gets its result - and shall queue one new read for a request whose read is
-          already running.
+          The RepoRefreshQueue class shall join a request to a read of a repo's cheap facts, working tree
+          or folder of the same kind for the same repo that is still waiting - the read runs once, as the
+          newest request asked, and every requester gets its result - and shall queue one new read for a
+          request whose read is already running.
         justification: |
           The same repo is often asked for twice (shown on screen and refreshed after a settings
           save); reading it twice wastes a slot. A read that already runs may predate the change the
@@ -104,12 +104,18 @@ sections:
 
       - id: AgentControl-RepoRefreshQueue-MaintenanceJobs
         title: >-
-          The RepoRefreshQueue class shall run the fast-forward pull, the clean's dry run and the clean
-          of a repo as jobs of their own kinds under the same limit of two at a time as the reads, and
-          remove such a job that still waits when everyone who asked for it gave up.
+          The RepoRefreshQueue class shall run the fast-forward pull, the clean's dry run, the clean, and
+          the branch listing, fetch and branch switch of a group's Switch branch of a repo as jobs of their
+          own kinds under the same limit of two at a time as the reads, run every request for such a job as
+          a job of its own that is never joined to another request's, and remove such a job that still
+          waits when everyone who asked for it gave up.
         justification: |
-          A group's Pull all or a Clean of many repos starts one git job per repo; the shared limit keeps
-          the machine responsive, and a canceled Pull all must not start the jobs that had not begun.
+          A group's Pull all or Switch branch, or a Clean of many repos, starts one git job per repo; the
+          shared limit keeps the machine responsive, and a canceled group action must not start the jobs
+          that had not begun. Each request for a job carries what that request alone asked for (the branch
+          to switch to, its own cancellation), so a request must never be answered by another's job.
         tests:
           - RepoRefreshQueue_NewKinds_ShareTheConcurrencyLimit
           - RepoRefreshQueue_NewKinds_CanceledWaitingJobIsRemoved
+          - RepoRefreshQueue_JobKinds_SameKeyWhileWaiting_RunsEachRequestAsItsOwnJob
+          - RepoRefreshQueue_JobKinds_OneOfTwoSameKeyJobsCanceledWhileWaiting_OtherStillRuns

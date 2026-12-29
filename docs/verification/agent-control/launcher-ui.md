@@ -2,7 +2,7 @@
 
 ### Verification Approach
 
-The `LauncherUI` subsystem is verified by the combined unit tests of its fourteen units (`MainWindowViewModelTests.cs`
+The `LauncherUI` subsystem is verified by the combined unit tests of its sixteen units (`MainWindowViewModelTests.cs`
 and `RepoGroupingTests.cs`, `RepoCardViewModelTests.cs`, `RepoCardLaunchVerificationTests.cs` (the checks of a repo's
 agent files before launch), `RepoCardServerSourceTests.cs` and `RepoCardImageTests.cs`,
 `SelectPackageWindowViewModelTests.cs` and `SelectPackageRetryTests.cs`, `SettingsWindowViewModelTests.cs`,
@@ -13,40 +13,42 @@ names, and how a source row classifies a remote Git source), `PackageSourceStatu
 source" status, the folder statuses and the "Signed only" badge of a source row, with the Settings window showing it),
 `CredentialPromptViewModelTests.cs`, `RepoImageLocatorTests.cs`, `RepoGroupHeaderViewModelTests.cs`,
 `GroupNameViewModelTests.cs`, `SwitchBranchViewModelTests.cs`, `CloneRepositoryViewModelTests.cs`,
-`DialogBehaviorTests.cs`, `GlobalProgressViewModelTests.cs` and `RepoRefreshQueueTests.cs`, every unit having its own
-verification document), plus `AsyncRelayCommandTests.cs` for the shared asynchronous command, which together exercise
-the full recent-repos/card/select-package/settings/sign-in interaction surface without ever constructing an Avalonia
-`Window` (apart from the picture decoder and `DialogBehavior`, which need Avalonia's headless session). The windows
-themselves are exercised by headless Avalonia tests (`DialogWindowTests.cs` - including the confirmation window's custom
-button labels -, `MainWindowTests.cs`, `SwitchBranchWindowTests.cs` (the branch dialog), `CloneRepositoryWindowTests.cs`
-(the clone dialog), `UsabilityWindowTests.cs` for the favorite star with real pointer and key input, the "Check again"
-menu item, the up-to-date check mark, the narrow card, the Settings sections, the keyboard behavior of the dialogs, the
-About version row, the order of the AGENTS.md question and the release notes and the keep-or-update and launch-anyway
-questions about a repo's agent files, `RepoGroupWindowTests.cs` for the group headers (including that a window whose
-data context is cleared and assigned again handles each header request once, and stops handling a view model that
-another one replaced: `MainWindow_DataContextAssignedAgain_HandlesEachRequestOnceAndOnlyForTheCurrentViewModel`), the
-card menu's "Move to group" submenu, the group-name prompt, the card and group color palette pop-ups (and the shared
-`ColorPalettePanel`), and adding several folders from the picker, `RepoReorderWindowTests.cs` for the user's own repo
-order (cards that stay put, the card menu's Reorder submenu, drag and drop through the window's drag-source seam and the
-platform's drop events, the insertion line and header tint, reordering turned off by the filter, the order after a
-restart; the real operating-system drag is covered only by the FlaUI tests), the user's order of the groups (the header
-menu's Move items and header drags through the same `DragStarter` seam, pressing the header's toggle) and that a group's
-color and place follow a rename (through the name prompt), are forgotten when the group is removed or its last repo
-leaves it, and are kept when the Settings window is saved, that the user's organizing choices made through the window (a
-group, a card color, a group color, the group order and a collapsed section) are written to the settings file only,
-never into a repo folder, and folders dropped from the file manager (a `DataTransfer` of `DataTransferItem.CreateFile`
-items for storage items obtained from the window's `StorageProvider` - `TryGetFolderFromPathAsync` /
-`TryGetFileFromPathAsync`, since user code cannot implement `IStorageItem` - raised with `window.DragDrop` offering
-Copy, Move and Link), `RepoOrderingTests.cs` for the view model's rules behind them,
-`SettingsWindowServerSourceTests.cs` for the Settings window, the source editor window and its connection test,
-`SourceEditorSignatureWindowTests.cs` for the signature section and "Forget saved sign-in" of the source editor,
-`SourceEditorGitWindowTests.cs` for the Git editor's sections, tag pattern error, tag preview and Save (against a
-`FakeGitSourceProvider`, so no git or network is needed), `RepoCardSignatureTests.cs` for the signature shield in the
-main window's package chip, and `CredentialPromptWindowTests.cs` for the sign-in dialog, its "Remember on this computer"
-option and `AvaloniaCredentialPrompt`), and the end-to-end flows - adding a zip and a NuGet folder source through the
-dialogs, adding a NuGet server and testing its connection with a typed sign-in, selecting a package from the NuGet
-sources, a source that requires signed packages refusing an unsigned upgrade, and the chips on a repo card - by the
-FlaUI `DemaConsulting.AgentControl.UiTests` project. At the subsystem boundary, collaborating subsystems
+`DialogBehaviorTests.cs`, `GlobalProgressViewModelTests.cs`, `RepoRefreshQueueTests.cs`, `GroupBranchCoverageTests.cs`
+(the rules of a group's Switch branch) and `GroupSwitchBranchViewModelTests.cs` (the group branch dialog), every unit
+having its own verification document), plus `AsyncRelayCommandTests.cs` for the shared asynchronous command, which
+together exercise the full recent-repos/card/select-package/settings/sign-in interaction surface without ever
+constructing an Avalonia `Window` (apart from the picture decoder and `DialogBehavior`, which need Avalonia's headless
+session). The windows themselves are exercised by headless Avalonia tests (`DialogWindowTests.cs` - including the
+confirmation window's custom button labels -, `MainWindowTests.cs`, `SwitchBranchWindowTests.cs` (the branch dialog),
+`GroupSwitchBranchWindowTests.cs` (a group's branch dialog), `CloneRepositoryWindowTests.cs` (the clone dialog),
+`UsabilityWindowTests.cs` for the favorite star with real pointer and key input, the "Check again" menu item, the
+up-to-date check mark, the narrow card, the Settings sections, the keyboard behavior of the dialogs, the About version
+row, the order of the AGENTS.md question and the release notes and the keep-or-update and launch-anyway questions about
+a repo's agent files, `RepoGroupWindowTests.cs` for the group headers (including that a window whose data context is
+cleared and assigned again handles each header request once, and stops handling a view model that another one replaced:
+`MainWindow_DataContextAssignedAgain_HandlesEachRequestOnceAndOnlyForTheCurrentViewModel`), the card menu's "Move to
+group" submenu, the group-name prompt, the card and group color palette pop-ups (and the shared `ColorPalettePanel`),
+and adding several folders from the picker, `RepoReorderWindowTests.cs` for the user's own repo order (cards that stay
+put, the card menu's Reorder submenu, drag and drop through the window's drag-source seam and the platform's drop
+events, the insertion line and header tint, reordering turned off by the filter, the order after a restart; the real
+operating-system drag is covered only by the FlaUI tests), the user's order of the groups (the header menu's Move items
+and header drags through the same `DragStarter` seam, pressing the header's toggle) and that a group's color and place
+follow a rename (through the name prompt), are forgotten when the group is removed or its last repo leaves it, and are
+kept when the Settings window is saved, that the user's organizing choices made through the window (a group, a card
+color, a group color, the group order and a collapsed section) are written to the settings file only, never into a repo
+folder, and folders dropped from the file manager (a `DataTransfer` of `DataTransferItem.CreateFile` items for storage
+items obtained from the window's `StorageProvider` - `TryGetFolderFromPathAsync` / `TryGetFileFromPathAsync`, since user
+code cannot implement `IStorageItem` - raised with `window.DragDrop` offering Copy, Move and Link),
+`RepoOrderingTests.cs` for the view model's rules behind them, `SettingsWindowServerSourceTests.cs` for the Settings
+window, the source editor window and its connection test, `SourceEditorSignatureWindowTests.cs` for the signature
+section and "Forget saved sign-in" of the source editor, `SourceEditorGitWindowTests.cs` for the Git editor's sections,
+tag pattern error, tag preview and Save (against a `FakeGitSourceProvider`, so no git or network is needed),
+`RepoCardSignatureTests.cs` for the signature shield in the main window's package chip, and
+`CredentialPromptWindowTests.cs` for the sign-in dialog, its "Remember on this computer" option and
+`AvaloniaCredentialPrompt`), and the end-to-end flows - adding a zip and a NuGet folder source through the dialogs,
+adding a NuGet server and testing its connection with a typed sign-in, selecting a package from the NuGet sources, a
+source that requires signed packages refusing an unsigned upgrade, and the chips on a repo card - by the FlaUI
+`DemaConsulting.AgentControl.UiTests` project. At the subsystem boundary, collaborating subsystems
 (`AgentPackageManagement`, `RepoSync`, `RepoConfig`, `GitIntegration`, `AgentToolLauncher`, `Settings`) are exercised
 through their real implementations against real temporary directories and package-zip fixtures, and git is substituted
 with a stub script (`GitStub`, shared with `GitClientTests`) wherever a test needs only what git answers, so most tests
@@ -235,6 +237,13 @@ refresh queue, which spawn real subprocesses via `GitStub` or the system git exe
   least 3:1 contrast against the card in every state in both themes.
 - The card menu lists Clean... after Switch branch... and counts the selection; the group menu lists Pull all after New
   subgroup..., with a tooltip, available for a group with repos.
+- The group menu lists Refresh right after Pull all, with a tooltip that says it reads each source once for the whole
+  group and skips a busy repo, available for a group with repos.
+- The group menu lists Switch branch... right after Refresh, with a tooltip that says repos with uncommitted changes are
+  skipped and nothing is forced, available for a group with repos; the group branch dialog lists the branch names with
+  their coverage, the ones in every repo first, names the repos with uncommitted changes, focuses its filter box, reads
+  again with a fetch when Fetch first is checked, asks before a branch some repos lack and returns it once confirmed,
+  and returns no branch for Escape and Cancel.
 
 ### Test Scenarios
 
@@ -696,8 +705,10 @@ minimum scrolls its form and keeps the Save button inside the window. This scena
 dialog tests, which pass unchanged.
 
 **LauncherUI_GroupAddRepository_HeaderMenuAddsRepoToGroup**: The "..." menu of a user group's header has
-"Add repository..." (`GroupAddRepoMenuItem`, with a tooltip) as its first item, then a separator, the Move up, Move
-down and Group color items, another separator and then the rename and
+"Add repository..." (`GroupAddRepoMenuItem`, with a tooltip) as its first item, then New subgroup..., Pull all,
+Refresh and Switch branch..., then a separator, the Move up, Move down, Move into group, Sort by name and Group color
+items, another
+separator and then the rename and
 remove items, each identified and explained; choosing it with the folder picker answered by a path adds a new card in
 that group; a cancelled
 picker changes nothing and shows no message; an already listed repo is moved into the group and a message says it was
@@ -1816,3 +1827,43 @@ by the units and, in the published application, by the system test of Pull all
 (`GroupPullAllMenuItem_PullsBehindRepoAndSkipsDirtyRepoWithReasonBadge`: the repo that is behind has the new commit, the
 repo with an untracked file is untouched (its files and branch are unchanged) and has a skipped badge named "Skipped:
 Uncommitted changes.", the summary says "Pulled 1" and "skipped 1"). This covers `AgentControl-LauncherUI-PullAllGroup`.
+
+**LauncherUI_RefreshAllMenu**: Opening a group header's menu lists `GroupRefreshMenuItem` right after
+`GroupPullAllMenuItem`, "Refresh", its tooltip says it reads each source "once for the whole group" and that a "busy"
+repo is skipped, and its command is available for a group with repos
+(`MainWindow_GroupMenu_RefreshItemAfterPullAll_HasTooltipAndIsAvailable`). The flow behind it - the request of the
+header, each card's refresh through the queue at user-action priority, the single listing per source for the whole
+refresh, the skipped, failed and canceled repos, the progress with Cancel and the summary only when something was left
+out - is verified by the units (`RepoGroupHeaderViewModel`, `RepoCardViewModel`, `MainWindowViewModel`,
+`RepoRefreshQueue`) and, in the published application, by the system test of Refresh
+(`GroupRefreshMenuItem_VersionPublishedAfterLaunch_ShowsUpgradeChip`: a version published after the launch-time check
+is offered on the card at once, and no summary opens). This covers `AgentControl-LauncherUI-RefreshAllGroup`.
+
+**LauncherUI_SwitchBranchGroupMenu**: Opening a group header's menu lists `GroupSwitchBranchMenuItem` right after
+`GroupRefreshMenuItem`, "Switch branch...", its tooltip names "uncommitted changes" and says nothing is "forced", and
+its command is available for a group with repos
+(`MainWindow_GroupMenu_SwitchBranchItemAfterRefresh_HasTooltipAndIsAvailable`). The flow behind it - the request of the
+header, each card's live decision and switch through the queue, the skip reasons, the refusal on an error badge, the
+cards following the new pin with one listing per source, the progress with Cancel and the summary only when something
+was left out - is verified by the units (`RepoGroupHeaderViewModel`, `RepoCardViewModel`, `MainWindowViewModel`,
+`GroupBranchCoverage`, `RepoRefreshQueue`) and, in the published application, by the system test of Switch branch
+(`GroupSwitchBranchMenuItem_BranchOnlySomeReposHave_AsksThenSwitchesThemAndSkipsTheRest`). This covers
+`AgentControl-LauncherUI-SwitchBranchGroup`.
+
+**LauncherUI_GroupSwitchBranchDialog**: Headless window tests over three canned repos (A and C with `feature`, B
+without; C with uncommitted changes). The dialog opens with the rows `main` "in all 3" and `feature` "in 2 of 3", the
+scope "3 repositories in Work, subgroups included", a note naming C as skipped for uncommitted changes, the progress
+hidden, Fetch first unchecked, the focus in the filter box and Switch disabled; selecting `feature` enables Switch and
+the hint says "Switches 1 repository, skips 2."
+(`GroupSwitchBranchWindow_Opened_ListsBranchesWithCoverageAndFocusesFilterBox`); Switch on `feature` opens a question
+"Switch 1 repository to 'feature' and skip 2?" naming B while the dialog stays open, and the question's confirming
+button closes the dialog with `feature`
+(`GroupSwitchBranchWindow_BranchInSomeReposSwitchClicked_AsksThenReturnsTheBranch`); checking Fetch first reads the
+three repos again with a fetch and lists the branch the fetch revealed
+(`GroupSwitchBranchWindow_FetchFirstChecked_ReadsAgainWithFetch`). Over two clean repos that both have `feature` and
+`release`, typing "rel" in the filter box leaves only `release`, and Enter in the box closes the dialog with `release`
+without a question (`GroupSwitchBranchWindow_FilterThenEnter_ChoosesTheOnlyMatchingBranch`), and a double-click on the
+`feature` row closes it with `feature` (`GroupSwitchBranchWindow_DoubleClickOnBranch_ReturnsIt`). Escape and the Cancel
+button each return no branch (`GroupSwitchBranchWindow_Close_EscapeOrCancel_ReturnsNull`). This covers
+`AgentControl-LauncherUI-GroupSwitchBranchDialog`; its rules are verified by the `GroupSwitchBranchViewModel` and
+`GroupBranchCoverage` units.

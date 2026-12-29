@@ -26,6 +26,8 @@ flowchart TD
         GroupNameViewModel
         DialogBehavior
         GlobalProgressViewModel
+        GroupSwitchBranchViewModel
+        GroupBranchCoverage
     end
     subgraph AgentPackageManagement
         PackageSource
@@ -91,6 +93,9 @@ flowchart TD
     MainWindowViewModel -->|the group tree and its moves| RepoGroupHierarchy
     RepoGroupHierarchy --> RepoGroupName
     MainWindowViewModel -->|repository-root check| GitClient
+    MainWindowViewModel -.->|MainWindow view shows the group branch dialog| GroupSwitchBranchViewModel
+    GroupSwitchBranchViewModel -->|coverage and switch preview| GroupBranchCoverage
+    RepoCardViewModel -->|per-repo group switch decision| GroupBranchCoverage
     MainWindowViewModel -.->|MainWindow view shows| GroupNameViewModel
     RepoCardViewModel --> RepoImageLocator
     RepoCardViewModel --> RepoGroupName
@@ -316,6 +321,25 @@ draws it, and - for what must persist - `Settings`. Nothing here touches a repo.
   `--track` for a remote branch) as an operation of the card - never forced, nothing stashed or discarded, so git alone
   decides whether uncommitted work blocks the switch and its reason is shown. A switch refreshes the card in full, so
   the branch chip and the pin (each branch can pin its own package) follow.
+- *Group bulk operations* (`AgentControl-System-PullAllGroup`, `AgentControl-System-RefreshAllGroup`,
+  `AgentControl-System-SwitchBranchGroup`, `AgentControl-System-CleanRepo`): a user group's header menu offers **Pull
+  all**, **Refresh** and **Switch branch...**, which act on every repo of the group and of its subgroups - and of every
+  other selected group when the header's group is one of several selected, each repo once (`MainWindowViewModel`
+  `GetActionGroups` and `GetGroupCards`). Each runs every card's part at once, and the one shared `RepoRefreshQueue`
+  bounds the git processes (two at a time); the global progress strip shows "{verb} n repositories... (k of n)" with
+  Cancel, which gives up the cards whose git has not started. A group Refresh or Switch branch reads each package source
+  once for the whole operation (one `PackageVersionCache` invalidation, a shared `RefreshAllRound` that takes turns per
+  source and replays a sign-in failure, so a protected source asks at most once). Every repo is judged on a live read
+  and skipped, with the reason on its card's Skipped badge, when acting would not be safe: a card busy with another
+  operation for all three; a missing folder for Pull all and Switch branch; uncommitted changes (untracked files
+  included), no upstream, a detached `HEAD` or a history that is not a fast-forward for Pull all (`git merge --ff-only`
+  after a fetch); uncommitted changes, a missing branch, or the branch on several remotes with no local branch for
+  Switch branch, whose dialog (`GroupSwitchBranchViewModel`, with the rules of `GroupBranchCoverage`) lists each
+  branch's coverage and asks first when the branch is not in every repo. Nothing is ever forced, merged, rebased,
+  stashed or created from scratch: a switch is `git switch` to the local branch or, with `--track`, to the one remote
+  branch. A summary is shown when a repo was skipped, failed or canceled (always for Pull all). Clean is the card-level
+  counterpart for one or several selected repos: it shows what `git clean` would remove and removes it only after the
+  user's confirmation, never touching tracked files.
 - *Cloning a repository* (`AgentControl-System-CloneRepository`, `AgentControl-System-CloneSafety`): the app bar's
   **Clone repository** button collects an address, a parent folder, a folder name and a group in a dialog that applies
   the rules of `GitClient` (an address that git would read as an option or as a remote helper is refused before git
@@ -415,35 +439,32 @@ longer raise an error box, release notes or a prompt, and the window releases it
 - *Type*: GUI (Avalonia).
 - *Role*: Provider (the application presents windows; the developer interacts via mouse/
   keyboard).
-- *Contract*: The main window shows the recent-repos list with per-repo cards exposing
-  Launch as a button and, in the card's "..." menu, Git Pull, Refresh (labeled "Check again" for a repo whose
-  folder is missing), Select Package/Change package/Upgrade, Move to group, Reorder (Move to top/up/down/bottom),
-  Card color and
-  Remove, plus the favorite star and
-  the upgrade chip; the list is flat, or sectioned (Favorites, the user's groups in the user's order, Ungrouped) once a
-  repo is in a
-  group, in the user's own order (a card can also be dragged to reorder it, and a group header to reorder or nest the
-  groups; several cards can be selected and moved or removed together); a user group's header menu adds repositories,
-  creates a subgroup, moves the group up or down, sorts its repos by name, colors it, renames it or deletes it - keeping
-  what is in it or together with its repos and subgroups; the
-  toolbar-level app bar holds the
-  filter, Add (one or several folders), Settings and About; folders can also be dropped onto the list; while repos are
-  added or the cards are read at start-up or refreshed after Settings are saved, a progress strip directly under the
-  app bar shows a thin bar, a short status text and (for an add) Cancel (`AgentControl-System-ResponsiveRepoListWork`)
+- *Contract*: The main window shows the recent-repos list with per-repo cards exposing Launch as a button and, in the
+  card's "..." menu, Git Pull, Refresh (labeled "Check again" for a repo whose folder is missing), Select Package/Change
+  package/Upgrade, Move to group, Reorder (Move to top/up/down/bottom), Card color and Remove, plus the favorite star
+  and the upgrade chip; the list is flat, or sectioned (Favorites, the user's groups in the user's order, Ungrouped)
+  once a repo is in a group, in the user's own order (a card can also be dragged to reorder it, and a group header to
+  reorder or nest the groups; several cards can be selected and moved or removed together); a user group's header menu
+  adds repositories, pulls (**Pull all**), refreshes (**Refresh**) or switches the branch of (**Switch branch...**)
+  every repo of the group, its subgroups and every other selected group, creates a subgroup, moves the group up or down,
+  sorts its repos by name, colors it, renames it or deletes it - keeping what is in it or together with its repos and
+  subgroups; the toolbar-level app bar holds the filter, Add (one or several folders), Settings and About; folders can
+  also be dropped onto the list; while repos are added, the cards are read at start-up or refreshed after Settings are
+  saved, or a group's Pull all, Refresh or Switch branch runs, a progress strip directly under the app bar shows a thin
+  bar, a short status text and (for an add or a group operation) Cancel (`AgentControl-System-ResponsiveRepoListWork`)
   (`AgentControl-System-RecentRepos`, `AgentControl-System-AddRemoveRepo`, `AgentControl-System-SearchFilter`,
   `AgentControl-System-RepoOrder`, `AgentControl-System-RepoReorder`, `AgentControl-System-RepoOrderRemembered`,
   `AgentControl-System-Favorites`, `AgentControl-System-RepoGroups`, `AgentControl-System-CardColor`,
   `AgentControl-System-GroupColor`, `AgentControl-System-GroupReorder`, `AgentControl-System-NestedGroups`,
   `AgentControl-System-GroupSortByName`, `AgentControl-System-GroupDelete`, `AgentControl-System-RepoMultiSelect`,
   `AgentControl-System-RepoMultiSelectActions`, `AgentControl-System-GroupMultiSelect`,
-  `AgentControl-System-AddSeveralRepos`,
-  `AgentControl-System-AddGitReposOnly`,
-  `AgentControl-System-MissingRepoRecheck`, `AgentControl-System-UpgradeFromChip`,
-  `AgentControl-System-About`). Settings offers the color theme (`AgentControl-System-Appearance`). Every dialog is
-  modal and operable from the keyboard (`AgentControl-System-DialogKeyboard`). Every interactive control exposes an
-  `AutomationProperties.AutomationId` so FlaUI-driven end-to-end tests can locate it
-  reliably (see `AgentControl-Platform-Windows`, `AgentControl-OTS-Avalonia-RenderUi`,
-  `AgentControl-System-UiFramework`).
+  `AgentControl-System-AddSeveralRepos`, `AgentControl-System-AddGitReposOnly`, `AgentControl-System-PullAllGroup`,
+  `AgentControl-System-RefreshAllGroup`, `AgentControl-System-SwitchBranchGroup`,
+  `AgentControl-System-MissingRepoRecheck`, `AgentControl-System-UpgradeFromChip`, `AgentControl-System-About`).
+  Settings offers the color theme (`AgentControl-System-Appearance`). Every dialog is modal and operable from the
+  keyboard (`AgentControl-System-DialogKeyboard`). Every interactive control exposes an
+  `AutomationProperties.AutomationId` so FlaUI-driven end-to-end tests can locate it reliably (see
+  `AgentControl-Platform-Windows`, `AgentControl-OTS-Avalonia-RenderUi`, `AgentControl-System-UiFramework`).
 - *Constraints*: v1 ships a Windows MSI only; the Avalonia codebase remains cross-platform
   capable (see architecture.md's Open Concerns #2).
 
@@ -561,12 +582,17 @@ package source.
 
 - *Type*: External process.
 - *Role*: Consumer (`GitIntegration` invokes it as a subprocess).
-- *Contract*: Invoked with `status`, `pull`, `rev-parse`, and `ls-files`-style arguments
-  against a repo's working directory; failures are reported as result values, not unhandled
-  exceptions, for the operations users trigger directly (status, pull). For a Git package source `GitRemoteClient`
-  runs it from a neutral folder of AgentControl's own, never inside a repo, with command-scoped hardening and a time
-  and output limit (`ls-remote`, `init`, a one-tag `fetch`, `ls-tree`, `cat-file`); its failures are classified
-  and reported with fixed messages that never repeat git's own text or the repository address.
+- *Contract*: Invoked with `status`, `pull`, `rev-parse`, and `ls-files`-style arguments against a repo's working
+  directory; failures are reported as result values, not unhandled exceptions, for the operations users trigger directly
+  (status, pull). The branch and group operations also run `for-each-ref` (the branches git already knows, no fetch),
+  `git switch` (`--track` for a remote branch; never forced, nothing stashed or merged), `git fetch` followed by
+  `git merge --ff-only` for a group's Pull all, and, for a group's Switch branch with **Fetch first**,
+  `git fetch --all --no-prune` - which contacts every remote of the repo, may make the user's credential helper ask for
+  a sign-in (never a terminal prompt), and deletes nothing whatever the user's prune settings; a failed fetch is a
+  result shown with git's text. For a Git package source `GitRemoteClient` runs it from a neutral folder of
+  AgentControl's own, never inside a repo, with command-scoped hardening and a time and output limit (`ls-remote`,
+  `init`, a one-tag `fetch`, `ls-tree`, `cat-file`); its failures are classified and reported with fixed messages that
+  never repeat git's own text or the repository address.
 - *Constraints*: Path is configurable via Settings; a missing/invalid executable raises a
   clear error rather than a silent no-op. A Git package source needs at least the minimum supported Git version
   (`GitRemoteClient.MinimumGitVersion`),
@@ -770,7 +796,16 @@ an unwanted or repeated file write.
    (`AgentControl-System-ListChangesKept`); and, after a Select Package, Upgrade, or Launch-time restore or update
    genuinely occurs, `RepoCardViewModel` decides whether to offer the package's optional root-level `AGENTS.md` template
    (`PackageContentExtractor.ReadAgentsMdTemplate`), writes it via `AcceptAgentsMdTemplateAsync`, or persists a decline
-   via `RepoPinStore.Save` (`AgentControl-System-AgentsMdTemplate`).
+   via `RepoPinStore.Save` (`AgentControl-System-AgentsMdTemplate`). A group header's **Pull all**, **Refresh** and
+   **Switch branch...** go to `MainWindowViewModel`, which resolves the groups once (`GetActionGroups`), shows the
+   operation in the global progress strip with Cancel and runs every card's part at once through the shared queue: Pull
+   all to `GitClient.PullFastForwardOnly`; Refresh to the card's own refresh with the package sources read once in a
+   shared `RefreshAllRound`; Switch branch first to the `GroupSwitchBranchViewModel` dialog, which reads each repo's
+   branches live through its card (`GitClient.GetBranches`, after `GitClient.Fetch` when **Fetch first** is checked)
+   and merges them with `GroupBranchCoverage`, then, for the chosen branch, to each card, which reads the repo again,
+   decides with `GroupBranchCoverage.PlanSwitch` and runs `GitClient.SwitchBranch` only where that is safe, refreshing
+   its branch and pin in the same shared round. A summary lists the repos that were skipped, failed or canceled
+   (`AgentControl-System-PullAllGroup`, `AgentControl-System-RefreshAllGroup`, `AgentControl-System-SwitchBranchGroup`).
 5. **Git repository source.** The normal flow of a Git source (`AgentControl-System-GitSources`) is: (a) the user adds
    the source in Settings; `SourceEditorViewModel` validates the address, tag pattern, sub-folder and package name
    (`GitRepositoryAddress`, `GitTagPattern`) and its Test connection lists the remote's tags through

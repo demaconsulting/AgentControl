@@ -1340,6 +1340,80 @@ public class GitClientTests
     }
 
     /// <summary>
+    ///     Test that a fetch is exactly <c>git fetch --all --no-prune</c> (pruning off whatever the user's
+    ///     configuration says, no force) and runs under the pull
+    ///     limit, not the much shorter local-command limit: a fetch that takes longer than the local limit
+    ///     completes.
+    /// </summary>
+    [Fact]
+    public void GitClient_Fetch_SlowerThanLocalLimit_RunsFetchAllNoPruneUnderPullLimit()
+    {
+        // Arrange: a fetch that takes two seconds, a one-second local limit and a generous pull limit
+        var argumentLog = TempFilePath();
+        var stub = GitStub.Create(
+            argumentLogPath: argumentLog,
+            extraCommands: [new GitStub.Command("fetch", Output: "Fetching origin\n", SleepSeconds: 2)]);
+        var repoDir = CreateTempDirectory();
+        try
+        {
+            var client = new GitClient(
+                stub.Path,
+                _logger,
+                new GitClientTimeouts(TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(10)));
+
+            // Act
+            var result = client.Fetch(repoDir, TestContext.Current.CancellationToken);
+
+            // Assert: the one command, run to its end
+            Assert.True(result.Succeeded);
+            Assert.True(stub.WroteFinishedMarker());
+            Assert.Equal(["fetch --all --no-prune"], ReadLines(argumentLog));
+        }
+        finally
+        {
+            stub.Delete();
+            Directory.Delete(repoDir, recursive: true);
+            File.Delete(argumentLog);
+        }
+    }
+
+    /// <summary>
+    ///     Test that a fetch git cannot finish is returned (not thrown) with git's message and without the
+    ///     credentials a remote URL in that message carried.
+    /// </summary>
+    [Fact]
+    public void GitClient_Fetch_Fails_ReturnsRedactedResultWithoutThrowing()
+    {
+        // Arrange
+        var stub = GitStub.Create(extraCommands:
+        [
+            new GitStub.Command(
+                "fetch",
+                Error: "fatal: unable to access 'https://svc:sentinel@example.com/repo.git/': Could not resolve host\n",
+                ExitCode: 128)
+        ]);
+        var repoDir = CreateTempDirectory();
+        try
+        {
+            var client = new GitClient(stub.Path, _logger);
+
+            // Act
+            var result = client.Fetch(repoDir, TestContext.Current.CancellationToken);
+
+            // Assert
+            Assert.False(result.Succeeded);
+            Assert.Equal(128, result.ExitCode);
+            Assert.Contains("Could not resolve host", result.StandardError, StringComparison.Ordinal);
+            Assert.DoesNotContain("sentinel", result.StandardError, StringComparison.Ordinal);
+        }
+        finally
+        {
+            stub.Delete();
+            Directory.Delete(repoDir, recursive: true);
+        }
+    }
+
+    /// <summary>
     ///     Test that a successful clone runs <c>git clone -- url folder</c> in the parent folder with a
     ///     fresh hidden sibling folder as the target, and then makes that folder the destination.
     /// </summary>
@@ -2427,8 +2501,8 @@ public class GitClientTests
     }
 
     /// <summary>
-    ///     Test that listing, switching and cloning on a guarded thread are refused before anything is
-    ///     read or started.
+    ///     Test that listing, fetching, switching and cloning on a guarded thread are refused before
+    ///     anything is read or started.
     /// </summary>
     [Fact]
     public void GitClient_BranchAndCloneCommands_OnGuardedThread_ThrowBlockingCallOnGuardedThread()
@@ -2446,6 +2520,7 @@ public class GitClientTests
             using (BlockingCallGuard.GuardCurrentThread())
             {
                 refusals.Add(Record.Exception(() => client.GetBranches(parent, TestContext.Current.CancellationToken)));
+                refusals.Add(Record.Exception(() => client.Fetch(parent, TestContext.Current.CancellationToken)));
                 refusals.Add(Record.Exception(() => client.SwitchBranch(parent, "x", createTrackingFromRemote: false, TestContext.Current.CancellationToken)));
                 refusals.Add(Record.Exception(() => client.Clone("https://example.com/r.git", Path.Combine(parent, "repo"), TestContext.Current.CancellationToken)));
                 refusals.Add(Record.Exception(() => GitClient.CheckCloneDestination(Path.Combine(parent, "repo"))));
@@ -2455,7 +2530,7 @@ public class GitClientTests
 
             // Assert
             Assert.All(refusals, refusal => Assert.IsType<BlockingCallOnGuardedThreadException>(refusal));
-            Assert.Equal(4, recorded.Count);
+            Assert.Equal(5, recorded.Count);
             Assert.False(File.Exists(invocationLog));
         }
         finally

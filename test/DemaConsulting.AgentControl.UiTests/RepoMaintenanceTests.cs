@@ -24,11 +24,12 @@ using FlaUI.Core.Tools;
 namespace DemaConsulting.AgentControl.UiTests;
 
 /// <summary>
-///     End-to-end tests of the repo maintenance actions - a card's Clean and a group's Pull all - in the
-///     published application with the real <c>git</c> against local repositories (see
-///     <see cref="GitFixtureRepository"/>; skipped when git is not installed, failed when the environment
-///     variable <c>CI</c> is set). Nothing touches a network, the user's git configuration or a credential
-///     store. What is checked is on disk and on the cards; no log file is read.
+///     End-to-end tests of the repo maintenance actions - a card's Clean and a group's Pull all, Refresh and
+///     Switch branch - in the published application. Clean, Pull all and Switch branch run the real <c>git</c>
+///     against local repositories (see <see cref="GitFixtureRepository"/>; skipped when git is not installed,
+///     failed when the environment variable <c>CI</c> is set); Refresh reads a local zip package folder.
+///     Nothing touches a network, the user's git configuration or a credential store. What is checked is on
+///     disk and on the cards; no log file is read.
 /// </summary>
 public sealed class RepoMaintenanceTests
 {
@@ -164,7 +165,7 @@ public sealed class RepoMaintenanceTests
         Assert.False(File.Exists(Path.Combine(dirty, "pushed.txt")));
         Assert.True(File.Exists(Path.Combine(dirty, "scratch.txt")));
 
-        // Assert: exactly one card shows a skipped badge, with the reason as its accessible name
+        // Assert: exactly two cards show a skipped badge, each with its reason as its accessible name
         Assert.True(Retry.WhileFalse(
             () => mainWindow.FindAllDescendants(cf => cf.ByAutomationId("SkippedBadge"))
                 .Select(badge => badge.Name)
@@ -172,5 +173,200 @@ public sealed class RepoMaintenanceTests
             TimeSpan.FromSeconds(15),
             TimeSpan.FromMilliseconds(200)).Result);
         Assert.Empty(mainWindow.FindAllDescendants(cf => cf.ByAutomationId("ErrorBadge")));
+    }
+
+    /// <summary>
+    ///     Refresh in a group header's menu reads the package source again for the repos of the group, so a
+    ///     version published after the launch-time check (whose listing would otherwise be reused for five
+    ///     minutes) is offered on the repo's card at once, and a refresh where every repo was refreshed ends
+    ///     without a summary dialog.
+    /// </summary>
+    [Fact]
+    public void GroupRefreshMenuItem_VersionPublishedAfterLaunch_ShowsUpgradeChip()
+    {
+        if (!System.OperatingSystem.IsWindows())
+        {
+            Assert.Skip("FlaUI end-to-end tests require Windows UI Automation.");
+            return;
+        }
+
+        const string packageName = "contoso-agents";
+        var sourceDirectory = Path.Combine(Path.GetTempPath(), "AgentControlUiTests-source-" + Guid.NewGuid());
+
+        try
+        {
+            // Arrange: a repo in the group "Work" pinned to 1.0.0, the only version the source has at launch
+            FixturePackageBuilder.Create(sourceDirectory, packageName, "1.0.0", "# v1.0.0\n");
+            using var context = new AgentControlTestContext(
+                packageSourcePath: sourceDirectory,
+                pinnedPackageName: packageName,
+                pinnedPackageVersion: "1.0.0",
+                customizeSettings: (settings, self) =>
+                    settings["RecentRepos"] = new object[]
+                    {
+                        new
+                        {
+                            Path = self.RepoPath,
+                            GroupName = "Work",
+                            PinnedPackageName = packageName,
+                            PinnedPackageVersion = "1.0.0"
+                        }
+                    });
+            var mainWindow = context.Launch();
+            Assert.True(CardRefreshWait.WaitUntilCardsAreRead(mainWindow, TimeSpan.FromSeconds(30)));
+
+            // Act: a newer version is published, then ... on the Work header > Refresh
+            FixturePackageBuilder.Create(sourceDirectory, packageName, "1.1.0", "# v1.1.0\n");
+            GitSourceTests.Find(mainWindow, "GroupHeaderMenuButton").AsButton().Invoke();
+            GitSourceTests.Find(mainWindow, "GroupRefreshMenuItem").AsMenuItem().Invoke();
+
+            // Assert: the card offers the new version, shows no error, and no summary was shown
+            Assert.True(GitSourceTests.WaitForText(mainWindow, "UpgradeChipText", "1.1.0"));
+            Assert.Empty(mainWindow.FindAllDescendants(cf => cf.ByAutomationId("ErrorBadge")));
+            Assert.Null(context.WaitForDialog("MessageBoxOkButton", TimeSpan.FromSeconds(2)));
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(sourceDirectory, recursive: true);
+            }
+            catch (IOException)
+            {
+                // Best-effort cleanup only.
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Switch branch... in a group header's menu lists the branch three of the group's four repos know,
+    ///     asks before switching to a branch only some repos have, switches the two clean repos that have
+    ///     it (creating the local branch from the remote one) and leaves the third (without the branch) and
+    ///     the fourth (with the branch and an untracked file) on their branch, untouched, with skipped badges
+    ///     whose accessible names hold the reasons, then shows a summary of what happened.
+    /// </summary>
+    [Fact]
+    public void GroupSwitchBranchMenuItem_BranchOnlySomeReposHave_AsksThenSwitchesThemAndSkipsTheRest()
+    {
+        if (!System.OperatingSystem.IsWindows())
+        {
+            Assert.Skip("FlaUI end-to-end tests require Windows UI Automation.");
+            return;
+        }
+
+        // Arrange: four clones in the group "Work"; the third is cloned before "feature" is pushed, so it
+        // does not know the branch; the fourth knows it but has an untracked file
+        using var fixture = GitFixtureRepository.CreateOrSkip();
+        string? secondPath = null;
+        string? thirdPath = null;
+        string? fourthPath = null;
+        using var context = new AgentControlTestContext(
+            useRealGit: true,
+            customizeSettings: (settings, self) =>
+            {
+                secondPath = Path.Combine(self.RootDirectory, "second");
+                thirdPath = Path.Combine(self.RootDirectory, "third");
+                fourthPath = Path.Combine(self.RootDirectory, "fourth");
+                settings["RecentRepos"] = new object[]
+                {
+                    new { Path = self.RepoPath, GroupName = "Work" },
+                    new { Path = secondPath, GroupName = "Work" },
+                    new { Path = thirdPath, GroupName = "Work" },
+                    new { Path = fourthPath, GroupName = "Work" }
+                };
+            })
+        {
+            LaunchEnvironment = fixture.IsolationEnvironment
+        };
+        var first = context.RepoPath;
+        var second = secondPath!;
+        var third = thirdPath!;
+        var fourth = fourthPath!;
+        fixture.Git(fixture.Root, "clone", "-q", fixture.BarePath, third);
+        var pusher = Path.Combine(fixture.Root, "pusher");
+        fixture.Git(fixture.Root, "clone", "-q", fixture.BarePath, pusher);
+        fixture.Git(pusher, "switch", "-q", "-c", "feature");
+        File.WriteAllText(Path.Combine(pusher, "feature.txt"), "feature\n");
+        fixture.Git(pusher, "add", "feature.txt");
+        fixture.Git(pusher, "commit", "-q", "-m", "Feature");
+        fixture.Git(pusher, "push", "-q", "origin", "feature");
+        fixture.Git(fixture.Root, "clone", "-q", fixture.BarePath, first);
+        fixture.Git(fixture.Root, "clone", "-q", fixture.BarePath, second);
+        fixture.Git(fixture.Root, "clone", "-q", fixture.BarePath, fourth);
+        File.WriteAllText(Path.Combine(fourth, "scratch.txt"), "scratch\n");
+        var mainWindow = context.Launch();
+
+        // The list shows only the cards that fit (a card off screen has no badges to find), so make room
+        // for the group header and all four cards before they are read
+        mainWindow.SetForeground();
+        EnlargeWindow(mainWindow);
+        Assert.True(CardRefreshWait.WaitUntilCardsAreRead(mainWindow, TimeSpan.FromSeconds(30)));
+
+        // Act: ... on the Work header > Switch branch..., then type the branch and choose Switch
+        GitSourceTests.Find(mainWindow, "GroupHeaderMenuButton").AsButton().Invoke();
+        GitSourceTests.Find(mainWindow, "GroupSwitchBranchMenuItem").AsMenuItem().Invoke();
+        var dialog = context.WaitForDialog("GroupSwitchBranchFilterTextBox", TimeSpan.FromSeconds(30));
+        Assert.NotNull(dialog);
+        GitSourceTests.Find(dialog, "GroupSwitchBranchFilterTextBox").AsTextBox().Text = "feature";
+        var switchButton = GitSourceTests.Find(dialog, "GroupSwitchBranchAcceptButton").AsButton();
+        Assert.True(Retry.WhileFalse(
+            () => switchButton.IsEnabled, TimeSpan.FromSeconds(30), TimeSpan.FromMilliseconds(200)).Result);
+        switchButton.Invoke();
+
+        // Assert: the question says how many repos are switched and which ones are skipped; agree
+        var question = context.WaitForWindowWithDescendant("ConfirmationYesButton", TimeSpan.FromSeconds(30));
+        Assert.NotNull(question);
+        var questionText = GitSourceTests.Find(question, "ConfirmationMessageText").Name;
+        Assert.Contains("Switch 2 repositories to 'feature' and skip 2?", questionText, StringComparison.Ordinal);
+        Assert.Contains("third", questionText, StringComparison.Ordinal);
+        Assert.Contains("1 has uncommitted changes: fourth.", questionText, StringComparison.Ordinal);
+        GitSourceTests.Find(question, "ConfirmationYesButton").AsButton().Invoke();
+
+        // Assert: the summary says what happened
+        var summary = context.WaitForWindowWithDescendant("MessageText", TimeSpan.FromSeconds(60));
+        Assert.NotNull(summary);
+        var text = GitSourceTests.Find(summary, "MessageText").Name;
+        Assert.Contains("Switched 2 to 'feature'", text, StringComparison.Ordinal);
+        Assert.Contains("skipped 2", text, StringComparison.Ordinal);
+        Assert.Contains("No branch 'feature' in this repository.", text, StringComparison.Ordinal);
+        Assert.Contains("Uncommitted changes.", text, StringComparison.Ordinal);
+        GitSourceTests.Find(summary, "MessageBoxOkButton").AsButton().Invoke();
+
+        // Assert: the two clean repos that know the branch are on it; the third and the fourth are still on
+        // main, and the fourth's untracked file is untouched
+        Assert.Equal("feature", fixture.Git(first, "branch", "--show-current").Trim());
+        Assert.Equal("feature", fixture.Git(second, "branch", "--show-current").Trim());
+        Assert.Equal("main", fixture.Git(third, "branch", "--show-current").Trim());
+        Assert.Equal("main", fixture.Git(fourth, "branch", "--show-current").Trim());
+        Assert.Equal("scratch\n", File.ReadAllText(Path.Combine(fourth, "scratch.txt")));
+        Assert.False(File.Exists(Path.Combine(fourth, "feature.txt")));
+        Assert.True(File.Exists(Path.Combine(first, "feature.txt")));
+
+        // Assert: exactly two cards show a skipped badge, each with its reason as its accessible name
+        Assert.True(Retry.WhileFalse(
+            () => mainWindow.FindAllDescendants(cf => cf.ByAutomationId("SkippedBadge"))
+                .Select(badge => badge.Name)
+                .Order(StringComparer.Ordinal)
+                .SequenceEqual(["Skipped: No branch 'feature' in this repository.", "Skipped: Uncommitted changes."]),
+            TimeSpan.FromSeconds(15),
+            TimeSpan.FromMilliseconds(200)).Result);
+        Assert.Empty(mainWindow.FindAllDescendants(cf => cf.ByAutomationId("ErrorBadge")));
+    }
+
+    /// <summary>
+    ///     Makes the main window tall enough for all the headers and cards of a test to be on screen (the
+    ///     list realizes only the rows that fit, so a card below the fold is not in the automation tree).
+    /// </summary>
+    /// <param name="mainWindow">The main window.</param>
+    private static void EnlargeWindow(Window mainWindow)
+    {
+        var transform = mainWindow.Patterns.Transform.PatternOrDefault;
+        Assert.NotNull(transform);
+        transform.Move(0, 0);
+        transform.Resize(900, 800);
+        Assert.True(Retry.WhileFalse(
+            () => mainWindow.BoundingRectangle.Height >= 700,
+            TimeSpan.FromSeconds(10),
+            TimeSpan.FromMilliseconds(200)).Result, $"The window is {mainWindow.BoundingRectangle}.");
     }
 }

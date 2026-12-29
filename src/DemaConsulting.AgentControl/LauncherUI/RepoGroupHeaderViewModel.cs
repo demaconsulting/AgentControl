@@ -48,7 +48,8 @@ internal enum RepoGroupKind
 ///     section's name, how many repos match in it, and (for the user's own groups) the group's
 ///     color, its place in the tree of groups inside groups, and the actions that add a repo to,
 ///     create a subgroup in, move, sort by name, color, rename or delete (keeping the contents or
-///     together with them) the group.
+///     together with them) the group, and that pull (Pull all), refresh (Refresh) or switch the branch
+///     of (Switch branch) every repo of the group, its subgroups and every other selected group.
 /// </summary>
 /// <remarks>
 ///     Headers sit among the repo cards in <see cref="MainWindowViewModel.DisplayedItems"/>. The
@@ -129,6 +130,9 @@ internal sealed class RepoGroupHeaderViewModel : ViewModelBase
         NewSubgroupCommand = new RelayCommand(() => NewSubgroupRequested?.Invoke(this, EventArgs.Empty));
         RemoveGroupCommand = new RelayCommand(() => RemoveGroupRequested?.Invoke(this, EventArgs.Empty));
         PullAllCommand = new RelayCommand(() => PullAllRequested?.Invoke(this, EventArgs.Empty), () => _count > 0);
+        RefreshAllCommand = new RelayCommand(() => RefreshAllRequested?.Invoke(this, EventArgs.Empty), () => _count > 0);
+        SwitchBranchAllCommand = new RelayCommand(
+            () => SwitchBranchAllRequested?.Invoke(this, EventArgs.Empty), () => _count > 0);
         RemoveGroupWithContentsCommand = new RelayCommand(
             () => RemoveGroupWithContentsRequested?.Invoke(this, EventArgs.Empty), () => _hasContents);
         MoveUpCommand = new RelayCommand(
@@ -180,6 +184,8 @@ internal sealed class RepoGroupHeaderViewModel : ViewModelBase
                 OnPropertyChanged(nameof(AccessibleName));
                 OnPropertyChanged(nameof(CountTooltip));
                 PullAllCommand.RaiseCanExecuteChanged();
+                RefreshAllCommand.RaiseCanExecuteChanged();
+                SwitchBranchAllCommand.RaiseCanExecuteChanged();
             }
         }
     }
@@ -370,6 +376,24 @@ internal sealed class RepoGroupHeaderViewModel : ViewModelBase
     ///     <see cref="PullAllRequested"/>. Available while the group has a repo.
     /// </summary>
     public RelayCommand PullAllCommand { get; }
+
+    /// <summary>
+    ///     Gets the command that asks to refresh every repo of the group, the groups inside it included
+    ///     (and of every selected group when this one is one of several), the same way each card's own
+    ///     Refresh does; it raises <see cref="RefreshAllRequested"/>. Available while the group has a repo,
+    ///     the same rule as <see cref="PullAllCommand"/>, because there is nothing to refresh otherwise.
+    /// </summary>
+    public RelayCommand RefreshAllCommand { get; }
+
+    /// <summary>
+    ///     Gets the command that asks to switch every repo of the group, the groups inside it included (and
+    ///     of every selected group when this one is one of several), to a branch the user chooses in the
+    ///     group branch dialog; it raises <see cref="SwitchBranchAllRequested"/>. Available while the group
+    ///     has a repo, the same rule as <see cref="PullAllCommand"/>, because there is nothing to switch
+    ///     otherwise.
+    /// </summary>
+    public RelayCommand SwitchBranchAllCommand { get; }
+
     /// <summary>
     ///     Gets the command that asks to remove the group, leaving its repos ungrouped; it raises
     ///     <see cref="RemoveGroupRequested"/>. Offered for the user's own groups only.
@@ -456,6 +480,19 @@ internal sealed class RepoGroupHeaderViewModel : ViewModelBase
     ///     <see cref="MainWindowViewModel"/> pulls them.
     /// </summary>
     public event EventHandler? PullAllRequested;
+
+    /// <summary>
+    ///     Raised when the user asks to refresh all the repos of the group; the
+    ///     <see cref="MainWindowViewModel"/> refreshes them.
+    /// </summary>
+    public event EventHandler? RefreshAllRequested;
+
+    /// <summary>
+    ///     Raised when the user asks to switch all the repos of the group to a branch; the
+    ///     <see cref="MainWindowViewModel"/> has the window show the group branch dialog.
+    /// </summary>
+    public event EventHandler? SwitchBranchAllRequested;
+
     /// <summary>
     ///     Raised when the user asks to remove the group; the window confirms first.
     /// </summary>
@@ -638,6 +675,8 @@ internal sealed class RepoGroupHeaderViewModel : ViewModelBase
                 OnPropertyChanged(nameof(MoveIntoMenuText));
                 OnPropertyChanged(nameof(MoveIntoMenuTooltip));
                 OnPropertyChanged(nameof(PullAllMenuText));
+                OnPropertyChanged(nameof(RefreshAllMenuText));
+                OnPropertyChanged(nameof(SwitchBranchAllMenuText));
             }
         }
     }
@@ -675,6 +714,37 @@ internal sealed class RepoGroupHeaderViewModel : ViewModelBase
         "Pull the current branch of every repo in the group and the groups inside it, fast-forward only. A repo with " +
         "uncommitted changes, no upstream branch, a detached HEAD or a branch that is not a fast-forward is skipped, " +
         "with the reason shown on its card.";
+
+    /// <summary>
+    ///     Gets the text of the "Refresh" menu item: it says how many groups it refreshes when this group is
+    ///     one of several selected, because the item then acts on all of them.
+    /// </summary>
+    public string RefreshAllMenuText => _selectionSize > 1 ? $"Refresh {_selectionSize} selected groups" : "Refresh";
+
+    /// <summary>
+    ///     Gets the tooltip of the "Refresh" menu item: what it reads again and what it leaves alone.
+    /// </summary>
+    public static string RefreshAllTooltip =>
+        "Refresh every repo in the group and the groups inside it: read each repo's branch, pin and working tree " +
+        "again and check the package sources again for newer versions, reading each source once for the whole " +
+        "group. A repo that is busy with another operation is skipped, with the reason shown on its card.";
+
+    /// <summary>
+    ///     Gets the text of the "Switch branch..." menu item: it says how many groups it switches when this
+    ///     group is one of several selected, because the item then acts on all of them; the ellipsis says a
+    ///     dialog opens first.
+    /// </summary>
+    public string SwitchBranchAllMenuText =>
+        _selectionSize > 1 ? $"Switch branch in {_selectionSize} selected groups..." : "Switch branch...";
+
+    /// <summary>
+    ///     Gets the tooltip of the "Switch branch..." menu item: what it offers and what it leaves alone.
+    /// </summary>
+    public static string SwitchBranchAllTooltip =>
+        "Switch every repo in the group and the groups inside it to a branch they share: the dialog reads each " +
+        "repo's branches now and shows how many repos have each one. A repo with uncommitted changes, without the " +
+        "branch, with the branch on several remotes but no local branch, or busy with another operation is skipped, with the reason shown on its card. Branches are never " +
+        "created from scratch, forced or stashed.";
 
     /// <summary>
     ///     Records how many groups are selected together with this one.

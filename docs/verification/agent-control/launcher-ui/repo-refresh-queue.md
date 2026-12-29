@@ -33,7 +33,8 @@ N/A - standard test environment (no window, no files and no processes are involv
   canceled, and a read still running can keep using its token until it ends and is reported as canceled.
 - A read that throws faults only its own task.
 
-- The pull and clean job kinds obey the same limit of two and the same give-up-while-waiting rule as reads.
+- The pull, clean, branch-listing, fetch and branch-switch job kinds obey the same limit of two and the same
+  give-up-while-waiting rule as reads.
 
 #### Test Scenarios
 
@@ -84,7 +85,13 @@ canceled, not failed with `ObjectDisposedException`
 exception, while another read delivers its result. This scenario is tested by
 `RepoRefreshQueue_ReadThrows_FaultsOnlyThatTask`, covering `AgentControl-RepoRefreshQueue-FailureIsolated`.
 
-**RepoRefreshQueue_MaintenanceJobs**: Jobs of the `PullFastForward`, `CleanPreview` and `Clean` kinds, mixed with reads,
-never run more than two at a time (`RepoRefreshQueue_NewKinds_ShareTheConcurrencyLimit`), and a waiting job whose only
-requester gives up is removed without running (`RepoRefreshQueue_NewKinds_CanceledWaitingJobIsRemoved`). This covers
+**RepoRefreshQueue_MaintenanceJobs**: Twelve jobs of the `PullFastForward`, `CleanPreview`, `Clean`, `BranchListing`,
+`Fetch` and `SwitchBranch` kinds, two per kind on two repos, never run more than two at a time and none is joined into
+another (`RepoRefreshQueue_NewKinds_ShareTheConcurrencyLimit`), and a waiting job whose only
+requester gives up is removed without running (`RepoRefreshQueue_NewKinds_CanceledWaitingJobIsRemoved`). With the one
+slot held, two requests per job kind for the same repo (the second spelled with another letter case), each with its own
+delegate, all run, in request order, each delivering its own delegate's result - none is joined, as a read would be
+(`RepoRefreshQueue_JobKinds_SameKeyWhileWaiting_RunsEachRequestAsItsOwnJob`); and of two waiting switch jobs for the
+same repo, the one whose requester gives up never runs while the other still runs and delivers its result
+(`RepoRefreshQueue_JobKinds_OneOfTwoSameKeyJobsCanceledWhileWaiting_OtherStillRuns`). These cover
 `AgentControl-RepoRefreshQueue-MaintenanceJobs`.

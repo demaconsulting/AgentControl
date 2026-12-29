@@ -1905,3 +1905,74 @@ sections:
           - RepoCardPullFastForward_BusyCardWithPriorFailure_ShowsOnlySkippedBadge
           - RepoCardPullFastForward_Held_ShowsBusyBadgeWhileQueuedAndRunning
           - RepoCardPullFastForward_CanceledBeforeGitStarts_ChangesNothingAndShowsNoError
+          - RepoCardPullFastForward_CanceledWhileStateReadWaits_ReportsCanceledAndPullsNothing
+
+      - id: AgentControl-RepoCardViewModel-RefreshAsPartOfGroup
+        title: >-
+          The RepoCardViewModel class shall, as its part of a group's Refresh, refresh the card the same way
+          as its own Refresh - the repo state through the shared refresh queue at the priority of a user
+          action while the card shows its busy badge, then the upgrade check, which may ask for a sign-in -
+          but answered from the listing the group's refresh read, taking turns with the group's other cards
+          to read a package source; skip a card that is busy with another operation with a skipped badge and
+          the reason, reading nothing; show an error badge with the reason when the refresh failed or git
+          did not answer in time; and report a refresh canceled before it finished as canceled, without an
+          error and without reading the package source.
+        justification: |
+          This is the card's part of a group's Refresh: each card must end in the same state as after its
+          own Refresh, while the cards of the group share one reading of each source, and the outcome of
+          each repo must be on its card.
+        tests:
+          - RepoCardViewModel_RefreshAsPartOfGroup_TwoCardsShareRound_SourceListedOnce
+          - RepoCardViewModel_RefreshAsPartOfGroup_EnqueuedAtUserActionAndShowsBusyBadge
+          - RepoCardViewModel_RefreshAsPartOfGroup_BusyCard_IsSkippedWithoutReading
+          - RepoCardViewModel_RefreshAsPartOfGroup_GitDoesNotAnswer_ReportsFailedWithErrorBadge
+          - RepoCardViewModel_RefreshAsPartOfGroup_CanceledBeforeReadStarts_ReportsCanceledWithoutError
+
+      - id: AgentControl-RepoCardViewModel-ReadBranchesForGroup
+        title: >-
+          The RepoCardViewModel class shall, for a group's Switch branch dialog, read its repo's local and
+          remote-tracking branches and whether its working tree has uncommitted changes through the shared
+          refresh queue at the priority of a user action, without holding the card busy and without caching
+          anything; when asked to fetch first, fetch every remote of the repo through the same queue before
+          the read and report a fetch that failed with the branches rather than as a failure of the read;
+          and start no git for a read that was given up while it waited in the queue.
+        justification: |
+          The group dialog must read many repos live without building its own git client, bounded like
+          every other git job, and a remote that cannot be reached must not hide the branches the repo
+          already knows.
+        tests:
+          - RepoCardViewModel_ReadBranchesForGroup_ReadsBranchesAndWorkingTreeThroughTheQueue
+          - RepoCardViewModel_ReadBranchesForGroup_FetchFirst_SeesBranchPushedMeanwhile
+          - RepoCardViewModel_ReadBranchesForGroup_FetchFails_ReportsProblemAndStillReads
+          - RepoCardViewModel_ReadBranchesForGroup_CanceledWhileWaiting_StartsNoGit
+
+      - id: AgentControl-RepoCardViewModel-SwitchBranchAsPartOfGroup
+        title: >-
+          The RepoCardViewModel class shall, as its part of a group's Switch branch, decide on a live read in
+          the same shared-queue job as the switch: change nothing for a repo on the branch already; skip with
+          the reason on a skipped badge a repo with uncommitted changes, without the branch, or with the
+          branch on several remotes and no local branch; otherwise switch to the local branch, or to the one
+          remote branch with tracking, never forcing, merging, stashing or creating a branch from scratch;
+          then refresh the card like after its own switch, reading the package sources in the group's round;
+          show a switch git refuses on an error badge, with credentials removed from git's words, without a
+          message box; skip a card busy with another operation without git; and report a switch canceled
+          before git was asked to switch - while it waited in the queue or while its live read ran - as
+          canceled, without an error and without switching the repo.
+        justification: |
+          This is the card's part of a group's Switch branch: each repo must be judged on what is true when
+          it is switched, a developer's uncommitted work must never move, and each repo's outcome must be on
+          its card while the group's summary reports the problems. Git's output can carry credentials, and a
+          user who cancels must be able to rely on the repos not yet switched staying as they were.
+        tests:
+          - RepoCardViewModel_SwitchBranchAsPartOfGroup_RemoteOnlyBranch_SwitchesWithTrackingAndFollowsPin
+          - RepoCardViewModel_SwitchBranchAsPartOfGroup_LocalBranch_SwitchesAndShowsNewBranch
+          - RepoCardViewModel_SwitchBranchAsPartOfGroup_AlreadyOnBranch_ChangesNothingAndCountsAlreadyOn
+          - RepoCardViewModel_SwitchBranchAsPartOfGroup_UncommittedChanges_SkipsWithReasonAndChangesNothing
+          - RepoCardViewModel_SwitchBranchAsPartOfGroup_BranchMissing_SkipsWithReason
+          - RepoCardViewModel_SwitchBranchAsPartOfGroup_SeveralRemotes_SkipsAsAmbiguous
+          - RepoCardViewModel_SwitchBranchAsPartOfGroup_GitRefuses_ShowsErrorBadgeWithoutMessageBox
+          - RepoCardViewModel_SwitchBranchAsPartOfGroup_GitRefusesWithCredentials_ShowsAndLogsOnlyRedactedText
+          - RepoCardViewModel_SwitchBranchAsPartOfGroup_BusyCard_IsSkippedWithoutGit
+          - RepoCardViewModel_SwitchBranchAsPartOfGroup_CanceledBeforeGitStarts_ReportsCanceledWithoutError
+          - RepoCardViewModel_SwitchBranchAsPartOfGroup_CanceledWhileStateReadWaits_ReportsCanceledWithoutError
+          - RepoCardViewModel_SwitchBranchAsPartOfGroup_CanceledDuringLiveRead_SwitchesNothingAndReportsCanceled

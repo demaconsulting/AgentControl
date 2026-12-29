@@ -21,12 +21,16 @@
 using DemaConsulting.AgentControl.AgentPackageManagement;
 using DemaConsulting.AgentControl.GitIntegration;
 using DemaConsulting.AgentControl.LauncherUI;
+using DemaConsulting.AgentControl.Logging;
+using DemaConsulting.AgentControl.PackageCredentials;
 using DemaConsulting.AgentControl.RepoConfig;
 using DemaConsulting.AgentControl.Settings;
 using DemaConsulting.AgentControl.Tests.AgentPackageManagement;
 using DemaConsulting.AgentControl.Tests.AgentToolLauncher;
 using DemaConsulting.AgentControl.Tests.GitIntegration;
+using DemaConsulting.AgentControl.Tests.PackageCredentials;
 using DemaConsulting.AgentControl.Utilities;
+using Microsoft.Extensions.Logging;
 
 namespace DemaConsulting.AgentControl.Tests.LauncherUI;
 
@@ -585,6 +589,514 @@ public sealed class RepoCardSwitchBranchTests : IDisposable
         Assert.False(card.IsBusy);
     }
 
+    /// <summary>
+    ///     Test that the group dialog's read of a card reports its branches, current branch and dirty
+    ///     working tree, and runs through the card's shared queue (its background work), not on the
+    ///     caller's thread.
+    /// </summary>
+    [Fact]
+    public async Task RepoCardViewModel_ReadBranchesForGroup_ReadsBranchesAndWorkingTreeThroughTheQueue()
+    {
+        // Arrange: a clone on main with an untracked file; the card's background work is held at a gate
+        using var fixture = GitRepositoryFixture.CreateOrSkip();
+        var clonePath = CloneWithFeatureBranch(fixture);
+        await File.WriteAllTextAsync(Path.Combine(clonePath, "scratch.txt"), "scratch", TestContext.Current.CancellationToken);
+        var gate = new GatedBackgroundWorkRunner();
+        gate.Release();
+        var card = CreateCard(clonePath, new AppSettings(), backgroundWork: gate);
+        await card.RefreshAsync(TestContext.Current.CancellationToken);
+        gate.Close();
+
+        // Act: the read waits at the gate until it is opened
+        var reading = card.ReadBranchesForGroupAsync(fetchFirst: false, TestContext.Current.CancellationToken);
+        await gate.FirstCall;
+        var completedWhileHeld = reading.IsCompleted;
+        gate.Release();
+        var snapshot = await reading;
+
+        // Assert
+        Assert.False(completedWhileHeld);
+        Assert.Equal("main", snapshot.Branches.CurrentBranch);
+        Assert.Equal(["main"], snapshot.Branches.Local);
+        Assert.Equal(["origin/feature"], snapshot.Branches.Remote.Select(branch => branch.FullName));
+        Assert.False(snapshot.IsWorkingTreeClean);
+        Assert.Null(snapshot.FetchProblem);
+        Assert.False(card.IsBusy);
+    }
+
+    /// <summary>
+    ///     Test that a read with "Fetch first" lists a branch pushed to the remote after the clone, which
+    ///     a read without the fetch does not know, and leaves the current branch alone.
+    /// </summary>
+    [Fact]
+    public async Task RepoCardViewModel_ReadBranchesForGroup_FetchFirst_SeesBranchPushedMeanwhile()
+    {
+        // Arrange: a clone; then a branch is pushed to the remote
+        using var fixture = GitRepositoryFixture.CreateOrSkip();
+        var clonePath = CloneWithFeatureBranch(fixture);
+        fixture.Git(fixture.WorkPath, "switch", "-q", "-c", "pushed-later");
+        fixture.Commit(new Dictionary<string, string> { ["later.txt"] = "later" }, "Later");
+        fixture.Git(fixture.WorkPath, "push", "-q", fixture.RemotePath, "pushed-later");
+        var card = CreateCard(clonePath, new AppSettings());
+        await card.RefreshAsync(TestContext.Current.CancellationToken);
+
+        // Act
+        var withoutFetch = await card.ReadBranchesForGroupAsync(fetchFirst: false, TestContext.Current.CancellationToken);
+        var withFetch = await card.ReadBranchesForGroupAsync(fetchFirst: true, TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.DoesNotContain(withoutFetch.Branches.Remote, branch => branch.Name == "pushed-later");
+        Assert.Contains(withFetch.Branches.Remote, branch => branch.FullName == "origin/pushed-later");
+        Assert.Null(withFetch.FetchProblem);
+        Assert.Equal("main", withFetch.Branches.CurrentBranch);
+        Assert.True(withFetch.IsWorkingTreeClean);
+    }
+
+    /// <summary>
+    ///     Test that a fetch that cannot reach the remote is reported as the read's fetch problem, and the
+    ///     branches the repository already knows are still read.
+    /// </summary>
+    [Fact]
+    public async Task RepoCardViewModel_ReadBranchesForGroup_FetchFails_ReportsProblemAndStillReads()
+    {
+        // Arrange: a clone whose remote is gone
+        using var fixture = GitRepositoryFixture.CreateOrSkip();
+        var clonePath = CloneWithFeatureBranch(fixture);
+        fixture.Git(clonePath, "remote", "set-url", "origin", Path.Combine(fixture.Root, "no-such-remote"));
+        var card = CreateCard(clonePath, new AppSettings());
+        await card.RefreshAsync(TestContext.Current.CancellationToken);
+
+        // Act
+        var snapshot = await card.ReadBranchesForGroupAsync(fetchFirst: true, TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.StartsWith("Fetch failed:", snapshot.FetchProblem, StringComparison.Ordinal);
+        Assert.Equal("main", snapshot.Branches.CurrentBranch);
+        Assert.Equal(["origin/feature"], snapshot.Branches.Remote.Select(branch => branch.FullName));
+    }
+
+    /// <summary>
+    ///     Test that a read that is given up while it waits in the queue throws a cancellation and never
+    ///     starts git.
+    /// </summary>
+    [Fact]
+    public async Task RepoCardViewModel_ReadBranchesForGroup_CanceledWhileWaiting_StartsNoGit()
+    {
+        // Arrange: a stub git; the card's background work is held at a gate after the first read
+        var argumentLog = TempFile("group_read_canceled_args.log");
+        var stub = GitStub.Create(argumentLogPath: argumentLog);
+        _tempPaths.Add(stub.Path);
+        var gate = new GatedBackgroundWorkRunner();
+        gate.Release();
+        var card = CreateCard(CreateTempDirectory(), new AppSettings { GitExecutablePath = stub.Path }, backgroundWork: gate);
+        await card.RefreshAsync(TestContext.Current.CancellationToken);
+        gate.Close();
+        var callsBefore = ReadLog(argumentLog).Length;
+        using var giveUp = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var reading = card.ReadBranchesForGroupAsync(fetchFirst: true, giveUp.Token);
+        await gate.FirstCall;
+
+        // Act
+        await giveUp.CancelAsync();
+        gate.Release();
+
+        // Assert
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reading);
+        Assert.Equal(callsBefore, ReadLog(argumentLog).Length);
+    }
+
+    /// <summary>
+    ///     Test that a group's switch to a branch the repository knows only on its remote creates the
+    ///     tracking branch, and the card follows the branch and the pin of the new branch.
+    /// </summary>
+    [Fact]
+    public async Task RepoCardViewModel_SwitchBranchAsPartOfGroup_RemoteOnlyBranch_SwitchesWithTrackingAndFollowsPin()
+    {
+        // Arrange: main pins 1.0.0, the remote feature branch pins 2.0.0
+        using var fixture = GitRepositoryFixture.CreateOrSkip();
+        var clonePath = CloneWithFeatureBranch(fixture);
+        var card = CreateCard(clonePath, new AppSettings());
+        await card.RefreshAsync(TestContext.Current.CancellationToken);
+        using var round = new RefreshAllRound(new SourceFailureMemo());
+        var errors = new List<string>();
+        card.ErrorOccurred += (_, message) => errors.Add(message);
+
+        // Act
+        var result = await card.SwitchBranchAsPartOfGroupAsync("feature", round, TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(new SwitchBranchAllCardResult(SwitchBranchAllCardKind.Switched, "Switched to branch 'feature'."), result);
+        Assert.Equal("feature", card.CurrentBranch);
+        Assert.Equal("2.0.0", card.PinnedPackageVersion);
+        Assert.Equal("origin", fixture.Git(clonePath, "config", "branch.feature.remote").Trim());
+        Assert.False(card.ShowErrorBadge);
+        Assert.False(card.ShowSkippedBadge);
+        Assert.False(card.IsBusy);
+        Assert.Empty(errors);
+    }
+
+    /// <summary>
+    ///     Test that a group's switch to a branch the repository has locally switches to it, and the card
+    ///     shows the new branch.
+    /// </summary>
+    [Fact]
+    public async Task RepoCardViewModel_SwitchBranchAsPartOfGroup_LocalBranch_SwitchesAndShowsNewBranch()
+    {
+        // Arrange: a local feature branch
+        using var fixture = GitRepositoryFixture.CreateOrSkip();
+        var clonePath = CloneWithFeatureBranch(fixture);
+        fixture.Git(clonePath, "branch", "feature", "origin/feature");
+        var card = CreateCard(clonePath, new AppSettings());
+        await card.RefreshAsync(TestContext.Current.CancellationToken);
+        using var round = new RefreshAllRound(new SourceFailureMemo());
+
+        // Act
+        var result = await card.SwitchBranchAsPartOfGroupAsync("feature", round, TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(SwitchBranchAllCardKind.Switched, result.Kind);
+        Assert.Equal("feature", card.CurrentBranch);
+        Assert.Equal("feature", fixture.Git(clonePath, "rev-parse", "--abbrev-ref", "HEAD").Trim());
+        Assert.Equal("Switched to branch 'feature'.", card.StatusMessage);
+    }
+
+    /// <summary>
+    ///     Test that a repository on the branch already is left as it is and counted as already on it,
+    ///     without a badge.
+    /// </summary>
+    [Fact]
+    public async Task RepoCardViewModel_SwitchBranchAsPartOfGroup_AlreadyOnBranch_ChangesNothingAndCountsAlreadyOn()
+    {
+        // Arrange
+        using var fixture = GitRepositoryFixture.CreateOrSkip();
+        var clonePath = CloneWithFeatureBranch(fixture);
+        var card = CreateCard(clonePath, new AppSettings());
+        await card.RefreshAsync(TestContext.Current.CancellationToken);
+        using var round = new RefreshAllRound(new SourceFailureMemo());
+
+        // Act
+        var result = await card.SwitchBranchAsPartOfGroupAsync("main", round, TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(new SwitchBranchAllCardResult(SwitchBranchAllCardKind.AlreadyOn, "Already on 'main'."), result);
+        Assert.Equal("Already on 'main'.", card.StatusMessage);
+        Assert.Equal("main", card.CurrentBranch);
+        Assert.False(card.ShowSkippedBadge);
+        Assert.False(card.ShowErrorBadge);
+    }
+
+    /// <summary>
+    ///     Test that a repository with uncommitted changes is skipped with the reason on its skipped badge,
+    ///     and nothing is changed: the branch and the change stay.
+    /// </summary>
+    [Fact]
+    public async Task RepoCardViewModel_SwitchBranchAsPartOfGroup_UncommittedChanges_SkipsWithReasonAndChangesNothing()
+    {
+        // Arrange: an untracked file that would travel with a switch
+        using var fixture = GitRepositoryFixture.CreateOrSkip();
+        var clonePath = CloneWithFeatureBranch(fixture);
+        var scratch = Path.Combine(clonePath, "scratch.txt");
+        await File.WriteAllTextAsync(scratch, "scratch", TestContext.Current.CancellationToken);
+        var card = CreateCard(clonePath, new AppSettings());
+        await card.RefreshAsync(TestContext.Current.CancellationToken);
+        using var round = new RefreshAllRound(new SourceFailureMemo());
+
+        // Act
+        var result = await card.SwitchBranchAsPartOfGroupAsync("feature", round, TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(new SwitchBranchAllCardResult(SwitchBranchAllCardKind.Skipped, "Uncommitted changes."), result);
+        Assert.Equal("Uncommitted changes.", card.SkipReason);
+        Assert.True(card.ShowSkippedBadge);
+        Assert.False(card.ShowErrorBadge);
+        Assert.Equal("main", fixture.Git(clonePath, "rev-parse", "--abbrev-ref", "HEAD").Trim());
+        Assert.Equal(string.Empty, fixture.Git(clonePath, "branch", "--list", "feature").Trim());
+        Assert.Equal("scratch", await File.ReadAllTextAsync(scratch, TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>
+    ///     Test that a repository without the branch is skipped with the reason, and no branch is created.
+    /// </summary>
+    [Fact]
+    public async Task RepoCardViewModel_SwitchBranchAsPartOfGroup_BranchMissing_SkipsWithReason()
+    {
+        // Arrange
+        using var fixture = GitRepositoryFixture.CreateOrSkip();
+        var clonePath = CloneWithFeatureBranch(fixture);
+        var card = CreateCard(clonePath, new AppSettings());
+        await card.RefreshAsync(TestContext.Current.CancellationToken);
+        using var round = new RefreshAllRound(new SourceFailureMemo());
+
+        // Act
+        var result = await card.SwitchBranchAsPartOfGroupAsync("nope", round, TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(new SwitchBranchAllCardResult(SwitchBranchAllCardKind.Skipped, "No branch 'nope' in this repository."), result);
+        Assert.True(card.ShowSkippedBadge);
+        Assert.Equal(string.Empty, fixture.Git(clonePath, "branch", "--list", "nope").Trim());
+        Assert.Equal("main", card.CurrentBranch);
+    }
+
+    /// <summary>
+    ///     Test that a repository that has the branch on two remotes and no local branch of the name is
+    ///     skipped as ambiguous, naming the remotes, and nothing is created.
+    /// </summary>
+    [Fact]
+    public async Task RepoCardViewModel_SwitchBranchAsPartOfGroup_SeveralRemotes_SkipsAsAmbiguous()
+    {
+        // Arrange: a second remote with the same branches
+        using var fixture = GitRepositoryFixture.CreateOrSkip();
+        var clonePath = CloneWithFeatureBranch(fixture);
+        fixture.Git(clonePath, "remote", "add", "fork", fixture.RemotePath);
+        fixture.Git(clonePath, "fetch", "-q", "fork");
+        var card = CreateCard(clonePath, new AppSettings());
+        await card.RefreshAsync(TestContext.Current.CancellationToken);
+        using var round = new RefreshAllRound(new SourceFailureMemo());
+
+        // Act
+        var result = await card.SwitchBranchAsPartOfGroupAsync("feature", round, TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(SwitchBranchAllCardKind.Skipped, result.Kind);
+        Assert.Contains("several remotes (fork, origin)", result.Reason, StringComparison.Ordinal);
+        Assert.True(card.ShowSkippedBadge);
+        Assert.Equal(string.Empty, fixture.Git(clonePath, "branch", "--list", "feature").Trim());
+    }
+
+    /// <summary>
+    ///     Test that a switch git refuses shows the error badge with git's words, and raises no error for
+    ///     a message box: the group's summary reports it.
+    /// </summary>
+    [Fact]
+    public async Task RepoCardViewModel_SwitchBranchAsPartOfGroup_GitRefuses_ShowsErrorBadgeWithoutMessageBox()
+    {
+        // Arrange: a stub git that lists a local branch "other" and refuses the switch
+        var stub = GitStub.Create(extraCommands:
+        [
+            new GitStub.Command("for-each-ref", Output: "*\trefs/heads/main\n \trefs/heads/other\n"),
+            new GitStub.Command("remote", Output: "origin\n"),
+            new GitStub.Command("switch", Error: "error: cannot switch: a lock is held\n", ExitCode: 128)
+        ]);
+        _tempPaths.Add(stub.Path);
+        var card = CreateCard(CreateTempDirectory(), new AppSettings { GitExecutablePath = stub.Path });
+        await card.RefreshAsync(TestContext.Current.CancellationToken);
+        var errors = new List<string>();
+        card.ErrorOccurred += (_, message) => errors.Add(message);
+        using var round = new RefreshAllRound(new SourceFailureMemo());
+
+        // Act
+        var result = await card.SwitchBranchAsPartOfGroupAsync("other", round, TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(SwitchBranchAllCardKind.Failed, result.Kind);
+        Assert.Equal("Could not switch to 'other': error: cannot switch: a lock is held Nothing was changed.", result.Reason);
+        Assert.True(card.ShowErrorBadge);
+        Assert.Equal(result.Reason, card.ErrorDetail);
+        Assert.False(card.ShowSkippedBadge);
+        Assert.Empty(errors);
+        Assert.False(card.IsBusy);
+    }
+
+    /// <summary>
+    ///     Test that a card busy with another operation is skipped with the reason, and git is not asked
+    ///     anything for the group's switch.
+    /// </summary>
+    [Fact]
+    public async Task RepoCardViewModel_SwitchBranchAsPartOfGroup_BusyCard_IsSkippedWithoutGit()
+    {
+        // Arrange: the card's own switch is running
+        var argumentLog = TempFile("group_switch_busy_args.log");
+        var stub = GitStub.Create(
+            argumentLogPath: argumentLog,
+            extraCommands: [new GitStub.Command("switch", SleepSeconds: 2)]);
+        _tempPaths.Add(stub.Path);
+        var card = CreateCard(CreateTempDirectory(), new AppSettings { GitExecutablePath = stub.Path });
+        await card.RefreshAsync(TestContext.Current.CancellationToken);
+        var own = card.SwitchBranchAsync(new BranchChoice("other", "other", false), TestContext.Current.CancellationToken);
+        Assert.True(card.IsBusy);
+        using var round = new RefreshAllRound(new SourceFailureMemo());
+
+        // Act
+        var result = await card.SwitchBranchAsPartOfGroupAsync("third", round, TestContext.Current.CancellationToken);
+        var skipReason = card.SkipReason;
+        await own;
+
+        // Assert
+        Assert.Equal(new SwitchBranchAllCardResult(SwitchBranchAllCardKind.Skipped, "Busy with another operation."), result);
+        Assert.Equal("Busy with another operation.", skipReason);
+        Assert.Single(ReadLog(argumentLog), call => call.StartsWith("switch", StringComparison.Ordinal));
+        Assert.DoesNotContain(ReadLog(argumentLog), call => call.StartsWith("for-each-ref", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    ///     Test that a group's switch given up while it waits in the queue is reported as canceled, without
+    ///     an error, and git is neither asked for the branches nor to switch.
+    /// </summary>
+    [Fact]
+    public async Task RepoCardViewModel_SwitchBranchAsPartOfGroup_CanceledBeforeGitStarts_ReportsCanceledWithoutError()
+    {
+        // Arrange: the card's background work is held at a gate after its first read
+        var argumentLog = TempFile("group_switch_canceled_args.log");
+        var stub = GitStub.Create(argumentLogPath: argumentLog, extraCommands: [new GitStub.Command("switch")]);
+        _tempPaths.Add(stub.Path);
+        var gate = new GatedBackgroundWorkRunner();
+        gate.Release();
+        var card = CreateCard(CreateTempDirectory(), new AppSettings { GitExecutablePath = stub.Path }, backgroundWork: gate);
+        await card.RefreshAsync(TestContext.Current.CancellationToken);
+        gate.Close();
+        using var round = new RefreshAllRound(new SourceFailureMemo());
+        using var giveUp = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var switching = card.SwitchBranchAsPartOfGroupAsync("other", round, giveUp.Token);
+        await gate.FirstCall;
+
+        // Act
+        await giveUp.CancelAsync();
+        gate.Release();
+        var result = await switching;
+
+        // Assert
+        Assert.Equal(new SwitchBranchAllCardResult(SwitchBranchAllCardKind.Canceled, "Canceled."), result);
+        Assert.Equal("Switch canceled.", card.StatusMessage);
+        Assert.False(card.ShowErrorBadge);
+        Assert.False(card.IsBusy);
+        Assert.DoesNotContain(ReadLog(argumentLog), call => call.StartsWith("for-each-ref", StringComparison.Ordinal));
+        Assert.DoesNotContain(ReadLog(argumentLog), call => call.StartsWith("switch", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    ///     Test that a group's switch canceled while the card still waits for its pending repo-state read
+    ///     (before the switch job is queued) is reported as canceled from the operation's outcome, without
+    ///     an error, and git is neither asked for the branches nor to switch.
+    /// </summary>
+    [Fact]
+    public async Task RepoCardViewModel_SwitchBranchAsPartOfGroup_CanceledWhileStateReadWaits_ReportsCanceledWithoutError()
+    {
+        // Arrange: a read card whose next background read is held at the gate, so the group's switch
+        // waits for it before it can decide anything
+        var argumentLog = TempFile("group_switch_state_wait_args.log");
+        var stub = GitStub.Create(argumentLogPath: argumentLog, extraCommands: [new GitStub.Command("switch")]);
+        _tempPaths.Add(stub.Path);
+        var gate = new GatedBackgroundWorkRunner();
+        gate.Release();
+        var card = CreateCard(CreateTempDirectory(), new AppSettings { GitExecutablePath = stub.Path }, backgroundWork: gate);
+        await card.RefreshAsync(TestContext.Current.CancellationToken);
+        gate.Close();
+        var pendingRead = card.RefreshCheapInBackgroundAsync(TestContext.Current.CancellationToken);
+        await gate.FirstCall;
+        using var round = new RefreshAllRound(new SourceFailureMemo());
+        using var giveUp = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var switching = card.SwitchBranchAsPartOfGroupAsync("other", round, giveUp.Token);
+        Assert.True(card.IsBusy);
+
+        // Act: the group's switch is canceled while the card waits for its read
+        await giveUp.CancelAsync();
+        var result = await switching;
+        gate.Release();
+        await pendingRead;
+
+        // Assert: canceled without an error, not busy, and no git job of the switch ran
+        Assert.Equal(new SwitchBranchAllCardResult(SwitchBranchAllCardKind.Canceled, "Canceled."), result);
+        Assert.Equal("The operation was canceled.", card.StatusMessage);
+        Assert.False(card.ShowErrorBadge);
+        Assert.False(card.ShowSkippedBadge);
+        Assert.False(card.IsBusy);
+        Assert.DoesNotContain(ReadLog(argumentLog), call => call.StartsWith("for-each-ref", StringComparison.Ordinal));
+        Assert.DoesNotContain(ReadLog(argumentLog), call => call.StartsWith("switch", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    ///     Test that a switch git refuses with an error that carries credentials - a remote URL with a
+    ///     user, a password and a query string, and an Authorization header a hook echoed - shows and
+    ///     logs only the redacted text: the result's reason, the card's status and error badge, and
+    ///     every line the card logs.
+    /// </summary>
+    [Fact]
+    public async Task RepoCardViewModel_SwitchBranchAsPartOfGroup_GitRefusesWithCredentials_ShowsAndLogsOnlyRedactedText()
+    {
+        // Arrange: capture what the card logs, and a stub git that lists a local branch "other" and
+        // refuses the switch with credential-bearing text
+        var log = new ListLogger();
+        var previousFactory = AppLogging.Factory;
+        AppLogging.Factory = new SingleLoggerFactory(log);
+        try
+        {
+            var stub = GitStub.Create(extraCommands:
+            [
+                new GitStub.Command("for-each-ref", Output: "*\trefs/heads/main\n \trefs/heads/other\n"),
+                new GitStub.Command("remote", Output: "origin\n"),
+                new GitStub.Command(
+                    "switch",
+                    Error: "fatal: unable to access 'https://svc:sentinel-password@git.example.com/repo.git/?token=sentinel-query': " +
+                           "hook said Authorization: Basic sentinel-authorization\n",
+                    ExitCode: 128)
+            ]);
+            _tempPaths.Add(stub.Path);
+            var card = CreateCard(CreateTempDirectory(), new AppSettings { GitExecutablePath = stub.Path });
+            await card.RefreshAsync(TestContext.Current.CancellationToken);
+            using var round = new RefreshAllRound(new SourceFailureMemo());
+
+            // Act
+            var result = await card.SwitchBranchAsPartOfGroupAsync("other", round, TestContext.Current.CancellationToken);
+
+            // Assert: refused in git's words with the secrets removed, on the result, the status and the badge
+            Assert.Equal(SwitchBranchAllCardKind.Failed, result.Kind);
+            Assert.StartsWith("Could not switch to 'other': fatal: unable to access", result.Reason, StringComparison.Ordinal);
+            Assert.Contains(SecretRedactor.Redacted, result.Reason, StringComparison.Ordinal);
+            Assert.DoesNotContain("sentinel", result.Reason, StringComparison.Ordinal);
+            Assert.DoesNotContain("sentinel", card.StatusMessage ?? string.Empty, StringComparison.Ordinal);
+            Assert.True(card.ShowErrorBadge);
+            Assert.DoesNotContain("sentinel", card.ErrorDetail ?? string.Empty, StringComparison.Ordinal);
+        }
+        finally
+        {
+            AppLogging.Factory = previousFactory;
+        }
+
+        // Assert: the refusal was logged, and nothing logged holds a secret
+        Assert.Contains(log.Snapshot(), line => line.Contains("was refused", StringComparison.Ordinal));
+        Assert.All(log.Snapshot(), line => Assert.DoesNotContain("sentinel", line, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    ///     Test that a group's switch canceled while its job reads the repo's branches - the job has
+    ///     started, git has not been asked to switch - stops the read, switches nothing and is reported
+    ///     as canceled without an error.
+    /// </summary>
+    [Fact]
+    public async Task RepoCardViewModel_SwitchBranchAsPartOfGroup_CanceledDuringLiveRead_SwitchesNothingAndReportsCanceled()
+    {
+        // Arrange: a stub git whose branch listing hangs, so the group's switch job is held in its live
+        // read; the branch "other" exists locally, so the job would switch once the read finished
+        var argumentLog = TempFile("group_switch_read_cancel_args.log");
+        var stub = GitStub.Create(
+            argumentLogPath: argumentLog,
+            extraCommands:
+            [
+                new GitStub.Command(
+                    "for-each-ref", Output: "*\trefs/heads/main\n \trefs/heads/other\n", SleepSeconds: GitStub.HangSeconds),
+                new GitStub.Command("remote", Output: "origin\n"),
+                new GitStub.Command("switch")
+            ]);
+        _tempPaths.Add(stub.Path);
+        var card = CreateCard(CreateTempDirectory(), new AppSettings { GitExecutablePath = stub.Path });
+        await card.RefreshAsync(TestContext.Current.CancellationToken);
+        using var round = new RefreshAllRound(new SourceFailureMemo());
+        using var giveUp = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var switching = card.SwitchBranchAsPartOfGroupAsync("other", round, giveUp.Token);
+        await WaitUntilAsync(() => ReadLog(argumentLog).Any(call => call.StartsWith("for-each-ref", StringComparison.Ordinal)));
+
+        // Act: the group's switch is canceled while the live read runs
+        await giveUp.CancelAsync();
+        var result = await switching;
+
+        // Assert: canceled without an error, and git was never asked to switch
+        Assert.Equal(new SwitchBranchAllCardResult(SwitchBranchAllCardKind.Canceled, "Canceled."), result);
+        Assert.Equal("Switch canceled.", card.StatusMessage);
+        Assert.False(card.ShowErrorBadge);
+        Assert.False(card.IsBusy);
+        Assert.DoesNotContain(ReadLog(argumentLog), call => call.StartsWith("switch", StringComparison.Ordinal));
+    }
+
     /// <inheritdoc />
     public void Dispose()
     {
@@ -713,5 +1225,38 @@ public sealed class RepoCardSwitchBranchTests : IDisposable
         var scratch = CreateTempDirectory();
         RepoPinStore.Save(scratch, new RepoPin { PackageName = "contoso-agents", Version = version });
         return File.ReadAllText(Path.Combine(scratch, ".agentcontrol.json"));
+    }
+
+    /// <summary>
+    ///     A logger factory that hands every category the same logger, so a test can capture what a
+    ///     card created while it is installed as <see cref="AppLogging.Factory"/> logs.
+    /// </summary>
+    private sealed class SingleLoggerFactory : ILoggerFactory
+    {
+        /// <summary>
+        ///     The logger every category receives.
+        /// </summary>
+        private readonly ILogger _logger;
+
+        /// <summary>
+        ///     Initializes the factory.
+        /// </summary>
+        /// <param name="logger">The logger every category receives.</param>
+        public SingleLoggerFactory(ILogger logger) => _logger = logger;
+
+        /// <inheritdoc />
+        public void AddProvider(ILoggerProvider provider)
+        {
+            // Providers are not used by this factory
+        }
+
+        /// <inheritdoc />
+        public ILogger CreateLogger(string categoryName) => _logger;
+
+        /// <inheritdoc />
+        public void Dispose()
+        {
+            // Nothing to release
+        }
     }
 }

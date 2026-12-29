@@ -9,6 +9,8 @@ package AgentControl_LauncherUISubsystem {
     public import AgentControl_RepoGroupHeaderViewModel::*;
     public import AgentControl_GroupNameViewModel::*;
     public import AgentControl_SwitchBranchViewModel::*;
+    public import AgentControl_GroupSwitchBranchViewModel::*;
+    public import AgentControl_GroupBranchCoverage::*;
     public import AgentControl_CloneRepositoryViewModel::*;
     public import AgentControl_DialogBehavior::*;
     public import AgentControl_GlobalProgressViewModel::*;
@@ -32,7 +34,7 @@ package AgentControl_LauncherUISubsystem {
          * thread and saved once per batch, queued and cancelable, with a Retry/Discard question when
          * the save fails, one combined summary), the global progress strip under the app bar for
          * bulk work (adding repos, reading the cards at start-up, refreshing the cards after
-         * Settings are saved),
+         * Settings are saved, a group's Pull all, Refresh and Switch branch),
          * the About dialog with its banner, per-repo cards, the
          * package-selection window (opened as Select Package or, for a pinned repo, Change package),
          * the settings window, the package-source editor window (including its signed-package
@@ -56,7 +58,9 @@ package AgentControl_LauncherUISubsystem {
          * PathEllipsisTextTests). The independently testable classes with security or
          * interaction behavior of their own are units: RepoImageLocator,
          * RepoGroupHeaderViewModel (with RepoGroupKind), GroupNameViewModel, SwitchBranchViewModel (the
-         * branch dialog opened from a card's menu, with its SwitchBranchWindow view), CloneRepositoryViewModel
+         * branch dialog opened from a card's menu, with its SwitchBranchWindow view), GroupSwitchBranchViewModel
+         * (the group branch dialog opened from a group header's menu, with its GroupSwitchBranchWindow view),
+         * GroupBranchCoverage (the pure rules of a group's Switch branch), CloneRepositoryViewModel
          * (the clone dialog opened from the app bar, with its CloneRepositoryWindow view), DialogBehavior,
          * GlobalProgressViewModel and RepoRefreshQueue (the one queue, two reads at a time, every
          * lazy read of a repo's state goes through).
@@ -79,6 +83,8 @@ package AgentControl_LauncherUISubsystem {
         part repoGroupHeaderViewModel : RepoGroupHeaderViewModel;
         part groupNameViewModel : GroupNameViewModel;
         part switchBranchViewModel : SwitchBranchViewModel;
+        part groupSwitchBranchViewModel : GroupSwitchBranchViewModel;
+        part groupBranchCoverage : GroupBranchCoverage;
         part cloneRepositoryViewModel : CloneRepositoryViewModel;
         part dialogBehavior : DialogBehavior;
         part globalProgressViewModel : GlobalProgressViewModel;

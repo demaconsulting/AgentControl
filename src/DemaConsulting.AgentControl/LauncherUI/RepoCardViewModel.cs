@@ -146,6 +146,241 @@ internal enum PullAllCardKind
 internal sealed record PullAllCardResult(PullAllCardKind Kind, string Reason);
 
 /// <summary>
+///     How one card's part of a group's "Refresh" ended; see <see cref="RefreshAllCardResult"/>.
+/// </summary>
+internal enum RefreshAllCardKind
+{
+    /// <summary>
+    ///     The card's repo state and upgrade status were read again.
+    /// </summary>
+    Refreshed,
+
+    /// <summary>
+    ///     The card was left alone because it was busy with another operation (see
+    ///     <see cref="RefreshAllCardResult.Reason"/>).
+    /// </summary>
+    Skipped,
+
+    /// <summary>
+    ///     The refresh failed, or git did not answer in time (see <see cref="RefreshAllCardResult.Reason"/>).
+    /// </summary>
+    Failed,
+
+    /// <summary>
+    ///     The refresh was canceled before it finished.
+    /// </summary>
+    Canceled
+}
+
+/// <summary>
+///     The result of <see cref="RepoCardViewModel.RefreshAsPartOfGroupAsync"/>.
+/// </summary>
+/// <param name="Kind">How it ended.</param>
+/// <param name="Reason">The reason for a skip, a failure or a cancel (redacted); empty for a card that
+///     was refreshed.</param>
+internal sealed record RefreshAllCardResult(RefreshAllCardKind Kind, string Reason);
+
+/// <summary>
+///     How one card's part of a group's "Switch branch" ended; see <see cref="SwitchBranchAllCardResult"/>.
+/// </summary>
+internal enum SwitchBranchAllCardKind
+{
+    /// <summary>
+    ///     The repo was switched to the branch and the card refreshed.
+    /// </summary>
+    Switched,
+
+    /// <summary>
+    ///     The repo was on the branch already; nothing was changed.
+    /// </summary>
+    AlreadyOn,
+
+    /// <summary>
+    ///     The repo was left alone: busy with another operation, uncommitted changes, no such branch, the
+    ///     branch on several remotes with no local branch, or the switch did not run because the card
+    ///     said why not (its folder is missing, or the card was removed) (see
+    ///     <see cref="SwitchBranchAllCardResult.Reason"/>).
+    /// </summary>
+    Skipped,
+
+    /// <summary>
+    ///     Git refused the switch, could not read the repo or did not answer in time (see
+    ///     <see cref="SwitchBranchAllCardResult.Reason"/>).
+    /// </summary>
+    Failed,
+
+    /// <summary>
+    ///     The switch was canceled before git started it.
+    /// </summary>
+    Canceled
+}
+
+/// <summary>
+///     The result of <see cref="RepoCardViewModel.SwitchBranchAsPartOfGroupAsync"/>.
+/// </summary>
+/// <param name="Kind">How it ended.</param>
+/// <param name="Reason">The reason for a skip, a failure or a cancel (redacted); otherwise what was
+///     done.</param>
+internal sealed record SwitchBranchAllCardResult(SwitchBranchAllCardKind Kind, string Reason);
+
+/// <summary>
+///     What the cards of one group action that reads package sources - a group's "Refresh" or a
+///     group's "Switch branch" - share so that each package source is read once for the whole action
+///     rather than once per card.
+/// </summary>
+/// <remarks>
+///     <para>
+///     The owner drops what the shared <see cref="PackageVersionCache"/> holds once before the cards
+///     start; each card then checks its upgrade status without relisting, inside its turn
+///     (<see cref="RunInSourceTurnAsync"/>). The turns are taken one card at a time, so the first card
+///     of each package reads the sources and fills the cache, and every later card is answered from
+///     what it read. Concurrent checks could both miss the cache and read the same source twice, and a
+///     server that needs a sign-in would ask once per concurrent read, which is why the turns are not
+///     taken side by side.
+///     </para>
+///     <para>
+///     A source that could not be read - unreachable, or a sign-in the user canceled or the server
+///     rejected - is not cached; <see cref="Failures"/> remembers it for the length of the refresh, so
+///     the cards that follow end in the same state without reading the source or asking again. The
+///     memo is kept per source and package, so on its own a canceled sign-in would be asked for again
+///     by the first card of every other package of the same source. A sign-in is asked for the source,
+///     not for one package, so the round also remembers a sign-in failure per source and gives it to
+///     the cards of every package of that source before they read (see
+///     <see cref="RunInSourceTurnAsync"/>): the user is asked at most once per source for the whole
+///     refresh.
+///     </para>
+///     <para>
+///     Safe for concurrent use: the turn gate is a <see cref="SemaphoreSlim"/>, the memo is
+///     thread-safe, and the per-source sign-in failures are only touched inside a turn. Disposed by
+///     its owner once every card has finished.
+///     </para>
+/// </remarks>
+internal sealed class RefreshAllRound : IDisposable
+{
+    /// <summary>
+    ///     Lets one card at a time read the package sources (see the class remarks).
+    /// </summary>
+    private readonly SemaphoreSlim _sourceTurn = new(1, 1);
+
+    /// <summary>
+    ///     The first sign-in failure of each source in this refresh (by alias, case-insensitive), with
+    ///     the <see cref="SourceFailureMemo.Generation"/> of <see cref="Failures"/> it was found in, so a
+    ///     failure from before the memo was cleared is not given to later cards. Only touched inside a
+    ///     turn (see <see cref="RunInSourceTurnAsync"/>), so one card at a time.
+    /// </summary>
+    private readonly Dictionary<string, (Exception Failure, long Generation)> _signInFailures =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    ///     Initializes a new round.
+    /// </summary>
+    /// <param name="failures">The memo of the source failures of this refresh; the owner registers it
+    ///     so that a Settings save, or closing Settings without saving, makes it forget (and with it
+    ///     the per-source sign-in failures, which are tied to its generation). Must not be
+    ///     <see langword="null"/>.</param>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="failures"/> is
+    ///     <see langword="null"/>.</exception>
+    public RefreshAllRound(SourceFailureMemo failures)
+    {
+        ArgumentNullException.ThrowIfNull(failures);
+        Failures = failures;
+    }
+
+    /// <summary>
+    ///     Gets the source failures recorded during this refresh, replayed to the cards that follow.
+    /// </summary>
+    public SourceFailureMemo Failures { get; }
+
+    /// <summary>
+    ///     Runs a card's reading of the package sources in its turn: waits until no other card of the
+    ///     round is reading, gives the card the sign-in failures earlier cards met on any source, runs
+    ///     <paramref name="read"/>, remembers the sign-in failures it met per source, then lets the next
+    ///     card go.
+    /// </summary>
+    /// <remarks>
+    ///     A source that asked for a sign-in the user canceled, or whose sign-in the server rejected,
+    ///     still needs one for every package it serves: the failure is recorded in <see cref="Failures"/>
+    ///     for <paramref name="packageId"/> on that source before <paramref name="read"/> runs, so the
+    ///     card ends in the same "Sign-in needed" state without reading the source or asking again. A
+    ///     failure found before the memo was cleared (the user signed in meanwhile) is not given.
+    /// </remarks>
+    /// <param name="packageId">The package the card checks, or <see langword="null"/> when it has
+    ///     none (nothing is given or remembered then).</param>
+    /// <param name="getSourceAliases">Gets the aliases of the configured sources, asked after
+    ///     <paramref name="read"/> for the sign-in failures it met. Must not be
+    ///     <see langword="null"/>.</param>
+    /// <param name="read">The card's upgrade check. Must not be <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Gives up the wait for the turn.</param>
+    /// <returns>A task that completes when <paramref name="read"/> has finished.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="getSourceAliases"/> or
+    ///     <paramref name="read"/> is <see langword="null"/>.</exception>
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is
+    ///     canceled while the card waits for its turn; <paramref name="read"/> then does not run.</exception>
+    public async Task RunInSourceTurnAsync(
+        string? packageId,
+        Func<IEnumerable<string>> getSourceAliases,
+        Func<Task> read,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(getSourceAliases);
+        ArgumentNullException.ThrowIfNull(read);
+
+        await _sourceTurn.WaitAsync(cancellationToken);
+        try
+        {
+            if (string.IsNullOrWhiteSpace(packageId))
+            {
+                await read();
+                return;
+            }
+
+            // A sign-in an earlier card's package met on a source is the answer for this package too
+            foreach (var (alias, known) in _signInFailures)
+            {
+                Failures.Record(alias, packageId, known.Failure, known.Generation);
+            }
+
+            await read();
+            RememberSignInFailures(packageId, getSourceAliases());
+        }
+        finally
+        {
+            _sourceTurn.Release();
+        }
+    }
+
+    /// <summary>
+    ///     Releases the turn gate.
+    /// </summary>
+    public void Dispose() => _sourceTurn.Dispose();
+
+    /// <summary>
+    ///     Remembers, per source, a sign-in failure that a card's read of a package met (or was given),
+    ///     for the cards of the other packages that follow.
+    /// </summary>
+    /// <param name="packageId">The package the card checked.</param>
+    /// <param name="sourceAliases">The aliases of the configured sources.</param>
+    private void RememberSignInFailures(string packageId, IEnumerable<string> sourceAliases)
+    {
+        // The generation is taken before the memo is read: a failure read before a clear that happens
+        // afterwards then carries the old generation, and Record drops it
+        var generation = Failures.Generation;
+        foreach (var alias in sourceAliases)
+        {
+            if (Failures.TryGetFailure(alias, packageId, out var failure)
+                && failure is PackageSourceAccessException
+                {
+                    Kind: PackageSourceFailureKind.AuthenticationFailed or PackageSourceFailureKind.SignInCanceled
+                }
+                && (!_signInFailures.TryGetValue(alias, out var known) || known.Generation != generation))
+            {
+                _signInFailures[alias] = (failure, generation);
+            }
+        }
+    }
+}
+
+/// <summary>
 ///     View model for a single card in the main window's recent-repos list: describes the repo
 ///     with a row of chips (agent package and its source, available upgrade, branch, status
 ///     warnings) and exposes the Launch/Git Pull/Upgrade/Select Package actions.
@@ -251,6 +486,12 @@ internal sealed class RepoCardViewModel : ViewModelBase
     ///     "Launch".
     /// </summary>
     private const int MaxLaunchToolNameLength = 10;
+
+    /// <summary>
+    ///     Why a group action (Pull all, Refresh, Switch branch) left a card alone that was busy with
+    ///     another operation.
+    /// </summary>
+    private const string BusyReason = "Busy with another operation.";
 
     /// <summary>
     ///     The <c>files-sha256:</c> content identity the pin recorded for the pinned version, read
@@ -2657,7 +2898,30 @@ internal sealed class RepoCardViewModel : ViewModelBase
     /// <returns>A task that completes when every property is current.</returns>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="token"/> is
     ///     cancelled; the card keeps whatever was already applied.</exception>
-    private async Task RefreshCoreAsync(CancellationToken token)
+    private Task RefreshCoreAsync(CancellationToken token) => RefreshCoreAsync(token, round: null);
+
+    /// <summary>
+    ///     Performs the full refresh for <see cref="RefreshCoreAsync(CancellationToken)"/> and, given the
+    ///     group refresh's round, for <see cref="RefreshAsPartOfGroupAsync"/>: the same repo-state read,
+    ///     then the upgrade check either on its own or as one of the round's cards.
+    /// </summary>
+    /// <remarks>
+    ///     On its own the check reads every configured source again (<c>relistSources</c>). As part of a
+    ///     group's refresh the round's owner has already dropped the cached listings once for the whole
+    ///     refresh, so the check takes its turn with the round's other cards and is answered from the
+    ///     listing the first card of its package read, with the round's memo replaying a source that
+    ///     failed for that package, and a sign-in failure of a source for every package of that source
+    ///     (see <see cref="RefreshAllRound"/>). Either way a server that needs a sign-in may ask
+    ///     for it, because the user asked for the refresh.
+    /// </remarks>
+    /// <param name="token">Cancels the refresh (see <see cref="RefreshAsync"/>).</param>
+    /// <param name="round">The group refresh this card's refresh is part of, or
+    ///     <see langword="null"/> for a refresh of this card alone.</param>
+    /// <returns>A task that completes when every property is current.</returns>
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="token"/> is
+    ///     canceled (also while the card waits for its turn); the card keeps whatever was already
+    ///     applied.</exception>
+    private async Task RefreshCoreAsync(CancellationToken token, RefreshAllRound? round)
     {
         // The repo state is read through the queue, ahead of the background reads; the upgrade check
         // that follows needs the pin it reads
@@ -2670,7 +2934,20 @@ internal sealed class RepoCardViewModel : ViewModelBase
 
         // The user asked for this refresh (or for the action that triggered it), so a server that
         // needs a sign-in may ask for it
-        await RefreshUpgradeStatusAsync(token, allowPrompt: true, relistSources: true);
+        if (round is null)
+        {
+            await RefreshUpgradeStatusAsync(token, allowPrompt: true, relistSources: true);
+            return;
+        }
+
+        // Part of a group's refresh: the listings were dropped once for the whole refresh, so this
+        // card reads them in its turn and the next cards of the same package are answered from them;
+        // a sign-in an earlier card met on a source is given to this card's package too
+        await round.RunInSourceTurnAsync(
+            PinnedPackageName,
+            () => _getSettings().GetEffectiveSources().Select(source => source.Alias),
+            () => RefreshUpgradeStatusAsync(token, allowPrompt: true, failureMemo: round.Failures),
+            token);
     }
 
     /// <summary>
@@ -4039,7 +4316,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
 
     /// <summary>
     ///     Refreshes the whole card after something that changed the repo has been done (a pull, a
-    ///     clean), then restores the operation's outcome as the card's status.
+    ///     clean, a group's branch switch), then restores the operation's outcome as the card's status.
     /// </summary>
     /// <remarks>
     ///     A change that was made cannot be undone, so its outcome also survives the refresh being
@@ -4055,14 +4332,18 @@ internal sealed class RepoCardViewModel : ViewModelBase
     /// <param name="cheapFacts">Whether the cheap facts (branch, pin, committed files) are also read when
     ///     the full refresh was canceled.</param>
     /// <param name="token">Cancels the package-source part of the refresh.</param>
+    /// <param name="round">The group action this refresh is part of, whose cards read each package
+    ///     source once between them (see <see cref="RefreshAllRound"/>), or <see langword="null"/> (the
+    ///     default) for a card acting alone, which reads every source again.</param>
     /// <returns>A task that completes when the refresh has finished.</returns>
-    private async Task RefreshKeepingOutcomeAsync(string outcome, bool failed, bool cheapFacts, CancellationToken token)
+    private async Task RefreshKeepingOutcomeAsync(
+        string outcome, bool failed, bool cheapFacts, CancellationToken token, RefreshAllRound? round = null)
     {
         StatusMessage = outcome;
         LastActionFailed = failed;
         try
         {
-            await RefreshCoreAsync(token);
+            await RefreshCoreAsync(token, round);
         }
         catch (OperationCanceledException)
         {
@@ -4327,24 +4608,13 @@ internal sealed class RepoCardViewModel : ViewModelBase
     /// <returns>How it ended.</returns>
     internal async Task<PullAllCardResult> PullFastForwardOnlyAsync(CancellationToken cancellationToken = default)
     {
-        if (IsBusy)
-        {
-            const string BusyReason = "Busy with another operation.";
-
-            // Like a started operation, a skip replaces a prior failure, so the Failed and Skipped
-            // badges never show together
-            LastActionFailed = false;
-            MarkSkipped(BusyReason);
-            return new PullAllCardResult(PullAllCardKind.Skipped, BusyReason);
-        }
-
-        PullAllCardResult? result = null;
+        CardOperationOutcome<PullAllCardResult> outcome;
         try
         {
-            await RunOperationAsync(
+            outcome = await RunOperationForOutcomeAsync(
                 "Pulling...",
                 cancelable: true,
-                async token => result = await PullFastForwardOnlyCoreAsync(token),
+                PullFastForwardOnlyCoreAsync,
                 cancellationToken,
                 NoFurtherStateCheck);
         }
@@ -4354,16 +4624,16 @@ internal sealed class RepoCardViewModel : ViewModelBase
             return new PullAllCardResult(PullAllCardKind.Failed, SecretRedactor.SafeMessage(ex));
         }
 
-        if (result is not null)
+        // The runner says how the operation ended: a pull that ran reports its own result; one that did
+        // not run was canceled, refused by the card's state (a missing folder, a removed card) - a skip
+        // with that reason - or not started because the card was busy, which leaves it alone
+        return outcome.End switch
         {
-            return result;
-        }
-
-        // The operation did not run: it was canceled before it started, or the card said why not
-        // (a missing folder, a card that was removed)
-        return StatusMessage == OperationCanceledMessage
-            ? new PullAllCardResult(PullAllCardKind.Canceled, "Canceled.")
-            : MarkSkippedAndDescribe(StatusMessage ?? "Not pulled.");
+            CardOperationEnd.Completed => outcome.Result!,
+            CardOperationEnd.Canceled => new PullAllCardResult(PullAllCardKind.Canceled, "Canceled."),
+            CardOperationEnd.Refused => MarkSkippedAndDescribe(outcome.Reason!),
+            _ => new PullAllCardResult(PullAllCardKind.Skipped, SkipBecauseBusy())
+        };
     }
 
     /// <summary>
@@ -4386,6 +4656,122 @@ internal sealed class RepoCardViewModel : ViewModelBase
     {
         MarkSkipped(reason);
         return new PullAllCardResult(PullAllCardKind.Skipped, reason);
+    }
+
+    /// <summary>
+    ///     Marks this card as skipped by a group action because it is busy with another operation, so
+    ///     the group action never runs beside (or waits for) what the card is already doing.
+    /// </summary>
+    /// <remarks>
+    ///     Like a started operation, a skip replaces a prior failure, so the Failed and Skipped badges
+    ///     never show together.
+    /// </remarks>
+    /// <returns>The reason, for the group action's summary.</returns>
+    private string SkipBecauseBusy()
+    {
+        LastActionFailed = false;
+        MarkSkipped(BusyReason);
+        return BusyReason;
+    }
+
+    /// <summary>
+    ///     Refreshes this card as its part of a group's "Refresh": the same refresh as the card's own
+    ///     Refresh (<see cref="RefreshAsync"/>), except that the package sources are read once for the
+    ///     whole group rather than once per card.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///     The repo state is read through the shared queue at the priority of a user action while the
+    ///     card shows its busy badge; then the upgrade check runs, which may ask for a sign-in, in the
+    ///     card's turn with the other cards of <paramref name="round"/> and answered from the listing the
+    ///     first card of its package read (see <see cref="RefreshAllRound"/>). Source problems show on
+    ///     the card's source-problem chip exactly as after its own Refresh and are not a failure of the
+    ///     refresh.
+    ///     </para>
+    ///     <para>
+    ///     A card that is busy with another operation is not refreshed and reads nothing: it shows the
+    ///     skipped badge with the reason. An unexpected failure shows the error badge with the reason
+    ///     (no message box; the group's summary reports it), as does git not answering a read in time.
+    ///     A refresh canceled before it finished is reported as canceled, without an error. Never
+    ///     throws: a failure is the card's own.
+    ///     </para>
+    /// </remarks>
+    /// <param name="round">The group refresh this card belongs to. Must not be
+    ///     <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Gives up the repo-state reads that have not started and the
+    ///     wait for the card's turn, and cancels a package-source read in progress; a git read of the
+    ///     repo state that has started finishes.</param>
+    /// <returns>How it ended.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="round"/> is
+    ///     <see langword="null"/>.</exception>
+    internal async Task<RefreshAllCardResult> RefreshAsPartOfGroupAsync(
+        RefreshAllRound round, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(round);
+
+        // Run the same refresh as the card's own Refresh, in the round; a refresh that ran to its end
+        // returns what it found, so the runner's outcome tells a canceled refresh apart directly
+        CardOperationOutcome<RefreshAllCardResult> outcome;
+        try
+        {
+            outcome = await RunOperationForOutcomeAsync(
+                "Refreshing...",
+                cancelable: true,
+                async token =>
+                {
+                    await RefreshCoreAsync(token, round);
+                    return DescribeGroupRefreshResult();
+                },
+                cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            if (_logger.IsEnabled(LogLevel.Error))
+            {
+                _logger.LogError(ex, "Refreshing repo '{RepoName}' as part of its group failed", RepoName);
+            }
+
+            var reason = $"Refresh failed: {SecretRedactor.SafeMessage(ex)}";
+            FailQuietly(reason);
+            return new RefreshAllCardResult(RefreshAllCardKind.Failed, SecretRedactor.Redact(reason));
+        }
+
+        // A card that was busy is left alone: a group action never runs beside the card's own
+        // operation. The refresh has no state check, so a refusal cannot happen; it would be a skip
+        return outcome.End switch
+        {
+            CardOperationEnd.Completed => outcome.Result!,
+            CardOperationEnd.Canceled => new RefreshAllCardResult(RefreshAllCardKind.Canceled, "Canceled."),
+            CardOperationEnd.Refused => new RefreshAllCardResult(RefreshAllCardKind.Skipped, MarkSkippedAndReturn(outcome.Reason!)),
+            _ => new RefreshAllCardResult(RefreshAllCardKind.Skipped, SkipBecauseBusy())
+        };
+    }
+
+    /// <summary>
+    ///     Describes what a card's part of a group's Refresh found, once the refresh has run to its end.
+    /// </summary>
+    /// <remarks>
+    ///     The repo-state reads never fault: a git read that did not answer in time is recorded as the
+    ///     card's git problem, which shows its error badge. So the refresh's own failure is read from
+    ///     that record here, inside the operation, where it describes this refresh. Source problems stay
+    ///     on the source-problem chip and are not failures of the refresh.
+    /// </remarks>
+    /// <returns><see cref="RefreshAllCardKind.Failed"/> with the error badge's detail when the card shows
+    ///     its error badge; otherwise <see cref="RefreshAllCardKind.Refreshed"/>.</returns>
+    private RefreshAllCardResult DescribeGroupRefreshResult() =>
+        ShowErrorBadge
+            ? new RefreshAllCardResult(RefreshAllCardKind.Failed, ErrorDetail ?? "Refresh failed.")
+            : new RefreshAllCardResult(RefreshAllCardKind.Refreshed, string.Empty);
+
+    /// <summary>
+    ///     Marks the card as skipped by a group action and hands the reason back, for a result record.
+    /// </summary>
+    /// <param name="reason">Why the card was skipped; shown on its skipped badge.</param>
+    /// <returns><paramref name="reason"/>, unchanged.</returns>
+    private string MarkSkippedAndReturn(string reason)
+    {
+        MarkSkipped(reason);
+        return reason;
     }
 
     /// <summary>
@@ -4501,30 +4887,28 @@ internal sealed class RepoCardViewModel : ViewModelBase
     }
 
     /// <summary>
-    ///     Performs the switch for <see cref="SwitchBranchAsync"/>.
+    ///     Performs the switch for <see cref="SwitchBranchAsync"/>: the shared switch execution
+    ///     (<see cref="ExecuteSwitchAsync"/>) with the card's own way of asking git and of reporting.
     /// </summary>
     /// <remarks>
     ///     <para>
-    ///     Mirrors <see cref="PullCoreAsync"/>: git runs on a worker thread, the outcome becomes the
-    ///     card's status, and after a switch that was made the whole card is refreshed, because a
-    ///     branch can change everything the card shows - the branch chip, the pin file (each branch can
-    ///     pin another package or version, and the launch re-sync rules read the pin at launch, so they
-    ///     follow without further work), which agent files are committed and the working tree. A
-    ///     switch that has been made cannot be undone, so its outcome survives the refresh being
-    ///     cancelled.
+    ///     Mirrors <see cref="PullCoreAsync"/>: git runs on a worker thread (the user chose this branch for
+    ///     this one repo, so the switch is always attempted, without a live re-check), the outcome becomes
+    ///     the card's status, and after a switch that was made the whole card is refreshed, because a
+    ///     branch can change everything the card shows - the branch chip, the pin file (each branch can pin
+    ///     another package or version, and the launch re-sync rules read the pin at launch, so they follow
+    ///     without further work), which agent files are committed and the working tree. A switch that has
+    ///     been made cannot be undone, so its outcome survives the refresh being cancelled.
     ///     </para>
     ///     <para>
-    ///     A switch git refuses (local changes that would be overwritten) changes nothing, so nothing
-    ///     is refreshed: the card says so in git's words, and the same text is shown in a message box.
-    ///     Nothing is ever forced, stashed or discarded (see <see cref="GitClient.SwitchBranch"/>).
-    ///     </para>
-    ///     <para>
-    ///     A switch that git did not finish within the switch time limit was stopped part-way, so the
-    ///     result is unknown (the branch may or may not have changed, and a lock file may be left
-    ///     behind): the card reads the branch and the working tree again from disk (unless it was
-    ///     retired) and then says that the result is unknown, in the status line and in the same
-    ///     message box text, so it stays marked as failed. A git that cannot be started is reported
-    ///     as an error without a refresh.
+    ///     What is the card's own is how a problem is reported: the user acted on this card, so a switch
+    ///     git refuses (local changes that would be overwritten; nothing changed, so nothing is refreshed)
+    ///     and a switch that did not finish within the switch time limit (the result is unknown; the card
+    ///     read the branch and the working tree again unless it was retired) are shown as the card's status
+    ///     and, through <see cref="ErrorOccurred"/>, in a message box with the same text - after the
+    ///     re-read, so the card stays marked as failed. A git that cannot be started is reported through
+    ///     <see cref="ErrorOccurred"/> without a refresh. Nothing is ever forced, stashed or discarded (see
+    ///     <see cref="GitClient.SwitchBranch"/>).
     ///     </para>
     /// </remarks>
     /// <param name="choice">The branch to switch to.</param>
@@ -4539,82 +4923,175 @@ internal sealed class RepoCardViewModel : ViewModelBase
                 "Switching repo '{RepoName}' ('{RepoPath}') to branch '{Branch}'", RepoName, RepoPath, choice.FullName);
         }
 
-        // Read on the UI thread, before the worker starts: the path is the card's, which only this thread
-        // changes
+        // Read on the UI thread, before the worker starts: the path and the settings are the card's, which
+        // only this thread changes
+        var git = CreateGitClient(_getSettings());
         var repoPath = RepoPath;
+
+        // The switch the user chose, on a worker thread; once started it is never interrupted
+        var execution = await ExecuteSwitchAsync(
+            new SwitchRequest(
+                choice.Name,
+                choice.FullName,
+                _ => Task.Run(
+                    () => new SwitchJobResult(
+                        git.SwitchBranch(repoPath, choice.FullName, choice.IsRemote, CancellationToken.None), null, null),
+                    CancellationToken.None),
+                Round: null),
+            token);
+
+        // A problem is told on the card and in a message box: the user acted on this one card
+        switch (execution.End)
+        {
+            case SwitchExecutionEnd.Refused or SwitchExecutionEnd.TimedOut:
+                StatusMessage = execution.Message;
+                ErrorOccurred?.Invoke(this, execution.Message);
+                break;
+            case SwitchExecutionEnd.CouldNotStart:
+                ErrorOccurred?.Invoke(
+                    this, $"Failed to switch branch: {SecretRedactor.Redact(execution.Failure!.Message)}");
+                break;
+            default:
+                // A switch that was made already shows its outcome; this job always asks git to switch and
+                // observes no token, so it is never left unattempted or canceled
+                break;
+        }
+    }
+
+    /// <summary>
+    ///     What a switch job found and did: git's answer when it was asked to switch, or why it was not.
+    /// </summary>
+    /// <remarks>
+    ///     The card's own switch always asks git (only <paramref name="Switch"/> is set); a group's switch
+    ///     first decides on a live read of the repo and may not ask at all.
+    /// </remarks>
+    /// <param name="Switch">Git's answer to the switch, or <see langword="null"/> when git was not asked
+    ///     to switch.</param>
+    /// <param name="Plan">A group's decision for the repo, or <see langword="null"/> when nothing was
+    ///     decided (the card's own switch, or a repo that could not be read).</param>
+    /// <param name="Problem">Why the repo could not be read or the switch could not be asked for (redacted),
+    ///     or <see langword="null"/>.</param>
+    private sealed record SwitchJobResult(GitCommandResult? Switch, GroupSwitchPlan? Plan, string? Problem);
+
+    /// <summary>
+    ///     One switch for <see cref="ExecuteSwitchAsync"/>: the branch, how git is asked and which round
+    ///     the refresh after a switch reads the package sources in.
+    /// </summary>
+    /// <remarks>
+    ///     Carries only what genuinely differs between the card's own switch and its part of a group's
+    ///     switch; how each reports the outcome is left to its caller, which maps the returned
+    ///     <see cref="SwitchExecution"/>.
+    /// </remarks>
+    /// <param name="Name">The branch as the user knows it (<c>main</c> for <c>origin/main</c>), used in every
+    ///     message.</param>
+    /// <param name="LoggedName">The branch as it is logged.</param>
+    /// <param name="RunJob">Runs the switch job off the UI thread and returns what it found and did; it is
+    ///     given the operation's token. It throws <see cref="GitCommandTimeoutException"/> when the switch
+    ///     did not finish within the switch limit, <see cref="InvalidOperationException"/> when git could not
+    ///     be started, and <see cref="OperationCanceledException"/> when it was given up before git
+    ///     started.</param>
+    /// <param name="Round">The group action whose round the refresh after a switch reads the package sources
+    ///     in, or <see langword="null"/> for the card alone, which reads every source again.</param>
+    private sealed record SwitchRequest(
+        string Name, string LoggedName, Func<CancellationToken, Task<SwitchJobResult>> RunJob, RefreshAllRound? Round);
+
+    /// <summary>
+    ///     How <see cref="ExecuteSwitchAsync"/> ended.
+    /// </summary>
+    private enum SwitchExecutionEnd
+    {
+        /// <summary>
+        ///     Git switched the branch and the card was refreshed; the message is the switch's outcome.
+        /// </summary>
+        Switched,
+
+        /// <summary>
+        ///     Git was not asked to switch; the job's result says why (a group's decision or a read
+        ///     problem). Nothing was changed or shown.
+        /// </summary>
+        NotAttempted,
+
+        /// <summary>
+        ///     Git refused the switch and changed nothing; the message says why, in git's words.
+        /// </summary>
+        Refused,
+
+        /// <summary>
+        ///     Git was stopped at the switch time limit, so the result is unknown; the card read the branch
+        ///     and the working tree again (unless retired) and the message says the result is unknown.
+        /// </summary>
+        TimedOut,
+
+        /// <summary>
+        ///     Git could not be started; <see cref="SwitchExecution.Failure"/> is the reason.
+        /// </summary>
+        CouldNotStart,
+
+        /// <summary>
+        ///     The job was given up before git started; nothing was changed or shown.
+        /// </summary>
+        Canceled
+    }
+
+    /// <summary>
+    ///     The outcome of <see cref="ExecuteSwitchAsync"/>, for its caller to report by its own policy.
+    /// </summary>
+    /// <param name="End">How the switch ended.</param>
+    /// <param name="Message">The user-facing outcome for <see cref="SwitchExecutionEnd.Switched"/>,
+    ///     <see cref="SwitchExecutionEnd.Refused"/> and <see cref="SwitchExecutionEnd.TimedOut"/>; empty
+    ///     otherwise.</param>
+    /// <param name="Job">The job's result for <see cref="SwitchExecutionEnd.NotAttempted"/>; otherwise
+    ///     <see langword="null"/>.</param>
+    /// <param name="Failure">Why git could not be started, for <see cref="SwitchExecutionEnd.CouldNotStart"/>;
+    ///     otherwise <see langword="null"/>.</param>
+    private sealed record SwitchExecution(
+        SwitchExecutionEnd End, string Message, SwitchJobResult? Job = null, Exception? Failure = null);
+
+    /// <summary>
+    ///     Runs a branch switch and the work that follows it, shared by the card's own switch
+    ///     (<see cref="SwitchBranchCoreAsync"/>) and its part of a group's
+    ///     (<see cref="SwitchBranchAsPartOfGroupCoreAsync"/>): the git job, the time-out recovery, the
+    ///     refusal and success wording and logging, and the refresh after a switch that keeps its outcome.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///     A refusal by git changed nothing, so nothing is refreshed. A switch that git did not finish within
+    ///     the switch time limit was stopped part-way, so what is on disk is unknown (the branch may or may
+    ///     not have changed, and a lock file may be left behind): the branch and the working tree are read
+    ///     again from disk, through the queue ahead of background reads, unless the card was retired. After
+    ///     a switch that was made the whole card is refreshed (<see cref="RefreshKeepingOutcomeAsync"/>, in
+    ///     the request's round when it has one); the refresh never replaces the switch's outcome, and its
+    ///     cancellation is absorbed because the switch cannot be undone.
+    ///     </para>
+    ///     <para>
+    ///     Reporting is left to the caller: this method shows only the switch's success (through the
+    ///     refresh). It must be called on the UI thread, inside the card's running operation.
+    ///     </para>
+    /// </remarks>
+    /// <param name="request">The switch. Must not be <see langword="null"/>.</param>
+    /// <param name="token">Given to the job, and cancels the package-source part of the refresh that
+    ///     follows a switch.</param>
+    /// <returns>How the switch ended; never a failure thrown for a refusal, a time-out, git that cannot be
+    ///     started or a job that was given up.</returns>
+    private async Task<SwitchExecution> ExecuteSwitchAsync(SwitchRequest request, CancellationToken token)
+    {
+        // Run the job; what is known to go wrong with it is an outcome, not an exception
+        SwitchJobResult job;
         try
         {
-            var git = CreateGitClient(_getSettings());
-            var result = await Task.Run(
-                () => git.SwitchBranch(repoPath, choice.FullName, choice.IsRemote, CancellationToken.None),
-                CancellationToken.None);
-
-            if (!result.Succeeded)
-            {
-                // Git refused and changed nothing; say why in git's own words
-                var reason = SecretRedactor.Redact(
-                        string.IsNullOrWhiteSpace(result.StandardError) ? result.StandardOutput : result.StandardError)
-                    .Trim();
-                if (reason.Length == 0)
-                {
-                    reason = $"git reported an error (exit code {result.ExitCode}).";
-                }
-
-                var refusal = $"Could not switch to '{choice.Name}': {reason} Nothing was changed.";
-                if (_logger.IsEnabled(LogLevel.Warning))
-                {
-                    _logger.LogWarning(
-                        "Switching repo '{RepoName}' to '{Branch}' was refused: {Reason}", RepoName, choice.FullName, reason);
-                }
-
-                StatusMessage = refusal;
-                ErrorOccurred?.Invoke(this, refusal);
-                return;
-            }
-
-            var switchMessage = $"Switched to branch '{choice.Name}'.";
-            StatusMessage = switchMessage;
-            LastActionFailed = false;
-            if (_logger.IsEnabled(LogLevel.Information))
-            {
-                _logger.LogInformation("Switched repo '{RepoName}' to branch '{Branch}'", RepoName, choice.FullName);
-            }
-
-            // What the switch changed (the branch, the pin, the committed agent files, the working
-            // tree) is picked up by the same full refresh the Refresh action runs
-            try
-            {
-                await RefreshCoreAsync(token);
-            }
-            catch (OperationCanceledException)
-            {
-                // The switch has already happened and cannot be undone, so canceling the
-                // package-source part of the refresh (the card was retired, or the caller gave up)
-                // must not turn its outcome into "The operation was canceled." The branch and the
-                // working tree are what the switch most directly affects, so they are still read
-                // (except for a retired card, which reads nothing any more)
-                if (!_isRetired)
-                {
-                    await RefreshRepoStateAsync(
-                        RepoRefreshPriority.UserAction, cheapFacts: true, workingTree: true, cancellationToken: CancellationToken.None);
-                }
-            }
-
-            // The refresh must not replace the switch's outcome; the only status text it can set is a
-            // failure to read the pin file of the branch just switched to, which is kept after it
-            StatusMessage = StatusMessage != switchMessage && !string.IsNullOrEmpty(StatusMessage)
-                ? $"{switchMessage} {StatusMessage}"
-                : switchMessage;
-            LastActionFailed = false;
+            job = await request.RunJob(token);
+        }
+        catch (OperationCanceledException)
+        {
+            return new SwitchExecution(SwitchExecutionEnd.Canceled, string.Empty);
         }
         catch (GitCommandTimeoutException ex)
         {
-            // Git was stopped at the time limit while it may have been part-way through the switch, so
-            // what is on disk is unknown: read it again and say so, rather than leave the card showing
-            // the branch it had before
+            // Git was stopped at the time limit while it may have been part-way through the switch, so what
+            // is on disk is unknown: read it again rather than leave the card showing the branch it had before
             if (_logger.IsEnabled(LogLevel.Error))
             {
-                _logger.LogError(ex, "Switching repo '{RepoName}' to '{Branch}' timed out", RepoName, choice.FullName);
+                _logger.LogError(ex, "Switching repo '{RepoName}' to '{Branch}' timed out", RepoName, request.LoggedName);
             }
 
             if (!_isRetired)
@@ -4623,25 +5100,445 @@ internal sealed class RepoCardViewModel : ViewModelBase
                     RepoRefreshPriority.UserAction, cheapFacts: true, workingTree: true, cancellationToken: CancellationToken.None);
             }
 
-            var timeoutMessage =
-                $"Switching to '{choice.Name}' did not finish within {DescribeDuration(ex.Timeout)} and was stopped; " +
-                "the result is unknown. The card shows what is on disk now.";
-            StatusMessage = timeoutMessage;
-
-            // After the refresh, so the card stays marked as failed
-            ErrorOccurred?.Invoke(this, timeoutMessage);
+            return new SwitchExecution(SwitchExecutionEnd.TimedOut, DescribeSwitchTimeout(request.Name, ex.Timeout));
         }
         catch (InvalidOperationException ex)
         {
             // Git could not be started
             if (_logger.IsEnabled(LogLevel.Error))
             {
-                _logger.LogError(ex, "Failed to switch repo '{RepoName}' to '{Branch}'", RepoName, choice.FullName);
+                _logger.LogError(ex, "Switching repo '{RepoName}' to '{Branch}' failed", RepoName, request.LoggedName);
             }
 
-            ErrorOccurred?.Invoke(this, $"Failed to switch branch: {SecretRedactor.Redact(ex.Message)}");
+            return new SwitchExecution(SwitchExecutionEnd.CouldNotStart, string.Empty, Failure: ex);
+        }
+
+        // Git was not asked to switch: the caller tells why
+        if (job.Switch is not { } result)
+        {
+            return new SwitchExecution(SwitchExecutionEnd.NotAttempted, string.Empty, Job: job);
+        }
+
+        // Git refused and changed nothing; say why in git's own words. FirstNonBlank redacts them: git's
+        // output can carry a credential (a remote URL with a user and password, a hook's message), and
+        // this text reaches the log, the card and, for the card's own switch, a message box
+        if (!result.Succeeded)
+        {
+            var reason = FirstNonBlank(
+                result.StandardError, result.StandardOutput, $"git reported an error (exit code {result.ExitCode}).");
+            if (_logger.IsEnabled(LogLevel.Warning))
+            {
+                _logger.LogWarning(
+                    "Switching repo '{RepoName}' to '{Branch}' was refused: {Reason}", RepoName, request.LoggedName, reason);
+            }
+
+            return new SwitchExecution(
+                SwitchExecutionEnd.Refused, $"Could not switch to '{request.Name}': {reason} Nothing was changed.");
+        }
+
+        // What the switch changed (the branch, the pin, the committed agent files, the working tree) is
+        // picked up by the same full refresh the Refresh action runs, which keeps the switch's outcome
+        var switched = $"Switched to branch '{request.Name}'.";
+        if (_logger.IsEnabled(LogLevel.Information))
+        {
+            _logger.LogInformation("Switched repo '{RepoName}' to branch '{Branch}'", RepoName, request.LoggedName);
+        }
+
+        await RefreshKeepingOutcomeAsync(switched, failed: false, cheapFacts: true, token, request.Round);
+        return new SwitchExecution(SwitchExecutionEnd.Switched, switched);
+    }
+
+    /// <summary>
+    ///     Reads this repo's branches and whether its working tree has uncommitted changes, for a group's
+    ///     "Switch branch" dialog, optionally fetching every remote first; through the shared queue, off
+    ///     the UI thread.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///     Exists so the group dialog never builds a git client (which git executable and which time
+    ///     limits apply is the card's business, as for <see cref="CreateSwitchBranchViewModel"/>), and so
+    ///     the reads of a whole group count against the queue's limit of two git processes at a time.
+    ///     Both jobs run at the priority of a user action, because the user waits for the dialog. Nothing
+    ///     is cached: each call reads git again.
+    ///     </para>
+    ///     <para>
+    ///     The card is not held busy and shows nothing: the dialog shows the progress and the outcome.
+    ///     A fetch that fails, or does not finish in time, is not a failure of the read: it becomes
+    ///     <see cref="RepoBranchSnapshot.FetchProblem"/> and the branches the repo already knows are read
+    ///     anyway. The fetch never changes the working tree, the index or a local branch
+    ///     (see <see cref="GitClient.Fetch"/>).
+    ///     </para>
+    /// </remarks>
+    /// <param name="fetchFirst"><see langword="true"/> to fetch every remote of the repo before the
+    ///     branches are read.</param>
+    /// <param name="cancellationToken">Gives up the jobs that have not started and stops the git process
+    ///     of one that runs (a fetch is killed); the dialog cancels it when it closes or reads again.</param>
+    /// <returns>What the read found.</returns>
+    /// <exception cref="InvalidOperationException">Thrown when the repo's folder could not be found, git
+    ///     could not be started, or git could not read the repository.</exception>
+    /// <exception cref="GitCommandTimeoutException">Thrown when the branch read did not finish within the
+    ///     local-command limit.</exception>
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> was
+    ///     signaled, the card was retired or the queue was shut down.</exception>
+    internal async Task<RepoBranchSnapshot> ReadBranchesForGroupAsync(
+        bool fetchFirst, CancellationToken cancellationToken = default)
+    {
+        if (IsMissing)
+        {
+            throw new InvalidOperationException("The repository folder could not be found.");
+        }
+
+        // Read on the UI thread, before any worker starts: the path and the settings are the card's
+        var git = CreateGitClient(_getSettings());
+        var repoPath = RepoPath;
+
+        // The fetch the user asked for comes first; its failure is reported with the branches, not instead
+        string? fetchProblem = null;
+        if (fetchFirst)
+        {
+            try
+            {
+                var fetch = await RunJobThroughQueueAsync(
+                    RepoRefreshKind.Fetch,
+                    RepoRefreshPriority.UserAction,
+                    queueToken => RunWithLinkedCancellation(queueToken, cancellationToken, token => git.Fetch(repoPath, token)),
+                    cancellationToken);
+                if (!fetch.Succeeded)
+                {
+                    fetchProblem =
+                        $"Fetch failed: {FirstNonBlank(fetch.StandardError, fetch.StandardOutput, $"git reported an error (exit code {fetch.ExitCode}).")}";
+                }
+            }
+            catch (Exception ex) when (ex is GitCommandTimeoutException or InvalidOperationException)
+            {
+                fetchProblem = DescribeJobFailure("Fetch", ex);
+            }
+
+            if (fetchProblem is not null && _logger.IsEnabled(LogLevel.Warning))
+            {
+                _logger.LogWarning("Fetching repo '{RepoName}' failed: {Problem}", RepoName, fetchProblem);
+            }
+        }
+
+        // Then the branches and the working tree, in one job so the two answers describe the same moment
+        return await RunJobThroughQueueAsync(
+            RepoRefreshKind.BranchListing,
+            RepoRefreshPriority.UserAction,
+            queueToken => RunWithLinkedCancellation(
+                queueToken,
+                cancellationToken,
+                token => new RepoBranchSnapshot(
+                    git.GetBranches(repoPath, token), git.IsWorkingTreeClean(repoPath, token), fetchProblem)),
+            cancellationToken);
+    }
+
+    /// <summary>
+    ///     Runs a git job with a token signaled by either of two tokens, so a job stops when the queue
+    ///     shuts down and when its requester gives up.
+    /// </summary>
+    /// <typeparam name="T">The job's result type.</typeparam>
+    /// <param name="first">The first token, for example the queue's.</param>
+    /// <param name="second">The second token, for example the requester's.</param>
+    /// <param name="run">The job.</param>
+    /// <returns>The job's result.</returns>
+    private static T RunWithLinkedCancellation<T>(
+        CancellationToken first, CancellationToken second, Func<CancellationToken, T> run)
+    {
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(first, second);
+        return run(linked.Token);
+    }
+
+    /// <summary>
+    ///     Switches this repo to a branch as its part of a group's "Switch branch", when that is safe,
+    ///     through the shared queue, while the card shows its busy badge; after a switch the card is
+    ///     refreshed in full, like after its own switch.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///     The decision is made again from a live read, in the same queue job as the switch, so a repo that
+    ///     changed since the dialog read it is judged on what is true now (see
+    ///     <see cref="GroupBranchCoverage.PlanSwitch"/>): a repo on the branch already changes nothing; one
+    ///     with uncommitted changes, without the branch, or with the branch on several remotes and no
+    ///     local branch is skipped with the reason on its skipped badge; otherwise the repo is switched to
+    ///     its local branch, or to the one remote branch with tracking. Nothing is ever forced, stashed,
+    ///     merged or created from scratch.
+    ///     </para>
+    ///     <para>
+    ///     A switch git refuses shows the error badge with git's words and no message box (the group's
+    ///     summary reports it). After a switch the card is refreshed like after its own switch - so the
+    ///     branch chip and the pin of the new branch show, and the launch follows that pin - except that
+    ///     the package sources are read in the group's <paramref name="round"/>, once for all its cards.
+    ///     A card busy with another operation is skipped without git. A switch canceled before git was
+    ///     asked to switch - while it waits in the queue, while its live read runs or between the read and
+    ///     the switch - switches nothing and is reported as canceled without an error; a switch git has
+    ///     started is never interrupted. Never throws: a failure is the card's own.
+    ///     </para>
+    /// </remarks>
+    /// <param name="branchName">The branch to switch to: the name shared by the local and the
+    ///     remote-tracking branch (<c>main</c> for <c>origin/main</c>). Must not be blank.</param>
+    /// <param name="round">The group action this switch belongs to, whose cards read each package source
+    ///     once between them. Must not be <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Gives up the switch until git is asked to switch (its wait in the
+    ///     queue and its live read), and the package-source part of the refresh that follows a
+    ///     switch.</param>
+    /// <returns>How it ended.</returns>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="branchName"/> is
+    ///     <see langword="null"/>, empty or whitespace.</exception>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="round"/> is
+    ///     <see langword="null"/>.</exception>
+    internal async Task<SwitchBranchAllCardResult> SwitchBranchAsPartOfGroupAsync(
+        string branchName, RefreshAllRound round, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(branchName);
+        ArgumentNullException.ThrowIfNull(round);
+
+        CardOperationOutcome<SwitchBranchAllCardResult> outcome;
+        try
+        {
+            outcome = await RunOperationForOutcomeAsync(
+                $"Switching to {branchName}...",
+                cancelable: true,
+                token => SwitchBranchAsPartOfGroupCoreAsync(branchName, round, token),
+                cancellationToken,
+                NoFurtherStateCheck);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            if (_logger.IsEnabled(LogLevel.Error))
+            {
+                _logger.LogError(ex, "Switching repo '{RepoName}' as part of its group failed", RepoName);
+            }
+
+            var reason = $"Switch failed: {SecretRedactor.SafeMessage(ex)}";
+            FailQuietly(reason);
+            return new SwitchBranchAllCardResult(SwitchBranchAllCardKind.Failed, SecretRedactor.Redact(reason));
+        }
+
+        // The runner says how the operation ended: a switch that ran reports its own result; one that did
+        // not run was canceled, refused by the card's state (a missing folder, a removed card) - a skip
+        // with that reason - or not started because the card was busy: a group action never runs beside
+        // the card's own operation
+        return outcome.End switch
+        {
+            CardOperationEnd.Completed => outcome.Result!,
+            CardOperationEnd.Canceled => new SwitchBranchAllCardResult(SwitchBranchAllCardKind.Canceled, "Canceled."),
+            CardOperationEnd.Refused => new SwitchBranchAllCardResult(
+                SwitchBranchAllCardKind.Skipped, MarkSkippedAndReturn(outcome.Reason!)),
+            _ => new SwitchBranchAllCardResult(SwitchBranchAllCardKind.Skipped, SkipBecauseBusy())
+        };
+    }
+
+    /// <summary>
+    ///     Performs the switch for <see cref="SwitchBranchAsPartOfGroupAsync"/>: the shared switch
+    ///     execution (<see cref="ExecuteSwitchAsync"/>) with the group's way of asking git and of reporting.
+    /// </summary>
+    /// <remarks>
+    ///     What is the group's own: git is asked through the shared queue, in one job that first decides
+    ///     again on a live read (<see cref="RunGroupSwitchJob"/>), so a repo that is on the branch already,
+    ///     has uncommitted changes, lacks the branch or has it on several remotes is not switched; the
+    ///     refresh after a switch reads the package sources in the group's <paramref name="round"/>; and
+    ///     every problem shows on the card's error badge, with no message box, because the group's summary
+    ///     reports it.
+    /// </remarks>
+    /// <param name="branchName">The branch.</param>
+    /// <param name="round">The group action's round.</param>
+    /// <param name="token">Gives up the switch until git is asked to switch (its wait in the queue and its
+    ///     live read); cancels the package-source part of the refresh that follows a switch.</param>
+    /// <returns>How it ended.</returns>
+    private async Task<SwitchBranchAllCardResult> SwitchBranchAsPartOfGroupCoreAsync(
+        string branchName, RefreshAllRound round, CancellationToken token)
+    {
+        if (_logger.IsEnabled(LogLevel.Information))
+        {
+            _logger.LogInformation(
+                "Switching repo '{RepoName}' ('{RepoPath}') to branch '{Branch}' with its group", RepoName, RepoPath, branchName);
+        }
+
+        // Read on the UI thread, before the job starts: the path and the settings are the card's
+        var git = CreateGitClient(_getSettings());
+        var repoPath = RepoPath;
+        var execution = await ExecuteSwitchAsync(
+            new SwitchRequest(
+                branchName,
+                branchName,
+                jobToken => RunGroupSwitchJobThroughQueueAsync(git, repoPath, branchName, jobToken),
+                round),
+            token);
+
+        // Every problem is the card's error badge only: the group's summary reports it
+        switch (execution.End)
+        {
+            case SwitchExecutionEnd.Switched:
+                return new SwitchBranchAllCardResult(SwitchBranchAllCardKind.Switched, execution.Message);
+            case SwitchExecutionEnd.NotAttempted:
+                return DescribeGroupSwitchNotAttempted(execution.Job!);
+            case SwitchExecutionEnd.Refused or SwitchExecutionEnd.TimedOut:
+                return FailSwitch(execution.Message);
+            case SwitchExecutionEnd.CouldNotStart:
+                return FailSwitch(DescribeJobFailure("Switch", execution.Failure!));
+            default:
+                StatusMessage = "Switch canceled.";
+                return new SwitchBranchAllCardResult(SwitchBranchAllCardKind.Canceled, "Canceled.");
         }
     }
+
+    /// <summary>
+    ///     Runs a group's switch job through the shared queue at the priority of a visible card.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///     The group's cancellation reaches into the job, not just its wait in the queue: the live read
+    ///     runs with a token signaled by either the queue's shutdown or <paramref name="token"/>, so
+    ///     Cancel pressed while the read runs stops it, and Cancel observed after the read but before
+    ///     git is asked to switch gives the job up - either way nothing is switched and the job ends as
+    ///     canceled. Once git has been asked to switch it is never interrupted.
+    ///     </para>
+    ///     <para>
+    ///     A branch name git's client refuses (<see cref="ArgumentException"/>) changes nothing, so it is
+    ///     returned as the job's problem rather than thrown; the other failures propagate for
+    ///     <see cref="ExecuteSwitchAsync"/>, as its <see cref="SwitchRequest.RunJob"/> contract says.
+    ///     </para>
+    /// </remarks>
+    /// <param name="git">The card's git client.</param>
+    /// <param name="repoPath">The repo.</param>
+    /// <param name="branchName">The branch.</param>
+    /// <param name="token">The group operation's token: gives up the job while it waits in the queue,
+    ///     stops its live read, and keeps it from asking git to switch when signaled before that.</param>
+    /// <returns>What the job found and did.</returns>
+    /// <exception cref="GitCommandTimeoutException">Thrown when the switch did not finish within the
+    ///     switch limit and was stopped.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when git could not be started for the
+    ///     switch.</exception>
+    /// <exception cref="OperationCanceledException">Thrown when the job was given up before git was asked
+    ///     to switch (while it waited, during its live read or between the read and the switch), the card
+    ///     was retired or the queue was shut down.</exception>
+    private async Task<SwitchJobResult> RunGroupSwitchJobThroughQueueAsync(
+        GitClient git, string repoPath, string branchName, CancellationToken token)
+    {
+        try
+        {
+            return await RunJobThroughQueueAsync(
+                RepoRefreshKind.SwitchBranch,
+                RepoRefreshPriority.Visible,
+                queueToken => RunWithLinkedCancellation(
+                    queueToken, token, jobToken => RunGroupSwitchJob(git, repoPath, branchName, jobToken)),
+                token);
+        }
+        catch (ArgumentException ex)
+        {
+            if (_logger.IsEnabled(LogLevel.Error))
+            {
+                _logger.LogError(ex, "Switching repo '{RepoName}' to '{Branch}' failed", RepoName, branchName);
+            }
+
+            return new SwitchJobResult(
+                null, null, $"Could not switch to '{branchName}': the branch name is not valid. Nothing was changed.");
+        }
+    }
+
+    /// <summary>
+    ///     The queue job of a group's switch: reads the repo's branches and working tree, decides, and
+    ///     switches when that is safe. Runs on a worker thread and touches no view-model state.
+    /// </summary>
+    /// <remarks>
+    ///     The reads and the switch are one job, so nothing can change the repo between the decision and
+    ///     the switch through this application. A read that fails or times out is returned as
+    ///     <see cref="SwitchJobResult.Problem"/> (nothing was changed). <paramref name="cancellationToken"/>
+    ///     stops the reads and is checked once more immediately before git is asked to switch, so a
+    ///     cancellation that arrives during or after the read switches nothing; the switch itself is never
+    ///     interrupted once git has started it (it gets no token), and its time-out propagates.
+    /// </remarks>
+    /// <param name="git">The card's git client.</param>
+    /// <param name="repoPath">The repo.</param>
+    /// <param name="branchName">The branch.</param>
+    /// <param name="cancellationToken">Signaled when the queue shuts down or the group's switch is
+    ///     canceled; stops the reads and keeps a switch that has not started from starting.</param>
+    /// <returns>What was found and done.</returns>
+    /// <exception cref="GitCommandTimeoutException">Thrown when the switch did not finish within the
+    ///     switch limit and was stopped.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when git could not be started for the
+    ///     switch.</exception>
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> was
+    ///     signaled before git was asked to switch; nothing was switched.</exception>
+    private static SwitchJobResult RunGroupSwitchJob(
+        GitClient git, string repoPath, string branchName, CancellationToken cancellationToken)
+    {
+        // Decide on what is true now, not on what the dialog read
+        GroupSwitchPlan plan;
+        try
+        {
+            var snapshot = new RepoBranchSnapshot(
+                git.GetBranches(repoPath, cancellationToken), git.IsWorkingTreeClean(repoPath, cancellationToken), null);
+            plan = GroupBranchCoverage.PlanSwitch(snapshot, branchName);
+        }
+        catch (Exception ex) when (ex is GitCommandTimeoutException or InvalidOperationException)
+        {
+            return new SwitchJobResult(null, null, DescribeJobFailure("Reading the branches", ex));
+        }
+
+        // Nothing is switched when nothing is to be switched
+        if (!plan.Switches)
+        {
+            return new SwitchJobResult(null, plan, null);
+        }
+
+        // A cancellation that arrived while the repo was read still keeps git from being asked to switch;
+        // from here on the switch is never interrupted, so once started it finishes
+        cancellationToken.ThrowIfCancellationRequested();
+        return new SwitchJobResult(
+            git.SwitchBranch(repoPath, plan.GitName!, plan.Kind == GroupSwitchPlanKind.SwitchRemote, CancellationToken.None),
+            plan,
+            null);
+    }
+
+    /// <summary>
+    ///     Shows on the card why a group's switch job did not ask git to switch, and describes it as a
+    ///     result.
+    /// </summary>
+    /// <param name="job">What the job found: a decision that the repo is not switched, or a problem that
+    ///     kept it from deciding.</param>
+    /// <returns>Already on the branch (status only), skipped (skipped badge with the reason) or failed
+    ///     (error badge) when the repo could not be read.</returns>
+    private SwitchBranchAllCardResult DescribeGroupSwitchNotAttempted(SwitchJobResult job)
+    {
+        // The repo could not be read, so nothing was decided or changed
+        if (job.Plan is null)
+        {
+            return FailSwitch(job.Problem ?? "The branches could not be read.");
+        }
+
+        // On the branch already: nothing to do and nothing to flag
+        if (job.Plan.Kind == GroupSwitchPlanKind.AlreadyOn)
+        {
+            StatusMessage = job.Plan.Reason;
+            return new SwitchBranchAllCardResult(SwitchBranchAllCardKind.AlreadyOn, job.Plan.Reason);
+        }
+
+        // Uncommitted changes, no such branch, or several remotes: a decision, not a failure
+        MarkSkipped(job.Plan.Reason);
+        return new SwitchBranchAllCardResult(SwitchBranchAllCardKind.Skipped, job.Plan.Reason);
+    }
+
+    /// <summary>
+    ///     Marks the card as failed by its part of a group's switch and describes it as a result.
+    /// </summary>
+    /// <param name="message">What failed.</param>
+    /// <returns>The failed result.</returns>
+    private SwitchBranchAllCardResult FailSwitch(string message)
+    {
+        FailQuietly(message);
+        return new SwitchBranchAllCardResult(SwitchBranchAllCardKind.Failed, SecretRedactor.Redact(message));
+    }
+
+    /// <summary>
+    ///     Words a switch that git did not finish within its time limit.
+    /// </summary>
+    /// <param name="branchName">The branch that was being switched to.</param>
+    /// <param name="timeout">The limit.</param>
+    /// <returns>The message.</returns>
+    private static string DescribeSwitchTimeout(string branchName, TimeSpan timeout) =>
+        $"Switching to '{branchName}' did not finish within {DescribeDuration(timeout)} and was stopped; " +
+        "the result is unknown. The card shows what is on disk now.";
 
     /// <summary>
     ///     Words a time limit for a message to the user.
@@ -6432,9 +7329,107 @@ internal sealed class RepoCardViewModel : ViewModelBase
         CancellationToken cancellationToken,
         Func<string?>? checkCurrentRepoState = null)
     {
+        // The card's own actions report their outcome through the card's state alone (status, badges,
+        // message box), so the explicit outcome the runner returns is not needed here
+        _ = await RunOperationForOutcomeAsync(
+            busyMessage,
+            cancelable,
+            async token =>
+            {
+                await operation(token);
+                return true;
+            },
+            cancellationToken,
+            checkCurrentRepoState);
+    }
+
+    /// <summary>
+    ///     How an operation run through <see cref="RunOperationForOutcomeAsync{T}"/> ended.
+    /// </summary>
+    /// <remarks>
+    ///     Exists so a caller that reports the outcome (a card's part of a group action, whose result
+    ///     feeds the group's summary) reads it from the runner, instead of inferring it from the status
+    ///     text the runner leaves on the card.
+    /// </remarks>
+    private enum CardOperationEnd
+    {
+        /// <summary>
+        ///     Another operation held the card, so this one did not start and nothing was changed.
+        /// </summary>
+        NotStarted,
+
+        /// <summary>
+        ///     The card's current repo state refused the operation before it ran (a missing folder, a
+        ///     retired card, unreadable state, or the action's own check); nothing ran.
+        /// </summary>
+        Refused,
+
+        /// <summary>
+        ///     The operation was canceled before it finished: an <see cref="OperationCanceledException"/>
+        ///     reached the runner.
+        /// </summary>
+        Canceled,
+
+        /// <summary>
+        ///     The operation ran to its end and returned its own result.
+        /// </summary>
+        Completed
+    }
+
+    /// <summary>
+    ///     The explicit outcome of an operation run through <see cref="RunOperationForOutcomeAsync{T}"/>.
+    /// </summary>
+    /// <typeparam name="T">The type of the operation's own result.</typeparam>
+    /// <param name="End">How the operation ended.</param>
+    /// <param name="Result">What the operation returned when <paramref name="End"/> is
+    ///     <see cref="CardOperationEnd.Completed"/>; otherwise <see langword="default"/>.</param>
+    /// <param name="Reason">Why the operation was refused when <paramref name="End"/> is
+    ///     <see cref="CardOperationEnd.Refused"/> (the same text the card shows as its status); otherwise
+    ///     <see langword="null"/>.</param>
+    private readonly record struct CardOperationOutcome<T>(CardOperationEnd End, T? Result, string? Reason);
+
+    /// <summary>
+    ///     Runs an operation of the card exactly as <see cref="RunOperationAsync"/> does, and returns how
+    ///     it ended as an explicit outcome together with the operation's own result.
+    /// </summary>
+    /// <remarks>
+    ///     <para>
+    ///     The card's presentation is the same as <see cref="RunOperationAsync"/>'s, which is built on
+    ///     this method: a refusal becomes the card's status message, and a cancellation the status
+    ///     "The operation was canceled.". The outcome tells the caller the same facts directly, so no
+    ///     caller compares status text to learn what happened.
+    ///     </para>
+    ///     <para>
+    ///     An exception other than <see cref="OperationCanceledException"/> is not an outcome: it
+    ///     propagates after the card was released (no longer busy), because each caller has its own
+    ///     policy for an unexpected failure (a message box for the card's own actions, the error badge
+    ///     for its part of a group action). Must be called on the UI thread, like every operation of the
+    ///     card.
+    ///     </para>
+    /// </remarks>
+    /// <typeparam name="T">The type of the operation's own result.</typeparam>
+    /// <param name="busyMessage">The text shown while the operation runs.</param>
+    /// <param name="cancelable">Whether the user may cancel the operation.</param>
+    /// <param name="operation">The work to run; receives a token cancelled by either
+    ///     <paramref name="cancellationToken"/> or the card's cancel command, and returns its own
+    ///     result.</param>
+    /// <param name="cancellationToken">The caller's cancellation token.</param>
+    /// <param name="checkCurrentRepoState">The state check of <see cref="RunOperationAsync"/>, or
+    ///     <see langword="null"/> (the default) to run the operation at once.</param>
+    /// <returns><see cref="CardOperationEnd.NotStarted"/> at once when another operation holds the card;
+    ///     <see cref="CardOperationEnd.Refused"/> with the reason when the state check said no;
+    ///     <see cref="CardOperationEnd.Canceled"/> when the operation was canceled; otherwise
+    ///     <see cref="CardOperationEnd.Completed"/> with the operation's result.</returns>
+    private async Task<CardOperationOutcome<T>> RunOperationForOutcomeAsync<T>(
+        string busyMessage,
+        bool cancelable,
+        Func<CancellationToken, Task<T>> operation,
+        CancellationToken cancellationToken,
+        Func<string?>? checkCurrentRepoState = null)
+    {
         if (IsBusy)
         {
-            return;
+            return new CardOperationOutcome<T>(CardOperationEnd.NotStarted, default, null);
         }
 
         // A new operation starts from a clean slate: the previous failure (if any), including a git
@@ -6458,15 +7453,17 @@ internal sealed class RepoCardViewModel : ViewModelBase
                 if (refusal is not null)
                 {
                     StatusMessage = refusal;
-                    return;
+                    return new CardOperationOutcome<T>(CardOperationEnd.Refused, default, refusal);
                 }
             }
 
-            await operation(cancellation.Token);
+            var result = await operation(cancellation.Token);
+            return new CardOperationOutcome<T>(CardOperationEnd.Completed, result, null);
         }
         catch (OperationCanceledException)
         {
             StatusMessage = OperationCanceledMessage;
+            return new CardOperationOutcome<T>(CardOperationEnd.Canceled, default, null);
         }
         finally
         {

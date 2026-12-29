@@ -243,6 +243,54 @@ public sealed class RepoCardGitAwarenessTests : IDisposable
     }
 
     /// <summary>
+    ///     Test that two cards refreshed as part of one group's Refresh, whose cached listing their owner
+    ///     dropped once, read the source once between them - the second is answered from what the first
+    ///     read - and both offer the version published since the earlier listing.
+    /// </summary>
+    [Fact]
+    public async Task RepoCardViewModel_RefreshAsPartOfGroup_TwoCardsShareRound_SourceListedOnce()
+    {
+        // Arrange: two repos pinned to the same package at one source, sharing one cache, listed once
+        var provider = new FakePackageSourceProvider("Repo", ("contoso-agents", "1.2.3"));
+        var settings = new AppSettings { Sources = [ZipSource()] };
+        var cache = new PackageVersionCache();
+        var cards = Enumerable.Range(0, 2).Select(_ =>
+        {
+            var repo = CreateTempDirectory();
+            RepoPinStore.Save(repo, new RepoPin { PackageName = "contoso-agents", Version = "1.2.3" });
+            var card = new RepoCardViewModel(
+                new RecentRepo { Path = repo },
+                () => settings,
+                cache,
+                registryFactory: _ => new PackageSourceRegistry(settings.Sources, _ => provider));
+            card.RefreshCheap();
+            return card;
+        }).ToList();
+        foreach (var card in cards)
+        {
+            await card.RefreshUpgradeStatusAsync(TestContext.Current.CancellationToken);
+        }
+
+        Assert.Equal(1, provider.ListVersionsCalls);
+        provider.Publish("contoso-agents", "1.3.0");
+
+        // Act: the group's Refresh drops the cached listings once and refreshes both cards in one round
+        cache.Invalidate();
+        using var round = new RefreshAllRound(new SourceFailureMemo());
+        var results = await Task.WhenAll(cards.Select(
+            card => card.RefreshAsPartOfGroupAsync(round, TestContext.Current.CancellationToken)));
+
+        // Assert: one more listing for both cards, and both offer the new version
+        Assert.Equal(2, provider.ListVersionsCalls);
+        Assert.All(results, result => Assert.Equal(RefreshAllCardKind.Refreshed, result.Kind));
+        Assert.All(cards, card =>
+        {
+            Assert.True(card.IsUpgradeAvailable);
+            Assert.Equal("1.3.0", card.LatestAvailableVersion);
+        });
+    }
+
+    /// <summary>
     ///     Test that a Git that is too old, found by the background check, becomes a package source
     ///     problem with the reason (not a sign-in prompt), and that the card is a problem.
     /// </summary>

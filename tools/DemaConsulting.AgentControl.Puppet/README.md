@@ -171,7 +171,12 @@ without it.
   its name is the color, for example `Group color: Teal`) and `GroupHeaderMenuButton` with the menu items
   `GroupAddRepoMenuItem`, `GroupNewSubgroupMenuItem` (a new group inside this one), `GroupPullAllMenuItem` (`Pull all`,
   or `Pull all in 3 selected groups`; pulls the current branch of every repo of the group and its subgroups,
-  fast-forward only, then shows a message with the counts), `MoveGroupUpMenuItem`,
+  fast-forward only, then shows a message with the counts), `GroupRefreshMenuItem` (`Refresh`, or `Refresh 3 selected
+  groups`; refreshes every repo of the group and its subgroups like the card's Refresh, reading each package source
+  once, and shows a message only when a repo was skipped, failed or canceled), `GroupSwitchBranchMenuItem`
+  (`Switch branch...`, or `Switch branch in 3 selected groups...`; opens the group switch branch dialog, then switches
+  every repo of the group and its subgroups that can be switched safely and shows a message only when a repo was
+  skipped, failed or canceled), `MoveGroupUpMenuItem`,
   `MoveGroupDownMenuItem` (disabled for the first and last group among its siblings and while the filter has text),
   `GroupMoveIntoMenuItem` (a submenu built when the menu opens, so a group can be nested without dragging: first
   `GroupMoveToTopLevelMenuItem` for a nested group, then one `GroupMoveIntoItem` per group it can go into - its
@@ -237,6 +242,15 @@ without it.
   `GroupColorNoneButton`.
 - **New group / Rename group** (`New group`, `Rename group`): `GroupNamePromptText`, `GroupNameTextBox`,
   `GroupNameErrorText`, `GroupNameHintText`, `GroupNameCancelButton`, `GroupNameAcceptButton`.
+- **Group switch branch** (`Switch branch - <group>`, opened by `GroupSwitchBranchMenuItem`):
+  `GroupSwitchBranchScopeText`, `GroupSwitchBranchFilterTextBox` (typing a name that leaves one branch to switch to
+  selects it), `GroupSwitchBranchFetchFirstCheckBox` (`Fetch first`; checking it reads every repo again after a fetch),
+  `GroupSwitchBranchProgress` and `GroupSwitchBranchProgressText` (only while the repos are read),
+  `GroupSwitchBranchList` (one row per branch name; a row's name is for example `feature, in 7 of 12, 2 on it`),
+  `GroupSwitchBranchEmptyText`, `GroupSwitchBranchNotesText` (repos with uncommitted changes, repos that could not be
+  read), `GroupSwitchBranchHintText` (what the selected branch would do), `GroupSwitchBranchCancelButton`,
+  `GroupSwitchBranchAcceptButton` (for a branch some repos lack it first opens a **Confirmation** whose
+  `ConfirmationYesButton` reads `Switch`).
 - **Settings** (`Agent Control Settings`): the package sources `SourcesList` (rows with `SourceAliasText`,
   `SourceLocationText`, `SourceStatusText`), `AddSourceButton` (opens the Add menu), its items
   `AddZipSourceButton`, `AddNuGetFolderSourceButton`, `AddNuGetServerSourceButton`, `AddGitSourceButton`,

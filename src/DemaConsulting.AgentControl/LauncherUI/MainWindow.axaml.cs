@@ -290,6 +290,9 @@ internal sealed partial class MainWindow : Window
         viewModel.GroupNewSubgroupRequested += OnGroupNewSubgroupRequested;
         viewModel.AddSaveFailed += OnAddSaveFailed;
         viewModel.PullAllCompleted += OnPullAllCompleted;
+        viewModel.RefreshAllCompleted += OnRefreshAllCompleted;
+        viewModel.GroupSwitchBranchRequested += OnGroupSwitchBranchRequested;
+        viewModel.SwitchBranchAllCompleted += OnSwitchBranchAllCompleted;
 
         // The upgrade check reads package sources, which may be slow or unreachable, so it starts
         // in the background now that the window has its data rather than delaying the window
@@ -324,6 +327,9 @@ internal sealed partial class MainWindow : Window
         viewModel.GroupNewSubgroupRequested -= OnGroupNewSubgroupRequested;
         viewModel.AddSaveFailed -= OnAddSaveFailed;
         viewModel.PullAllCompleted -= OnPullAllCompleted;
+        viewModel.RefreshAllCompleted -= OnRefreshAllCompleted;
+        viewModel.GroupSwitchBranchRequested -= OnGroupSwitchBranchRequested;
+        viewModel.SwitchBranchAllCompleted -= OnSwitchBranchAllCompleted;
         DetachCardHandlers([.. _cardHandlerRemovers.Keys]);
     }
 
@@ -717,6 +723,64 @@ internal sealed partial class MainWindow : Window
     /// <param name="summary">What happened.</param>
     private void OnPullAllCompleted(object? sender, PullAllSummary summary) =>
         _ = new MessageBoxWindow(summary.ToText()).ShowDialog(this);
+
+    /// <summary>
+    ///     Tells the user how a group's "Refresh" ended when a repo was skipped, failed or canceled (the
+    ///     view model raises nothing for a refresh that went well), without waiting for the answer.
+    /// </summary>
+    /// <param name="sender">The view model (unused).</param>
+    /// <param name="summary">What happened.</param>
+    private void OnRefreshAllCompleted(object? sender, RefreshAllSummary summary) =>
+        _ = new MessageBoxWindow(summary.ToText()).ShowDialog(this);
+
+    /// <summary>
+    ///     Tells the user how a group's "Switch branch" ended when a repo was skipped, failed or canceled
+    ///     (the view model raises nothing for a switch where every repo ended on the branch), without
+    ///     waiting for the answer.
+    /// </summary>
+    /// <param name="sender">The view model (unused).</param>
+    /// <param name="summary">What happened.</param>
+    private void OnSwitchBranchAllCompleted(object? sender, SwitchBranchAllSummary summary) =>
+        _ = new MessageBoxWindow(summary.ToText()).ShowDialog(this);
+
+    /// <summary>
+    ///     Shows the group branch dialog for a group whose header asked for it.
+    /// </summary>
+    /// <param name="sender">The view model.</param>
+    /// <param name="name">The group.</param>
+    private async void OnGroupSwitchBranchRequested(object? sender, string name)
+    {
+        if (sender is MainWindowViewModel viewModel)
+        {
+            await ShowGroupSwitchBranchDialog(viewModel, name);
+        }
+    }
+
+    /// <summary>
+    ///     Shows the modal <see cref="GroupSwitchBranchWindow"/> for a group (all the selected groups when
+    ///     the group is one of several selected), and, if the user chose a branch, switches the groups'
+    ///     repos to it with <see cref="MainWindowViewModel.StartSwitchBranchAllAsync"/>.
+    /// </summary>
+    /// <remarks>
+    ///     The dialog only chooses and closes first; the switch then runs on the cards with its progress
+    ///     and Cancel in the global strip, so the dialog never has to stay open while git works. The
+    ///     groups are resolved once, before the dialog opens, so the switch acts on the repos the dialog
+    ///     read.
+    /// </remarks>
+    /// <param name="viewModel">The view model.</param>
+    /// <param name="name">The group whose header asked for the dialog.</param>
+    /// <returns>A task that completes when the dialog has closed and the switch it started has ended.</returns>
+    private async Task ShowGroupSwitchBranchDialog(MainWindowViewModel viewModel, string name)
+    {
+        var groups = viewModel.GetActionGroups(name);
+        var dialog = viewModel.CreateGroupSwitchBranchViewModel(groups);
+        var branchName = await new GroupSwitchBranchWindow(dialog).ShowDialog<string?>(this);
+        if (branchName is not null)
+        {
+            await viewModel.StartSwitchBranchAllAsync(groups, branchName);
+        }
+    }
+
     /// <summary>
     ///     Handles a card's request to be removed: when the card is one of several selected cards the
     ///     request is for all of them (the menu item says how many), otherwise for the card alone. The

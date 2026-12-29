@@ -311,6 +311,75 @@ public class GitClientRealRepositoryTests
     }
 
     /// <summary>
+    ///     Test that a fetch makes a branch pushed after the clone appear as a remote-tracking branch,
+    ///     and changes nothing else: the current branch, its commit and an uncommitted edit stay.
+    /// </summary>
+    [Fact]
+    public void GitClient_Fetch_RealRepo_UpdatesRemoteTrackingBranchesOnly()
+    {
+        // Arrange: a clone with an uncommitted edit; then a new branch and a new commit on main are pushed
+        using var fixture = GitRepositoryFixture.CreateOrSkip();
+        var clone = CloneOfRemoteWithBranches(fixture, out var client);
+        File.WriteAllText(Path.Combine(clone, "branch.txt"), "my edit");
+        var headBefore = fixture.Git(clone, "rev-parse", "HEAD").Trim();
+        fixture.Git(fixture.WorkPath, "switch", "-q", "-c", "pushed-later");
+        fixture.Commit(new Dictionary<string, string> { ["later.txt"] = "later" }, "Later");
+        fixture.Git(fixture.WorkPath, "switch", "-q", "main");
+        fixture.Commit(new Dictionary<string, string> { ["main-later.txt"] = "later" }, "Main later");
+        fixture.Git(fixture.WorkPath, "push", "-q", fixture.RemotePath, "main", "pushed-later");
+        var before = client.GetBranches(clone, TestContext.Current.CancellationToken);
+
+        // Act
+        var result = client.Fetch(clone, TestContext.Current.CancellationToken);
+        var after = client.GetBranches(clone, TestContext.Current.CancellationToken);
+
+        // Assert: the new branch is known now and origin/main moved to the pushed commit; the branch, its
+        // commit and the edit are unchanged
+        Assert.True(result.Succeeded, result.StandardError);
+        Assert.DoesNotContain(before.Remote, branch => branch.Name == "pushed-later");
+        Assert.Contains(new GitRemoteBranch("origin", "pushed-later", "origin/pushed-later"), after.Remote);
+        Assert.Equal(fixture.Git(fixture.WorkPath, "rev-parse", "main").Trim(), fixture.Git(clone, "rev-parse", "origin/main").Trim());
+        Assert.Equal("main", after.CurrentBranch);
+        Assert.Equal(["main"], after.Local);
+        Assert.Equal(headBefore, fixture.Git(clone, "rev-parse", "HEAD").Trim());
+        Assert.False(File.Exists(Path.Combine(clone, "main-later.txt")));
+        Assert.Equal("my edit", File.ReadAllText(Path.Combine(clone, "branch.txt")));
+    }
+
+    /// <summary>
+    ///     Test that a fetch deletes nothing even when the repo's own configuration asks git to prune:
+    ///     a remote-tracking branch whose branch was deleted on the remote and a tag only the clone has
+    ///     both stay.
+    /// </summary>
+    [Fact]
+    public void GitClient_Fetch_RealRepo_PruneConfigured_DeletesNothing()
+    {
+        // Arrange: a clone that knows origin/gone-later and has a tag of its own, with fetch.prune and
+        // fetch.pruneTags turned on; then gone-later is deleted on the remote
+        using var fixture = GitRepositoryFixture.CreateOrSkip();
+        fixture.Commit(new Dictionary<string, string> { ["branch.txt"] = "main" }, "Initial");
+        fixture.Git(fixture.WorkPath, "push", "-q", fixture.RemotePath, "main", "main:gone-later");
+        fixture.Git(fixture.RemotePath, "symbolic-ref", "HEAD", "refs/heads/main");
+        var client = CreateClient(fixture);
+        var clone = Path.Combine(fixture.Root, "clone");
+        Assert.True(client.Clone(fixture.RemotePath, clone, TestContext.Current.CancellationToken).Succeeded);
+        fixture.Git(clone, "tag", "local-only");
+        fixture.Git(clone, "config", "fetch.prune", "true");
+        fixture.Git(clone, "config", "fetch.pruneTags", "true");
+        fixture.Git(fixture.WorkPath, "push", "-q", fixture.RemotePath, "--delete", "gone-later");
+
+        // Act
+        var result = client.Fetch(clone, TestContext.Current.CancellationToken);
+        var after = client.GetBranches(clone, TestContext.Current.CancellationToken);
+        var tags = fixture.Git(clone, "tag", "--list", "local-only").Trim();
+
+        // Assert: the stale remote-tracking branch and the clone's own tag are both still there
+        Assert.True(result.Succeeded, result.StandardError);
+        Assert.Contains(new GitRemoteBranch("origin", "gone-later", "origin/gone-later"), after.Remote);
+        Assert.Equal("local-only", tags);
+    }
+
+    /// <summary>
     ///     Creates a client that runs the real git with the fixture's isolated configuration.
     /// </summary>
     /// <param name="fixture">The fixture.</param>

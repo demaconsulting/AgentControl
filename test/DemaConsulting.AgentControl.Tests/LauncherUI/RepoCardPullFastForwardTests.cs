@@ -239,6 +239,42 @@ public sealed class RepoCardPullFastForwardTests
     }
 
     /// <summary>
+    ///     Test that a pull canceled while the card still waits for its pending repo-state read (before the
+    ///     pull is queued) is reported as canceled from the operation's outcome, pulls nothing and is not
+    ///     an error.
+    /// </summary>
+    [Fact]
+    public async Task RepoCardPullFastForward_CanceledWhileStateReadWaits_ReportsCanceledAndPullsNothing()
+    {
+        // Arrange: a read card whose next background read is held at the gate, so the pull waits for it
+        using var fixture = GitRepositoryFixture.CreateOrSkip();
+        var clone = CloneBehind(fixture);
+        var gate = new GatedBackgroundWorkRunner();
+        gate.Release();
+        var card = await CreateRefreshedCardAsync(clone, gate);
+        gate.Close();
+        var pendingRead = card.RefreshCheapInBackgroundAsync(TestContext.Current.CancellationToken);
+        await gate.FirstCall;
+        using var cancellation = new CancellationTokenSource();
+        var pull = card.PullFastForwardOnlyAsync(cancellation.Token);
+        Assert.True(card.IsBusy);
+
+        // Act: the pull is canceled while the card waits for its read
+        await cancellation.CancelAsync();
+        var result = await pull;
+        gate.Release();
+        await pendingRead;
+
+        // Assert: canceled, nothing pulled, no error or skip shown, not busy
+        Assert.Equal(new PullAllCardResult(PullAllCardKind.Canceled, "Canceled."), result);
+        Assert.False(File.Exists(Path.Combine(clone, "second.txt")));
+        Assert.Equal("The operation was canceled.", card.StatusMessage);
+        Assert.False(card.ShowErrorBadge);
+        Assert.False(card.ShowSkippedBadge);
+        Assert.False(card.ShowBusyBadge);
+    }
+
+    /// <summary>
     ///     Clones a fresh remote into a folder, then pushes one more commit to the remote, so the clone is
     ///     one commit behind its upstream.
     /// </summary>

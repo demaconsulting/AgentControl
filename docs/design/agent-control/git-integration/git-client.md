@@ -334,6 +334,23 @@ undone.
 - *Postconditions*: tracked files and the changes made to them are untouched, which is git's own semantics
   (`AgentControl-GitClient-Clean`).
 
+**Fetch**: Updates what a repo knows of the branches of all its remotes (`git fetch --all --no-prune`).
+
+- *Parameters*: `string repositoryPath`, `CancellationToken cancellationToken = default` (stops git: the normal way out
+  of a fetch from a slow or unreachable remote).
+- *Returns*: `GitCommandResult` with both streams redacted (a remote URL in git's output may carry credentials); a fetch
+  git refuses or cannot finish is a result that has not `Succeeded`, with git's explanation, not an exception
+  (`AgentControl-GitClient-Fetch`).
+- *Algorithm*: `ArgumentException` for a blank path; then `RunGit` under the `Pull` limit (a fetch talks to the remotes
+  and may wait for the credential helper's own sign-in window) with exactly `fetch --all --no-prune` - every remote
+  (except one configured with `remote.<name>.skipFetchAll`), because the group branch dialog merges the branches of
+  every remote; `--no-prune` overrides the user's `fetch.prune` and `remote.<name>.prune` settings, and with pruning off
+  `fetch.pruneTags` has no effect either, so no remote-tracking branch and no tag is deleted; `--force` is not passed.
+  Like every command it runs under the environment policy (no terminal prompt) and the blocking-call guard.
+- *Postconditions*: with the default fetch configuration only remote-tracking refs (and tags) changed, and none was
+  deleted; the working tree, the index and every local branch, the current one included, are as before. A fetch that is
+  canceled or times out is killed and may leave a `.lock` file under `.git` that a later fetch reports.
+
 **PullFastForwardOnly**: Moves the current branch of a repo forward to its upstream when that is a fast-forward, and
 says why not otherwise.
 
@@ -370,8 +387,9 @@ says why not otherwise.
 
 Every public method throws `ArgumentException` for a null/empty/whitespace `repositoryPath` and
 `InvalidOperationException` when the git executable cannot be started or the underlying git subcommand exits non-zero
-(except `Pull`, whose non-zero exit is reported via `GitCommandResult.Succeeded` rather than thrown, since a failed pull
-is an expected outcome; `SwitchBranch` and `Clone` report a refusal by git the same way, as a result, and throw
+(except `Pull` and `Fetch`, whose non-zero exit is reported via `GitCommandResult.Succeeded` rather than thrown, since a
+failed pull or fetch is an expected outcome; `SwitchBranch` and `Clone` report a refusal by git the same way, as a
+result, and throw
 `ArgumentException` for a value they refuse before git starts: a blank or option-like branch name, a refused address or
 destination; `PreviewClean` and `Clean` do the same for a folder that is not a repository root, and
 `PullFastForwardOnly` returns every refusal as an outcome). `IsRepositoryRoot` throws `ArgumentException` for a
@@ -401,8 +419,9 @@ flakiness.
   time limits; the reads of its state run on worker threads of the shared refresh queue, whose shutdown token they pass,
   see *RepoRefreshQueue*) and calls `IsWorkingTreeClean`, `Pull`, `GetHeadCommitHash`, `HasCommittedAgentFiles`, and
   `GetCurrentBranch` across its refresh/pull methods, `GetBranches` for the Switch branch dialog (through
-  `CreateSwitchBranchViewModel`), `SwitchBranch` for a switch, and `GetTrackedAgentFolders` and `UntrackAgentFolders`
-  when it applies a package to a repo whose agent folders are tracked by git.
+  `CreateSwitchBranchViewModel`), `SwitchBranch` for a switch, `Fetch`, `GetBranches` and `IsWorkingTreeClean` for a
+  group's Switch branch (the dialog's read and the card's switch), and `GetTrackedAgentFolders` and
+  `UntrackAgentFolders` when it applies a package to a repo whose agent folders are tracked by git.
 - **MainWindowViewModel** (`LauncherUI` subsystem) — reads a new repo's cheap facts through a `GitClient` on a worker
   thread of the shared refresh queue while it is added, calls the static `IsRepositoryRoot` when a folder is added
   as a new repo (single add, add to a group, several folders from the picker or dropped from the file manager), and

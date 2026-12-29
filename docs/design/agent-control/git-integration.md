@@ -26,9 +26,10 @@ which support `AgentControl-System-SwitchBranch`) and clones a repository (`-Clo
 `AgentControl-System-CredentialSafety`). It also cleans a repo - lists what a clean would remove, then removes the
 untracked and git-ignored files, at the repo's root only (`-Clean`, which supports `AgentControl-System-CleanRepo`) -
 and pulls a repo's current branch by fast-forward only, leaving the repo's working tree, index and current branch alone
-with a reason when that is not safe
-(`-PullFastForwardOnly`, which supports `AgentControl-System-PullAllGroup`). The subsystem contains four units:
-`GitClient`, `CommittedAgentFilesCache`, `GitCredentialClient` and `GitRemoteClient`.
+with a reason when that is not safe (`-PullFastForwardOnly`, which supports `AgentControl-System-PullAllGroup`), and
+fetches every remote of a repo on request without touching its working tree, index or local branches (`-FetchRemotes`,
+which together with `-ListBranches` and `-SwitchBranch` supports `AgentControl-System-SwitchBranchGroup`). The subsystem
+contains four units: `GitClient`, `CommittedAgentFilesCache`, `GitCredentialClient` and `GitRemoteClient`.
 
 ### Interfaces
 
@@ -163,6 +164,20 @@ them.
   and everything outside the repo are left alone (`AgentControl-GitClient-CleanNeverForcesTwice`); both run under their
   own ten-minute limit (`GitClientTimeouts.Clean`).
 
+**GitClient.Fetch**: Updates what a repo knows of the branches of all its remotes.
+
+- *Type*: In-process .NET instance method.
+- *Role*: Provider. Its consumer is the card's read for a group's "Switch branch" dialog when **Fetch first** is checked
+  (`RepoCardViewModel.ReadBranchesForGroupAsync`) in `LauncherUI`.
+- *Contract*: runs `git fetch --all --no-prune` (pruning off whatever the user's git configuration says, no `--force`)
+  under the pull limit and returns the command result with both streams redacted; a fetch git reports as failed (a
+  remote that cannot be reached, a sign-in that is needed) is a result with git's explanation, not an exception
+  (`AgentControl-GitIntegration-FetchRemotes`, `AgentControl-GitClient-Fetch`). A fetch that outlives the pull limit
+  throws `GitCommandTimeoutException`, a canceled one `OperationCanceledException`, and a git that cannot be started
+  `InvalidOperationException`, as for every command (see *GitClient time limits and cancellation*).
+- *Constraints*: only remote-tracking refs (and tags) change, and none is deleted: the working tree, the index and every
+  local branch are left alone; a canceled or timed-out fetch is killed like any command.
+
 **GitClient.PullFastForwardOnly**: Fast-forwards a repo's current branch to its upstream when that is safe.
 
 - *Type*: In-process .NET instance method.
@@ -196,16 +211,16 @@ tells beforehand why an address or a folder cannot be used.
   that appears at the destination while git clones is never replaced: the move is refused and reported as a failed
   result.
 
-**GitClient time limits and cancellation**: Every `GitClient` query, `Pull`, `SwitchBranch` and `Clone` runs under a
-time limit and accepts a cancellation token.
+**GitClient time limits and cancellation**: Every `GitClient` query, `Pull`, `Fetch`, `SwitchBranch` and `Clone` runs
+under a time limit and accepts a cancellation token.
 
 - *Type*: In-process .NET: the optional `GitClientTimeouts` constructor argument and the optional
   `CancellationToken` parameter of `IsWorkingTreeClean`, `Pull`, `GetHeadCommitHash`, `HasCommittedAgentFiles`,
-  `GetCurrentBranch`, `GetBranches`, `SwitchBranch` and `Clone`.
+  `GetCurrentBranch`, `GetBranches`, `Fetch`, `SwitchBranch` and `Clone`.
 - *Role*: Provider. Its consumers are the cards' reads in the `LauncherUI` shared refresh queue, which pass the queue's
   shutdown token, and the add's folder checks.
 - *Contract*: A command that has not finished within its limit (60 seconds on the local repository, 10 minutes for a
-  pull or a branch switch, 60 minutes for a clone) is stopped with every process it started and reported as
+  pull, a fetch or a branch switch, 60 minutes for a clone) is stopped with every process it started and reported as
   `GitCommandTimeoutException` (an
   `InvalidOperationException` that names the limit); a canceled command is stopped the same way and reported as
   `OperationCanceledException` (`AgentControl-GitIntegration-LocalGitTimeout`, `AgentControl-GitClient-TimeoutStopsGit`,
@@ -249,18 +264,19 @@ around its dictionary in every member.
 `-CloneUrlIsData`, `-CloneNeverLogsCredentials`, `-CloneRemovesOnlyWhatItCreated`). Switching and cloning are the two
 places where the launcher acts on a developer's files at the developer's request, so both keep git as the arbiter and
 the user's data intact. The branch list is what git already has locally: no implicit fetch, so it is quick and never
-prompts for a sign-in (a pull updates the remote-tracking branches). A switch is `git switch` with no force, discard,
-merge or stash: git refuses what would lose work and the launcher passes its explanation on. A clone treats the address
-as data (a leading `-`, a remote-helper address or an ssh host that starts with `-` is refused, `--` separates it from
-the options), asks nothing on a terminal and may use only the local, file, git, http, https and ssh transports
-(`AgentControl-GitClient-CloneNeverPrompts`; every command runs under one environment policy that also removes the
-variables that redirect the repository or trace git's traffic, `AgentControl-GitClient-EnvironmentPolicy`), shows no
-credential in a log (the one place a command line is logged, `RunGit`, redacts it) and clones into a hidden folder of
-its own next to the destination that it renames into place only when git succeeded: nothing exists under the
-destination's name before that (not even an empty folder, a file or a link is accepted), what appears there meanwhile
-is never replaced, and when the clone is killed or fails only that hidden folder is removed - never following links.
-A process that dies with the application leaves the hidden folder behind; nothing sweeps it up, because deleting a
-folder without proof that it is ours is what this design avoids (the user guide says it can be deleted).
+prompts for a sign-in (a pull, or the explicit `Fetch` of the group dialog's **Fetch first**, updates the
+remote-tracking branches). A switch is `git switch` with no force, discard, merge or stash: git refuses what would lose
+work and the launcher passes its explanation on. A clone treats the address as data (a leading `-`, a remote-helper
+address or an ssh host that starts with `-` is refused, `--` separates it from the options), asks nothing on a terminal
+and may use only the local, file, git, http, https and ssh transports (`AgentControl-GitClient-CloneNeverPrompts`; every
+command runs under one environment policy that also removes the variables that redirect the repository or trace git's
+traffic, `AgentControl-GitClient-EnvironmentPolicy`), shows no credential in a log (the one place a command line is
+logged, `RunGit`, redacts it) and clones into a hidden folder of its own next to the destination that it renames into
+place only when git succeeded: nothing exists under the destination's name before that (not even an empty folder, a file
+or a link is accepted), what appears there meanwhile is never replaced, and when the clone is killed or fails only that
+hidden folder is removed - never following links. A process that dies with the application leaves the hidden folder
+behind; nothing sweeps it up, because deleting a folder without proof that it is ours is what this design avoids (the
+user guide says it can be deleted).
 
 `GitClient` invokes the configured git executable (default `git`, overridable via Settings)
 as an external process for every query. Status/pull/committed-files queries surface failures
