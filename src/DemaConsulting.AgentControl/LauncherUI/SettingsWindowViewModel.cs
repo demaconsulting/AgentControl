@@ -119,6 +119,28 @@ internal sealed class SettingsWindowViewModel : ViewModelBase, IDisposable
     private readonly Dictionary<AgentToolKind, string?> _agentToolArguments = [];
 
     /// <summary>
+    ///     The working copy of the launch profiles, replaced by the launch profile editor's OK; saved by
+    ///     <see cref="SaveCommand"/>.
+    /// </summary>
+    private List<LaunchProfile> _launchProfiles;
+
+    /// <summary>
+    ///     How many repos, groups and the Settings default chose each launch profile, by id (ignoring letter
+    ///     case), captured when the window opened, for the editor's removal warning.
+    /// </summary>
+    private readonly Dictionary<string, int> _profileReferenceCounts;
+
+    /// <summary>
+    ///     Backing field for <see cref="DefaultLaunchProfileChoices"/>.
+    /// </summary>
+    private IReadOnlyList<LaunchProfileChoice> _defaultLaunchProfileChoices = [];
+
+    /// <summary>
+    ///     Backing field for <see cref="SelectedDefaultLaunchProfile"/>.
+    /// </summary>
+    private LaunchProfileChoice? _selectedDefaultLaunchProfile;
+
+    /// <summary>
     ///     Backing field for <see cref="ShellPreference"/>.
     /// </summary>
     private string? _shellPreference;
@@ -200,6 +222,16 @@ internal sealed class SettingsWindowViewModel : ViewModelBase, IDisposable
             _agentToolArguments[tool] = initial.GetAgentToolArguments(tool);
         }
 
+        // The launch profiles and the Settings default, and how often each profile is chosen
+        _launchProfiles = [.. (initial.LaunchProfiles ?? []).Where(profile => profile is not null).Select(profile => profile.Clone())];
+        _profileReferenceCounts = initial.RecentRepos.Select(repo => repo.LaunchProfileId)
+            .Concat((initial.GroupLaunchProfiles ?? new Dictionary<string, string>()).Values)
+            .Append(initial.DefaultLaunchProfileId)
+            .OfType<string>()
+            .GroupBy(id => id, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, group => group.Count(), StringComparer.OrdinalIgnoreCase);
+        RebuildDefaultLaunchProfileChoices(initial.DefaultLaunchProfileId);
+
         _shellPreference = initial.ShellPreference;
         _keepShellOpen = initial.KeepShellOpen;
         _theme = initial.Theme;
@@ -231,6 +263,8 @@ internal sealed class SettingsWindowViewModel : ViewModelBase, IDisposable
         RemoveSourceCommand = new RelayCommand(
             () => RemoveRequested?.Invoke(this, _selectedSource!), () => _selectedSource is not null);
         ResetUpdateChoicesCommand = new RelayCommand(ResetUpdateChoices, () => HasUpdateChoices);
+        ManageLaunchProfilesCommand = new RelayCommand(
+            () => LaunchProfilesEditorRequested?.Invoke(this, CreateLaunchProfilesEditor()));
     }
 
     /// <summary>
@@ -350,11 +384,82 @@ internal sealed class SettingsWindowViewModel : ViewModelBase, IDisposable
             {
                 OnPropertyChanged(nameof(IsCustomAgentToolSelected));
 
-                // The arguments box shows the arguments (and the help) of the tool now chosen
+                // The arguments box shows the arguments (and the help) of the tool now chosen, and the
+                // implicit default is named after it
                 OnPropertyChanged(nameof(AgentToolArguments));
                 OnPropertyChanged(nameof(AgentToolArgumentsHelp));
+                RebuildDefaultLaunchProfileChoices(_selectedDefaultLaunchProfile?.ProfileId);
             }
         }
+    }
+
+    /// <summary>
+    ///     Gets the launch profiles as they will be saved (the working copy).
+    /// </summary>
+    public IReadOnlyList<LaunchProfile> LaunchProfiles => _launchProfiles;
+
+    /// <summary>
+    ///     Gets the entries of the default launch profile picker: the implicit default (named after the
+    ///     chosen agent tool, for example "Default (GitHub Copilot CLI)"), then each profile.
+    /// </summary>
+    public IReadOnlyList<LaunchProfileChoice> DefaultLaunchProfileChoices
+    {
+        get => _defaultLaunchProfileChoices;
+        private set => SetField(ref _defaultLaunchProfileChoices, value);
+    }
+
+    /// <summary>
+    ///     Gets or sets the default launch profile: the one used where no repo or group chose one. Saved
+    ///     with the other settings; a <see langword="null"/> value is treated as the implicit default.
+    /// </summary>
+    public LaunchProfileChoice? SelectedDefaultLaunchProfile
+    {
+        get => _selectedDefaultLaunchProfile;
+        set => SetField(ref _selectedDefaultLaunchProfile, value);
+    }
+
+    /// <summary>
+    ///     Gets the command of the "Profiles..." button: opens the launch profile editor (see
+    ///     <see cref="LaunchProfilesEditorRequested"/>).
+    /// </summary>
+    public RelayCommand ManageLaunchProfilesCommand { get; }
+
+    /// <summary>
+    ///     Raised when the user asks to edit the launch profiles, carrying the editor view model the view
+    ///     shows in a dialog; the editor's OK is applied by this view model (see
+    ///     <see cref="CreateLaunchProfilesEditor"/>).
+    /// </summary>
+    public event EventHandler<LaunchProfilesViewModel>? LaunchProfilesEditorRequested;
+
+    /// <summary>
+    ///     Creates the launch profile editor over the working copy of the profiles.
+    /// </summary>
+    /// <returns>An editor whose OK replaces the working copy (saved with the other settings by
+    ///     <see cref="SaveCommand"/>); a default that names a removed profile goes back to the implicit
+    ///     default. Its Cancel changes nothing.</returns>
+    public LaunchProfilesViewModel CreateLaunchProfilesEditor()
+    {
+        var editor = new LaunchProfilesViewModel(_launchProfiles, id => _profileReferenceCounts.GetValueOrDefault(id));
+        editor.Accepted += (_, edited) =>
+        {
+            _launchProfiles = [.. edited];
+            OnPropertyChanged(nameof(LaunchProfiles));
+            RebuildDefaultLaunchProfileChoices(_selectedDefaultLaunchProfile?.ProfileId);
+        };
+        return editor;
+    }
+
+    /// <summary>
+    ///     Rebuilds the default launch profile picker's entries after the tool or the profiles changed,
+    ///     keeping the chosen profile selected (or the implicit default when it was removed).
+    /// </summary>
+    /// <param name="selectedReference">The reference to keep selected.</param>
+    private void RebuildDefaultLaunchProfileChoices(string? selectedReference)
+    {
+        var implicitSpec = new LaunchSpec(
+            _agentTool, _customAgentCommand, LaunchProfileRules.NormalizeArguments(_agentToolArguments.GetValueOrDefault(_agentTool)));
+        DefaultLaunchProfileChoices = LaunchProfileResolver.GetDefaultChoices(_launchProfiles, implicitSpec, selectedReference, null);
+        SelectedDefaultLaunchProfile = _defaultLaunchProfileChoices.First(choice => choice.IsCurrent);
     }
 
     /// <summary>
@@ -689,7 +794,8 @@ internal sealed class SettingsWindowViewModel : ViewModelBase, IDisposable
     /// <remarks>
     ///     The returned settings' <see cref="AppSettings.RecentRepos"/>,
     ///     <see cref="AppSettings.CollapsedGroups"/>, <see cref="AppSettings.GroupColors"/>,
-    ///     <see cref="AppSettings.GroupOrder"/> and <see cref="AppSettings.GroupParents"/> are left as
+    ///     <see cref="AppSettings.GroupOrder"/>, <see cref="AppSettings.GroupParents"/> and
+    ///     <see cref="AppSettings.GroupLaunchProfiles"/> are left as
     ///     fresh empty collections; callers (specifically
     ///     <see cref="MainWindowViewModel.ApplySettingsAsync"/>) are
     ///     responsible for preserving the authoritative repo list (and its order, including
@@ -720,6 +826,10 @@ internal sealed class SettingsWindowViewModel : ViewModelBase, IDisposable
             AgentToolArguments = LaunchProfileRules.RepairArgumentsMap(
                 _agentToolArguments.Where(entry => entry.Value is not null)
                     .ToDictionary(entry => entry.Key.ToString(), entry => entry.Value!)),
+            LaunchProfiles = LaunchProfileRules.RepairProfiles(_launchProfiles),
+            DefaultLaunchProfileId = _selectedDefaultLaunchProfile?.ProfileId is { } chosen && chosen != LaunchProfileRules.DefaultProfileId
+                ? chosen
+                : null,
             ShellPreference = ShellPreference,
             KeepShellOpen = KeepShellOpen,
             Theme = Theme,

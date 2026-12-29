@@ -102,6 +102,125 @@ public sealed class RepoCardLaunchProfileTests : IDisposable
     }
 
     /// <summary>
+    ///     Test that a launch uses the resolved launch profile: the repo's own, else its group's (or the
+    ///     group it is inside), else the Settings default, with the profile's tool, command and arguments.
+    /// </summary>
+    [Fact]
+    public async Task RepoCardViewModel_LaunchCommand_ResolvedProfile_LaunchesItsToolAndArguments()
+    {
+        // Arrange: Child inside Parent; Parent chose Review; the Settings default is Quick fix
+        var settings = CreateProfileSettings();
+        settings.GroupParents = new Dictionary<string, string> { ["Child"] = "Parent", ["Parent"] = "" };
+        settings.GroupLaunchProfiles = new Dictionary<string, string> { ["Parent"] = "review" };
+        settings.DefaultLaunchProfileId = "quick";
+        var starter = new FakeAgentToolProcessStarter();
+        var own = CreateCard(new RecentRepo { Path = CreateTempDirectory(), GroupName = "Child", LaunchProfileId = "script" }, settings, starter);
+        var nested = CreateCard(new RecentRepo { Path = CreateTempDirectory(), GroupName = "Child" }, settings, starter);
+        var loose = CreateCard(new RecentRepo { Path = CreateTempDirectory() }, settings, starter);
+
+        // Act
+        await own.LaunchCommand.ExecuteAsync();
+        await nested.LaunchCommand.ExecuteAsync();
+        await loose.LaunchCommand.ExecuteAsync();
+
+        // Assert
+        Assert.Equal(3, starter.Started.Count);
+        Assert.Multiple(
+            () => Assert.Equal(["/C", "my-agent --profile-marker"], starter.Started[0].ArgumentList),
+            () => Assert.Equal(["/C", "claude --agent reviewer"], starter.Started[1].ArgumentList),
+            () => Assert.Equal(["/C", "copilot --model m"], starter.Started[2].ArgumentList));
+    }
+
+    /// <summary>
+    ///     Test that launching once with another profile uses that profile for that launch only: the stored
+    ///     default is unchanged and the next plain launch uses the resolved profile again.
+    /// </summary>
+    [Fact]
+    public async Task RepoCardViewModel_LaunchWithProfileAsync_OtherProfile_UsedOnceDefaultUnchanged()
+    {
+        // Arrange: a repo whose default is Quick fix
+        var settings = CreateProfileSettings();
+        var recent = new RecentRepo { Path = CreateTempDirectory(), LaunchProfileId = "quick" };
+        var starter = new FakeAgentToolProcessStarter();
+        var card = CreateCard(recent, settings, starter);
+
+        // Act: once with Review, once with the implicit default, then a plain launch
+        await card.LaunchWithProfileAsync("review");
+        await card.LaunchWithProfileAsync(LaunchProfileRules.DefaultProfileId);
+        await card.LaunchCommand.ExecuteAsync();
+
+        // Assert
+        Assert.Equal(3, starter.Started.Count);
+        Assert.Multiple(
+            () => Assert.Equal(["/C", "claude --agent reviewer"], starter.Started[0].ArgumentList),
+            () => Assert.Equal(["/C", "copilot --reasoning-effort low"], starter.Started[1].ArgumentList),
+            () => Assert.Equal(["/C", "copilot --model m"], starter.Started[2].ArgumentList),
+            () => Assert.Equal("quick", recent.LaunchProfileId),
+            () => Assert.Equal("quick", card.LaunchProfileId));
+    }
+
+    /// <summary>
+    ///     Test that choosing the repo's default launch profile stores it on the repo, updates the Launch
+    ///     label and tooltip, and that an unknown profile is refused.
+    /// </summary>
+    [Fact]
+    public void RepoCardViewModel_SetLaunchProfile_ChoiceStoredAndLabelFollows()
+    {
+        // Arrange
+        var settings = CreateProfileSettings();
+        var recent = new RecentRepo { Path = CreateTempDirectory() };
+        var card = CreateCard(recent, settings, new FakeAgentToolProcessStarter());
+        var changed = new List<string?>();
+        card.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        Assert.Equal("Launch Copilot", card.LaunchButtonText);
+        Assert.Contains("the agent tool and arguments from Settings", card.LaunchTooltip, StringComparison.Ordinal);
+
+        // Act
+        var chosen = card.SetLaunchProfile("REVIEW");
+        var refused = card.SetLaunchProfile("removed");
+
+        // Assert
+        Assert.Multiple(
+            () => Assert.True(chosen),
+            () => Assert.False(refused),
+            () => Assert.Equal("review", recent.LaunchProfileId),
+            () => Assert.Equal("Launch Claude", card.LaunchButtonText),
+            () => Assert.Equal("Launch Claude in this repo with the launch profile Review (set for this repo)", card.LaunchTooltip),
+            () => Assert.Contains(nameof(RepoCardViewModel.LaunchButtonText), changed),
+            () => Assert.Contains(nameof(RepoCardViewModel.LaunchTooltip), changed));
+
+        // Act / Assert: back to inherit
+        Assert.True(card.SetLaunchProfile(null));
+        Assert.Null(recent.LaunchProfileId);
+    }
+
+    /// <summary>
+    ///     Test that a repo whose chosen profile no longer exists launches what it inherits, and that the
+    ///     card's menus list the choices with the current one marked.
+    /// </summary>
+    [Fact]
+    public async Task RepoCardViewModel_RemovedProfile_FallsBackAndMenusMarkCurrent()
+    {
+        // Arrange: the repo chose a profile that is gone; the Settings default is Quick fix
+        var settings = CreateProfileSettings();
+        settings.DefaultLaunchProfileId = "quick";
+        var starter = new FakeAgentToolProcessStarter();
+        var card = CreateCard(new RecentRepo { Path = CreateTempDirectory(), LaunchProfileId = "removed" }, settings, starter);
+
+        // Act
+        await card.LaunchCommand.ExecuteAsync();
+        var once = card.GetLaunchOnceChoices();
+        var defaults = card.GetDefaultLaunchProfileChoices();
+
+        // Assert
+        Assert.Multiple(
+            () => Assert.Equal(["/C", "copilot --model m"], Assert.Single(starter.Started).ArgumentList),
+            () => Assert.Equal("quick", Assert.Single(once, choice => choice.IsCurrent).ProfileId),
+            () => Assert.Equal("Inherit (now: Quick fix)", defaults[0].Label),
+            () => Assert.True(defaults[0].IsCurrent));
+    }
+
+    /// <summary>
     ///     Deletes the temporary folders the test created.
     /// </summary>
     public void Dispose()
@@ -111,6 +230,26 @@ public sealed class RepoCardLaunchProfileTests : IDisposable
             Directory.Delete(path, recursive: true);
         }
     }
+
+    /// <summary>
+    ///     Creates settings with three launch profiles (Review: Claude Code; Quick fix: GitHub Copilot CLI;
+    ///     My script: a custom command), Copilot arguments for the implicit default, and the Command shell
+    ///     that ends with the tool.
+    /// </summary>
+    /// <returns>The settings, with no repo yet.</returns>
+    private static AppSettings CreateProfileSettings() => new()
+    {
+        AgentTool = AgentToolKind.CopilotCli,
+        ShellPreference = "cmd",
+        KeepShellOpen = false,
+        AgentToolArguments = new Dictionary<string, string> { ["CopilotCli"] = "--reasoning-effort low" },
+        LaunchProfiles =
+        [
+            new LaunchProfile { Id = "review", Name = "Review", AgentTool = AgentToolKind.ClaudeCode, Arguments = "--agent reviewer" },
+            new LaunchProfile { Id = "quick", Name = "Quick fix", AgentTool = AgentToolKind.CopilotCli, Arguments = "--model m" },
+            new LaunchProfile { Id = "script", Name = "My script", AgentTool = AgentToolKind.Custom, CustomCommand = "my-agent", Arguments = "--profile-marker" }
+        ]
+    };
 
     /// <summary>
     ///     Creates a card over a settings entry whose launches are recorded and never start a process.

@@ -501,9 +501,9 @@ public sealed class RepoGroupWindowTests : IDisposable
             var items = menu.Items.OfType<Control>().ToList();
 
             // Assert: Add repository..., New subgroup..., Pull all, Refresh, Switch branch..., separator, Move up,
-            // Move down, Move into group, Sort by name, Group color..., separator, Rename group..., Delete group (keep
-            // contents), Delete group and its contents
-            Assert.Equal(15, items.Count);
+            // Move down, Move into group, Sort by name, Group color..., Default launch profile, separator, Rename
+            // group..., Delete group (keep contents), Delete group and its contents
+            Assert.Equal(16, items.Count);
             var add = Assert.IsType<MenuItem>(items[0]);
             Assert.Equal("GroupAddRepoMenuItem", AutomationProperties.GetAutomationId(add));
             Assert.Equal("Add repository...", add.Header);
@@ -511,12 +511,13 @@ public sealed class RepoGroupWindowTests : IDisposable
             Assert.Equal("GroupNewSubgroupMenuItem", AutomationProperties.GetAutomationId(subgroup));
             Assert.Equal("New subgroup...", subgroup.Header);
             Assert.IsType<Separator>(items[5]);
-            Assert.IsType<Separator>(items[11]);
+            Assert.IsType<Separator>(items[12]);
             Assert.Equal(
                 [
                     "GroupAddRepoMenuItem", "GroupNewSubgroupMenuItem", "GroupPullAllMenuItem", "GroupRefreshMenuItem",
                     "GroupSwitchBranchMenuItem", "MoveGroupUpMenuItem", "MoveGroupDownMenuItem",
-                    "GroupMoveIntoMenuItem", "GroupSortByNameMenuItem", "GroupColorMenuItem", "RenameGroupMenuItem",
+                    "GroupMoveIntoMenuItem", "GroupSortByNameMenuItem", "GroupColorMenuItem", "GroupLaunchProfileMenuItem",
+                    "RenameGroupMenuItem",
                     "RemoveGroupMenuItem", "RemoveGroupWithContentsMenuItem"
                 ],
                 items.OfType<MenuItem>().Select(AutomationProperties.GetAutomationId));

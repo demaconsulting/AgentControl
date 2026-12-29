@@ -177,7 +177,36 @@ public class LaunchProfileResolverTests
     }
 
     /// <summary>
-    ///     Test that a profile launches its own tool, command and arguments, and the implicit default the
+    ///     Test that the repo helpers over the settings resolve the repo's own choice and list its pickers'
+    ///     entries, Inherit naming what its group gives.
+    /// </summary>
+    [Fact]
+    public void LaunchProfileResolver_RepoHelpers_ResolveAndListChoices()
+    {
+        // Arrange: the repo chose Review; its group chose Quick fix
+        var repo = new RecentRepo { Path = @"C:\repos\a", GroupName = "Work", LaunchProfileId = "repo" };
+        var settings = new AppSettings
+        {
+            LaunchProfiles = [.. Profiles],
+            GroupLaunchProfiles = new Dictionary<string, string> { ["Work"] = "group" },
+            RecentRepos = [repo]
+        };
+
+        // Act
+        var resolution = LaunchProfileResolver.Resolve(settings, repo);
+        var defaults = LaunchProfileResolver.GetRepoDefaultChoices(settings, repo);
+        var once = LaunchProfileResolver.GetRepoLaunchOnceChoices(settings, repo);
+
+        // Assert
+        Assert.Multiple(
+            () => Assert.Equal(new LaunchProfileResolution(RepoProfile, LaunchProfileOrigin.Repo, null), resolution),
+            () => Assert.Equal("Inherit (now: Quick fix)", defaults[0].Label),
+            () => Assert.Equal("repo", Assert.Single(defaults, choice => choice.IsCurrent).ProfileId),
+            () => Assert.Equal("repo", Assert.Single(once, choice => choice.IsCurrent).ProfileId));
+    }
+
+    /// <summary>
+    ///     Test that what a profile launches comes from the profile itself, and the implicit default from the
     ///     Settings tool with that tool's arguments.
     /// </summary>
     [Fact]

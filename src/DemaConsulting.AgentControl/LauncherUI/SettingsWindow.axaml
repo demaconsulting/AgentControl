@@ -244,11 +244,21 @@
                     AutomationProperties.AutomationId="ToolsHeadingText"
                     Text="Tools" FontWeight="Bold" FontSize="15" />
 
-        <TextBlock Text="Git executable path override (blank = use PATH)" FontWeight="SemiBold" />
-        <TextBox Name="GitExecutablePathTextBox"
-                  AutomationProperties.AutomationId="GitExecutablePathTextBox"
-                  PlaceholderText="git"
-                  Text="{Binding GitExecutablePath}" />
+        <!-- Label-left rows sharing one label column, so the section stays short -->
+        <Grid ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" SharedSizeGroup="ToolsLabel" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" Text="Git executable" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <TextBox Grid.Column="1"
+                      Name="GitExecutablePathTextBox"
+                      AutomationProperties.AutomationId="GitExecutablePathTextBox"
+                      AutomationProperties.Name="Git executable path override"
+                      ToolTip.Tip="A specific git executable to use; leave blank to use git from PATH"
+                      PlaceholderText="git (blank = use PATH)"
+                      Text="{Binding GitExecutablePath}" />
+        </Grid>
 
         <!-- The agent tool and its arguments share one row (so the window does not grow taller): the
              arguments are remembered separately for every tool, and the box's tooltip lists the chosen
@@ -289,6 +299,38 @@
                   PlaceholderText="Custom command line"
                   IsVisible="{Binding IsCustomAgentToolSelected}"
                   Text="{Binding CustomAgentCommand}" />
+
+        <!-- The default launch profile (used where no repo or group chose one) and the button that opens
+             the launch profile editor share one row; the editor is a dialog of its own, so the window does
+             not grow taller -->
+        <Grid ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" SharedSizeGroup="ToolsLabel" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" Text="Launch profile" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <ComboBox Grid.Column="1"
+                       Name="DefaultLaunchProfileComboBox"
+                       AutomationProperties.AutomationId="DefaultLaunchProfileComboBox"
+                       AutomationProperties.Name="Default launch profile"
+                       ToolTip.Tip="The launch profile used where no repo or group chose one. Default uses the agent tool and arguments above."
+                       ItemsSource="{Binding DefaultLaunchProfileChoices}"
+                       SelectedItem="{Binding SelectedDefaultLaunchProfile}"
+                       HorizontalAlignment="Stretch">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="settings:LaunchProfileChoice">
+                        <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding ToolTip}" />
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+            <Button Grid.Column="2"
+                     Name="ManageLaunchProfilesButton"
+                     AutomationProperties.AutomationId="ManageLaunchProfilesButton"
+                     Content="Profiles..."
+                     Command="{Binding ManageLaunchProfilesCommand}"
+                     ToolTip.Tip="Add, edit, reorder or remove launch profiles: a name, an agent tool and its arguments (stored only in your AgentControl settings, never in a repository)" />
+        </Grid>
 
         <TextBlock Text="Shell/terminal preference (blank = auto-detect)" FontWeight="SemiBold" />
         <ComboBox Name="ShellPreferenceComboBox"

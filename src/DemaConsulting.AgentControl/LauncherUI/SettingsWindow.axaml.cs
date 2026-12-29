@@ -31,8 +31,9 @@ namespace DemaConsulting.AgentControl.LauncherUI;
 /// <remarks>
 ///     All editable state and the save/round-trip logic live in
 ///     <see cref="SettingsWindowViewModel"/>; this code-behind only shows the dialogs the view
-///     model asks for - the <see cref="SourceEditorWindow"/> that adds or edits a source and the
-///     <see cref="ConfirmationWindow"/> that confirms a removal - cancels the view model's
+///     model asks for - the <see cref="SourceEditorWindow"/> that adds or edits a source, the
+///     <see cref="ConfirmationWindow"/> that confirms a removal and the <see cref="LaunchProfilesWindow"/>
+///     that edits the launch profiles - cancels the view model's
 ///     folder checks when the window closes, and closes the window once
 ///     <see cref="SettingsWindowViewModel.Saved"/> fires.
 /// </remarks>
@@ -66,6 +67,7 @@ internal sealed partial class SettingsWindow : Window
         viewModel.Saved += (_, _) => Close();
         viewModel.EditorRequested += async (_, editor) => await ShowEditorAsync(editor);
         viewModel.RemoveRequested += async (_, source) => await ConfirmAndRemoveAsync(viewModel, source);
+        viewModel.LaunchProfilesEditorRequested += async (_, editor) => await new LaunchProfilesWindow(editor).ShowDialog(this);
         Closed += (_, _) => viewModel.Dispose();
     }
 

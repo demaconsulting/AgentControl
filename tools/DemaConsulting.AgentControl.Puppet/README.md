@@ -187,7 +187,10 @@ without it.
   has text),
   `GroupSortByNameMenuItem` (sorts the repos listed directly in the group by name; disabled, with the reason as its
   tooltip, while the filter has text, for a group with fewer than two repos of its own and when they are sorted
-  already), `GroupColorMenuItem`, `RenameGroupMenuItem`, `RemoveGroupMenuItem` (its text is `Delete group, keep
+  already), `GroupColorMenuItem`, `GroupLaunchProfileMenuItem` (`Default launch profile`, a submenu built when the
+  menu opens: one `GroupLaunchProfileChoiceItem` per entry - `Inherit (now: ...)`, `Default (<tool>)`, then each launch
+  profile, the group's choice checked; reach one by name, for example `menu GroupLaunchProfileMenuItem/Review`),
+  `RenameGroupMenuItem`, `RemoveGroupMenuItem` (its text is `Delete group, keep
   contents`, or just `Delete group` for a group with no repo and no subgroup; both ask for a confirmation) and
   `RemoveGroupWithContentsMenuItem` (`Delete group and its contents`; present only for a group that has a repo or a
   subgroup). A nested group's header name also says `, inside {parent}`. A user group's header can also be dragged
@@ -218,8 +221,11 @@ without it.
   whole message, which is also its tooltip) and `SkippedBadge` (present after Pull all left the repo alone; its name is
   `Skipped: ` and the reason), `GroupChipText` (a favorite's group), `FavoriteToggleButton` (accessible name
   `Favorite`; a toggle: `read` shows `toggle=On|Off`), `UpToDateCue` (the check mark in the package chip of an
-  up-to-date card), `LaunchButton`,
-  `MoreActionsButton`.
+  up-to-date card), `LaunchButton` (launches with the repo's launch profile, named in its tooltip; its text is
+  `LaunchButtonText`), `LaunchProfileMenuButton` (the drop-down half of the split Launch button, accessible name
+  `Launch with another launch profile`; its pop-up, built when it opens, has one `LaunchWithProfileItem` per entry -
+  `Default (<tool>)`, then each launch profile, the card's own checked - that launches once with it without changing
+  any default: `menu LaunchProfileMenuButton/Review --item my-repo`), `MoreActionsButton`.
 - **Card menu** (pop-up of `MoreActionsButton`): `PullButton` (Git Pull), `SwitchBranchMenuItem`, `CleanMenuItem`
   (`Clean...`, or `Clean 3 selected repos...`; asks for a confirmation that lists what would be removed,
   `ConfirmationYesButton` and `ConfirmationNoButton`), `RefreshMenuItem`, `SelectPackageMenuItem` (only for a repo that
@@ -231,7 +237,9 @@ without it.
   for a grouped repo), `ReorderMenuItem` (a submenu, disabled while the filter has text and for the only repo of its
   section) holding `MoveToTopMenuItem`, `MoveUpMenuItem`, `MoveDownMenuItem`, `MoveToBottomMenuItem` (reorder the card
   within its section; disabled at the ends and while the filter has text; reach them as
-  `menu ReorderMenuItem/MoveDownMenuItem`), `CardColorMenuItem`, `RemoveMenuItem` (its text is `Remove from list`, or
+  `menu ReorderMenuItem/MoveDownMenuItem`), `CardColorMenuItem`, `LaunchProfileMenuItem` (`Default launch profile`, a
+  submenu built when the menu opens: one `LaunchProfileChoiceItem` per entry - `Inherit (now: ...)`, `Default (<tool>)`,
+  then each launch profile - for this repo only), `RemoveMenuItem` (its text is `Remove from list`, or
   `Remove {n} selected repos from list` when the card is one of several selected cards, in which case it removes all of
   them after one confirmation).
 - **Card color palette** (pop-up under `MoreActionsButton`, opened by `CardColorMenuItem`): `CardColorPalette`,
@@ -257,8 +265,15 @@ without it.
   `EditSourceButton`,
   `RemoveSourceButton`, `SourcesEmptyText`; the Appearance section (`AppearanceHeadingText`, `ThemeComboBox`, named
   `Theme`) and the Tools section (`ToolsHeadingText`),
-  `GitExecutablePathTextBox`, `AgentToolComboBox`, `CustomAgentCommandTextBox`, `ShellPreferenceComboBox`,
-  `SettingsErrorTextBlock`, `SaveSettingsButton`. The **source editor** has `SourceAliasTextBox`,
+  `GitExecutablePathTextBox`, `AgentToolComboBox`, `AgentToolArgumentsTextBox` (the chosen tool's arguments; its
+  tooltip lists the tool's common flags), `CustomAgentCommandTextBox`, `DefaultLaunchProfileComboBox` (the default
+  launch profile), `ManageLaunchProfilesButton` (`Profiles...`), `ShellPreferenceComboBox`,
+  `SettingsErrorTextBlock`, `SaveSettingsButton`. The **launch profile editor** (`Launch profiles`, opened by
+  `ManageLaunchProfilesButton`) has `LaunchProfilesListBox`, `AddLaunchProfileButton`, `RemoveLaunchProfileButton`,
+  `MoveLaunchProfileUpButton`, `MoveLaunchProfileDownButton`, `LaunchProfileNameTextBox`, `LaunchProfileToolComboBox`,
+  `LaunchProfileCustomCommandTextBox` (custom command only), `LaunchProfileArgumentsTextBox`,
+  `LaunchProfilesErrorText`, `CancelLaunchProfilesButton` and `SaveLaunchProfilesButton` (`OK`; the profiles are saved
+  with the other settings by `SaveSettingsButton`). The **source editor** has `SourceAliasTextBox`,
   `SourceLocationTextBox`, `SourceBrowseButton`, `SourceEditorSaveButton`, `SourceEditorCancelButton` (and, for NuGet
   sources, the package ID, sign-in, signature and test-connection controls; for a Git repository
   `SourceGitPackageIdTextBox`, `SourceTagPatternTextBox` with `SourceTagPatternErrorText`, `SourceSubfolderTextBox`,

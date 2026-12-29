@@ -702,6 +702,101 @@ public class SettingsWindowViewModelTests
     }
 
     /// <summary>
+    ///     Test that the default launch profile picker starts with the implicit default named after the
+    ///     chosen tool (following it when the tool changes), selects the stored default, and saves the
+    ///     choice; the implicit default is saved as no default.
+    /// </summary>
+    [Fact]
+    public void SettingsWindowViewModel_DefaultLaunchProfile_ListedSelectedAndSaved()
+    {
+        // Arrange
+        AppSettings? saved = null;
+        var initial = new AppSettings
+        {
+            AgentTool = AgentToolKind.CopilotCli,
+            LaunchProfiles = [new LaunchProfile { Id = "review", Name = "Review", AgentTool = AgentToolKind.ClaudeCode }],
+            DefaultLaunchProfileId = "review"
+        };
+        var viewModel = new SettingsWindowViewModel(initial, settings => { saved = settings; return Task.CompletedTask; });
+
+        // Assert: the entries and the stored choice
+        Assert.Equal(["Default (GitHub Copilot CLI)", "Review"], viewModel.DefaultLaunchProfileChoices.Select(choice => choice.Label));
+        Assert.Equal("review", viewModel.SelectedDefaultLaunchProfile?.ProfileId);
+
+        // Act: another tool renames the implicit default and keeps the choice
+        viewModel.AgentTool = AgentToolKind.Cursor;
+
+        // Assert
+        Assert.Equal("Default (Cursor)", viewModel.DefaultLaunchProfileChoices[0].Label);
+        Assert.Equal("review", viewModel.SelectedDefaultLaunchProfile?.ProfileId);
+
+        // Act: save with Review, then with the implicit default
+        viewModel.SaveCommand.Execute(null);
+        var withReview = saved;
+        viewModel.SelectedDefaultLaunchProfile = viewModel.DefaultLaunchProfileChoices[0];
+        viewModel.SaveCommand.Execute(null);
+
+        // Assert
+        Assert.NotNull(withReview);
+        Assert.NotNull(saved);
+        Assert.Multiple(
+            () => Assert.Equal("review", withReview.DefaultLaunchProfileId),
+            () => Assert.Equal(["Review"], withReview.LaunchProfiles.Select(profile => profile.Name)),
+            () => Assert.Null(saved.DefaultLaunchProfileId));
+    }
+
+    /// <summary>
+    ///     Test that the launch profile editor works on the window's working copy: its OK replaces the
+    ///     profiles (saved with the settings) and a default that names a removed profile goes back to the
+    ///     implicit default; its Cancel changes nothing. The editor's removal warning counts the places that
+    ///     chose the profile when the window opened.
+    /// </summary>
+    [Fact]
+    public void SettingsWindowViewModel_LaunchProfilesEditor_AppliedOnOkIgnoredOnCancel()
+    {
+        // Arrange: Review is the default and chosen by a repo
+        AppSettings? saved = null;
+        var initial = new AppSettings
+        {
+            LaunchProfiles =
+            [
+                new LaunchProfile { Id = "review", Name = "Review", AgentTool = AgentToolKind.ClaudeCode },
+                new LaunchProfile { Id = "quick", Name = "Quick fix", AgentTool = AgentToolKind.CopilotCli }
+            ],
+            DefaultLaunchProfileId = "review",
+            RecentRepos = [new RecentRepo { Path = @"C:\repos\a", LaunchProfileId = "REVIEW" }]
+        };
+        var viewModel = new SettingsWindowViewModel(initial, settings => { saved = settings; return Task.CompletedTask; });
+        LaunchProfilesViewModel? requested = null;
+        viewModel.LaunchProfilesEditorRequested += (_, editor) => requested = editor;
+
+        // Act: open the editor, rename Quick fix, then cancel
+        viewModel.ManageLaunchProfilesCommand.Execute(null);
+        Assert.NotNull(requested);
+        Assert.Equal(2, requested.Profiles[0].ReferenceCount);
+        requested.Profiles[1].Name = "Renamed";
+        requested.Cancel();
+
+        // Assert: nothing changed
+        Assert.Equal(["Review", "Quick fix"], viewModel.LaunchProfiles.Select(profile => profile.Name));
+
+        // Act: open it again, remove Review, OK
+        var editor = viewModel.CreateLaunchProfilesEditor();
+        editor.Remove(editor.Profiles[0]);
+        editor.AcceptCommand.Execute(null);
+        viewModel.SaveCommand.Execute(null);
+
+        // Assert
+        Assert.NotNull(saved);
+        Assert.Multiple(
+            () => Assert.Equal(["Quick fix"], viewModel.LaunchProfiles.Select(profile => profile.Name)),
+            () => Assert.Equal(["Default (GitHub Copilot CLI)", "Quick fix"], viewModel.DefaultLaunchProfileChoices.Select(choice => choice.Label)),
+            () => Assert.Equal("default", viewModel.SelectedDefaultLaunchProfile?.ProfileId),
+            () => Assert.Equal(["quick"], saved.LaunchProfiles.Select(profile => profile.Id)),
+            () => Assert.Null(saved.DefaultLaunchProfileId));
+    }
+
+    /// <summary>
     ///     Test that a settings callback that rejects the save keeps the window open with the
     ///     reason shown, and does not report the settings as saved.
     /// </summary>

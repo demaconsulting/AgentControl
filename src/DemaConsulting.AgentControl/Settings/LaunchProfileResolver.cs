@@ -166,6 +166,52 @@ internal static class LaunchProfileResolver
     }
 
     /// <summary>
+    ///     Resolves the launch profile a repo launches with, from the settings.
+    /// </summary>
+    /// <param name="settings">The settings.</param>
+    /// <param name="repo">The repo: its own choice and its group.</param>
+    /// <returns>The resolution.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when an argument is <see langword="null"/>.</exception>
+    public static LaunchProfileResolution Resolve(AppSettings settings, RecentRepo repo)
+    {
+        ArgumentNullException.ThrowIfNull(repo);
+
+        return Resolve(settings, repo.LaunchProfileId, repo.GroupName);
+    }
+
+    /// <summary>
+    ///     Gets the entries of a repo's "Default launch profile" picker: Inherit (what its groups or Settings
+    ///     give), the implicit default and the profiles, the repo's choice marked.
+    /// </summary>
+    /// <param name="settings">The settings.</param>
+    /// <param name="repo">The repo.</param>
+    /// <returns>The entries (see <see cref="GetDefaultChoices"/>).</returns>
+    /// <exception cref="ArgumentNullException">Thrown when an argument is <see langword="null"/>.</exception>
+    public static IReadOnlyList<LaunchProfileChoice> GetRepoDefaultChoices(AppSettings settings, RecentRepo repo)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(repo);
+
+        return GetDefaultChoices(
+            settings.LaunchProfiles ?? [], GetLaunchSpec(settings, null), repo.LaunchProfileId,
+            Resolve(settings, null, repo.GroupName));
+    }
+
+    /// <summary>
+    ///     Gets the entries of a repo's Launch drop-down, the profile it launches with marked.
+    /// </summary>
+    /// <param name="settings">The settings.</param>
+    /// <param name="repo">The repo.</param>
+    /// <returns>The entries (see <see cref="GetLaunchOnceChoices"/>).</returns>
+    /// <exception cref="ArgumentNullException">Thrown when an argument is <see langword="null"/>.</exception>
+    public static IReadOnlyList<LaunchProfileChoice> GetRepoLaunchOnceChoices(AppSettings settings, RecentRepo repo)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+
+        return GetLaunchOnceChoices(settings.LaunchProfiles ?? [], GetLaunchSpec(settings, null), Resolve(settings, repo));
+    }
+
+    /// <summary>
     ///     Gets a group and each group it is inside, nearest first.
     /// </summary>
     /// <remarks>

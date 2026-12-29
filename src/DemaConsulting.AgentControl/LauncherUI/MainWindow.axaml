@@ -476,6 +476,16 @@
                                                 <materialIcons:MaterialIcon Kind="Palette" />
                                             </MenuItem.Icon>
                                         </MenuItem>
+                                        <!-- The submenu's entries (Inherit, Default, the profiles) are filled in
+                                             when the menu opens: see GroupMenu_Opening -->
+                                        <MenuItem Name="GroupLaunchProfileMenuItem"
+                                                   AutomationProperties.AutomationId="GroupLaunchProfileMenuItem"
+                                                   Header="Default launch profile"
+                                                   ToolTip.Tip="Choose the launch profile this group's repos and subgroups launch with unless they choose their own (stored only in your AgentControl settings)">
+                                            <MenuItem.Icon>
+                                                <materialIcons:MaterialIcon Kind="RocketLaunchOutline" />
+                                            </MenuItem.Icon>
+                                        </MenuItem>
                                         <Separator />
                                         <MenuItem Name="RenameGroupMenuItem"
                                                    AutomationProperties.AutomationId="RenameGroupMenuItem"
@@ -602,9 +612,15 @@
                             <StackPanel Grid.Row="0" Grid.Column="1"
                                          Orientation="Horizontal" Spacing="8"
                                          VerticalAlignment="Center">
+                                <!-- Launch is a split button: the main part launches with the repo's
+                                     launch profile (named in its tooltip), the chevron opens a menu that
+                                     launches once with another profile (filled in LaunchProfileMenu_Opening).
+                                     Two joined Buttons rather than a SplitButton, so LaunchButton stays a
+                                     plain Button for automation. -->
+                                <StackPanel Orientation="Horizontal" Spacing="0">
                                 <Button Name="LaunchButton"
                                          AutomationProperties.AutomationId="LaunchButton"
-                                         Classes="actionButton primary"
+                                         Classes="actionButton primary splitStart"
                                          Command="{Binding LaunchCommand}"
                                          ToolTip.Tip="{Binding LaunchTooltip}">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
@@ -615,6 +631,17 @@
                                                     Text="{Binding LaunchButtonText}" />
                                     </StackPanel>
                                 </Button>
+                                <Button Name="LaunchProfileMenuButton"
+                                         AutomationProperties.AutomationId="LaunchProfileMenuButton"
+                                         AutomationProperties.Name="Launch with another launch profile"
+                                         Classes="actionButton primary splitEnd"
+                                         ToolTip.Tip="Launch once with another launch profile (your default stays as it is)">
+                                    <materialIcons:MaterialIcon Kind="ChevronDown" Width="16" Height="16" />
+                                    <Button.Flyout>
+                                        <MenuFlyout Placement="BottomEdgeAlignedRight" Opening="LaunchProfileMenu_Opening" />
+                                    </Button.Flyout>
+                                </Button>
+                                </StackPanel>
 
                                 <Button Name="MoreActionsButton"
                                          AutomationProperties.AutomationId="MoreActionsButton"
@@ -781,6 +808,16 @@
                                                        Click="CardColorMenuItem_Click">
                                                 <MenuItem.Icon>
                                                     <materialIcons:MaterialIcon Kind="Palette" />
+                                                </MenuItem.Icon>
+                                            </MenuItem>
+                                            <!-- The submenu's entries (Inherit, Default, the profiles) are filled
+                                                 in when the menu opens: see CardMenu_Opening -->
+                                            <MenuItem Name="LaunchProfileMenuItem"
+                                                       AutomationProperties.AutomationId="LaunchProfileMenuItem"
+                                                       Header="Default launch profile"
+                                                       ToolTip.Tip="Choose the launch profile this repo launches with (stored only in your AgentControl settings, never in the repository)">
+                                                <MenuItem.Icon>
+                                                    <materialIcons:MaterialIcon Kind="RocketLaunchOutline" />
                                                 </MenuItem.Icon>
                                             </MenuItem>
                                             <Separator />
