@@ -14,6 +14,8 @@
   run in 4 on main; a rerun passes (`build.ps1 -All -SkipUiTests`)
 - [2026-12-28] The local test executable filters with xUnit `-class`/`-method`, not the `--filter-query` syntax used
   by `targeted_tests.yaml` (DemaConsulting.AgentControl.Tests)
+- [2026-12-28] `build.ps1 -Project <name> -SkipUiTests` still runs the whole headless test project (~40 min); a
+  build-only check needs `dotnet build -c Release` (developer report 34682cd)
 
 ## False Positives and Analyzer Exceptions
 
