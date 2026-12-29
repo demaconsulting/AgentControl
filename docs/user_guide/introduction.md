@@ -481,8 +481,8 @@ drawn with a tinted background and a stronger border, so the selection does not 
 readers report each card as selected (and that the list allows several selected items).
 
 ![The main window in the light theme with the three cards of the Client Work group selected - each is drawn with a
-tinted background and a stronger border - and the "..." menu of web-portal open, whose items read "Move 3
-selected repos to group" and "Remove 3 selected repos from list"](images/multi-select.png)
+tinted background and a stronger border - and the "..." menu of mobile-app open, whose items read "Clean 3
+selected repos...", "Move 3 selected repos to group" and "Remove 3 selected repos from list"](images/multi-select.png)
 
 - **Ctrl+click** a card adds it to the selection or, when it is selected, takes it out. A plain **click** selects
   just that card.
