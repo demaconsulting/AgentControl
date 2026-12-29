@@ -46,17 +46,19 @@ namespace DemaConsulting.AgentControl.AgentPackageManagement;
 ///     </para>
 ///     <para>
 ///     <b>Isolation.</b> Every call passes an explicit AgentControl-owned root folder (one per
-///     source, under the per-user local application data folder unless a base folder is supplied)
-///     to the NuGet library and never the target repository or the current directory, so no
-///     <c>nuget.config</c> belonging to a repo is discovered and nothing about AgentControl's
-///     sources is ever written to a repo. That per-source root holds a generated
-///     <c>nuget.config</c> that only redirects NuGet's global packages folder to a
-///     <c>packages</c> sub-folder of the root, so each source has a private package cache: a
-///     package that another source (or the developer's own NuGet cache) holds under the same
-///     ID and version can never be served as this source's package. Because the
-///     <c>NUGET_PACKAGES</c> environment variable overrides that setting, acquisition fails
-///     closed (with an explanatory message) rather than accept a package from a cache outside the
-///     per-source root. The unpacked package is only ever read, never modified.
+///     source and signature policy, under the per-user local application data folder unless a
+///     base folder is supplied) to the NuGet library and never the target repository or the
+///     current directory, so no <c>nuget.config</c> belonging to a repo is discovered and nothing
+///     about AgentControl's sources is ever written to a repo. That root holds a generated
+///     <c>nuget.config</c> that only redirects NuGet's global packages folder to the
+///     <c>packages</c> sub-folder of the source's own folder (named by the source's alias and
+///     location alone), so each source has a private package cache: a package that another
+///     source (or the developer's own NuGet cache) holds under the same ID and version can never
+///     be served as this source's package. Every provider of the source, whatever its signature
+///     policy, shares that one cache. Because the <c>NUGET_PACKAGES</c> environment variable
+///     overrides that setting, acquisition fails closed (with an explanatory message) rather
+///     than accept a package from a cache outside the source's folder. The unpacked package is
+///     only ever read, never modified.
 ///     </para>
 ///     <para>
 ///     <b>Credentials (server sources).</b> This provider never registers a NuGet credential
@@ -89,11 +91,14 @@ namespace DemaConsulting.AgentControl.AgentPackageManagement;
 ///     <c>nuget.config</c> holds a <c>trustedSigners</c> allow-list with exactly that author
 ///     certificate, so only packages signed by that publisher are accepted. The list starts with
 ///     <c>&lt;clear /&gt;</c>, so trusted signers in the user's own NuGet configuration can neither
-///     widen nor narrow what the source accepts. The per-source root is keyed by the signature
+///     widen nor narrow what the source accepts. The configuration root is keyed by the signature
 ///     policy as well as the alias and location, so two providers of one source with different
-///     policies (for example before and after its pin was edited) each use a root and a
-///     configuration of their own and never check a package against the other's trusted
-///     signers. A signature failure is reported as
+///     policies (for example before and after its pin was edited) each use a configuration root of
+///     their own and never check a package against the other's trusted signers; but they share
+///     the source's one package cache, and a package already in it is checked again under the
+///     provider's own policy, so a package cached under a looser policy (or a pin since edited)
+///     is never trusted under a stricter one without re-verification, and is re-verified from
+///     the cache even when the feed is unavailable. A signature failure is reported as
 ///     <see cref="PackageSourceFailureKind.SignatureRejected"/> with a secret-free message, and a
 ///     source that requires signatures on a platform where verification is not supported
 ///     (<see cref="SignatureVerificationSupport"/>) refuses to list or acquire packages: it fails
@@ -108,8 +113,8 @@ namespace DemaConsulting.AgentControl.AgentPackageManagement;
 ///     <para>
 ///     Failures that the user can act on are reported as
 ///     <see cref="PackageSourceAccessException"/> with a secret-free message.
-///     Thread-safe: shared state is limited to a one-time, locked preparation of the per-source
-///     root.
+///     Thread-safe: shared state is limited to a one-time, locked preparation of the
+///     configuration root and the shared package cache folder.
 ///     </para>
 /// </remarks>
 internal sealed class NuGetSourceProvider : IPackageSourceProvider
@@ -153,7 +158,7 @@ internal sealed class NuGetSourceProvider : IPackageSourceProvider
     /// <summary>
     ///     The number of stripes in <see cref="RootPreparationLocks"/>.
     /// </summary>
-    internal const int RootPreparationLockStripes = 64;
+    private const int RootPreparationLockStripes = 64;
 
     /// <summary>
     ///     The fixed-size striped lock table that serializes the preparation of each private root
@@ -163,7 +168,7 @@ internal sealed class NuGetSourceProvider : IPackageSourceProvider
     ///     so the table never grows however many roots (one per source and signature policy) come and
     ///     go; two roots may share a stripe, which only serializes their short, rare preparation.
     ///     Only providers with the same signature policy share a root (see
-    ///     <see cref="BuildSourceKey"/>), so they all write the same configuration and no NuGet call
+    ///     <see cref="BuildPolicyKey"/>), so they all write the same configuration and no NuGet call
     ///     ever reads another policy's.
     /// </summary>
     private static readonly Lock[] RootPreparationLocks = CreatePreparationLocks();
@@ -202,9 +207,15 @@ internal sealed class NuGetSourceProvider : IPackageSourceProvider
 
     /// <summary>
     ///     The AgentControl-owned folder that NuGet configuration discovery starts from and that
-    ///     holds this source's private package cache.
+    ///     holds this provider's generated <c>nuget.config</c>; one per source and signature policy.
     /// </summary>
     private readonly string _root;
+
+    /// <summary>
+    ///     The package cache (NuGet's global packages folder) of this source, shared by every
+    ///     provider of the source whatever its signature policy.
+    /// </summary>
+    private readonly string _packagesFolder;
 
     /// <summary>
     ///     Whether packages from this source must be validly signed.
@@ -328,9 +339,16 @@ internal sealed class NuGetSourceProvider : IPackageSourceProvider
                 $"The NuGet cache root base '{baseFolder}' must be an absolute path.", nameof(rootBase));
         }
 
-        // The root is keyed by the signature policy too, so providers of one source whose policies
-        // differ never share (and never rewrite) each other's generated configuration
-        _root = Path.Combine(baseFolder, BuildSourceKey(definition.Alias, location, _requireSigned, _signerFingerprint));
+        // The packages cache belongs to the source (alias and location) alone, so every provider of
+        // the source - whatever its signature policy - shares it and a package one provider cached
+        // is found, and checked again under its own policy, by the others (and without the feed).
+        // The generated configuration is keyed by the signature policy too and lives beside it, in
+        // a root of its own, so providers whose policies differ never share (or rewrite) one
+        // nuget.config. The configuration root is a sibling, not a child, of the source folder so
+        // that no configuration file of the source folder is found by walking up from it
+        var sourceKey = BuildSourceKey(definition.Alias, location);
+        _packagesFolder = Path.GetFullPath(Path.Combine(baseFolder, sourceKey, PackagesFolderName));
+        _root = Path.Combine(baseFolder, $"{sourceKey}-{BuildPolicyKey(_requireSigned, _signerFingerprint)}");
     }
 
     /// <inheritdoc />
@@ -346,13 +364,20 @@ internal sealed class NuGetSourceProvider : IPackageSourceProvider
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AgentControl", "nuget");
 
     /// <summary>
-    ///     Gets the AgentControl-owned root folder this provider passes to the NuGet library.
+    ///     Gets the AgentControl-owned root folder this provider passes to the NuGet library: the
+    ///     folder that holds its generated configuration (one per source and signature policy).
     /// </summary>
     /// <remarks>
     ///     Exposed so tests and diagnostics can verify that the root is never the target repo;
     ///     the folder is created on first use, not at construction.
     /// </remarks>
     internal string RootFolder => _root;
+
+    /// <summary>
+    ///     Gets the package cache folder of this provider's source, shared by every provider of the
+    ///     source whatever its signature policy.
+    /// </summary>
+    internal string PackagesFolder => _packagesFolder;
 
     /// <inheritdoc />
     public Task<IReadOnlyList<string>> ListPackageIdsAsync(CancellationToken cancellationToken)
@@ -426,7 +451,7 @@ internal sealed class NuGetSourceProvider : IPackageSourceProvider
         // Fail closed if the package did not land inside this source's private cache (the
         // NUGET_PACKAGES environment variable overrides the generated configuration): a shared
         // cache could hold a same-ID, same-version package that came from a different source
-        var packagesFolder = Path.GetFullPath(Path.Combine(_root, PackagesFolderName));
+        var packagesFolder = _packagesFolder;
         var relative = Path.GetRelativePath(packagesFolder, Path.GetFullPath(packageFolder));
         if (relative == ".." || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) ||
             Path.IsPathRooted(relative))
@@ -456,7 +481,7 @@ internal sealed class NuGetSourceProvider : IPackageSourceProvider
     ///     private one or is a link.</exception>
     private void RejectUnsafeCacheLocation()
     {
-        var packagesFolder = Path.GetFullPath(Path.Combine(_root, PackagesFolderName));
+        var packagesFolder = _packagesFolder;
         var redirected = Environment.GetEnvironmentVariable("NUGET_PACKAGES");
         if (!string.IsNullOrWhiteSpace(redirected) &&
             !string.Equals(
@@ -538,14 +563,40 @@ internal sealed class NuGetSourceProvider : IPackageSourceProvider
     }
 
     /// <summary>
-    ///     Builds the name of this source's private root folder from its alias, its location and
-    ///     its signature policy, so editing a source's location or signature policy starts a fresh
-    ///     cache, two sources never share one, and two providers that would generate different
-    ///     configurations never share a root.
+    ///     Builds the name of a source's folder from its alias and its location, so editing a
+    ///     source's location starts a fresh package cache and two sources never share one.
+    /// </summary>
+    /// <remarks>
+    ///     The folder holds the source's package cache (its <c>packages</c> sub-folder), shared by
+    ///     every provider of the source whatever its signature policy. It deliberately holds no
+    ///     <c>nuget.config</c>: the configuration lives in a root of its own (see
+    ///     <see cref="BuildPolicyKey"/>), so a configuration file in this folder - one an earlier
+    ///     version wrote - is never found by NuGet's configuration discovery.
+    /// </remarks>
+    /// <param name="alias">The source alias.</param>
+    /// <param name="location">The source location.</param>
+    /// <returns>A folder-name-safe key of the form <c>{alias}-{hash}</c>.</returns>
+    internal static string BuildSourceKey(string alias, string location)
+    {
+        // Keep the alias recognizable in the folder name but make it filesystem-safe
+        var safeAlias = new string(alias.Select(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' ? c : '_').ToArray());
+
+        // The hash covers the case-folded alias (alias uniqueness is case-insensitive) and a
+        // normalized location. Case is folded only where the comparison really is
+        // case-insensitive: a server's scheme and host, and a Windows folder path. A URL path, and
+        // a folder path on a case-sensitive file system, keep their case, so two locations differing
+        // only by case never share (and never serve each other's) cached packages
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(alias.ToUpperInvariant() + "\n" + NormalizeLocation(location)));
+        return $"{safeAlias}-{Convert.ToHexString(hash)[..KeyHashLength].ToLowerInvariant()}";
+    }
+
+    /// <summary>
+    ///     Builds the key of a signature policy, which names the root of the configuration generated
+    ///     for it, so two providers that would generate different configurations never share a root.
     /// </summary>
     /// <remarks>
     ///     <para>
-    ///     The generated <c>nuget.config</c> holds the root's own packages folder and the
+    ///     The generated <c>nuget.config</c> holds the shared packages folder of the source and the
     ///     <c>trustedSigners</c> section (see <see cref="BuildTrustedSigners"/>), and nothing else.
     ///     The key therefore covers that section, rendered by the same method that writes it, so
     ///     every provider of one root writes exactly the same file. Were the policy left out, two
@@ -554,33 +605,21 @@ internal sealed class NuGetSourceProvider : IPackageSourceProvider
     ///     and one of them could then acquire a package under the other's trusted signers.
     ///     </para>
     ///     <para>
-    ///     A root that no provider uses any more - one named before the policy was part of the key,
-    ///     or one of a policy the source no longer has - is never written again, so it does not
-    ///     grow; it is a cache and can be deleted at any time.
+    ///     A configuration root that no provider uses any more - one of a policy the source no longer
+    ///     has, or one named by an earlier version - is never written again and holds only a small
+    ///     file, so it does not grow; it can be deleted at any time. The packages are not in it.
     ///     </para>
     /// </remarks>
-    /// <param name="alias">The source alias.</param>
-    /// <param name="location">The source location.</param>
     /// <param name="requireSigned">Whether the source requires signed packages.</param>
     /// <param name="signerFingerprint">The normalized fingerprint of the pinned publisher, or
     ///     <see langword="null"/> when none is pinned; ignored when signatures are not
     ///     required.</param>
-    /// <returns>A folder-name-safe key of the form <c>{alias}-{hash}</c>.</returns>
-    internal static string BuildSourceKey(string alias, string location, bool requireSigned, string? signerFingerprint)
+    /// <returns>A folder-name-safe hexadecimal key.</returns>
+    internal static string BuildPolicyKey(bool requireSigned, string? signerFingerprint)
     {
-        // Keep the alias recognizable in the folder name but make it filesystem-safe
-        var safeAlias = new string(alias.Select(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' ? c : '_').ToArray());
-
-        // The hash covers the case-folded alias (alias uniqueness is case-insensitive), a
-        // normalized location and the signature policy as it is written to the configuration.
-        // Case is folded only where the comparison really is case-insensitive: a server's scheme
-        // and host, and a Windows folder path. A URL path, and a folder path on a case-sensitive
-        // file system, keep their case, so two locations differing only by case never share (and
-        // never serve each other's) cached packages
         var policy = BuildTrustedSigners(requireSigned, signerFingerprint)?.ToString(SaveOptions.DisableFormatting) ?? "unsigned";
-        var hash = SHA256.HashData(
-            Encoding.UTF8.GetBytes(alias.ToUpperInvariant() + "\n" + NormalizeLocation(location) + "\n" + policy));
-        return $"{safeAlias}-{Convert.ToHexString(hash)[..KeyHashLength].ToLowerInvariant()}";
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(policy));
+        return Convert.ToHexString(hash)[..KeyHashLength].ToLowerInvariant();
     }
 
     /// <summary>
@@ -1169,15 +1208,16 @@ internal sealed class NuGetSourceProvider : IPackageSourceProvider
     /// </summary>
     /// <param name="root">The root folder.</param>
     /// <returns>The lock that serializes the preparation of the root.</returns>
-    internal static Lock GetPreparationLock(string root)
+    private static Lock GetPreparationLock(string root)
     {
         var hash = (uint)root.GetHashCode(StringComparison.OrdinalIgnoreCase);
         return RootPreparationLocks[(int)(hash % RootPreparationLockStripes)];
     }
 
     /// <summary>
-    ///     Creates this source's private root folder and its generated <c>nuget.config</c> (which
-    ///     only redirects the global packages folder into the root) the first time it is needed.
+    ///     Creates this provider's configuration root with its generated <c>nuget.config</c> (which
+    ///     redirects the global packages folder to the source's shared package cache and states the
+    ///     trusted signers) and the shared package cache folder, the first time they are needed.
     /// </summary>
     /// <remarks>
     ///     <para>
@@ -1190,8 +1230,11 @@ internal sealed class NuGetSourceProvider : IPackageSourceProvider
     ///     The lock is not held across the NuGet calls that later read the file, and need not be:
     ///     every provider that shares the root has the same signature policy and so writes exactly
     ///     the same content, which the check finds already in place. A provider with another policy
-    ///     has a root of its own (see <see cref="BuildSourceKey"/>), so it can never change the
-    ///     trusted signers a NuGet call of this provider reads.
+    ///     has a root of its own (see <see cref="BuildPolicyKey"/>), so it can never change the
+    ///     trusted signers a NuGet call of this provider reads. The package cache folder is shared
+    ///     by all of them; creating it is idempotent, and NuGet itself serializes concurrent writers
+    ///     to one package of a global packages folder (every provider, and every process, using
+    ///     the folder takes the same per-package file lock), so no further lock is needed.
     ///     </para>
     /// </remarks>
     /// <exception cref="InvalidOperationException">Thrown when the root cannot be created or the
@@ -1208,6 +1251,7 @@ internal sealed class NuGetSourceProvider : IPackageSourceProvider
             try
             {
                 Directory.CreateDirectory(_root);
+                Directory.CreateDirectory(_packagesFolder);
                 WriteConfigIfChanged(Path.Combine(_root, NuGetConfigFileName));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -1230,12 +1274,11 @@ internal sealed class NuGetSourceProvider : IPackageSourceProvider
     ///     <see cref="BuildTrustedSigners"/>). No sources, credentials or signature mode are
     ///     written: the library applies the signature requirement itself. Every provider of one
     ///     root writes the same content, because the root is keyed by everything the content
-    ///     depends on (see <see cref="BuildSourceKey"/>).
+    ///     depends on (see <see cref="BuildPolicyKey"/>) and the packages folder is the source's.
     /// </remarks>
     /// <param name="configPath">Path of the <c>nuget.config</c> to write.</param>
     private void WriteConfigIfChanged(string configPath)
     {
-        var packagesFolder = Path.GetFullPath(Path.Combine(_root, PackagesFolderName));
         var configuration = new XElement(
             "configuration",
             new XElement(
@@ -1243,7 +1286,7 @@ internal sealed class NuGetSourceProvider : IPackageSourceProvider
                 new XElement(
                     "add",
                     new XAttribute("key", "globalPackagesFolder"),
-                    new XAttribute("value", packagesFolder))));
+                    new XAttribute("value", _packagesFolder))));
         var trustedSigners = BuildTrustedSigners(_requireSigned, _signerFingerprint);
         if (trustedSigners is not null)
         {
@@ -1262,7 +1305,7 @@ internal sealed class NuGetSourceProvider : IPackageSourceProvider
     ///     The section begins with <c>&lt;clear /&gt;</c> (so no signer configured elsewhere on the
     ///     machine applies) followed, when a publisher is pinned, by an <c>author</c> entry for that
     ///     publisher's certificate fingerprint. It is also the signature-policy part of the root key
-    ///     (see <see cref="BuildSourceKey"/>), so a change to what is written changes the root.
+    ///     (see <see cref="BuildPolicyKey"/>), so a change to what is written changes the root.
     /// </remarks>
     /// <param name="requireSigned">Whether the source requires signed packages.</param>
     /// <param name="signerFingerprint">The normalized fingerprint of the pinned publisher, or

@@ -147,27 +147,6 @@ public sealed class NuGetSourceProviderTests : IDisposable
     }
 
     /// <summary>
-    ///     Test that the preparation locks are a fixed-size table: the same root (in any letter
-    ///     case) always takes the same lock, and a great many roots only ever use the table's locks.
-    /// </summary>
-    [Fact]
-    public void NuGetSourceProvider_GetPreparationLock_SameRootAnyCase_SameLockAndBoundedTable()
-    {
-        // Act
-        var first = NuGetSourceProvider.GetPreparationLock(@"C:\Cache\Root-A");
-        var again = NuGetSourceProvider.GetPreparationLock(@"C:\Cache\Root-A");
-        var otherCase = NuGetSourceProvider.GetPreparationLock(@"c:\cache\ROOT-a");
-        var distinct = Enumerable.Range(0, 1000)
-            .Select(i => NuGetSourceProvider.GetPreparationLock($@"C:\Cache\Root-{i}"))
-            .ToHashSet();
-
-        // Assert
-        Assert.True(first == again);
-        Assert.True(first == otherCase);
-        Assert.True(distinct.Count <= NuGetSourceProvider.RootPreparationLockStripes);
-    }
-
-    /// <summary>
     ///     Test that a generated configuration held open for longer than the retries allow is given
     ///     up on after the bounded number of attempts with growing pauses: the last attempt's failure
     ///     is thrown, the file keeps its earlier content and no temporary file is left behind.
@@ -540,7 +519,7 @@ public sealed class NuGetSourceProviderTests : IDisposable
         var package = Assert.Single(await provider.ListVersionsAsync(id, CancellationToken.None));
         (await provider.AcquireAsync(package, CancellationToken.None)).Dispose();
 
-        var idFolder = Directory.GetDirectories(Path.Combine(provider.RootFolder, "packages")).Single();
+        var idFolder = Directory.GetDirectories(provider.PackagesFolder).Single();
         var outside = Path.Combine(CreateTempDirectory(), "moved");
         Directory.Move(idFolder, outside);
         try
@@ -575,7 +554,7 @@ public sealed class NuGetSourceProviderTests : IDisposable
         var provider = new NuGetSourceProvider(CreateDefinition("Feed", feed), rootBase);
         var package = Assert.Single(await provider.ListVersionsAsync(id, CancellationToken.None));
         var outside = CreateTempDirectory();
-        var packagesLink = Path.Combine(provider.RootFolder, "packages");
+        var packagesLink = provider.PackagesFolder;
         if (Directory.Exists(packagesLink))
         {
             Directory.Delete(packagesLink, recursive: true);
@@ -622,7 +601,8 @@ public sealed class NuGetSourceProviderTests : IDisposable
     /// <summary>
     ///     Test that the root folder handed to the NuGet library is an AgentControl-owned folder
     ///     under the supplied base, holding a generated configuration that only redirects the
-    ///     package cache into that same folder.
+    ///     package cache into the source's own packages folder (also under the base, and not inside
+    ///     the configuration root).
     /// </summary>
     [Fact]
     public async Task NuGetSourceProvider_Acquire_UsesExplicitAgentControlOwnedRootWithGeneratedConfig()
@@ -639,14 +619,18 @@ public sealed class NuGetSourceProviderTests : IDisposable
         using var reader = await provider.AcquireAsync(package, CancellationToken.None);
 
         // Assert: the root is directly under the supplied base, its nuget.config only sets the
-        // global packages folder (no sources, no credentials), and the package was unpacked there
+        // global packages folder (no sources, no credentials) to the source's packages folder,
+        // and the package was unpacked there
         Assert.Equal(rootBase, Path.GetDirectoryName(provider.RootFolder));
+        Assert.StartsWith(rootBase, provider.PackagesFolder, StringComparison.OrdinalIgnoreCase);
+        Assert.False(provider.PackagesFolder.StartsWith(provider.RootFolder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
         var config = await File.ReadAllTextAsync(
             Path.Combine(provider.RootFolder, "nuget.config"), TestContext.Current.CancellationToken);
         Assert.Contains("globalPackagesFolder", config, StringComparison.Ordinal);
+        Assert.Contains(provider.PackagesFolder, config, StringComparison.Ordinal);
         Assert.DoesNotContain("packageSources", config, StringComparison.Ordinal);
         Assert.DoesNotContain("credential", config, StringComparison.OrdinalIgnoreCase);
-        Assert.True(Directory.Exists(Path.Combine(provider.RootFolder, "packages", id.ToLowerInvariant())));
+        Assert.True(Directory.Exists(Path.Combine(provider.PackagesFolder, id.ToLowerInvariant())));
     }
 
     /// <summary>
@@ -738,6 +722,7 @@ public sealed class NuGetSourceProviderTests : IDisposable
         Assert.Equal("from A", ReadFile(readerA, ".github/agents/copilot.md"));
         Assert.Equal("from B", ReadFile(readerB, ".github/agents/copilot.md"));
         Assert.NotEqual(providerA.RootFolder, providerB.RootFolder);
+        Assert.NotEqual(providerA.PackagesFolder, providerB.PackagesFolder);
     }
 
     /// <summary>
@@ -885,7 +870,7 @@ public sealed class NuGetSourceProviderTests : IDisposable
     }
 
     /// <summary>
-    ///     Test that the per-source root key is stable for the same alias and location (alias case
+    ///     Test that the per-source folder key is stable for the same alias and location (alias case
     ///     and trailing separators ignored), changes when the location changes, and is safe as a
     ///     folder name.
     /// </summary>
@@ -893,10 +878,10 @@ public sealed class NuGetSourceProviderTests : IDisposable
     public void NuGetSourceProvider_BuildSourceKey_AliasAndLocation_StableDistinctAndFolderSafe()
     {
         // Act
-        var key = NuGetSourceProvider.BuildSourceKey("My Feed", @"C:\feeds\one", false, null);
-        var sameKey = NuGetSourceProvider.BuildSourceKey("MY FEED", @"C:\feeds\one\", false, null);
-        var otherLocation = NuGetSourceProvider.BuildSourceKey("My Feed", @"C:\feeds\two", false, null);
-        var otherAlias = NuGetSourceProvider.BuildSourceKey("Other", @"C:\feeds\one", false, null);
+        var key = NuGetSourceProvider.BuildSourceKey("My Feed", @"C:\feeds\one");
+        var sameKey = NuGetSourceProvider.BuildSourceKey("MY FEED", @"C:\feeds\one\");
+        var otherLocation = NuGetSourceProvider.BuildSourceKey("My Feed", @"C:\feeds\two");
+        var otherAlias = NuGetSourceProvider.BuildSourceKey("Other", @"C:\feeds\one");
 
         // Assert
         Assert.StartsWith("My_Feed-", key, StringComparison.Ordinal);
@@ -907,7 +892,7 @@ public sealed class NuGetSourceProviderTests : IDisposable
     }
 
     /// <summary>
-    ///     Test that the per-source root key keeps the case of a server URL's path (a different
+    ///     Test that the per-source folder key keeps the case of a server URL's path (a different
     ///     path is a different feed) while ignoring the case of its host, and keeps the case of a
     ///     folder path where the file system is case-sensitive.
     /// </summary>
@@ -915,11 +900,11 @@ public sealed class NuGetSourceProviderTests : IDisposable
     public void NuGetSourceProvider_BuildSourceKey_CaseOfLocation_FoldedOnlyWhereComparisonIsCaseInsensitive()
     {
         // Act
-        var url = NuGetSourceProvider.BuildSourceKey("Feed", "https://feeds.example.com/V3/index.json", false, null);
-        var urlHostCase = NuGetSourceProvider.BuildSourceKey("Feed", "https://Feeds.Example.COM/V3/index.json/", false, null);
-        var urlPathCase = NuGetSourceProvider.BuildSourceKey("Feed", "https://feeds.example.com/v3/index.json", false, null);
-        var folder = NuGetSourceProvider.BuildSourceKey("Feed", @"/feeds/Agents", false, null);
-        var folderCase = NuGetSourceProvider.BuildSourceKey("Feed", @"/feeds/agents", false, null);
+        var url = NuGetSourceProvider.BuildSourceKey("Feed", "https://feeds.example.com/V3/index.json");
+        var urlHostCase = NuGetSourceProvider.BuildSourceKey("Feed", "https://Feeds.Example.COM/V3/index.json/");
+        var urlPathCase = NuGetSourceProvider.BuildSourceKey("Feed", "https://feeds.example.com/v3/index.json");
+        var folder = NuGetSourceProvider.BuildSourceKey("Feed", @"/feeds/Agents");
+        var folderCase = NuGetSourceProvider.BuildSourceKey("Feed", @"/feeds/agents");
 
         // Assert
         Assert.Equal(url, urlHostCase);
@@ -928,32 +913,31 @@ public sealed class NuGetSourceProviderTests : IDisposable
     }
 
     /// <summary>
-    ///     Test that the per-source root key also covers the signature policy written to the
-    ///     generated configuration: not required, required from any publisher, and required from
-    ///     each pinned publisher all get different keys, the same policy always gets the same key,
-    ///     and a fingerprint left on a source that does not require signatures changes nothing.
+    ///     Test that the policy key covers the signature policy written to the generated
+    ///     configuration: not required, required from any publisher, and required from each pinned
+    ///     publisher all get different keys, the same policy always gets the same key, and a
+    ///     fingerprint left on a source that does not require signatures changes nothing.
     /// </summary>
     [Fact]
-    public void NuGetSourceProvider_BuildSourceKey_SignaturePolicy_DistinctPerPolicyAndIgnoredWhenNotRequired()
+    public void NuGetSourceProvider_BuildPolicyKey_SignaturePolicy_DistinctPerPolicyAndIgnoredWhenNotRequired()
     {
         // Arrange
-        const string location = @"C:\feeds\one";
         var pinA = new string('A', 64);
         var pinB = new string('B', 64);
 
         // Act
-        var notRequired = NuGetSourceProvider.BuildSourceKey("Feed", location, false, null);
-        var notRequiredWithFingerprint = NuGetSourceProvider.BuildSourceKey("Feed", location, false, pinA);
-        var anySigner = NuGetSourceProvider.BuildSourceKey("Feed", location, true, null);
-        var pinnedA = NuGetSourceProvider.BuildSourceKey("Feed", location, true, pinA);
-        var pinnedAAgain = NuGetSourceProvider.BuildSourceKey("FEED", location + @"\", true, pinA);
-        var pinnedB = NuGetSourceProvider.BuildSourceKey("Feed", location, true, pinB);
+        var notRequired = NuGetSourceProvider.BuildPolicyKey(false, null);
+        var notRequiredWithFingerprint = NuGetSourceProvider.BuildPolicyKey(false, pinA);
+        var anySigner = NuGetSourceProvider.BuildPolicyKey(true, null);
+        var pinnedA = NuGetSourceProvider.BuildPolicyKey(true, pinA);
+        var pinnedAAgain = NuGetSourceProvider.BuildPolicyKey(true, pinA);
+        var pinnedB = NuGetSourceProvider.BuildPolicyKey(true, pinB);
 
         // Assert
         Assert.Equal(notRequired, notRequiredWithFingerprint);
-        Assert.Equal(pinnedA, pinnedAAgain.Replace("FEED", "Feed", StringComparison.Ordinal));
+        Assert.Equal(pinnedA, pinnedAAgain);
         Assert.Equal(4, new[] { notRequired, anySigner, pinnedA, pinnedB }.Distinct(StringComparer.Ordinal).Count());
-        Assert.All(new[] { notRequired, anySigner, pinnedA, pinnedB }, key => Assert.StartsWith("Feed-", key, StringComparison.Ordinal));
+        Assert.All(new[] { notRequired, anySigner, pinnedA, pinnedB }, key => Assert.DoesNotContain(key, c => Path.GetInvalidFileNameChars().Contains(c)));
     }
 
     /// <summary>

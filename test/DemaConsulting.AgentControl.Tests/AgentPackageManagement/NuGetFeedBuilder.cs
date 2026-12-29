@@ -102,27 +102,6 @@ internal static class NuGetFeedBuilder
     }
 
     /// <summary>
-    ///     Copies every package held in one private package cache (a <c>packages</c> folder of a
-    ///     provider's root) into another, creating the target as needed, so a test can put a package
-    ///     into a cache that did not download it.
-    /// </summary>
-    /// <param name="sourceFolder">The cache folder to copy from.</param>
-    /// <param name="targetFolder">The cache folder to copy into.</param>
-    public static void CopyCache(string sourceFolder, string targetFolder)
-    {
-        foreach (var directory in Directory.GetDirectories(sourceFolder, "*", SearchOption.AllDirectories))
-        {
-            Directory.CreateDirectory(Path.Combine(targetFolder, Path.GetRelativePath(sourceFolder, directory)));
-        }
-
-        Directory.CreateDirectory(targetFolder);
-        foreach (var file in Directory.GetFiles(sourceFolder, "*", SearchOption.AllDirectories))
-        {
-            File.Copy(file, Path.Combine(targetFolder, Path.GetRelativePath(sourceFolder, file)));
-        }
-    }
-
-    /// <summary>
     ///     Removes every package file from a folder feed, so that a package can only be supplied
     ///     from a cache that already holds it.
     /// </summary>

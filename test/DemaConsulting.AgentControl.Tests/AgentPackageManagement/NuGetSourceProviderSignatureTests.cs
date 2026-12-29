@@ -132,10 +132,9 @@ public sealed class NuGetSourceProviderSignatureTests : IDisposable
 
     /// <summary>
     ///     Test that a source that requires signatures rejects a package that is already in its
-    ///     private cache instead of trusting it: the package was acquired while signatures were not
-    ///     required, and that cached copy is placed in the strict source's own cache (each signature
-    ///     policy has a cache of its own, so this stands for a package that is there however it got
-    ///     there), while the feed no longer offers it, so only the cached copy can be checked.
+    ///     package cache instead of trusting it: the package was acquired while signatures were not
+    ///     required by another provider of the same source (they share one cache), and the feed no
+    ///     longer offers it, so only the cached copy can be checked.
     /// </summary>
     [Fact]
     public async Task NuGetSourceProvider_Acquire_RequirementEnabledAfterPackageWasCached_RejectsTheCachedPackage()
@@ -152,10 +151,10 @@ public sealed class NuGetSourceProviderSignatureTests : IDisposable
             Assert.NotEmpty(FindInstalledPackages(lenient));
         }
 
-        // Arrange: the same source (same alias and location), now requiring signatures, with the
-        // cached package in its own cache and no longer in the feed
+        // Arrange: the same source (same alias and location), now requiring signatures, finding
+        // the cached package in the shared cache (nothing is copied) and no longer in the feed
         var strict = CreateProvider(feed, rootBase, requireSigned: true);
-        NuGetFeedBuilder.CopyCache(Path.Combine(lenient.RootFolder, "packages"), Path.Combine(strict.RootFolder, "packages"));
+        Assert.Equal(lenient.PackagesFolder, strict.PackagesFolder);
         NuGetFeedBuilder.RemovePackages(feed);
 
         // Act
@@ -338,8 +337,10 @@ public sealed class NuGetSourceProviderSignatureTests : IDisposable
     ///     differ - not required, any signer, and two different pinned publishers - each keep a root
     ///     and a generated configuration of their own even when their use is interleaved (as the
     ///     repo cards and the settings window can do around an edit of the source), so none of them
-    ///     can change the trusted signers another one's acquisition is checked against; and that
-    ///     providers with the same policy still share one root and its cache.
+    ///     can change the trusted signers another one's acquisition is checked against; that
+    ///     providers with the same policy share one root; and that all of them share the one package
+    ///     cache, in which a package installed under the looser policy is still rejected for the
+    ///     pinned provider.
     /// </summary>
     [Fact]
     public async Task NuGetSourceProvider_DifferentSignaturePoliciesOfOneSource_InterleavedUse_EachKeepsItsOwnConfiguration()
@@ -365,10 +366,14 @@ public sealed class NuGetSourceProviderSignatureTests : IDisposable
 
         var rejected = await Assert.ThrowsAsync<PackageSourceAccessException>(
             () => pinned.AcquireAsync(package, CancellationToken.None));
+        var installedAfterRejection = FindInstalledPackages(pinned);
         using (var reader = await notRequired.AcquireAsync(package, CancellationToken.None))
         {
             Assert.NotEmpty(reader.ListFiles());
         }
+
+        var rejectedFromCache = await Assert.ThrowsAsync<PackageSourceAccessException>(
+            () => pinned.AcquireAsync(package, CancellationToken.None));
 
         // Assert: one root per policy, each configuration still its own policy's
         Assert.Equal(4, new[] { pinned, notRequired, anySigner, otherPin }.Select(provider => provider.RootFolder).Distinct().Count());
@@ -381,10 +386,14 @@ public sealed class NuGetSourceProviderSignatureTests : IDisposable
         Assert.Null(XDocument.Load(Path.Combine(notRequired.RootFolder, "nuget.config")).Root!.Element("trustedSigners"));
 
         // Assert: the pinned provider was checked against its own pin, and nothing was installed
-        // for it; the provider that requires nothing installed the package
+        // for it; the provider that requires nothing then installed the package into the shared
+        // cache, where the pinned provider still rejects it
         Assert.Equal(PackageSourceFailureKind.SignatureRejected, rejected.Kind);
         Assert.Contains("AB12CD34…7890", rejected.Message, StringComparison.Ordinal);
-        Assert.Empty(FindInstalledPackages(pinned));
+        Assert.Empty(installedAfterRejection);
+        Assert.NotEmpty(FindInstalledPackages(pinned));
+        Assert.Equal(PackageSourceFailureKind.SignatureRejected, rejectedFromCache.Kind);
+        Assert.Contains("AB12CD34…7890", rejectedFromCache.Message, StringComparison.Ordinal);
 
         // Assert: a provider with the same policy shares that root and its cache
         Assert.Equal(notRequired.RootFolder, notRequiredAgain.RootFolder);
@@ -449,13 +458,14 @@ public sealed class NuGetSourceProviderSignatureTests : IDisposable
             .Descendants("certificate").Single().Attribute("fingerprint");
 
     /// <summary>
-    ///     Finds the packages unpacked into a provider's private cache.
+    ///     Finds the packages unpacked into a provider's package cache (shared by every provider of
+    ///     its source).
     /// </summary>
     /// <param name="provider">The provider.</param>
     /// <returns>The paths of the completion markers of installed packages.</returns>
     private static string[] FindInstalledPackages(NuGetSourceProvider provider)
     {
-        var packages = Path.Combine(provider.RootFolder, "packages");
+        var packages = provider.PackagesFolder;
         return Directory.Exists(packages)
             ? Directory.GetFiles(packages, ".nupkg.metadata", SearchOption.AllDirectories)
             : [];
