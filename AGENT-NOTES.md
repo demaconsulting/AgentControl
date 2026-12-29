@@ -16,6 +16,8 @@
   by `targeted_tests.yaml` (DemaConsulting.AgentControl.Tests)
 - [2026-12-28] `build.ps1 -Project <name> -SkipUiTests` still runs the whole headless test project (~40 min); a
   build-only check needs `dotnet build -c Release` (developer report 34682cd)
+- [2026-12-29] xUnit v3 sets no SynchronizationContext, so tests of UI-thread-only types (GlobalProgressViewModel,
+  GroupOperationRunner) run continuations on pool threads and race; flaky on CI until run on a test UI context (90357cc)
 
 ## False Positives and Analyzer Exceptions
 
