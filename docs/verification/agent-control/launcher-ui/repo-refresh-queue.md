@@ -88,5 +88,10 @@ exception, while another read delivers its result. This scenario is tested by
 **RepoRefreshQueue_MaintenanceJobs**: Twelve jobs of the `PullFastForward`, `CleanPreview`, `Clean`, `BranchListing`,
 `Fetch` and `SwitchBranch` kinds, two per kind on two repos, never run more than two at a time and none is joined into
 another (`RepoRefreshQueue_NewKinds_ShareTheConcurrencyLimit`), and a waiting job whose only
-requester gives up is removed without running (`RepoRefreshQueue_NewKinds_CanceledWaitingJobIsRemoved`). This covers
+requester gives up is removed without running (`RepoRefreshQueue_NewKinds_CanceledWaitingJobIsRemoved`). With the one
+slot held, two requests per job kind for the same repo (the second spelled with another letter case), each with its own
+delegate, all run, in request order, each delivering its own delegate's result - none is joined, as a read would be
+(`RepoRefreshQueue_JobKinds_SameKeyWhileWaiting_RunsEachRequestAsItsOwnJob`); and of two waiting switch jobs for the
+same repo, the one whose requester gives up never runs while the other still runs and delivers its result
+(`RepoRefreshQueue_JobKinds_OneOfTwoSameKeyJobsCanceledWhileWaiting_OtherStillRuns`). These cover
 `AgentControl-RepoRefreshQueue-MaintenanceJobs`.

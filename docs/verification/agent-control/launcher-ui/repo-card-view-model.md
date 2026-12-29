@@ -146,8 +146,9 @@ on, and the tests that reach no launch assert that the starter was not called.
 - The card's part of a group's Switch branch: a remote-only branch is switched to with tracking and the card follows the
   new pin, a local branch is switched to, a repo on the branch is left as it is, uncommitted changes, a missing branch
   and a branch on several remotes are skipped with the reason and nothing created, a refusal by git is an error badge
-  without a message, a busy card is skipped without git, and a switch given up before git started is canceled without
-  an error.
+  without a message and with any credential in git's words removed (on the badge and in the log), a busy card is
+  skipped without git, and a switch canceled before git was asked to switch - while it waited or while its live read
+  ran - is canceled without an error and switches nothing.
 
 #### Test Scenarios
 
@@ -1304,12 +1305,19 @@ does not know is skipped with "No branch 'nope' in this repository." and nothing
 (`..._BranchMissing_SkipsWithReason`); with a second remote that has the same branches, `feature` is skipped as on
 "several remotes (fork, origin)" and nothing is created (`..._SeveralRemotes_SkipsAsAmbiguous`); a stub git that lists
 `other` and refuses the switch gives `Failed` with "Could not switch to 'other': ... Nothing was changed." as the error
-badge's text and no `ErrorOccurred` (`..._GitRefuses_ShowsErrorBadgeWithoutMessageBox`); a card busy with its own switch
+badge's text and no `ErrorOccurred` (`..._GitRefuses_ShowsErrorBadgeWithoutMessageBox`); a stub git whose refusal
+carries a remote URL with a user, a password and a query string and an `Authorization` header gives `Failed` with a
+reason that keeps git's words but shows `[redacted]` for the secrets, and neither the reason, the status, the error
+badge's text nor any line the card logged (the refusal is logged) holds a secret
+(`..._GitRefusesWithCredentials_ShowsAndLogsOnlyRedactedText`); a card busy with its own switch
 is skipped with "Busy with another operation." and the stub logged one switch and no branch listing
 (`..._BusyCard_IsSkippedWithoutGit`); a switch given up while its job is held at the gate is `Canceled` with "Switch
 canceled.", no error badge, and the stub logged neither a branch listing nor a switch
 (`..._CanceledBeforeGitStarts_ReportsCanceledWithoutError`); a switch canceled while the card still waits for its held
 background read, before the job is queued, is `Canceled` from the operation's outcome with "The operation was
 canceled.", no error or skipped badge, and the stub logged neither a branch listing nor a switch
-(`..._CanceledWhileStateReadWaits_ReportsCanceledWithoutError`); each name is prefixed
+(`..._CanceledWhileStateReadWaits_ReportsCanceledWithoutError`); a switch canceled while its job's live read hangs in
+the stub's branch listing (the branch exists locally, so the job would switch once the read ended) is `Canceled` with
+"Switch canceled.", no error badge, and the stub logged no switch
+(`..._CanceledDuringLiveRead_SwitchesNothingAndReportsCanceled`); each name is prefixed
 `RepoCardViewModel_SwitchBranchAsPartOfGroup`. This covers `AgentControl-RepoCardViewModel-SwitchBranchAsPartOfGroup`.

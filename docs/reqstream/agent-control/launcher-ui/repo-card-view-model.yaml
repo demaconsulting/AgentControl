@@ -1954,13 +1954,15 @@ sections:
           branch on several remotes and no local branch; otherwise switch to the local branch, or to the one
           remote branch with tracking, never forcing, merging, stashing or creating a branch from scratch;
           then refresh the card like after its own switch, reading the package sources in the group's round;
-          show a switch git refuses on an error badge without a message box; skip a card busy with another
-          operation without git; and report a switch given up before git started as canceled, without an
-          error.
+          show a switch git refuses on an error badge, with credentials removed from git's words, without a
+          message box; skip a card busy with another operation without git; and report a switch canceled
+          before git was asked to switch - while it waited in the queue or while its live read ran - as
+          canceled, without an error and without switching the repo.
         justification: |
           This is the card's part of a group's Switch branch: each repo must be judged on what is true when
           it is switched, a developer's uncommitted work must never move, and each repo's outcome must be on
-          its card while the group's summary reports the problems.
+          its card while the group's summary reports the problems. Git's output can carry credentials, and a
+          user who cancels must be able to rely on the repos not yet switched staying as they were.
         tests:
           - RepoCardViewModel_SwitchBranchAsPartOfGroup_RemoteOnlyBranch_SwitchesWithTrackingAndFollowsPin
           - RepoCardViewModel_SwitchBranchAsPartOfGroup_LocalBranch_SwitchesAndShowsNewBranch
@@ -1969,6 +1971,8 @@ sections:
           - RepoCardViewModel_SwitchBranchAsPartOfGroup_BranchMissing_SkipsWithReason
           - RepoCardViewModel_SwitchBranchAsPartOfGroup_SeveralRemotes_SkipsAsAmbiguous
           - RepoCardViewModel_SwitchBranchAsPartOfGroup_GitRefuses_ShowsErrorBadgeWithoutMessageBox
+          - RepoCardViewModel_SwitchBranchAsPartOfGroup_GitRefusesWithCredentials_ShowsAndLogsOnlyRedactedText
           - RepoCardViewModel_SwitchBranchAsPartOfGroup_BusyCard_IsSkippedWithoutGit
           - RepoCardViewModel_SwitchBranchAsPartOfGroup_CanceledBeforeGitStarts_ReportsCanceledWithoutError
           - RepoCardViewModel_SwitchBranchAsPartOfGroup_CanceledWhileStateReadWaits_ReportsCanceledWithoutError
+          - RepoCardViewModel_SwitchBranchAsPartOfGroup_CanceledDuringLiveRead_SwitchesNothingAndReportsCanceled

@@ -24,14 +24,20 @@ more than two git processes at once, and a canceled one never starts the pulls t
 `AgentControl-RepoRefreshQueue-MaintenanceJobs`), and `BranchListing`, `Fetch` and `SwitchBranch` (the jobs of a
 group's Switch branch: the dialog's read of a repo's branches and working tree, the fetch its **Fetch first** option
 asks for, and a card's re-read and switch; they follow the same limit, so a whole group's reads, fetches or switches
-never run more than two git processes at once, and a canceled switch never starts the ones that had not begun).
+never run more than two git processes at once, and a canceled switch never starts the ones that had not begun). Only
+the reads `CheapFacts`, `WorkingTree` and `FolderInspection` are ever joined (private `IsJoinable`): every per-repo git
+job request is a job of its own, never joined to another with the same key and never promoted, because its delegate
+carries what that one request asked for - the branch to switch to, the requester's own cancellation linked into the
+job, a fetch problem to report with the branches - and its caller (`RepoCardViewModel.RunJobThroughQueueAsync`) tracks
+whether its own delegate started; a joined request would be answered by a job it did not ask for, for example a switch
+to another branch (`AgentControl-RepoRefreshQueue-MaintenanceJobs`).
 
 **RepoRefreshPriority** (enum, ordered): `Background` (0, work nobody looks at yet), `Visible` (1, a card on screen
 or a folder being added), `UserAction` (2, a read a user action waits for).
 
 **RepoRefreshKey** (record struct): `RepoPath` and `Kind`. Two keys are equal when the kinds match and the paths
 match ignoring letter case, like every repo path in the application; callers pass the path in the form the card or the
-add stores. Equal keys name the same read.
+add stores. Equal keys of a read name the same read; equal keys of a per-repo git job are still two jobs.
 
 **RepoRefreshProgress** (record struct): `Completed`, `Total` and `IsActive` of the current wave of counted reads.
 
@@ -46,7 +52,8 @@ user actions run one at a time per card.
 Private state, all guarded by one lock:
 
 - **_waiting** (`List`) and **_waitingByKey** (`Dictionary<RepoRefreshKey, ...>`): the reads waiting for a slot, in
-  request order, and the same reads by key so a request can join one. A read is in both or in neither.
+  request order, and the joinable ones among them by key so a request can join one. A joinable read is in both or in
+  neither; a per-repo git job is only ever in `_waiting`.
 - **_running** (`int`): how many reads run; never above the limit.
 - **_nextSequence** (`long`): the request order number of the next new read.
 - **_countedPending** (`int`), **_progress** (`RepoRefreshProgress`) and **_progressVersion**: the counted reads that
@@ -60,8 +67,8 @@ Each queued read (private `QueuedRead<T>`) holds its key, request order, priorit
 whether it is counted, how many requesters still wait for it, the read delegate (replaced by the newest joining
 request) and a `TaskCompletionSource<T>` created with `RunContinuationsAsynchronously`.
 
-Invariants: `_running <= limit`; a key is waiting at most once; `_progress.IsActive` exactly when a counted read
-waits or runs and the queue was not disposed.
+Invariants: `_running <= limit`; a joinable key is waiting at most once; `_progress.IsActive` exactly when a counted
+read waits or runs and the queue was not disposed.
 
 #### Key Methods
 
@@ -71,11 +78,12 @@ or joins the waiting read with the same key, and returns at once.
 - *Parameters*: the key (its path not null), the priority, the read (`Func<CancellationToken, T>`, not null; runs on
   a worker thread, touches no view-model state, receives the queue's shutdown token), whether it counts in the
   progress wave, and the requester's token.
-- *Algorithm*: under the lock - refuse with a canceled task when disposed; join a waiting read with the key (the read
-  gets the newest delegate, the higher priority, one more requester, and is counted when either request asked; a
-  waiting read with another result type is a programming error, `InvalidOperationException`), or append a new read
-  (`AgentControl-RepoRefreshQueue-Coalesce`). A read with the key that already runs is not joined: the running read
-  may predate the change the requester reacts to, so a new read is queued, which later requests can join. A newly
+- *Algorithm*: under the lock - refuse with a canceled task when disposed; for a read (`IsJoinable`), join a waiting
+  read with the key (the read gets the newest delegate, the higher priority, one more requester, and is counted when
+  either request asked; a waiting read with another result type is a programming error, `InvalidOperationException`), or
+  append a new read (`AgentControl-RepoRefreshQueue-Coalesce`); a per-repo git job is always appended as a new job
+  (`AgentControl-RepoRefreshQueue-MaintenanceJobs`). A read with the key that already runs is not joined: the running
+  read may predate the change the requester reacts to, so a new read is queued, which later requests can join. A newly
   counted read starts a new wave when none is pending and adds one to its total (a join that was already counted adds
   nothing). Then the progress is reported and slots are filled (`StartReads`).
 - *Returns*: the read's task for a requester that cannot cancel, otherwise a task that is canceled when the requester
@@ -96,7 +104,8 @@ to unwind. A read that ended after the queue shut down is delivered as canceled;
 exception of the read faults that read's task only (`AgentControl-RepoRefreshQueue-FailureIsolated`).
 
 **Promote(key, priority)**: Raises the priority of the waiting read with the key, if lower; returns whether such a
-read was waiting. A running read cannot be promoted (`AgentControl-RepoRefreshQueue-Promote`).
+read was waiting. A running read cannot be promoted, nor can a per-repo git job, which is not found by key
+(`AgentControl-RepoRefreshQueue-Promote`).
 
 **ProgressChanged** (event) and **Progress**: the current wave of counted reads
 (`AgentControl-RepoRefreshQueue-WaveProgress`). The constructor captures the current `SynchronizationContext`. With one

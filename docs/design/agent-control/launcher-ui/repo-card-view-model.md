@@ -1089,7 +1089,11 @@ wrapper around the shared switch execution (`ExecuteSwitchAsync`, see **Switch e
 (`RunGroupSwitchJobThroughQueueAsync`) is one `RepoRefreshKind.SwitchBranch` job at
 `Visible` priority (`RunGroupSwitchJob`) that reads `GetBranches` and `IsWorkingTreeClean` again, decides with
 `GroupBranchCoverage.PlanSwitch`, and only for `SwitchLocal`/`SwitchRemote` runs `GitClient.SwitchBranch` (with
-`CancellationToken.None`, so a started switch is never interrupted); a read that fails or times out inside the job is
+`CancellationToken.None`, so a started switch is never interrupted). The job runs with a token linked from the queue's
+shutdown and the operation's token (`RunWithLinkedCancellation`), so Cancel stops the live read, and the job checks
+that token once more immediately before it asks git to switch: a group's switch canceled while the job waits, while it
+reads or between the read and the switch switches nothing and ends `Canceled`; once git has been asked to switch, Cancel
+no longer reaches it. A read that fails or times out inside the job is
 returned as the job's problem, nothing changed, and a branch name the git client refuses (`ArgumentException`) is the
 problem "Could not switch to 'x': the branch name is not valid. Nothing was changed.". The wrapper maps the
 execution's outcome, every problem on the error badge only (no `ErrorOccurred`, since the group's summary reports it):
@@ -1100,8 +1104,10 @@ refusal or a time-out is `FailSwitch` with the execution's message (the error ba
 cannot be started is
 `FailSwitch(DescribeJobFailure("Switch", ...))`; a switch that was made is `Switched` with "Switched to branch 'x'.",
 after the execution's refresh in the group's round, so the branch chip, the pin of the new branch and the launch that
-follows that pin are current (`AgentControl-RepoCardViewModel-SwitchBranchFollowsPin`); a job given up before it
-started is `Canceled` with the status "Switch canceled.". `SwitchBranchAllCardKind` / `SwitchBranchAllCardResult` are
+follows that pin are current (`AgentControl-RepoCardViewModel-SwitchBranchFollowsPin`); a job given up before git was
+asked to switch is `Canceled` with the status "Switch canceled.". Every text of git that reaches the badge, the result
+or the log (a refusal, a fetch or read problem) is redacted (`FirstNonBlank`, `DescribeJobFailure`), because git's
+output can carry a credential. `SwitchBranchAllCardKind` / `SwitchBranchAllCardResult` are
 the result types, next to `RefreshAllCardKind`.
 
 **RunJobThroughQueueAsync** (private): Runs one git job of the card through the shared `RepoRefreshQueue` without
@@ -1109,7 +1115,8 @@ the result types, next to `RefreshAllCardKind`.
 already runs, which would throw although git goes on and changes the repo; so a job that has started keeps its own
 outcome as the answer (`finished`), and a job that was handed to the background but whose requester gave up before git
 started does not start git (`giveUpToken.ThrowIfCancellationRequested()` first in the job). A retired card gives up its
-jobs.
+jobs. It relies on the queue never joining two job requests (`AgentControl-RepoRefreshQueue-MaintenanceJobs`): each
+request's own delegate is the one that runs, so its `started` and `finished` describe its own job.
 
 **CreateSwitchBranchViewModel** (internal): Builds the
 `SwitchBranchViewModel` of the dialog for this repo: the repo's name, a function that reads the branches with this
@@ -1148,9 +1155,9 @@ only what genuinely differs - the branch's user-facing and logged names, how git
 read and may not) and the round the refresh after a switch reads the package sources in (`null` for the card alone,
 which lists every source again). It runs the job and returns a `SwitchExecution(End, Message, Job, Failure)` for the
 caller to report by its own policy (the card's wrapper: status and message box; the group's wrapper: error badge only):
-`Canceled` when the job was given up before git started; `TimedOut` when git did not finish within the switch limit
-(`GitCommandTimeoutException`; the switch was stopped part-way, so unless the card was retired the branch and working
-tree are read again through `RefreshRepoStateAsync` at user-action priority, and the message is
+`Canceled` when the job was given up before git was asked to switch; `TimedOut` when git did not finish within the
+switch limit (`GitCommandTimeoutException`; the switch was stopped part-way, so unless the card was retired the branch
+and working tree are read again through `RefreshRepoStateAsync` at user-action priority, and the message is
 `DescribeSwitchTimeout`); `CouldNotStart` with the `InvalidOperationException` when git could not be started;
 `NotAttempted` with the job's result when git was not asked to switch; `Refused` when git refused and changed nothing
 (no refresh; the message is `Could not switch to 'x': {git's words, credentials removed} Nothing was changed.`, falling

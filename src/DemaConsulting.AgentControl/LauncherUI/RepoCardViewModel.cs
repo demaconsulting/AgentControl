@@ -5119,7 +5119,9 @@ internal sealed class RepoCardViewModel : ViewModelBase
             return new SwitchExecution(SwitchExecutionEnd.NotAttempted, string.Empty, Job: job);
         }
 
-        // Git refused and changed nothing; say why in git's own words
+        // Git refused and changed nothing; say why in git's own words. FirstNonBlank redacts them: git's
+        // output can carry a credential (a remote URL with a user and password, a hook's message), and
+        // this text reaches the log, the card and, for the card's own switch, a message box
         if (!result.Succeeded)
         {
             var reason = FirstNonBlank(
@@ -5266,8 +5268,9 @@ internal sealed class RepoCardViewModel : ViewModelBase
     ///     summary reports it). After a switch the card is refreshed like after its own switch - so the
     ///     branch chip and the pin of the new branch show, and the launch follows that pin - except that
     ///     the package sources are read in the group's <paramref name="round"/>, once for all its cards.
-    ///     A card busy with another operation is skipped without git. A switch that is still waiting when
-    ///     the group's switch is canceled is reported as canceled without an error; a switch git has
+    ///     A card busy with another operation is skipped without git. A switch canceled before git was
+    ///     asked to switch - while it waits in the queue, while its live read runs or between the read and
+    ///     the switch - switches nothing and is reported as canceled without an error; a switch git has
     ///     started is never interrupted. Never throws: a failure is the card's own.
     ///     </para>
     /// </remarks>
@@ -5275,8 +5278,9 @@ internal sealed class RepoCardViewModel : ViewModelBase
     ///     remote-tracking branch (<c>main</c> for <c>origin/main</c>). Must not be blank.</param>
     /// <param name="round">The group action this switch belongs to, whose cards read each package source
     ///     once between them. Must not be <see langword="null"/>.</param>
-    /// <param name="cancellationToken">Gives up the switch while it waits in the queue, and the
-    ///     package-source part of the refresh that follows a switch.</param>
+    /// <param name="cancellationToken">Gives up the switch until git is asked to switch (its wait in the
+    ///     queue and its live read), and the package-source part of the refresh that follows a
+    ///     switch.</param>
     /// <returns>How it ended.</returns>
     /// <exception cref="ArgumentException">Thrown when <paramref name="branchName"/> is
     ///     <see langword="null"/>, empty or whitespace.</exception>
@@ -5338,8 +5342,8 @@ internal sealed class RepoCardViewModel : ViewModelBase
     /// </remarks>
     /// <param name="branchName">The branch.</param>
     /// <param name="round">The group action's round.</param>
-    /// <param name="token">Gives up the switch while it waits in the queue; cancels the package-source
-    ///     part of the refresh that follows a switch.</param>
+    /// <param name="token">Gives up the switch until git is asked to switch (its wait in the queue and its
+    ///     live read); cancels the package-source part of the refresh that follows a switch.</param>
     /// <returns>How it ended.</returns>
     private async Task<SwitchBranchAllCardResult> SwitchBranchAsPartOfGroupCoreAsync(
         string branchName, RefreshAllRound round, CancellationToken token)
@@ -5382,21 +5386,32 @@ internal sealed class RepoCardViewModel : ViewModelBase
     ///     Runs a group's switch job through the shared queue at the priority of a visible card.
     /// </summary>
     /// <remarks>
+    ///     <para>
+    ///     The group's cancellation reaches into the job, not just its wait in the queue: the live read
+    ///     runs with a token signaled by either the queue's shutdown or <paramref name="token"/>, so
+    ///     Cancel pressed while the read runs stops it, and Cancel observed after the read but before
+    ///     git is asked to switch gives the job up - either way nothing is switched and the job ends as
+    ///     canceled. Once git has been asked to switch it is never interrupted.
+    ///     </para>
+    ///     <para>
     ///     A branch name git's client refuses (<see cref="ArgumentException"/>) changes nothing, so it is
     ///     returned as the job's problem rather than thrown; the other failures propagate for
     ///     <see cref="ExecuteSwitchAsync"/>, as its <see cref="SwitchRequest.RunJob"/> contract says.
+    ///     </para>
     /// </remarks>
     /// <param name="git">The card's git client.</param>
     /// <param name="repoPath">The repo.</param>
     /// <param name="branchName">The branch.</param>
-    /// <param name="token">Gives up the job while it waits in the queue.</param>
+    /// <param name="token">The group operation's token: gives up the job while it waits in the queue,
+    ///     stops its live read, and keeps it from asking git to switch when signaled before that.</param>
     /// <returns>What the job found and did.</returns>
     /// <exception cref="GitCommandTimeoutException">Thrown when the switch did not finish within the
     ///     switch limit and was stopped.</exception>
     /// <exception cref="InvalidOperationException">Thrown when git could not be started for the
     ///     switch.</exception>
-    /// <exception cref="OperationCanceledException">Thrown when the job was given up before it started,
-    ///     the card was retired or the queue was shut down.</exception>
+    /// <exception cref="OperationCanceledException">Thrown when the job was given up before git was asked
+    ///     to switch (while it waited, during its live read or between the read and the switch), the card
+    ///     was retired or the queue was shut down.</exception>
     private async Task<SwitchJobResult> RunGroupSwitchJobThroughQueueAsync(
         GitClient git, string repoPath, string branchName, CancellationToken token)
     {
@@ -5405,7 +5420,8 @@ internal sealed class RepoCardViewModel : ViewModelBase
             return await RunJobThroughQueueAsync(
                 RepoRefreshKind.SwitchBranch,
                 RepoRefreshPriority.Visible,
-                queueToken => RunGroupSwitchJob(git, repoPath, branchName, queueToken),
+                queueToken => RunWithLinkedCancellation(
+                    queueToken, token, jobToken => RunGroupSwitchJob(git, repoPath, branchName, jobToken)),
                 token);
         }
         catch (ArgumentException ex)
@@ -5427,27 +5443,32 @@ internal sealed class RepoCardViewModel : ViewModelBase
     /// <remarks>
     ///     The reads and the switch are one job, so nothing can change the repo between the decision and
     ///     the switch through this application. A read that fails or times out is returned as
-    ///     <see cref="SwitchJobResult.Problem"/> (nothing was changed); the switch is never
+    ///     <see cref="SwitchJobResult.Problem"/> (nothing was changed). <paramref name="cancellationToken"/>
+    ///     stops the reads and is checked once more immediately before git is asked to switch, so a
+    ///     cancellation that arrives during or after the read switches nothing; the switch itself is never
     ///     interrupted once git has started it (it gets no token), and its time-out propagates.
     /// </remarks>
     /// <param name="git">The card's git client.</param>
     /// <param name="repoPath">The repo.</param>
     /// <param name="branchName">The branch.</param>
-    /// <param name="queueToken">Signaled when the queue shuts down; stops the reads.</param>
+    /// <param name="cancellationToken">Signaled when the queue shuts down or the group's switch is
+    ///     canceled; stops the reads and keeps a switch that has not started from starting.</param>
     /// <returns>What was found and done.</returns>
     /// <exception cref="GitCommandTimeoutException">Thrown when the switch did not finish within the
     ///     switch limit and was stopped.</exception>
     /// <exception cref="InvalidOperationException">Thrown when git could not be started for the
     ///     switch.</exception>
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> was
+    ///     signaled before git was asked to switch; nothing was switched.</exception>
     private static SwitchJobResult RunGroupSwitchJob(
-        GitClient git, string repoPath, string branchName, CancellationToken queueToken)
+        GitClient git, string repoPath, string branchName, CancellationToken cancellationToken)
     {
         // Decide on what is true now, not on what the dialog read
         GroupSwitchPlan plan;
         try
         {
             var snapshot = new RepoBranchSnapshot(
-                git.GetBranches(repoPath, queueToken), git.IsWorkingTreeClean(repoPath, queueToken), null);
+                git.GetBranches(repoPath, cancellationToken), git.IsWorkingTreeClean(repoPath, cancellationToken), null);
             plan = GroupBranchCoverage.PlanSwitch(snapshot, branchName);
         }
         catch (Exception ex) when (ex is GitCommandTimeoutException or InvalidOperationException)
@@ -5455,13 +5476,19 @@ internal sealed class RepoCardViewModel : ViewModelBase
             return new SwitchJobResult(null, null, DescribeJobFailure("Reading the branches", ex));
         }
 
-        // Only a safe switch is made, and once started it finishes
-        return plan.Switches
-            ? new SwitchJobResult(
-                git.SwitchBranch(repoPath, plan.GitName!, plan.Kind == GroupSwitchPlanKind.SwitchRemote, CancellationToken.None),
-                plan,
-                null)
-            : new SwitchJobResult(null, plan, null);
+        // Nothing is switched when nothing is to be switched
+        if (!plan.Switches)
+        {
+            return new SwitchJobResult(null, plan, null);
+        }
+
+        // A cancellation that arrived while the repo was read still keeps git from being asked to switch;
+        // from here on the switch is never interrupted, so once started it finishes
+        cancellationToken.ThrowIfCancellationRequested();
+        return new SwitchJobResult(
+            git.SwitchBranch(repoPath, plan.GitName!, plan.Kind == GroupSwitchPlanKind.SwitchRemote, CancellationToken.None),
+            plan,
+            null);
     }
 
     /// <summary>

@@ -21,12 +21,16 @@
 using DemaConsulting.AgentControl.AgentPackageManagement;
 using DemaConsulting.AgentControl.GitIntegration;
 using DemaConsulting.AgentControl.LauncherUI;
+using DemaConsulting.AgentControl.Logging;
+using DemaConsulting.AgentControl.PackageCredentials;
 using DemaConsulting.AgentControl.RepoConfig;
 using DemaConsulting.AgentControl.Settings;
 using DemaConsulting.AgentControl.Tests.AgentPackageManagement;
 using DemaConsulting.AgentControl.Tests.AgentToolLauncher;
 using DemaConsulting.AgentControl.Tests.GitIntegration;
+using DemaConsulting.AgentControl.Tests.PackageCredentials;
 using DemaConsulting.AgentControl.Utilities;
+using Microsoft.Extensions.Logging;
 
 namespace DemaConsulting.AgentControl.Tests.LauncherUI;
 
@@ -1000,6 +1004,99 @@ public sealed class RepoCardSwitchBranchTests : IDisposable
         Assert.DoesNotContain(ReadLog(argumentLog), call => call.StartsWith("switch", StringComparison.Ordinal));
     }
 
+    /// <summary>
+    ///     Test that a switch git refuses with an error that carries credentials - a remote URL with a
+    ///     user, a password and a query string, and an Authorization header a hook echoed - shows and
+    ///     logs only the redacted text: the result's reason, the card's status and error badge, and
+    ///     every line the card logs.
+    /// </summary>
+    [Fact]
+    public async Task RepoCardViewModel_SwitchBranchAsPartOfGroup_GitRefusesWithCredentials_ShowsAndLogsOnlyRedactedText()
+    {
+        // Arrange: capture what the card logs, and a stub git that lists a local branch "other" and
+        // refuses the switch with credential-bearing text
+        var log = new ListLogger();
+        var previousFactory = AppLogging.Factory;
+        AppLogging.Factory = new SingleLoggerFactory(log);
+        try
+        {
+            var stub = GitStub.Create(extraCommands:
+            [
+                new GitStub.Command("for-each-ref", Output: "*\trefs/heads/main\n \trefs/heads/other\n"),
+                new GitStub.Command("remote", Output: "origin\n"),
+                new GitStub.Command(
+                    "switch",
+                    Error: "fatal: unable to access 'https://svc:sentinel-password@git.example.com/repo.git/?token=sentinel-query': " +
+                           "hook said Authorization: Basic sentinel-authorization\n",
+                    ExitCode: 128)
+            ]);
+            _tempPaths.Add(stub.Path);
+            var card = CreateCard(CreateTempDirectory(), new AppSettings { GitExecutablePath = stub.Path });
+            await card.RefreshAsync(TestContext.Current.CancellationToken);
+            using var round = new RefreshAllRound(new SourceFailureMemo());
+
+            // Act
+            var result = await card.SwitchBranchAsPartOfGroupAsync("other", round, TestContext.Current.CancellationToken);
+
+            // Assert: refused in git's words with the secrets removed, on the result, the status and the badge
+            Assert.Equal(SwitchBranchAllCardKind.Failed, result.Kind);
+            Assert.StartsWith("Could not switch to 'other': fatal: unable to access", result.Reason, StringComparison.Ordinal);
+            Assert.Contains(SecretRedactor.Redacted, result.Reason, StringComparison.Ordinal);
+            Assert.DoesNotContain("sentinel", result.Reason, StringComparison.Ordinal);
+            Assert.DoesNotContain("sentinel", card.StatusMessage ?? string.Empty, StringComparison.Ordinal);
+            Assert.True(card.ShowErrorBadge);
+            Assert.DoesNotContain("sentinel", card.ErrorDetail ?? string.Empty, StringComparison.Ordinal);
+        }
+        finally
+        {
+            AppLogging.Factory = previousFactory;
+        }
+
+        // Assert: the refusal was logged, and nothing logged holds a secret
+        Assert.Contains(log.Snapshot(), line => line.Contains("was refused", StringComparison.Ordinal));
+        Assert.All(log.Snapshot(), line => Assert.DoesNotContain("sentinel", line, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    ///     Test that a group's switch canceled while its job reads the repo's branches - the job has
+    ///     started, git has not been asked to switch - stops the read, switches nothing and is reported
+    ///     as canceled without an error.
+    /// </summary>
+    [Fact]
+    public async Task RepoCardViewModel_SwitchBranchAsPartOfGroup_CanceledDuringLiveRead_SwitchesNothingAndReportsCanceled()
+    {
+        // Arrange: a stub git whose branch listing hangs, so the group's switch job is held in its live
+        // read; the branch "other" exists locally, so the job would switch once the read finished
+        var argumentLog = TempFile("group_switch_read_cancel_args.log");
+        var stub = GitStub.Create(
+            argumentLogPath: argumentLog,
+            extraCommands:
+            [
+                new GitStub.Command(
+                    "for-each-ref", Output: "*\trefs/heads/main\n \trefs/heads/other\n", SleepSeconds: GitStub.HangSeconds),
+                new GitStub.Command("remote", Output: "origin\n"),
+                new GitStub.Command("switch")
+            ]);
+        _tempPaths.Add(stub.Path);
+        var card = CreateCard(CreateTempDirectory(), new AppSettings { GitExecutablePath = stub.Path });
+        await card.RefreshAsync(TestContext.Current.CancellationToken);
+        using var round = new RefreshAllRound(new SourceFailureMemo());
+        using var giveUp = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var switching = card.SwitchBranchAsPartOfGroupAsync("other", round, giveUp.Token);
+        await WaitUntilAsync(() => ReadLog(argumentLog).Any(call => call.StartsWith("for-each-ref", StringComparison.Ordinal)));
+
+        // Act: the group's switch is canceled while the live read runs
+        await giveUp.CancelAsync();
+        var result = await switching;
+
+        // Assert: canceled without an error, and git was never asked to switch
+        Assert.Equal(new SwitchBranchAllCardResult(SwitchBranchAllCardKind.Canceled, "Canceled."), result);
+        Assert.Equal("Switch canceled.", card.StatusMessage);
+        Assert.False(card.ShowErrorBadge);
+        Assert.False(card.IsBusy);
+        Assert.DoesNotContain(ReadLog(argumentLog), call => call.StartsWith("switch", StringComparison.Ordinal));
+    }
+
     /// <inheritdoc />
     public void Dispose()
     {
@@ -1128,5 +1225,38 @@ public sealed class RepoCardSwitchBranchTests : IDisposable
         var scratch = CreateTempDirectory();
         RepoPinStore.Save(scratch, new RepoPin { PackageName = "contoso-agents", Version = version });
         return File.ReadAllText(Path.Combine(scratch, ".agentcontrol.json"));
+    }
+
+    /// <summary>
+    ///     A logger factory that hands every category the same logger, so a test can capture what a
+    ///     card created while it is installed as <see cref="AppLogging.Factory"/> logs.
+    /// </summary>
+    private sealed class SingleLoggerFactory : ILoggerFactory
+    {
+        /// <summary>
+        ///     The logger every category receives.
+        /// </summary>
+        private readonly ILogger _logger;
+
+        /// <summary>
+        ///     Initializes the factory.
+        /// </summary>
+        /// <param name="logger">The logger every category receives.</param>
+        public SingleLoggerFactory(ILogger logger) => _logger = logger;
+
+        /// <inheritdoc />
+        public void AddProvider(ILoggerProvider provider)
+        {
+            // Providers are not used by this factory
+        }
+
+        /// <inheritdoc />
+        public ILogger CreateLogger(string categoryName) => _logger;
+
+        /// <inheritdoc />
+        public void Dispose()
+        {
+            // Nothing to release
+        }
     }
 }
