@@ -364,6 +364,31 @@ internal sealed class RepoCardViewModel : ViewModelBase
     private int _upgradeCheckGeneration;
 
     /// <summary>
+    ///     The generation (see <see cref="_upgradeCheckGeneration"/>) of the upgrade-availability check
+    ///     whose result the card shows, or 0 when none does or it was voided, so the card can tell whether
+    ///     a check started after a skip finished during an operation (see <see cref="MarkUpgradeCheckOwed"/>).
+    /// </summary>
+    /// <remarks>
+    ///     A check that was canceled, superseded by a newer check of the card or whose result was dropped
+    ///     never sets it; <see cref="InvalidateUpgradeCheck"/> resets it, because a result the card's new
+    ///     repo state voided settles nothing.
+    /// </remarks>
+    private int _publishedCheckGeneration;
+
+    /// <summary>
+    ///     Whether a background upgrade check skipped this card because it was busy with the operation
+    ///     that is running, so the card owes a check once that operation ends.
+    /// </summary>
+    private bool _upgradeCheckOwed;
+
+    /// <summary>
+    ///     The value of <see cref="_upgradeCheckGeneration"/> when the most recent skip was recorded: only
+    ///     a check started after it - with a higher generation - whose result the card shows when the
+    ///     operation ends settles what is owed; a check started before the skip does not.
+    /// </summary>
+    private int _generationWhenOwed;
+
+    /// <summary>
     ///     The number handed to the most recent cheap-facts request (a background read, a synchronous
     ///     refresh, a direct apply or a pin re-read); see <see cref="_appliedCheapGeneration"/>.
     /// </summary>
@@ -2550,6 +2575,39 @@ internal sealed class RepoCardViewModel : ViewModelBase
     public event EventHandler? RemoveRequested;
 
     /// <summary>
+    ///     Raised, on the UI thread, when an operation of the card has ended after a background upgrade
+    ///     check skipped the card because it was busy (see <see cref="MarkUpgradeCheckOwed"/>), and the card
+    ///     does not show the result of an upgrade check started after that skip (one started before it, or
+    ///     whose result the card's new repo state voided, does not count). The owning
+    ///     <see cref="MainWindowViewModel"/> then checks the card in the background, so an action that
+    ///     ends without a check of its own - a pull that found nothing to pull, a launch, a switch to the
+    ///     branch the repo is already on, a refused, failed or canceled action - does not leave the card
+    ///     without its upgrade state. Never raised for a card that was removed from the list. A handler
+    ///     that throws is logged; it does not change how the operation ended.
+    /// </summary>
+    public event EventHandler? UpgradeCheckOwed;
+
+    /// <summary>
+    ///     Records that a background upgrade check skipped this card because it is busy with an operation,
+    ///     so the card owes a check once that operation ends (see <see cref="UpgradeCheckOwed"/>).
+    /// </summary>
+    /// <remarks>
+    ///     Must be called on the UI thread while <see cref="IsBusy"/> is set; does nothing otherwise (no
+    ///     operation is running whose end could raise the event). Calling it again during the same
+    ///     operation records the later skip: only a check that finished after it settles what is owed.
+    /// </remarks>
+    internal void MarkUpgradeCheckOwed()
+    {
+        if (!IsBusy)
+        {
+            return;
+        }
+
+        _upgradeCheckOwed = true;
+        _generationWhenOwed = _upgradeCheckGeneration;
+    }
+
+    /// <summary>
     ///     Stops this card for good because it was removed from the recent-repos list: whatever it
     ///     still has running is cancelled or its result ignored, nothing it does afterwards can
     ///     report to the user (no error box, no release notes, no prompt), and the picture it holds is
@@ -2597,6 +2655,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
         CardColorChanged = null;
         LaunchRecorded = null;
         RemoveRequested = null;
+        UpgradeCheckOwed = null;
         SelectPackageRequested = null;
         SwitchBranchRequested = null;
         CleanRequested = null;
@@ -6780,6 +6839,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
     private void InvalidateUpgradeCheck()
     {
         _upgradeCheckGeneration++;
+        _publishedCheckGeneration = 0;
         IsCheckingUpgrade = false;
         IsUpgradeStatusUnknown = false;
     }
@@ -6899,6 +6959,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
             IsUpgradeStatusUnknown = false;
             LatestAvailableVersion = null;
             IsCheckingUpgrade = false;
+            _publishedCheckGeneration = generation;
             return;
         }
 
@@ -6906,6 +6967,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
         {
             IsUpgradeStatusUnknown = false;
             IsCheckingUpgrade = false;
+            _publishedCheckGeneration = generation;
             return;
         }
 
@@ -7003,6 +7065,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
                 LatestAvailableVersion = check.Latest?.Version.ToString();
                 IsUpgradeAvailable = check.IsNewerAvailable;
                 IsUpgradeStatusUnknown = false;
+                _publishedCheckGeneration = generation;
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
@@ -7016,6 +7079,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
                 IsUpgradeAvailable = false;
                 IsUpgradeStatusUnknown = true;
                 LatestAvailableVersion = null;
+                _publishedCheckGeneration = generation;
 
                 // A server that needs a sign-in is worth telling the user about: the background
                 // check must not ask, and a check the user started whose sign-in dialog was
@@ -7150,7 +7214,10 @@ internal sealed class RepoCardViewModel : ViewModelBase
     ///     and decides again on what they found: a folder that turned out to be missing, or the check's
     ///     own refusal, is told on the card and nothing runs. So no action uses state that is unknown or
     ///     about to change. The background upgrade checks skip a busy card, so they do not run beside
-    ///     the action meanwhile.
+    ///     the action meanwhile; a card skipped that way is checked once the operation ends unless the
+    ///     card shows the result of a check started after the skip (see <see cref="UpgradeCheckOwed"/>).
+    ///     Internal rather than private so the unit tests can run an operation whose end they control and
+    ///     observe how the card settles a skipped upgrade check.
     /// </remarks>
     /// <param name="busyMessage">The text shown while the operation runs.</param>
     /// <param name="cancelable">Whether the user may cancel the operation.</param>
@@ -7165,7 +7232,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
     /// <returns>A task that completes when the operation has finished; returns immediately
     ///     without running <paramref name="operation"/> when another operation is already
     ///     running. A cancelled operation sets a status message instead of failing.</returns>
-    private async Task RunOperationAsync(
+    internal async Task RunOperationAsync(
         string busyMessage,
         bool cancelable,
         Func<CancellationToken, Task> operation,
@@ -7314,6 +7381,42 @@ internal sealed class RepoCardViewModel : ViewModelBase
             IsBusy = false;
             CanCancelOperation = false;
             BusyMessage = null;
+            SettleOwedUpgradeCheck();
+        }
+    }
+
+    /// <summary>
+    ///     Settles, as an operation ends, the upgrade check a background check owes this card because it
+    ///     skipped the card while the operation held it (see <see cref="MarkUpgradeCheckOwed"/>).
+    /// </summary>
+    /// <remarks>
+    ///     Called once the card is no longer busy. Raises <see cref="UpgradeCheckOwed"/> when a check was
+    ///     owed and the card does not show the result of a check started after the skip, so the owner
+    ///     checks the card now; a check the operation ran itself (Refresh, Upgrade, Select Package, a pull
+    ///     that changed the repo) already showed the current state, and a removed card checks nothing.
+    ///     Either way the owed mark is cleared. Called from the operation's <c>finally</c>, so a handler
+    ///     that throws is logged and never replaces how the operation ended.
+    /// </remarks>
+    private void SettleOwedUpgradeCheck()
+    {
+        if (!_upgradeCheckOwed)
+        {
+            return;
+        }
+
+        _upgradeCheckOwed = false;
+        if (_isRetired || _publishedCheckGeneration > _generationWhenOwed)
+        {
+            return;
+        }
+
+        try
+        {
+            UpgradeCheckOwed?.Invoke(this, EventArgs.Empty);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            _logger.LogError(ex, "Failed to start the owed upgrade check of repo '{RepoName}'", RepoName);
         }
     }
 

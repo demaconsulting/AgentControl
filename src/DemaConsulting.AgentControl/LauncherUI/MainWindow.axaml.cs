@@ -302,6 +302,10 @@ internal sealed partial class MainWindow : Window
         // package published meanwhile shows up. The timer fires off the UI thread, so each tick is
         // posted back to it.
         viewModel.StartPeriodicUpgradeRecheck(action => Dispatcher.UIThread.Post(action));
+
+        // The check for a newer AgentControl release waits a little after start-up and asks GitHub at
+        // most once a day, in the background; a newer release shows the notice under the app bar
+        viewModel.StartUpdateCheck();
     }
 
     /// <summary>
@@ -3429,12 +3433,16 @@ internal sealed partial class MainWindow : Window
 
     /// <summary>
     ///     Opens the modal <see cref="AboutWindow"/> over this window, like every other dialog: this
-    ///     window cannot be used (or closed) until About is closed, and keyboard focus stays in it.
+    ///     window cannot be used (or closed) until About is closed, and keyboard focus stays in it. The
+    ///     window's "Check for updates" uses the view model's release notice.
     /// </summary>
     /// <param name="sender">The clicked "About" button.</param>
     /// <param name="e">Routed event arguments (unused).</param>
     private async void OpenAboutButton_Click(object? sender, RoutedEventArgs e)
     {
-        await new AboutWindow().ShowDialog(this);
+        var about = DataContext is MainWindowViewModel viewModel
+            ? new AboutWindow(viewModel.UpdateNotice)
+            : new AboutWindow();
+        await about.ShowDialog(this);
     }
 }

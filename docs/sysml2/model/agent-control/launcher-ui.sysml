@@ -16,6 +16,7 @@ package AgentControl_LauncherUISubsystem {
     public import AgentControl_GlobalProgressViewModel::*;
     public import AgentControl_RepoRefreshQueue::*;
     public import AgentControl_GroupOperationRunner::*;
+    public import AgentControl_UpdateNoticeViewModel::*;
     private import SoftwareItemMetadata::*;
 
     part def LauncherUISubsystem {
@@ -66,7 +67,9 @@ package AgentControl_LauncherUISubsystem {
          * GlobalProgressViewModel, RepoRefreshQueue (the one queue, two reads at a time, every
          * lazy read of a repo's state goes through) and GroupOperationRunner (runs the clean of the
          * selected cards and a group's Pull all, Refresh and Switch branch on the cards, with their
-         * progress, cancellation, shared package-source reading and summaries).
+         * progress, cancellation, shared package-source reading and summaries) and UpdateNoticeViewModel (the
+         * release notice under the app bar, its choices and the About window's Check for updates; the
+         * Settings window's Updates section belongs to SettingsWindowViewModel).
          */
 
         metadata info : SoftwareInfo {
@@ -93,6 +96,7 @@ package AgentControl_LauncherUISubsystem {
         part globalProgressViewModel : GlobalProgressViewModel;
         part repoRefreshQueue : RepoRefreshQueue;
         part groupOperationRunner : GroupOperationRunner;
+        part updateNoticeViewModel : UpdateNoticeViewModel;
     }
 
     // The windows, dialogs and controls of the subsystem (outside its units) are Avalonia views

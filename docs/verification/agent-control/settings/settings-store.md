@@ -292,3 +292,20 @@ secret and leaves the saved file as it was. This scenario is tested by
 **SettingsStore_Save_OnGuardedThread_IsRefusedAndWritesNothing**: Inside a guard scope of `BlockingCallGuard` (as the
 headless UI thread is guarded), a save throws `BlockingCallOnGuardedThreadException`, the record of refused calls holds
 `settings save` once, and no settings file was written, covering `AgentControl-SettingsStore-RefusesGuardedThread`.
+
+**SettingsStore_UpdateCheckChoices_RoundTrip**: Checking off, a check time with an offset, skipped version 1.3.0 and a
+reminder are saved and loaded unchanged (`SettingsStore_SaveThenLoad_UpdateCheckChoices_RoundTrip`), covering
+`AgentControl-SettingsStore-UpdateCheckChoices`.
+
+**SettingsStore_UpdateCheckChoices_Defaults**: A file without release-check values loads with checking on and no time,
+skipped version or reminder, and saving it writes `"CheckForUpdates": true` but none of the three unset values
+(`SettingsStore_Load_NoUpdateCheckValues_ChecksOnAndNoChoices`), covering
+`AgentControl-SettingsStore-UpdateCheckDefaults`.
+
+**SettingsStore_UpdateCheckChoices_DamagedValuesRepaired**: Files whose switch is null, a string, an array or a number,
+whose two times are a non-date string, a number, an object or an array, and whose skipped version is a number, text
+that is not a version, a prerelease or an object load with checking on, no times and nothing skipped, and the value
+after them is still read (`SettingsStore_Load_DamagedUpdateCheckValues_AreRepaired`); a skipped version written with
+white space and build metadata loads as `1.3.0`
+(`SettingsStore_Load_SkippedVersionWithMetadata_KeepsCanonicalVersion`). These cover
+`AgentControl-SettingsStore-UpdateCheckInvalidRepaired`.

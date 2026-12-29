@@ -1,0 +1,84 @@
+---
+# Software Unit Requirements for the UpdatePolicy Class
+#
+# UpdatePolicy holds the rules of the release notice: which builds check, when a check is due, which
+# release is announced, and when a reminder ends. Pure functions of their arguments.
+
+sections:
+  - title: UpdatePolicy Unit Requirements
+    requirements:
+      - id: AgentControl-UpdatePolicy-DevelopmentBuildNeverChecks
+        title: >-
+          The UpdatePolicy class shall give no version to check with for a development build (version
+          0.0.0 with any suffix) or a version text it cannot read, and the version without build metadata
+          for a release build.
+        justification: |
+          A development build is not a release and every release would look newer to it.
+        tests:
+          - UpdatePolicy_GetCheckableVersion_DevelopmentOrUnreadableBuild_ReturnsNull
+          - UpdatePolicy_GetCheckableVersion_ReleaseBuild_ReturnsVersionWithoutMetadata
+
+      - id: AgentControl-UpdatePolicy-CheckDueOncePerDay
+        title: >-
+          The UpdatePolicy class shall make a check due when checking is on and there was no check yet,
+          the last one was at least a day ago, or the last one lies in the future, and never while
+          checking is off.
+        justification: |
+          At most one background check a day; a clock set back must not stop the checks.
+        tests:
+          - UpdatePolicy_IsCheckDue_NeverChecked_ReturnsTrue
+          - UpdatePolicy_IsCheckDue_CheckedLessThanADayAgo_ReturnsFalse
+          - UpdatePolicy_IsCheckDue_CheckedADayAgo_ReturnsTrue
+          - UpdatePolicy_IsCheckDue_LastCheckInFuture_ReturnsTrue
+          - UpdatePolicy_IsCheckDue_ChecksTurnedOff_ReturnsFalse
+
+      - id: AgentControl-UpdatePolicy-NotifyOnlyNewer
+        title: >-
+          The UpdatePolicy class shall announce only a release version (no prerelease suffix) newer than
+          the running one.
+        justification: |
+          The same or an older release is nothing new, and prereleases are not offered.
+        tests:
+          - UpdatePolicy_ShouldNotify_NewerRelease_ReturnsTrue
+          - UpdatePolicy_ShouldNotify_SameOrOlderRelease_ReturnsFalse
+          - UpdatePolicy_ShouldNotify_PrereleaseLatest_ReturnsFalse
+
+      - id: AgentControl-UpdatePolicy-SkippedVersion
+        title: >-
+          The UpdatePolicy class shall not announce the skipped version or an older one, and shall announce
+          a release newer than the skipped version.
+        justification: |
+          Skipping a version silences that version only; a later release may matter.
+        tests:
+          - UpdatePolicy_ShouldNotify_SkippedVersion_ReturnsFalse
+          - UpdatePolicy_ShouldNotify_SkippedOrOlderThanSkipped_ReturnsFalse
+          - UpdatePolicy_ShouldNotify_SkippedVersionWithWhiteSpace_StillSkips
+          - UpdatePolicy_ShouldNotify_NewerThanSkippedVersion_ReturnsTrue
+
+      - id: AgentControl-UpdatePolicy-MalformedValues
+        title: >-
+          The UpdatePolicy class shall ignore a stored skipped version that is blank or not a version, and
+          shall refuse a missing running version or release with an ArgumentNullException and a reminder
+          delay that is not a defined value with an ArgumentOutOfRangeException.
+        justification: |
+          A damaged or hand-edited setting must never silence a newer release, and a caller's programming
+          error must fail clearly rather than give a wrong decision.
+        tests:
+          - UpdatePolicy_ShouldNotify_MalformedSkippedVersion_IsIgnored
+          - UpdatePolicy_ShouldNotify_NullRunningOrLatest_ThrowsArgumentNullException
+          - UpdatePolicy_RemindAfter_UndefinedDelay_ThrowsArgumentOutOfRangeException
+
+      - id: AgentControl-UpdatePolicy-Reminder
+        title: >-
+          The UpdatePolicy class shall end a reminder pause one day, one week or one calendar month after
+          it is chosen, announce nothing before that time, and ignore a pause that ends more than a month
+          and a day away.
+        justification: |
+          "Remind me in" must mean what it says; a damaged or hand-edited time must not silence the notice
+          for good.
+        tests:
+          - UpdatePolicy_RemindAfter_EachDelay_AddsADayAWeekOrAMonth
+          - UpdatePolicy_ShouldNotify_BeforeReminderDate_ReturnsFalse
+          - UpdatePolicy_ShouldNotify_ReminderDatePassed_ReturnsTrue
+          - UpdatePolicy_ShouldNotify_ReminderImplausiblyFarAway_IsIgnored
+          - UpdatePolicy_IsReminderActive_OnlyFutureAndPlausibleReminderRuns

@@ -62,9 +62,13 @@ internal sealed record GlobalProgressCancelDescription(string AccessibleName, st
 ///     the most recently begun running operation that can still be canceled or, when none can, the
 ///     most recently begun running operation. That way an add's Cancel stays offered while the cards
 ///     refresh after a Settings save, and the refresh is shown once the add has ended or was canceled;
-///     with none running the strip is idle. Not thread-safe: like every view model here
-///     it is created and changed on the UI thread only (operations report from the continuations of
-///     their background work, which resume on the UI thread).
+///     with none running the strip is idle. Like every view model here it is meant to be changed
+///     on the UI thread (operations report from the continuations of their background work, which
+///     resume on the UI thread), because the bound properties must announce their changes there.
+///     The list of operations and each operation's state are nevertheless guarded by one lock, so an
+///     owner whose continuations do end on different threads at once (a caller without a
+///     single-threaded synchronization context) cannot corrupt the list while one operation ends and
+///     another is begun, reports or ends.
 ///     </para>
 /// </remarks>
 internal sealed class GlobalProgressViewModel : ViewModelBase
@@ -73,6 +77,12 @@ internal sealed class GlobalProgressViewModel : ViewModelBase
     ///     The operations that are running, oldest first; see <see cref="Shown"/> for the one shown.
     /// </summary>
     private readonly List<GlobalProgressOperation> _operations = [];
+
+    /// <summary>
+    ///     Guards <see cref="_operations"/> and the state of every operation, so changes that arrive on
+    ///     different threads at once are applied one at a time.
+    /// </summary>
+    private readonly Lock _gate = new();
 
     /// <summary>Backing field for <see cref="IsActive"/>.</summary>
     private bool _isActive;
@@ -261,10 +271,20 @@ internal sealed class GlobalProgressViewModel : ViewModelBase
         ArgumentNullException.ThrowIfNull(text);
 
         var operation = new GlobalProgressOperation(this, text, cancel, cancelDescription);
-        _operations.Add(operation);
-        Publish();
+        lock (_gate)
+        {
+            _operations.Add(operation);
+            Publish();
+        }
+
         return operation;
     }
+
+    /// <summary>
+    ///     Gets the lock that guards the operations' state; an operation changes its state only while
+    ///     holding it.
+    /// </summary>
+    internal Lock Gate => _gate;
 
     /// <summary>
     ///     Shows the strip's state again after an operation changed.
@@ -278,7 +298,10 @@ internal sealed class GlobalProgressViewModel : ViewModelBase
     internal void OnOperationChanged(GlobalProgressOperation operation)
     {
         ArgumentNullException.ThrowIfNull(operation);
-        Publish();
+        lock (_gate)
+        {
+            Publish();
+        }
     }
 
     /// <summary>
@@ -288,9 +311,12 @@ internal sealed class GlobalProgressViewModel : ViewModelBase
     /// <param name="operation">The operation that ended.</param>
     internal void End(GlobalProgressOperation operation)
     {
-        if (_operations.Remove(operation))
+        lock (_gate)
         {
-            Publish();
+            if (_operations.Remove(operation))
+            {
+                Publish();
+            }
         }
     }
 
@@ -317,7 +343,7 @@ internal sealed class GlobalProgressViewModel : ViewModelBase
 
     /// <summary>
     ///     Copies the shown operation's state (see <see cref="Shown"/>) to the bound properties, or clears
-    ///     them when none is running.
+    ///     them when none is running. Called while holding <see cref="_gate"/>.
     /// </summary>
     private void Publish()
     {
@@ -347,7 +373,16 @@ internal sealed class GlobalProgressViewModel : ViewModelBase
     /// <summary>
     ///     Runs the shown operation's cancel action (the strip's Cancel button).
     /// </summary>
-    private void CancelShown() => Shown?.RequestCancel();
+    private void CancelShown()
+    {
+        GlobalProgressOperation? shown;
+        lock (_gate)
+        {
+            shown = Shown;
+        }
+
+        shown?.RequestCancel();
+    }
 }
 
 /// <summary>
@@ -355,8 +390,10 @@ internal sealed class GlobalProgressViewModel : ViewModelBase
 ///     operation's progress through it and disposes it when the work has ended.
 /// </summary>
 /// <remarks>
-///     Created only by <see cref="GlobalProgressViewModel.Begin"/>. Not thread-safe: report from the UI
-///     thread. Disposing is idempotent; reports after disposal are ignored.
+///     Created only by <see cref="GlobalProgressViewModel.Begin"/>. Report from the UI thread, where the
+///     strip's bound properties announce their changes; the state is changed under the strip's lock, so
+///     reports and disposals that do arrive on different threads at once cannot corrupt the strip.
+///     Disposing is idempotent; reports after disposal are ignored.
 /// </remarks>
 internal sealed class GlobalProgressOperation : IDisposable
 {
@@ -460,10 +497,13 @@ internal sealed class GlobalProgressOperation : IDisposable
         get => _allowCancel;
         set
         {
-            if (_allowCancel != value)
+            lock (_owner.Gate)
             {
-                _allowCancel = value;
-                Changed();
+                if (_allowCancel != value)
+                {
+                    _allowCancel = value;
+                    Changed();
+                }
             }
         }
     }
@@ -481,11 +521,14 @@ internal sealed class GlobalProgressOperation : IDisposable
     {
         ArgumentNullException.ThrowIfNull(text);
 
-        Total = Math.Max(0, total);
-        Completed = Math.Clamp(completed, 0, Total);
-        IsIndeterminate = false;
-        Text = text;
-        Changed();
+        lock (_owner.Gate)
+        {
+            Total = Math.Max(0, total);
+            Completed = Math.Clamp(completed, 0, Total);
+            IsIndeterminate = false;
+            Text = text;
+            Changed();
+        }
     }
 
     /// <summary>
@@ -499,9 +542,12 @@ internal sealed class GlobalProgressOperation : IDisposable
     {
         ArgumentNullException.ThrowIfNull(text);
 
-        IsIndeterminate = true;
-        Text = text;
-        Changed();
+        lock (_owner.Gate)
+        {
+            IsIndeterminate = true;
+            Text = text;
+            Changed();
+        }
     }
 
     /// <summary>
@@ -510,13 +556,18 @@ internal sealed class GlobalProgressOperation : IDisposable
     /// </summary>
     internal void RequestCancel()
     {
-        if (!CanCancel)
+        lock (_owner.Gate)
         {
-            return;
+            if (!CanCancel)
+            {
+                return;
+            }
+
+            _cancelRequested = true;
+            Changed();
         }
 
-        _cancelRequested = true;
-        Changed();
+        // Outside the lock: the owner's cancel action may do anything, including end other operations
         _cancel!();
     }
 
@@ -526,13 +577,16 @@ internal sealed class GlobalProgressOperation : IDisposable
     /// </summary>
     public void Dispose()
     {
-        if (_ended)
+        lock (_owner.Gate)
         {
-            return;
-        }
+            if (_ended)
+            {
+                return;
+            }
 
-        _ended = true;
-        _owner.End(this);
+            _ended = true;
+            _owner.End(this);
+        }
     }
 
     /// <summary>

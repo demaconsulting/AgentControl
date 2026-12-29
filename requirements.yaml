@@ -29,6 +29,7 @@ includes:
   - docs/reqstream/agent-control/launcher-ui/global-progress-view-model.yaml
   - docs/reqstream/agent-control/launcher-ui/repo-refresh-queue.yaml
   - docs/reqstream/agent-control/launcher-ui/group-operation-runner.yaml
+  - docs/reqstream/agent-control/launcher-ui/update-notice-view-model.yaml
   - docs/reqstream/agent-control/package-credentials.yaml
   - docs/reqstream/agent-control/package-credentials/feed-origin.yaml
   - docs/reqstream/agent-control/package-credentials/session-credential-store.yaml
@@ -74,6 +75,9 @@ includes:
   - docs/reqstream/agent-control/utilities.yaml
   - docs/reqstream/agent-control/utilities/path-helpers.yaml
   - docs/reqstream/agent-control/utilities/blocking-call-guard.yaml
+  - docs/reqstream/agent-control/update-check.yaml
+  - docs/reqstream/agent-control/update-check/github-release-client.yaml
+  - docs/reqstream/agent-control/update-check/update-policy.yaml
   - docs/reqstream/ots/avalonia.yaml
   - docs/reqstream/ots/logging-abstractions.yaml
   - docs/reqstream/ots/material-icons.yaml

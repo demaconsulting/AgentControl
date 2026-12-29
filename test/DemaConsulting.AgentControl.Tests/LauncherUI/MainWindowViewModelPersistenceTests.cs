@@ -18,9 +18,11 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using DemaConsulting.AgentControl.AgentPackageManagement;
 using DemaConsulting.AgentControl.LauncherUI;
 using DemaConsulting.AgentControl.Settings;
 using DemaConsulting.AgentControl.Tests.AgentToolLauncher;
+using DemaConsulting.AgentControl.UpdateCheck;
 using DemaConsulting.AgentControl.Utilities;
 using Microsoft.Extensions.Time.Testing;
 
@@ -1161,6 +1163,106 @@ public sealed class MainWindowViewModelPersistenceTests : IDisposable
         // Assert: no blocking call was made here, and the change is in the file
         Assert.Empty(BlockingCallGuard.TakeViolations());
         Assert.True(SettingsStore.Load(fixture.ConfigDirectory).RecentRepos.Single().IsFavorite);
+    }
+
+    /// <summary>
+    ///     Test that a choice made on the release notice (Skip this version) is applied at once and
+    ///     written in the background with the time of the check, like every other change made in the
+    ///     window.
+    /// </summary>
+    [Fact]
+    public async Task MainWindowViewModel_UpdateNotice_SkipVersion_IsWrittenToSettingsFile()
+    {
+        // Arrange: a release build 1.2.3 whose check finds 1.3.0 at once
+        var configDirectory = CreateDirectory("config");
+        var viewModel = CreateUpdateCheckViewModel(configDirectory);
+        viewModel.StartUpdateCheck();
+        await viewModel.UpdateNotice.BackgroundCheck;
+        Assert.True(viewModel.UpdateNotice.IsVisible);
+
+        // Act: skip the version and let the background write finish
+        viewModel.UpdateNotice.SkipVersionCommand.Execute(null);
+        var written = await viewModel.FlushSettingsAsync();
+
+        // Assert: applied at once, and in the file with the check's time
+        Assert.True(written);
+        Assert.False(viewModel.UpdateNotice.IsVisible);
+        Assert.Equal("1.3.0", viewModel.Settings.SkippedUpdateVersion);
+        var saved = SettingsStore.Load(configDirectory);
+        Assert.Equal("1.3.0", saved.SkippedUpdateVersion);
+        Assert.Equal(viewModel.Settings.LastUpdateCheck, saved.LastUpdateCheck);
+        Assert.NotNull(saved.LastUpdateCheck);
+    }
+
+    /// <summary>
+    ///     Test that a view model given no release look-up never checks, so nothing is shown or recorded.
+    /// </summary>
+    [Fact]
+    public async Task MainWindowViewModel_UpdateNotice_NoReleaseLookup_NeverChecks()
+    {
+        // Arrange: a release build without a look-up
+        var viewModel = new MainWindowViewModel(
+            new AppSettings(), configDirectory: CreateDirectory("config"), runningVersion: "1.2.3",
+            updateCheckDelay: TimeSpan.Zero);
+        _viewModels.Add(viewModel);
+
+        // Act: start the check
+        viewModel.StartUpdateCheck();
+        await viewModel.UpdateNotice.BackgroundCheck;
+
+        // Assert: nothing shown or recorded
+        Assert.False(viewModel.UpdateNotice.IsVisible);
+        Assert.Null(viewModel.Settings.LastUpdateCheck);
+    }
+
+    /// <summary>
+    ///     Test that saving the Settings window's settings - which carry no check time of their own -
+    ///     keeps the time of a check that ended while the window was open, and applies the switch to the
+    ///     notice at once.
+    /// </summary>
+    [Fact]
+    public async Task MainWindowViewModel_ApplySettings_KeepsLastUpdateCheckRecordedMeanwhile()
+    {
+        // Arrange: a check found 1.3.0 and recorded its time
+        var configDirectory = CreateDirectory("config");
+        var viewModel = CreateUpdateCheckViewModel(configDirectory);
+        viewModel.StartUpdateCheck();
+        await viewModel.UpdateNotice.BackgroundCheck;
+        var lastCheck = viewModel.Settings.LastUpdateCheck;
+        Assert.NotNull(lastCheck);
+
+        // Act: the Settings window saves settings with checking turned off
+        await viewModel.ApplySettingsAsync(new AppSettings { CheckForUpdates = false });
+        await viewModel.FlushSettingsAsync();
+
+        // Assert: the check time is kept in memory and in the file, and the notice is hidden
+        Assert.Equal(lastCheck, viewModel.Settings.LastUpdateCheck);
+        Assert.False(viewModel.Settings.CheckForUpdates);
+        Assert.False(viewModel.UpdateNotice.IsVisible);
+        var saved = SettingsStore.Load(configDirectory);
+        Assert.Equal(lastCheck, saved.LastUpdateCheck);
+        Assert.False(saved.CheckForUpdates);
+    }
+
+    /// <summary>
+    ///     Creates a view model of a release build 1.2.3 whose release check finds 1.3.0 without waiting,
+    ///     saving its settings into <paramref name="configDirectory"/>.
+    /// </summary>
+    /// <param name="configDirectory">The configuration directory.</param>
+    /// <returns>The view model, closed when the test class is disposed.</returns>
+    private MainWindowViewModel CreateUpdateCheckViewModel(string configDirectory)
+    {
+        Assert.True(PackageVersion.TryParse("1.3.0", out var version));
+        var release = new LatestRelease(version!, new Uri("https://github.com/demaconsulting/AgentControl/releases/tag/1.3.0"));
+        var viewModel = new MainWindowViewModel(
+            new AppSettings(),
+            configDirectory: configDirectory,
+            releaseLookup: _ => Task.FromResult(ReleaseLookupResult.FoundRelease(release)),
+            runningVersion: "1.2.3",
+            updateCheckDelay: TimeSpan.Zero,
+            openReleasePage: _ => Task.CompletedTask);
+        _viewModels.Add(viewModel);
+        return viewModel;
     }
 
     /// <summary>

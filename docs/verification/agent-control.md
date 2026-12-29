@@ -155,7 +155,12 @@ the in-process mock feed (Kestrel, hosted by the ASP.NET Core shared framework t
 on a fresh port; the Git sign-in tests likewise start the private Git server (Kestrel with TLS on a fresh loopback
 port, and the real `git upload-pack`). The add-repo tests use the Windows folder picker (the Common Item Dialog), so,
 like the modal-dialog tests, they send real keyboard input. They need the desktop, and the picker may remember the
-test's temporary folder as its last location for `AgentControl.exe`.
+test's temporary folder as its last location for `AgentControl.exe`. No test contacts GitHub: every launch passes
+`--update-check-url` with a closed port on the loopback address (the discard port), so the release check of a build with
+a real version (the release pipeline's) fails at once and is only logged; the release-notice test instead starts
+`MockReleaseServer` (Kestrel on a fresh loopback port, answering the latest-release resource with release 9.9.9) and
+passes `--update-check-version 1.0.0`, because a development build never checks. That test waits up to 45 seconds for
+the notice (the check starts ten seconds after start-up) and never clicks View release, so no browser is opened.
 
 ## Acceptance Criteria
 
@@ -532,12 +537,27 @@ tested by `windows@AboutButton_Click_OpensAboutWindowShowingVersionAndCopyright`
 `AgentControl-System-AboutVersionRow`. That the full build version is the tooltip of the value is verified in the
 headless window tests of the `LauncherUI` subsystem.
 
-**AgentControl_TestIsolation_StartupOptions_CapturesConfigDirOverride**: The `--config-dir`
-startup argument is parsed; the resulting `StartupOptions.ConfigDirectory` captures the
-supplied path, proving the override needed for hermetic, isolated end-to-end testing is
-correctly parsed. This scenario is tested by
-`StartupOptions_Parse_ConfigDirArgument_CapturesValue`, covering
-`AgentControl-System-TestIsolation`.
+**AgentControl_TestIsolation_StartupOptions_CapturesConfigDirOverride**: The `--config-dir` startup argument is parsed;
+the resulting `StartupOptions.ConfigDirectory` captures the supplied path, proving the override needed for hermetic,
+isolated end-to-end testing is correctly parsed. This scenario is tested by
+`StartupOptions_Parse_ConfigDirArgument_CapturesValue`. The release-check overrides are exercised end to end by
+`windows@UpdateCheck_NewerReleasePublished_ShowsNoticeReportsItInAboutAndTurnsOffFromNotice`: the published application,
+launched with an isolated configuration folder, `--update-check-version 1.0.0` and `--update-check-url` pointing at a
+local stand-in for GitHub's latest-release resource, takes itself to be release 1.0.0 and asks only the stand-in, which
+records both of its requests, so the run never contacts GitHub (every other UI test launch points the address at a
+closed loopback port). Both cover `AgentControl-System-TestIsolation`.
+
+**AgentControl_UpdateCheck_NewerReleasePublished_NoticeAboutAndTurnOff**: The application, told it is release 1.0.0 and
+pointed at the local stand-in for GitHub's latest-release resource (release 9.9.9), shows "AgentControl 9.9.9 is
+available" under the app bar shortly after start-up with View release, Remind me in, Skip this version and Don't check
+for updates; About's **Check for updates** reports "AgentControl 9.9.9 is available." with View release, the stand-in
+having been asked twice (the background check and the manual one); and **Don't check for updates** hides the notice and
+writes `"CheckForUpdates": false` to the settings file. This scenario is tested by
+`windows@UpdateCheck_NewerReleasePublished_ShowsNoticeReportsItInAboutAndTurnsOffFromNotice`, covering
+`AgentControl-System-UpdateNotification`, `AgentControl-System-UpdateCheckOnDemand` and
+`AgentControl-System-UpdateCheckSetting`. That the Settings window shows the skipped version and the reminder with
+Reset, that failures stay silent and that a check is made at most once a day is verified at the `LauncherUI`,
+`UpdateCheck` and `Settings` subsystem levels.
 
 **AgentControl_Startup_MainWindowLaunch_LoadsSettingsAndShowsRecentRepos**: The published
 application is launched; the main window becomes visible showing the loaded settings' recent

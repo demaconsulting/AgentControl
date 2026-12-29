@@ -66,6 +66,23 @@ tool exits. Seeded from the saved setting (on when none was saved), bound to the
 agent tool exits" checkbox, and passed to the owner with the other settings on save, so saving never resets it
 (`AgentControl-SettingsWindowViewModel-KeepShellOpen`, `AgentControl-LauncherUI-KeepShellOpenOption`).
 
+**CheckForUpdates**: `bool` — Whether AgentControl checks, in the background and at most once a day, for a newer
+release. Seeded from the saved setting (on when none was saved), bound to the Updates section's "Check for new
+versions of AgentControl" checkbox (a checkbox like the keep-shell-open choice), and passed to the owner on save
+(`AgentControl-SettingsWindowViewModel-UpdateCheckSetting`).
+
+**SkippedUpdateVersion** / **UpdateRemindAfter**: `string?` / `DateTimeOffset?` (private setters) — the choices made
+on the release notice, seeded from the settings, passed to the owner on save unchanged, and cleared by
+**ResetUpdateChoicesCommand** (`RelayCommand`, executable while `HasUpdateChoices`). A stored reminder is seeded only
+while `UpdatePolicy.IsReminderActive` says it runs at the time read from the constructor's optional `TimeProvider`
+(the system clock by default); one that has already ended, or ends further ahead than a reminder can be set, is seeded
+as `null`, so it is not described and the next save clears it. **HasUpdateChoices** (`bool`,
+derived) tells whether either is set; **UpdateChoicesText** (`string`, derived) describes them under the checkbox:
+"Skipped version: X." and "Release notices paused until {date and time}." (the end of the pause in local time,
+formatted by `FormatReminder` with the culture's short date and time), or "No version is skipped and no reminder is
+set." A change of either notifies both derived properties and the command
+(`AgentControl-SettingsWindowViewModel-UpdateChoicesReset`).
+
 **AvailableShellPreferences**: `static IReadOnlyList<string>` — The OS-conditional
 shell/terminal preset choices offered by the picker: `pwsh`, `powershell`, `cmd` on Windows, or
 `bash`, `zsh`, `sh` on other platforms, per architecture.md's "Configurable agent tool and
@@ -143,7 +160,8 @@ The returned `AppSettings.RecentRepos`, `CollapsedGroups`, `GroupColors`, `Group
 fresh empty collections and its `HasUserRepoOrder` marker is left at its default; callers (specifically
 `MainWindowViewModel.ApplySettingsAsync`) are responsible for preserving the authoritative recent-repos list - the
 user's repo order - and its marker, the collapsed sections, the group colors, the group order and the group hierarchy,
-since this view model never owns or edits them.
+since this view model never owns or edits them. `LastUpdateCheck` is likewise left unset; the owner keeps the time of
+the last release check (`AgentControl-MainWindowViewModel-UpdateChoicesKept`).
 
 **Dispose**: Cancels the folder checks still running and releases their cancellation source;
 the window calls it when it closes (`AgentControl-SettingsWindowViewModel-SourceList`).
@@ -176,6 +194,8 @@ shows the source as missing.
   optional factory creates for the connection test.
 - **RelayCommand**, **AsyncRelayCommand** (`LauncherUI` subsystem, shared MVVM support) — back the commands
   (`AsyncRelayCommand` the Save command, so it is unavailable while the save runs).
+- **UpdatePolicy** (`UpdateCheck` subsystem) — `IsReminderActive` decides whether the stored reminder is seeded and
+  described.
 
 #### Callers
 

@@ -18,6 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using DemaConsulting.AgentControl.AgentPackageManagement;
+
 namespace DemaConsulting.AgentControl.Startup;
 
 /// <summary>
@@ -30,7 +32,9 @@ namespace DemaConsulting.AgentControl.Startup;
 ///     directory override so FlaUI-driven integration tests can point the app at an isolated
 ///     settings folder instead of the real <c>%APPDATA%\AgentControl\</c>, and git/agent-tool
 ///     command overrides so those same tests can substitute an arg-logging stub executable for
-///     git and the agentic CLI tool. Instances are created exclusively via <see cref="Parse"/>;
+///     git and the agentic CLI tool, and release-check overrides (the address asked and the running
+///     version assumed) so they can answer the check from a local server and never contact GitHub.
+///     Instances are created exclusively via <see cref="Parse"/>;
 ///     the type performs no I/O itself. Immutable and thread-safe once constructed.
 /// </remarks>
 internal sealed class StartupOptions
@@ -64,6 +68,29 @@ internal sealed class StartupOptions
     public string? AgentToolCommandOverride { get; private init; }
 
     /// <summary>
+    ///     Gets the address the release check asks instead of GitHub, supplied for test isolation, or
+    ///     <see langword="null"/> to ask GitHub.
+    /// </summary>
+    /// <remarks>
+    ///     Lets the end-to-end tests answer the release check from a local server, or point it at a
+    ///     closed local port so that no test run ever contacts GitHub. Always an absolute http or https
+    ///     address on a loopback host: it exists only for tests, so it can never send the check, or a
+    ///     forged answer's notice, through another machine.
+    /// </remarks>
+    public Uri? UpdateCheckUrl { get; private init; }
+
+    /// <summary>
+    ///     Gets the version the release check takes the running application to be, supplied for test
+    ///     isolation, or <see langword="null"/> to use the application's own version.
+    /// </summary>
+    /// <remarks>
+    ///     A development build (version <c>0.0.0</c>) never checks for updates, so the end-to-end tests
+    ///     give it a release version to see the notice. Always a version text <see cref="PackageVersion"/>
+    ///     can read.
+    /// </remarks>
+    public string? UpdateCheckVersion { get; private init; }
+
+    /// <summary>
     ///     Private constructor - use <see cref="Parse"/> instead.
     /// </summary>
     private StartupOptions()
@@ -78,7 +105,9 @@ internal sealed class StartupOptions
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="args"/> is
     ///     <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">Thrown when an unsupported argument is encountered, or
-    ///     when an option that requires a value is the last argument (missing its value).</exception>
+    ///     when an option that requires a value is the last argument (missing its value), or when the
+    ///     value of <c>--update-check-url</c> is not an absolute http or https address on a loopback host
+    ///     or the value of <c>--update-check-version</c> is not a version.</exception>
     public static StartupOptions Parse(string[] args)
     {
         // Validate input
@@ -87,6 +116,8 @@ internal sealed class StartupOptions
         string? configDirectory = null;
         string? gitExecutableOverride = null;
         string? agentToolCommandOverride = null;
+        Uri? updateCheckUrl = null;
+        string? updateCheckVersion = null;
 
         // Walk the argument list, consuming the value that follows each recognized option
         var index = 0;
@@ -110,6 +141,24 @@ internal sealed class StartupOptions
                     agentToolCommandOverride = GetRequiredValue(arg, args, ref index);
                     break;
 
+                case "--update-check-url":
+                    updateCheckUrl = ParseLoopbackHttpAddress(GetRequiredValue(arg, args, ref index))
+                                     ?? throw new ArgumentException(
+                                         $"{arg} requires an absolute http or https address on a loopback host",
+                                         nameof(args));
+                    break;
+
+                case "--update-check-version":
+                    // Read the way the release check reads it, so an unreadable version fails here
+                    // rather than silently turning the check off
+                    updateCheckVersion = GetRequiredValue(arg, args, ref index);
+                    if (!PackageVersion.TryParse(updateCheckVersion.Trim(), out var parsed) || parsed is null)
+                    {
+                        throw new ArgumentException($"{arg} requires a version such as 1.2.3", nameof(args));
+                    }
+
+                    break;
+
                 default:
                     throw new ArgumentException($"Unsupported argument '{arg}'", nameof(args));
             }
@@ -119,9 +168,24 @@ internal sealed class StartupOptions
         {
             ConfigDirectory = configDirectory,
             GitExecutableOverride = gitExecutableOverride,
-            AgentToolCommandOverride = agentToolCommandOverride
+            AgentToolCommandOverride = agentToolCommandOverride,
+            UpdateCheckUrl = updateCheckUrl,
+            UpdateCheckVersion = updateCheckVersion
         };
     }
+
+    /// <summary>
+    ///     Parses the value of <c>--update-check-url</c>.
+    /// </summary>
+    /// <param name="value">The value.</param>
+    /// <returns>The address, or <see langword="null"/> when <paramref name="value"/> is not an absolute
+    ///     http or https address on a loopback host (<c>localhost</c>, <c>127.0.0.0/8</c>, <c>::1</c>).</returns>
+    private static Uri? ParseLoopbackHttpAddress(string value) =>
+        Uri.TryCreate(value, UriKind.Absolute, out var address)
+        && (address.Scheme == Uri.UriSchemeHttp || address.Scheme == Uri.UriSchemeHttps)
+        && address.IsLoopback
+            ? address
+            : null;
 
     /// <summary>
     ///     Retrieves the value following an option flag, advancing the parse index past it.

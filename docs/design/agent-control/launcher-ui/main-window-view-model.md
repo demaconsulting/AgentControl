@@ -156,6 +156,14 @@ never runs the add inside its close handling); the first answer wins; thread-saf
 by the constructor; this view model is its only caller (`AgentControl-MainWindowViewModel-AddReposProgress`,
 `-ApplySettingsInBackground`).
 
+**UpdateNotice**: `UpdateNoticeViewModel` (get-only) — the release notice and the About window's "Check for updates",
+created by the constructor over the live settings (`() => _settings`), `CommitSettingsChange` (so a choice on the notice
+is applied at once and written in the background like every other change), the constructor's `releaseLookup` (`null`
+by default: no check, so no test reaches a network unless it supplies a fake), `runningVersion` (default
+`Program.Version`), `updateCheckDelay` (default ten seconds) on `_timeProvider`, and `openReleasePage` (default: the
+operating system's browser through `ReleaseNotesViewer.OpenInBrowserAsync`, on a worker thread)
+(`AgentControl-MainWindowViewModel-UpdateNotice`).
+
 **PendingAddRepos**: `Task` (internal) — the chain of adds that are running or queued; completed when no add runs.
 Never faults. Tests and the window's tests await it to let adds settle.
 
@@ -472,20 +480,33 @@ seam for code that must act on settled cards.
   only the cards that show a problem (`RecheckAfterSettingsClosed`, below).
 - *Busy cards*: `CheckUpgradesAsync` (the check behind `BeginUpgradeRefresh`, `ApplySettingsAsync`, an added repo and
   `RecheckAfterSettingsClosed`) skips a card that `IsBusy` with an action of its own (Refresh, Upgrade, Select Package,
-  Launch, Pull) when its turn comes, as a periodic round does: a check beside the action would break the card's
-  one-action-at-a-time rule and, being the card's newest check, could replace the action's result with its own. The
-  card is not checked when it is queued but once it holds one of the few slots, immediately before its
-  `RefreshUpgradeStatusAsync` starts, so an action the user started while the card waited for a slot is seen. The test
-  of `IsBusy` and the synchronous start of `RefreshUpgradeStatusAsync` (which claims the card's newest check generation
-  and sets `IsCheckingUpgrade`) run with no `await` between them, and the continuation after the slot wait resumes on
-  the UI thread (the check is started there and its `await`s capture the UI synchronization context), the thread where
-  the card's commands set `IsBusy`; so no action can start between the test and the start of the check. The wait for
-  the card's state comes before the slot wait, never between the test and the start. An action started while the
-  check waits for the card's state makes the card busy (its own promote-and-await sets `IsBusy` first), so the check
-  skips it. A card whose
-  background check is running is not busy and is checked: the newer check's result replaces the older one's, which
-  `RecheckAfterSettingsClosed` relies on. A skipped card keeps its state until the action checks it (Refresh, Upgrade,
-  Select Package and Pull do) or until the next periodic round.
+  Launch, Pull) when its turn comes: a check beside the action would break the card's one-action-at-a-time rule and,
+  being the card's newest check, could replace the action's result with its own. The card is not checked when it is
+  queued but once it holds one of the few slots, immediately before its `RefreshUpgradeStatusAsync` starts, so an action
+  the user started while the card waited for a slot is seen. The test of `IsBusy` and the synchronous start of
+  `RefreshUpgradeStatusAsync` (which claims the card's newest check generation and sets `IsCheckingUpgrade`) run with no
+  `await` between them, and the continuation after the slot wait resumes on the UI thread (the check is started there
+  and its `await`s capture the UI synchronization context), the thread where the card's commands set `IsBusy`; so no
+  action can start between the test and the start of the check. The wait for the card's state comes before the slot
+  wait, never between the test and the start. An action started while the check waits for the card's state makes the
+  card busy (its own promote-and-await sets `IsBusy` first), so the check skips it. A card whose background check is
+  running is not busy and is checked: the newer check's result replaces the older one's, which
+  `RecheckAfterSettingsClosed` relies on. A skipped card is not forgotten
+  (`AgentControl-MainWindowViewModel-SkippedUpgradeCheckResumed`): in the same synchronous block the check calls
+  `card.MarkUpgradeCheckOwed()`, and when the card's action ends the card raises `UpgradeCheckOwed` unless an upgrade
+  check of the card published its result since the skip (Refresh, Upgrade, Select Package and a pull that changed the
+  repo check the card themselves). `AttachCardEvents` subscribes `OnCardUpgradeCheckOwed`, which passes the card to
+  `BeginCardsUpgradeRefresh`: the background check (no sign-in prompt) through the same shared slots, merged into
+  `PendingRefresh` and counted in `_launchChecksInFlight`, a no-op once the view model is disposed. So an action that
+  ends without a check - a pull with nothing to pull or that was skipped, failed or canceled, a launch, a switch to the
+  branch the repo is on, a refused, failed or canceled Clean or switch - no longer leaves the card without its upgrade
+  chip until a periodic round. A card busy again when the owed check's turn comes is skipped and owes the check again.
+  The periodic round still skips a busy card without an owed mark: it refreshes a state the card already shows, and its
+  next round checks the card.
+
+**StartUpdateCheck**: Starts the background release check of `UpdateNotice` (see *UpdateNoticeViewModel*); a second
+call does nothing. Called by the main window, on the UI thread, once the view model is attached. Throws
+`ObjectDisposedException` after `Dispose` (`AgentControl-MainWindowViewModel-UpdateNotice`).
 
 **StartPeriodicUpgradeRecheck**: Starts a timer that checks every card's upgrade availability again every
 `_upgradeRecheckInterval` (five minutes) until the view model is disposed
@@ -532,10 +553,11 @@ seam for code that must act on settled cards.
   has actually finished (its `finally` clears it, and only if it still holds that round's own source), so a tick that
   arrives after the superseding check completed, while the cancelled round's provider call is still in flight, finds the
   round still registered and starts nothing - two rounds never overlap on the shared cache and card state.
-- *`Dispose`* (`IDisposable`; the main window calls it when it closes): disposes the timer, cancels the running round
-  and the background upgrade check and card refresh tracked by `_refreshCancellation` (launch, settings change, added
-  repo: it is cancelled, disposed and cleared the way `StartUpgradeRefresh` replaces it), so neither keeps waiting for
-  a slow source or updates cards after the window closed, cancels the adds that have not saved yet
+- *`Dispose`* (`IDisposable`; the main window calls it when it closes): disposes the timer, cancels the running round,
+  disposes `UpdateNotice` (the release check then asks, records and shows nothing more), stops the group operations'
+  runner, cancels the background upgrade check and card refresh tracked by `_refreshCancellation` (launch, settings
+  change, added repo: it is cancelled, disposed and cleared the way `StartUpgradeRefresh` replaces it), so neither keeps
+  waiting for a slow source or updates cards after the window closed, cancels the adds that have not saved yet
   (`CancelAddRepos`), shuts down a refresh queue it created (its waiting reads are canceled and a running git is
   stopped) and ends the strip's refresh line, and refuses further starts (a repo added afterwards starts no check, an
   add requested afterwards returns a canceled result); calling it twice is harmless.
@@ -843,19 +865,23 @@ Performs no confirmation itself: `MainWindow`'s code-behind is responsible for s
   with its `HasUserRepoOrder` marker, the collapsed-section names, and the group colors, group order and group hierarchy
   as they are at adoption - so a change made in the main window while the settings were saved is kept and written after
   them - since `SettingsWindowViewModel` never owns them - `AgentControl-MainWindowViewModel-OrderKeptOnApplySettings`,
-  `-GroupSettingsKeptOnApplySettings`) only after the candidate has been persisted successfully — if the write fails,
-  the previous instance stays live, so a later save (favorite, launch) can never persist a rejected candidate and the
-  exception reaches the caller to show; the shared `PackageVersionCache` is invalidated for each package source that was
-  edited or removed (the sources before and after are compared by alias and by `PackageSourceDefinition.IsEquivalentTo`;
-  unchanged sources keep their cached results) (`AgentControl-MainWindowViewModel-InvalidateChangedSources`). The save
-  and the adoption happen before the returned task completes; the cards are then refreshed in the background: the
-  adoption cancels the upgrade check and the periodic round that were running (they were started for the previous
-  settings) and sets `PendingRefresh` to `RefreshCardsAfterSettingsAsync`, which counts as a launch-style check while it
-  runs (so no periodic round starts), queues every card's cheap facts through the shared refresh queue at background
-  priority, in display order (the cards in `DisplayedRepoCards` first, then the collapsed and filtered-out ones),
-  counted in the queue's progress wave (`RepoCardViewModel.RefreshRepoStateAsync` with `reportsProgress`), so
-  `GlobalProgress` shows "Refreshing repositories {completed} of {total}..." (no Cancel; nothing for an empty list; see
-  `OnRefreshQueueProgressChanged`), rebuilds the list once and then awaits `BeginUpgradeRefresh` against the new sources
+  `-GroupSettingsKeptOnApplySettings`), and the time of the last release check as it is at adoption (the Settings window
+  does not edit it, so a check that ended while the window was open is kept, in memory and in the written candidate),
+  after which `UpdateNotice.SettingsChanged` applies the saved switch and Reset to the notice
+  (`AgentControl-MainWindowViewModel-UpdateChoicesKept`) only after the candidate has been persisted successfully — if
+  the write fails, the previous instance stays live, so a later save (favorite, launch) can never persist a rejected
+  candidate and the exception reaches the caller to show; the shared `PackageVersionCache` is invalidated for each
+  package source that was edited or removed (the sources before and after are compared by alias and by
+  `PackageSourceDefinition.IsEquivalentTo`; unchanged sources keep their cached results)
+  (`AgentControl-MainWindowViewModel-InvalidateChangedSources`). The save and the adoption happen before the returned
+  task completes; the cards are then refreshed in the background: the adoption cancels the upgrade check and the
+  periodic round that were running (they were started for the previous settings) and sets `PendingRefresh` to
+  `RefreshCardsAfterSettingsAsync`, which counts as a launch-style check while it runs (so no periodic round starts),
+  queues every card's cheap facts through the shared refresh queue at background priority, in display order (the cards
+  in `DisplayedRepoCards` first, then the collapsed and filtered-out ones), counted in the queue's progress wave
+  (`RepoCardViewModel.RefreshRepoStateAsync` with `reportsProgress`), so `GlobalProgress` shows "Refreshing repositories
+  {completed} of {total}..." (no Cancel; nothing for an empty list; see `OnRefreshQueueProgressChanged`), rebuilds the
+  list once and then awaits `BeginUpgradeRefresh` against the new sources
   (`AgentControl-MainWindowViewModel-ApplySettingsInBackground`). Before that the adoption calls
   `ForgetRecordedSourceFailures`, so every check still running - in particular a group Refresh or Switch branch, which
   the adoption does not cancel - forgets the source failures it recorded before the save: the user may have signed in
@@ -1303,7 +1329,9 @@ finishes (`AgentControl-MainWindowViewModel-SwitchBranchAllCancel`). `StartSwitc
 (internal, called by the window after the dialog) awaits it and logs an unexpected failure instead of faulting.
 
 **AttachCardEvents**
-(private): Subscribes to each card's `FavoriteChanged` and `GroupChanged` events so the displayed list is refreshed. It
+(private): Subscribes to each card's `FavoriteChanged` and `GroupChanged` events so the displayed list is refreshed, and
+to its `UpgradeCheckOwed` event (`OnCardUpgradeCheckOwed`, which starts `BeginCardsUpgradeRefresh` for that card; see
+*Busy cards* under **BeginUpgradeRefresh**). It
 deliberately does **not** subscribe to `LaunchRecorded` (the card still raises it): nothing displayed depends on a
 launch any more, so a launch cannot move a card - structurally, not just through the sort
 (`AgentControl-MainWindowViewModel-StableOrder`). The change itself was already applied (and scheduled to be written) by
@@ -1357,6 +1385,9 @@ canceled (the window closed) ends quietly.
   cache and `BeginSharedSourceReads` / `EndSharedSourceReads`; runs Pull all, Refresh and Switch branch on the cards
   this view model resolves and returns their `PullAllSummary`, `RefreshAllSummary` and `SwitchBranchAllSummary`, which
   it presents; `Dispose` stops it. The `CleanPlan` the clean wording reads is its type too.
+- **UpdateNoticeViewModel** (`LauncherUI`) — the release notice (`UpdateNotice`): created over the live settings and
+  `CommitSettingsChange`, started by `StartUpdateCheck`, told by `AdoptSettings` that the settings changed, disposed by
+  `Dispose`. The release look-up it is given returns `UpdateCheck` result types (`ReleaseLookupResult`).
 - **GlobalProgressViewModel** (`LauncherUI`) — the progress strip's state (`GlobalProgress`), in which the adds (one
   cancelable operation per session), the clones (one cancelable operation each, with its own cancel naming) and the
   refresh queue's waves of counted reads (not cancelable) are shown.

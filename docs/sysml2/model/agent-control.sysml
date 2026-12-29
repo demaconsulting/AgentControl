@@ -11,6 +11,7 @@ package AgentControl {
     public import AgentControl_LoggingSubsystem::*;
     public import AgentControl_StartupSubsystem::*;
     public import AgentControl_UtilitiesSubsystem::*;
+    public import AgentControl_UpdateCheckSubsystem::*;
     private import OtsDependencies::*;
     private import SoftwareItemMetadata::*;
 
@@ -45,6 +46,7 @@ package AgentControl {
         part logging : LoggingSubsystem;
         part startup : StartupSubsystem;
         part utilities : UtilitiesSubsystem;
+        part updateCheck : UpdateCheckSubsystem;
 
         // Runtime OTS shipped with the application
         part avalonia : Avalonia;

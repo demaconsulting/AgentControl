@@ -24,7 +24,8 @@ This document covers the verification design for the following software items:
   - **LauncherUI** subsystem
     - **MainWindowViewModel**, **RepoCardViewModel**, **SelectPackageWindowViewModel**,
       **SettingsWindowViewModel**, **SourceEditorViewModel**, **CredentialPromptViewModel**,
-      **RepoImageLocator**, **RepoGroupHeaderViewModel**, **GroupNameViewModel**, **DialogBehavior**
+      **RepoImageLocator**, **RepoGroupHeaderViewModel**, **GroupNameViewModel**, **DialogBehavior**,
+      **UpdateNoticeViewModel**
   - **AgentPackageManagement** subsystem
     - **PackageSource**, **PackageVersion**, **PackageVersionCache**, **PackageSourceRegistry**,
       **ZipFolderSourceProvider**, **NuGetSourceProvider**, **GitSourceProvider**,
@@ -48,6 +49,9 @@ This document covers the verification design for the following software items:
     - **StartupOptions**
   - **Utilities** subsystem
     - **PathHelpers** — safe path combination utilities
+  - **UpdateCheck** subsystem
+    - **GitHubReleaseClient**, **UpdatePolicy** — the check for a newer AgentControl release and the rules of its
+      notice
 
 **Runtime OTS items** (shipped with the application, verified by the application's tests):
 
@@ -102,7 +106,8 @@ test/
 │   ├── GitIntegration/
 │   ├── Settings/
 │   ├── Startup/
-│   └── Utilities/
+│   ├── Utilities/
+│   └── UpdateCheck/
 └── DemaConsulting.AgentControl.UiTests/  — FlaUI end-to-end Windows UI Automation tests
 ```
 

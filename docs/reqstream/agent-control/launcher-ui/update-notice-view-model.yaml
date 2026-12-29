@@ -1,0 +1,108 @@
+---
+# Software Unit Requirements for the UpdateNoticeViewModel Class
+#
+# UpdateNoticeViewModel runs the background release check shortly after start-up, shows the notice under
+# the app bar with its choices, and answers the About window's "Check for updates".
+
+sections:
+  - title: UpdateNoticeViewModel Unit Requirements
+    requirements:
+      - id: AgentControl-UpdateNoticeViewModel-BackgroundCheck
+        title: >-
+          The UpdateNoticeViewModel class shall, once started, check for a newer release once, after a
+          short start-up delay and only when a check is due, without its caller waiting for the check and
+          without the look-up running on its caller's thread, and shall record the time of every completed
+          check.
+        justification: |
+          Start-up and the window must never wait for the network; the recorded time keeps the check to
+          once a day, even when it fails.
+        tests:
+          - UpdateNoticeViewModel_Start_CheckDue_ChecksAfterStartupDelayAndRecordsTime
+          - UpdateNoticeViewModel_Start_CheckedWithinADay_DoesNotCheck
+          - UpdateNoticeViewModel_Start_ChecksOff_DoesNotCheck
+          - UpdateNoticeViewModel_Start_DevelopmentBuild_DoesNotCheck
+          - UpdateNoticeViewModel_Start_LookupHeld_ReturnsWithoutWaiting
+
+      - id: AgentControl-UpdateNoticeViewModel-ShowsNotice
+        title: >-
+          The UpdateNoticeViewModel class shall show a notice naming the version of a release the check
+          found and the policy announces, and nothing for a skipped release or while a reminder runs.
+        justification: |
+          The notice is how the user learns of the release; the user's choices must be respected.
+        tests:
+          - UpdateNoticeViewModel_Start_NewerRelease_ShowsNoticeWithVersion
+          - UpdateNoticeViewModel_Start_SkippedOrReminded_ShowsNothing
+
+      - id: AgentControl-UpdateNoticeViewModel-SilentFailure
+        title: >-
+          The UpdateNoticeViewModel class shall show nothing when the background check fails, and log the
+          reason.
+        justification: |
+          Being offline or rate limited is normal and must not bother the user; the log keeps the reason
+          for support.
+        tests:
+          - UpdateNoticeViewModel_Start_LookupFails_ShowsNothingAndLogs
+
+      - id: AgentControl-UpdateNoticeViewModel-ViewRelease
+        title: >-
+          The UpdateNoticeViewModel class shall, on View release, open the release page in the user's
+          browser and change nothing else.
+        justification: |
+          AgentControl downloads and installs nothing; the user reads the release notes and installs the
+          release themselves.
+        tests:
+          - UpdateNoticeViewModel_ViewRelease_OpensReleasePageOnly
+
+      - id: AgentControl-UpdateNoticeViewModel-RemindLater
+        title: >-
+          The UpdateNoticeViewModel class shall, on Remind me in 1 day, 1 week or 1 month, hide the notice
+          and store when the reminder ends.
+        justification: |
+          The user may want to update later without being asked again at every start.
+        tests:
+          - UpdateNoticeViewModel_RemindLater_EachDelay_HidesNoticeAndStoresDate
+
+      - id: AgentControl-UpdateNoticeViewModel-SkipVersion
+        title: >-
+          The UpdateNoticeViewModel class shall, on Skip this version, hide the notice and store the
+          version announced as skipped.
+        justification: |
+          A user who does not want a release must not be asked about it again.
+        tests:
+          - UpdateNoticeViewModel_SkipVersion_HidesNoticeAndStoresVersion
+
+      - id: AgentControl-UpdateNoticeViewModel-TurnOff
+        title: >-
+          The UpdateNoticeViewModel class shall, on Don't check for updates, hide the notice and turn
+          checking off in the settings.
+        justification: |
+          A user or an organization that does not want AgentControl to contact GitHub can stop it from the
+          notice itself.
+        tests:
+          - UpdateNoticeViewModel_DontCheck_HidesNoticeAndTurnsSettingOff
+
+      - id: AgentControl-UpdateNoticeViewModel-CheckNow
+        title: >-
+          The UpdateNoticeViewModel class shall, when asked to check now, check whatever the setting, the
+          skipped version, the reminder and the last check time say, report that AgentControl is up to
+          date, that a newer version is available with a way to open its page, that it could not check
+          and why, or that a development build does not check, and change none of the stored choices.
+        justification: |
+          The About window's check answers the user's question directly; it must not be blocked by, or
+          change, the choices that govern the background check.
+        tests:
+          - UpdateNoticeViewModel_CheckNow_NewerRelease_ReportsAvailableWithViewRelease
+          - UpdateNoticeViewModel_CheckNow_SameVersion_ReportsUpToDate
+          - UpdateNoticeViewModel_CheckNow_LookupFails_ReportsCouldNotCheck
+          - UpdateNoticeViewModel_CheckNow_ChecksOffSkippedAndCheckedToday_StillChecks
+          - UpdateNoticeViewModel_CheckNow_DevelopmentBuild_ReportsNotChecked
+
+      - id: AgentControl-UpdateNoticeViewModel-SettingsChanged
+        title: >-
+          The UpdateNoticeViewModel class shall decide again whether to show the release found in the
+          session when the settings change, so a reset shows it again and turning checking off hides it.
+        justification: |
+          The Settings window's switch and Reset must take effect on the notice without a restart.
+        tests:
+          - UpdateNoticeViewModel_SettingsChanged_ChoicesReset_ShowsKnownReleaseAgain
+          - UpdateNoticeViewModel_SettingsChanged_ChecksTurnedOff_HidesNotice

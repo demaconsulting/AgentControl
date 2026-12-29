@@ -1,6 +1,8 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:vm="using:DemaConsulting.AgentControl.LauncherUI"
+        xmlns:materialIcons="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
         mc:Ignorable="d"
         x:Class="DemaConsulting.AgentControl.LauncherUI.AboutWindow"
         Name="AboutWindowRoot"
@@ -93,6 +95,43 @@
                     <TextBlock Text="Version" FontWeight="SemiBold" />
                     <TextBlock Name="AboutVersionText"
                                AutomationProperties.AutomationId="AboutVersionText" />
+                </StackPanel>
+                <!-- Check for updates: asks GitHub for the latest release now, whatever the Settings
+                     checkbox and the notice's choices, and shows the answer below the button; "View
+                     release" opens the page of a newer release in the browser. Shown only when the
+                     window was given the release notice's view model (see the AboutWindow constructor). -->
+                <StackPanel Name="AboutUpdatesPanel"
+                            x:DataType="vm:UpdateNoticeViewModel"
+                            IsVisible="False"
+                            Spacing="6">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Name="AboutCheckForUpdatesButton"
+                                AutomationProperties.AutomationId="AboutCheckForUpdatesButton"
+                                AutomationProperties.Name="Check for updates"
+                                Command="{Binding CheckNowCommand}"
+                                ToolTip.Tip="Ask GitHub whether a newer AgentControl release is published">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <materialIcons:MaterialIcon Kind="Update" Width="16" Height="16" />
+                                <TextBlock Text="Check for updates" />
+                            </StackPanel>
+                        </Button>
+                        <Button Name="AboutViewReleaseButton"
+                                AutomationProperties.AutomationId="AboutViewReleaseButton"
+                                AutomationProperties.Name="View release"
+                                Command="{Binding ViewManualReleaseCommand}"
+                                IsVisible="{Binding ManualReleaseAvailable}"
+                                ToolTip.Tip="Open the release page in your browser; AgentControl downloads and installs nothing">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <materialIcons:MaterialIcon Kind="OpenInNew" Width="16" Height="16" />
+                                <TextBlock Text="View release" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                    <TextBlock Name="AboutUpdateCheckText"
+                               AutomationProperties.AutomationId="AboutUpdateCheckText"
+                               Text="{Binding ManualCheckMessage}"
+                               IsVisible="{Binding ManualCheckMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                               TextWrapping="Wrap" />
                 </StackPanel>
                 <TextBlock Name="AboutCopyrightText"
                            AutomationProperties.AutomationId="AboutCopyrightText" />

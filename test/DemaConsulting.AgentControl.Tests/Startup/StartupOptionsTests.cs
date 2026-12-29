@@ -40,6 +40,97 @@ public class StartupOptionsTests
         Assert.Null(options.ConfigDirectory);
         Assert.Null(options.GitExecutableOverride);
         Assert.Null(options.AgentToolCommandOverride);
+        Assert.Null(options.UpdateCheckUrl);
+        Assert.Null(options.UpdateCheckVersion);
+    }
+
+    /// <summary>
+    ///     Test that parsing --update-check-url captures the address the release check asks instead
+    ///     of GitHub.
+    /// </summary>
+    [Fact]
+    public void StartupOptions_Parse_UpdateCheckUrlArgument_CapturesValue()
+    {
+        // Act: parse a release-check address override pointing at a local server
+        var options = StartupOptions.Parse(["--update-check-url", "http://127.0.0.1:5123/releases/latest"]);
+
+        // Assert: the address is captured as an absolute address
+        Assert.Equal(new Uri("http://127.0.0.1:5123/releases/latest"), options.UpdateCheckUrl);
+    }
+
+    /// <summary>
+    ///     Test that parsing --update-check-version captures the version the release check assumes.
+    /// </summary>
+    [Fact]
+    public void StartupOptions_Parse_UpdateCheckVersionArgument_CapturesValue()
+    {
+        // Act: parse a running-version override
+        var options = StartupOptions.Parse(["--update-check-version", "1.0.0"]);
+
+        // Assert: the version is captured
+        Assert.Equal("1.0.0", options.UpdateCheckVersion);
+    }
+
+    /// <summary>
+    ///     Test that an https release-check address on a loopback host is captured, by name or address.
+    /// </summary>
+    /// <param name="value">The address given.</param>
+    [Theory]
+    [InlineData("https://127.0.0.1:5123/releases/latest")]
+    [InlineData("https://localhost:5123/releases/latest")]
+    [InlineData("http://[::1]:5123/releases/latest")]
+    public void StartupOptions_Parse_UpdateCheckUrlLoopbackHttps_CapturesValue(string value)
+    {
+        // Act: parse the address override
+        var options = StartupOptions.Parse(["--update-check-url", value]);
+
+        // Assert: the address is captured
+        Assert.Equal(new Uri(value), options.UpdateCheckUrl);
+    }
+
+    /// <summary>
+    ///     Test that a release-check address that is not an absolute http or https address on a loopback
+    ///     host is refused.
+    /// </summary>
+    /// <param name="value">The address given.</param>
+    [Theory]
+    [InlineData("releases/latest")]
+    [InlineData("file:///C:/releases/latest.json")]
+    [InlineData("https://api.github.com/repos/demaconsulting/AgentControl/releases/latest")]
+    [InlineData("http://192.168.1.10:5123/releases/latest")]
+    [InlineData("https://example.com/releases/latest")]
+    public void StartupOptions_Parse_UpdateCheckUrlNotLoopbackHttp_ThrowsArgumentException(string value)
+    {
+        // Act / Assert: the unusable address is rejected
+        Assert.Throws<ArgumentException>(() => StartupOptions.Parse(["--update-check-url", value]));
+    }
+
+    /// <summary>
+    ///     Test that a running version that is blank or not a version is refused, rather than silently
+    ///     turning the release check off.
+    /// </summary>
+    /// <param name="value">The version given.</param>
+    [Theory]
+    [InlineData(" ")]
+    [InlineData("abc")]
+    [InlineData("1.x")]
+    public void StartupOptions_Parse_UpdateCheckVersionNotAVersion_ThrowsArgumentException(string value)
+    {
+        // Act / Assert: the unusable version is rejected
+        Assert.Throws<ArgumentException>(() => StartupOptions.Parse(["--update-check-version", value]));
+    }
+
+    /// <summary>
+    ///     Test that a release-check option given as the last argument, without its value, is refused.
+    /// </summary>
+    /// <param name="option">The option.</param>
+    [Theory]
+    [InlineData("--update-check-url")]
+    [InlineData("--update-check-version")]
+    public void StartupOptions_Parse_UpdateCheckOptionMissingValue_ThrowsArgumentException(string option)
+    {
+        // Act / Assert: the option without a value is rejected
+        Assert.Throws<ArgumentException>(() => StartupOptions.Parse([option]));
     }
 
     /// <summary>
@@ -104,18 +195,20 @@ public class StartupOptionsTests
     }
 
     /// <summary>
-    ///     Test that parsing all three supported options together captures all values.
+    ///     Test that parsing all five supported options together captures all values.
     /// </summary>
     [Fact]
     public void StartupOptions_Parse_AllArguments_CapturesAllValues()
     {
-        // Arrange: all three supported overrides
+        // Arrange: all five supported overrides
         var configDir = Path.Combine(Path.GetTempPath(), "isolated", "config");
         var args = new[]
         {
             "--config-dir", configDir,
             "--git-path", @"C:\stubs\git.bat",
-            "--agent-tool-command", @"C:\stubs\arg-logger.exe"
+            "--agent-tool-command", @"C:\stubs\arg-logger.exe",
+            "--update-check-url", "http://127.0.0.1:5123/releases/latest",
+            "--update-check-version", "1.0.0"
         };
 
         // Act: parse the combined argument list
@@ -125,6 +218,8 @@ public class StartupOptionsTests
         Assert.Equal(configDir, options.ConfigDirectory);
         Assert.Equal(@"C:\stubs\git.bat", options.GitExecutableOverride);
         Assert.Equal(@"C:\stubs\arg-logger.exe", options.AgentToolCommandOverride);
+        Assert.Equal(new Uri("http://127.0.0.1:5123/releases/latest"), options.UpdateCheckUrl);
+        Assert.Equal("1.0.0", options.UpdateCheckVersion);
     }
 
     /// <summary>

@@ -181,9 +181,10 @@ internal sealed class RecentRepo
     /// <remarks>
     ///     The built-in string handling throws on a number, boolean, object or array, which
     ///     <see cref="SettingsStore.Load"/> would report as a corrupt settings file; the organizing
-    ///     choices on a repo must never be able to do that. Stateless and thread-safe.
+    ///     choices on a repo must never be able to do that. Also used for the optional text settings of
+    ///     <see cref="AppSettings"/> (the skipped release version). Stateless and thread-safe.
     /// </remarks>
-    private sealed class OptionalStringJsonConverter : JsonConverter<string?>
+    internal sealed class OptionalStringJsonConverter : JsonConverter<string?>
     {
         /// <inheritdoc />
         public override bool HandleNull => true;

@@ -3,7 +3,7 @@ package AgentControl_StartupSubsystem {
     private import SoftwareItemMetadata::*;
 
     part def StartupSubsystem {
-        doc /* Parses startup arguments (config-dir/git/agent-tool overrides) for hermetic testability. */
+        doc /* Parses startup arguments (config-dir/git/agent-tool overrides and the release-check overrides) for hermetic testability. */
 
         metadata info : SoftwareInfo {
             testFiles = ("test/DemaConsulting.AgentControl.Tests/Startup/");

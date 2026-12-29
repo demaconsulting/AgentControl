@@ -29,6 +29,7 @@ using DemaConsulting.AgentControl.PackageCredentials;
 using DemaConsulting.AgentControl.RepoConfig;
 using DemaConsulting.AgentControl.Settings;
 using DemaConsulting.AgentControl.Startup;
+using DemaConsulting.AgentControl.UpdateCheck;
 using Microsoft.Extensions.Logging;
 
 namespace DemaConsulting.AgentControl.LauncherUI;
@@ -713,12 +714,22 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     ///     stop git and remove their partial folders (see <see cref="Dispose"/>), or
     ///     <see langword="null"/> for <see cref="CloneStopTimeout"/>. Supplied so tests can close
     ///     without waiting for a clone that never ends.</param>
+    /// <param name="releaseLookup">Asks for the latest AgentControl release, for the release notice
+    ///     (see <see cref="UpdateNotice"/>); called on a thread-pool thread. <see langword="null"/> (the
+    ///     default) never checks, so tests never reach a network unless they supply a fake.</param>
+    /// <param name="runningVersion">The version the release notice compares releases with, or
+    ///     <see langword="null"/> for <see cref="Program.Version"/>.</param>
+    /// <param name="updateCheckDelay">How long after <see cref="StartUpdateCheck"/> the background release
+    ///     check begins, measured on <paramref name="timeProvider"/>, or <see langword="null"/> for
+    ///     <see cref="UpdateNoticeViewModel.DefaultStartupDelay"/>.</param>
+    /// <param name="openReleasePage">Opens a release page in the user's browser, or
+    ///     <see langword="null"/> to hand it to the operating system's default browser.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="settings"/> is
     ///     <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when
     ///     <paramref name="upgradeRecheckInterval"/> is zero or negative, or
     ///     <paramref name="settingsWriteDelay"/>, <paramref name="settingsFlushTimeout"/> or
-    ///     <paramref name="cloneStopTimeout"/> is negative.</exception>
+    ///     <paramref name="cloneStopTimeout"/> or <paramref name="updateCheckDelay"/> is negative.</exception>
     public MainWindowViewModel(
         AppSettings settings,
         StartupOptions? startupOptions = null,
@@ -736,7 +747,11 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
         GitClientTimeouts? gitTimeouts = null,
         TimeSpan? settingsWriteDelay = null,
         TimeSpan? settingsFlushTimeout = null,
-        TimeSpan? cloneStopTimeout = null)
+        TimeSpan? cloneStopTimeout = null,
+        Func<CancellationToken, Task<ReleaseLookupResult>>? releaseLookup = null,
+        string? runningVersion = null,
+        TimeSpan? updateCheckDelay = null,
+        Func<Uri, Task>? openReleasePage = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(
@@ -786,6 +801,17 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
         _groupOperations = new GroupOperationRunner(
             GlobalProgress, _packageVersionCache, BeginSharedSourceReads, EndSharedSourceReads);
         Credentials = credentials;
+
+        // The release notice reads and changes the live settings, so its choices are saved in the
+        // background like every other change made in the window
+        UpdateNotice = new UpdateNoticeViewModel(
+            runningVersion ?? Program.Version,
+            releaseLookup,
+            () => _settings,
+            CommitSettingsChange,
+            openReleasePage ?? (page => RepoSync.ReleaseNotesViewer.OpenInBrowserAsync(page.AbsoluteUri)),
+            _timeProvider,
+            updateCheckDelay);
 
         RepoCards = [];
         DisplayedRepoCards = [];
@@ -1763,6 +1789,24 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     ///     saved) and lets the user cancel an add.
     /// </summary>
     public GlobalProgressViewModel GlobalProgress { get; }
+
+    /// <summary>
+    ///     Gets the release notice under the app bar and the About window's "Check for updates" (see
+    ///     <see cref="StartUpdateCheck"/>).
+    /// </summary>
+    public UpdateNoticeViewModel UpdateNotice { get; }
+
+    /// <summary>
+    ///     Starts the background check for a newer AgentControl release: shortly after start-up, at most
+    ///     once a day, in the background (see <see cref="UpdateNoticeViewModel.Start"/>). Calling it again
+    ///     does nothing. Call it on the UI thread once the window shows its data.
+    /// </summary>
+    /// <exception cref="ObjectDisposedException">Thrown when this view model was disposed.</exception>
+    public void StartUpdateCheck()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        UpdateNotice.Start();
+    }
 
     /// <summary>
     ///     Gets the credential facilities that NuGet server sources use to sign in, or
@@ -3311,6 +3355,10 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
         candidate.GroupColors = organizing.GroupColors;
         candidate.GroupOrder = organizing.GroupOrder;
         candidate.GroupParents = organizing.GroupParents;
+
+        // The time of the last release check is not the Settings window's to change: a check that
+        // ended while the window was open is kept
+        candidate.LastUpdateCheck = organizing.LastUpdateCheck;
         return candidate;
     }
 
@@ -3339,8 +3387,12 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
         updated.GroupColors = _settings.GroupColors;
         updated.GroupOrder = _settings.GroupOrder;
         updated.GroupParents = _settings.GroupParents;
+        updated.LastUpdateCheck = _settings.LastUpdateCheck;
         _settings = updated;
         OnPropertyChanged(nameof(Settings));
+
+        // The switch and Reset of the release choices take effect on the notice at once
+        UpdateNotice.SettingsChanged();
 
         // The new settings are saved: make the theme choice take effect straight away, without a
         // restart. A rejected save never reaches here, so a refused value is never applied.
@@ -3483,15 +3535,15 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     ///     only the source its pin names; at most a few cards read sources at the same time so a
     ///     long recent-repos list cannot flood a slow source. A failing source only affects the
     ///     cards pinned to it. A card busy with an action of its own when its turn comes is skipped
-    ///     (see <see cref="CheckUpgradesAsync"/>).
+    ///     and checked once that action ends (see <see cref="CheckUpgradesAsync"/>).
     /// </remarks>
     /// <returns>A task that completes when every card's check has finished (also available as
     ///     <see cref="PendingRefresh"/>).</returns>
     public Task BeginUpgradeRefresh() => StartUpgradeRefresh([.. RepoCards]);
 
     /// <summary>
-    ///     Starts the background upgrade check for the cards of repos that were just added, without
-    ///     canceling the check of the other cards.
+    ///     Starts the background upgrade check for the given cards - those of repos that were just added,
+    ///     or a card whose action ended owing a check - without canceling the check of the other cards.
     /// </summary>
     /// <param name="cards">The cards to check; nothing starts for none.</param>
     private void BeginCardsUpgradeRefresh(IReadOnlyList<RepoCardViewModel> cards)
@@ -3529,7 +3581,8 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     ///     before the sign-in: if that read fails it would put "Sign-in needed" on the card when it
     ///     finishes, so a newer check of the card is started and, the newest check of a card being
     ///     the one whose result is shown, the older one's result is ignored. A card that becomes busy
-    ///     with an action of its own while it waits for its turn is skipped when the turn comes (see
+    ///     with an action of its own while it waits for its turn is skipped when the turn comes and
+    ///     checked once that action ends (see
     ///     <see cref="CheckUpgradesAsync"/>). The check is the
     ///     background one: it never asks the user to sign in, and it uses the credentials of this
     ///     session's <see cref="PackageCredentialContext"/> - the same store the connection test
@@ -3872,6 +3925,9 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
         _recheckTimer = null;
         CancelPeriodicRecheck();
 
+        // The release check stops: nothing is asked, recorded or shown after the window closed
+        UpdateNotice.Dispose();
+
         // A Pull all, Refresh or Switch branch of a group that runs stops giving out new work; a pull or
         // a switch git has started, or a read that has started, finishes
         _groupOperations.Stop();
@@ -4195,11 +4251,16 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     /// <remarks>
     ///     <para>
     ///     A card that is busy with an action of its own (<see cref="RepoCardViewModel.IsBusy"/>)
-    ///     when its turn comes is skipped, as a periodic round skips it: a background check beside
-    ///     the action would break the card's one-action-at-a-time rule and could replace the
-    ///     action's result with its own (the newest check of a card is the one shown). Refresh,
-    ///     Upgrade, Select Package and Pull check the card themselves; any card is checked again by
-    ///     the next periodic round. Whether the card is busy is read once the card holds its slot,
+    ///     when its turn comes is skipped: a background check beside the action would break the
+    ///     card's one-action-at-a-time rule and could replace the action's result with its own (the
+    ///     newest check of a card is the one shown). The skip is not lost: the card is marked as owing
+    ///     a check (<see cref="RepoCardViewModel.MarkUpgradeCheckOwed"/>), and when its action ends
+    ///     without an upgrade check of the card having finished since the skip - a pull with nothing
+    ///     to pull, a launch, a switch to the branch it is on, a refused, failed or canceled action -
+    ///     the card is checked then, in the background through the same shared slots (see
+    ///     <see cref="OnCardUpgradeCheckOwed"/>). An action that checks the card itself (Refresh,
+    ///     Upgrade, Select Package, a pull that changed the repo) leaves nothing owed. Whether the card
+    ///     is busy is read once the card holds its slot,
     ///     right before its check starts, so an action started while it waited for a slot is seen.
     ///     A card whose own background check is running is not busy and is checked: the newer
     ///     check's result replaces the older one's.
@@ -4245,10 +4306,15 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
                     // waited, and a check started now would run beside that action and could replace
                     // its result. The check and the start of the card's check run in one go, with no
                     // await between them, on the thread the action's busy flag is set on (the UI
-                    // thread), so no action can start in between.
+                    // thread), so no action can start in between. A busy card is not forgotten: it owes
+                    // a check, run once its action ends unless the action checked it meanwhile.
                     if (!card.IsBusy)
                     {
                         await card.RefreshUpgradeStatusAsync(cancellationToken, failureMemo: failures);
+                    }
+                    else
+                    {
+                        card.MarkUpgradeCheckOwed();
                     }
                 }
                 finally
@@ -6711,7 +6777,9 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     /// <summary>
     ///     Subscribes to a card's <see cref="RepoCardViewModel.FavoriteChanged"/> and
     ///     <see cref="RepoCardViewModel.GroupChanged"/> events so
-    ///     <see cref="DisplayedRepoCards"/> is kept current. The change itself has already been applied
+    ///     <see cref="DisplayedRepoCards"/> is kept current, and to its
+    ///     <see cref="RepoCardViewModel.UpgradeCheckOwed"/> event so a card a background upgrade check
+    ///     skipped is checked once its action ends. The change itself has already been applied
     ///     by then (and scheduled to be saved): the card applies it through
     ///     <see cref="CommitRepoChange"/> and raises its event only when that accepted it. Deliberately
     ///     does <em>not</em> subscribe to
@@ -6727,6 +6795,27 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     {
         card.FavoriteChanged += (_, _) => UpdateDisplayedRepoCards();
         card.GroupChanged += (_, _) => UpdateDisplayedRepoCards();
+        card.UpgradeCheckOwed += OnCardUpgradeCheckOwed;
+    }
+
+    /// <summary>
+    ///     Checks, in the background, a card whose action has ended after a background upgrade check
+    ///     skipped it because it was busy (<see cref="RepoCardViewModel.UpgradeCheckOwed"/>).
+    /// </summary>
+    /// <remarks>
+    ///     The check is the background one, through the slots every background check shares, without
+    ///     asking for a sign-in, and merged into <see cref="PendingRefresh"/> like the check of an added
+    ///     repo (see <see cref="BeginCardsUpgradeRefresh"/>); nothing starts once this view model was
+    ///     disposed. A card that is busy again when its turn comes is skipped and owes the check again.
+    /// </remarks>
+    /// <param name="sender">The card that owes the check.</param>
+    /// <param name="e">Not used.</param>
+    private void OnCardUpgradeCheckOwed(object? sender, EventArgs e)
+    {
+        if (sender is RepoCardViewModel card)
+        {
+            BeginCardsUpgradeRefresh([card]);
+        }
     }
 
 

@@ -922,7 +922,8 @@ public sealed class MainWindowViewModelRecheckTests : IDisposable
     /// <summary>
     ///     Test that a card the user starts refreshing while the window's upgrade check waits for the card's
     ///     startup read is skipped by that check when its turn comes (it is busy), so only the user's
-    ///     refresh reads the source for it.
+    ///     refresh reads the source for it - and, because that refresh checked the card itself after the
+    ///     skip, no further upgrade check of the card starts once the refresh ends.
     /// </summary>
     [Fact]
     public async Task MainWindowViewModel_Startup_BusyCardSkippedByUpgradeCheck()
@@ -938,8 +939,17 @@ public sealed class MainWindowViewModelRecheckTests : IDisposable
         await gate.FirstCall;
         var refreshGate = new TaskCompletionSource();
         feed.ListVersionsGate = refreshGate.Task;
+        var checksStarted = 0;
+        card.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(RepoCardViewModel.IsCheckingUpgrade) && card.IsCheckingUpgrade)
+            {
+                Interlocked.Increment(ref checksStarted);
+            }
+        };
 
-        // Act: the user refreshes the card; the reads run; the window's check ends
+        // Act: the user refreshes the card; the reads run; the window's check ends; then the refresh ends
+        // and whatever the window starts after it has run
         var refresh = card.RefreshAsync(TestContext.Current.CancellationToken);
         gate.Release();
         await check;
@@ -947,12 +957,15 @@ public sealed class MainWindowViewModelRecheckTests : IDisposable
         var readsWhenCheckEnded = feed.ListVersionsCalls;
         refreshGate.SetResult();
         await refresh;
+        await viewModel.PendingRefresh;
 
         // Assert: the check ended while the card was busy, without reading the source for it; the user's
-        // refresh read it once and its result is shown
+        // refresh read it once and its result is shown; and the only upgrade check of the card that
+        // started was the refresh's own - nothing was owed after it
         Assert.True(busyWhenCheckEnded);
         Assert.True(readsWhenCheckEnded <= 1);
         Assert.Equal(1, feed.ListVersionsCalls);
+        Assert.Equal(1, Volatile.Read(ref checksStarted));
         Assert.True(card.IsUpgradeAvailable);
         Assert.False(card.IsBusy);
     }

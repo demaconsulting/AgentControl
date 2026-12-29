@@ -1869,3 +1869,23 @@ without a question (`GroupSwitchBranchWindow_FilterThenEnter_ChoosesTheOnlyMatch
 button each return no branch (`GroupSwitchBranchWindow_Close_EscapeOrCancel_ReturnsNull`). This covers
 `AgentControl-LauncherUI-GroupSwitchBranchDialog`; its rules are verified by the `GroupSwitchBranchViewModel` and
 `GroupBranchCoverage` units.
+
+**LauncherUI_UpdateNotice_ShownUnderAppBarWithItsChoices**: A main window view model of release 1.0.0 whose fake
+release look-up (answered on the thread pool) finds 9.9.9, with no start-up delay, is shown in a headless window at its
+minimum width (560 pixels): the `UpdateNotice` border appears below the app bar with "AgentControl 9.9.9 is available",
+its four buttons are all visible and none extends past the window's right edge, and choosing **Remind me in** > **1
+week** hides the notice and stores the reminder (`MainWindow_UpdateAvailable_ShowsNoticeUnderAppBarWithItsChoices`).
+This covers `AgentControl-LauncherUI-UpdateNotice`; its behavior is verified by the `UpdateNoticeViewModel` and
+`MainWindowViewModel` units.
+
+**LauncherUI_AboutUpdateCheck_ShowsTheResult**: An About window given the release notice view model (release 1.0.0,
+fake look-up finding 9.9.9) hides View release until **Check for updates** is clicked; then it shows "AgentControl 9.9.9
+is available." and View release, which opens the release page through the opener
+(`AboutWindow_CheckForUpdates_ShowsTheResult`). This covers `AgentControl-LauncherUI-AboutUpdateCheck`.
+
+**LauncherUI_UpdateCheckSetting_SwitchChoicesAndReset**: A Settings window over settings with version 1.3.0 skipped and
+a reminder shows the checkbox **Check for new versions of AgentControl** checked, the skipped version and the end of the
+reminder in local time, and an enabled **Reset**; clicking Reset leaves "No version is skipped and no reminder is set."
+and disables Reset (`SettingsWindow_UpdatesSection_ShowsSwitchChoicesAndReset`). This covers
+`AgentControl-LauncherUI-UpdateCheckSetting`; saving the choices and applying them to the notice are verified by the
+`SettingsWindowViewModel`, `MainWindowViewModel` and `UpdateNoticeViewModel` units.

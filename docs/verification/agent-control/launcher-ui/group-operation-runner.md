@@ -34,7 +34,8 @@ test environment.
 - The strip is changed only on the thread of the caller's synchronization context, even when every card's part
   finishes on another thread.
 - The strip's Cancel, the caller's token and `Stop` each cancel every card's part; after `Stop` no finished card is
-  counted in the strip.
+  counted in the strip, and an operation started after `Stop` shows nothing in the strip, runs no card's part, counts
+  every card canceled and keeps the cached listings.
 - A card whose part throws gets the described failure while the others run to their end; in Pull all, Refresh and
   Switch branch it is counted as failed with its reason, any secret removed.
 - An operation that reads the package sources begins one source-read scope before its round runs, uses the scope's memo
@@ -59,15 +60,25 @@ repositories" (`GroupOperationRunner_PullAll_StandInParts_ShowsPullingAndCountsE
 (`GroupOperationRunner_SwitchBranchAll_StandInParts_ShowsSwitchingAndCountsEveryOutcome`), each strip idle at the end. A
 Pull all of three cards started on a stand-in UI thread, whose parts each end on a thread-pool thread, changes the strip
 only on the stand-in UI thread (`GroupOperationRunner_PullAll_PartsFinishOffTheUiThread_ReportsToTheStripOnTheUiThread`;
-it fails when the runner's await of a card's part is given `ConfigureAwait(false)`). This covers
+it fails when the runner's await of a card's part is given `ConfigureAwait(false)`). Sixty-four one-card operations
+begun on thread-pool threads, with no single-threaded context, whose parts have all started and are then released at
+once while the runner is stopped, each end with their card's result and leave the strip idle with no cancelable
+operation (`GroupOperationRunner_RunWithProgress_OperationsEndOnDifferentThreads_StripStaysConsistent`; it fails
+intermittently with an `ArgumentOutOfRangeException` when the strip's list of operations is not guarded). This covers
 `AgentControl-GroupOperationRunner-Progress`.
 
 **GroupOperationRunner_Cancel**: Three cards waiting for their token all end canceled when the strip's Cancel is
 pressed, and the strip is idle (`GroupOperationRunner_RunWithProgress_CancelInStrip_CancelsEveryCardsToken`); two cards
 end canceled when the caller's token is canceled
-(`GroupOperationRunner_RunWithProgress_CallerCancels_CancelsEveryCardsToken`); two operations going at once both end
-canceled when the runner is stopped, the strip never shows a finished count after the stop and is idle at the end
-(`GroupOperationRunner_Stop_CancelsRunningOperationsAndReportsNoMoreProgress`). This covers
+(`GroupOperationRunner_RunWithProgress_CallerCancels_CancelsEveryCardsToken`); two operations going at once on a
+stand-in UI thread both end canceled when the runner is stopped, the strip never shows a finished count after the stop
+and is idle at the end (`GroupOperationRunner_Stop_CancelsRunningOperationsAndReportsNoMoreProgress`); an operation of
+two cards started on a stand-in UI thread after the runner was stopped changes nothing in the strip, runs neither
+card's part and gives both cards the canceled result in card order
+(`GroupOperationRunner_Stop_OperationStartedAfterwards_IsRefusedWithoutProgressOrCardParts`); and a Pull all, a Refresh
+and a Switch branch of two cards started after the stop run no part, each count canceled 2 (and nothing else) with
+"Canceled." as each problem's reason, leave the strip idle and the cached listing answered from the cache
+(`GroupOperationRunner_Stop_GroupOperationsStartedAfterwards_CountEveryCardCanceled`). This covers
 `AgentControl-GroupOperationRunner-Cancel`.
 
 **GroupOperationRunner_FailureIsolation**: Of three cards, the middle one's part throws "boom": the results are "done",

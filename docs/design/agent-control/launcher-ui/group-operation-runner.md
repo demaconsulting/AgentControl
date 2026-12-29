@@ -24,11 +24,14 @@ All in `GroupOperationRunner.cs`:
 `_packageVersionCache` (`PackageVersionCache`, shared by every card), `_beginSourceReads`
 (`Func<SourceFailureMemo>`) and `_endSourceReads` (`Action<SourceFailureMemo>`), the owner's source-read scope;
 `_running` (`List<CancellationTokenSource>`, the cancellations of the operations shown in the strip that are going;
-UI thread only) and `_stopped` (`bool`, set by `Stop`; volatile, so a read is never cached).
+guarded by the lock `_runningGate`) and `_stopped` (`bool`, set by `Stop` under `_runningGate`, where an operation
+checks it before registering; volatile, so a read outside the lock is never cached).
 **Threading**: every member is called on the UI thread. A card's part may do its work on another thread, but
 `RunOnEveryCardAsync` awaits each part without `ConfigureAwait(false)`, so the rest of that card's continuation - and
 with it `cardFinished` and its report to the strip - resumes on the caller's synchronization context, the UI thread
-(`GlobalProgressViewModel` may only be changed there).
+(`GlobalProgressViewModel` may only be changed there). Should a caller have no single-threaded context (a test runner
+whose context posts each continuation to the thread pool), two operations can end on different threads at once; the
+strip and `_running` are therefore guarded by locks, so their lists are never corrupted.
 Invariant: an operation's cancellation is in `_running` exactly while its strip entry exists.
 
 **GroupOperationProgress** (record): `Verb` and `CancelDescription` - how an operation shows in the strip. Three
@@ -52,9 +55,13 @@ the problems. **GroupActionSummaryText** (static class): `AppendProblems` append
 dependencies; a null one is an `ArgumentNullException`.
 
 **RunWithProgressAsync** (internal, generic over the card result; `cards`, `display`, `runOnCard`, `describeFailure`,
-`CancellationToken`): The core of Pull all, Refresh and Switch branch. It links the caller's token into its own
-`CancellationTokenSource`, adds it to `_running`, begins a strip operation "{verb} n repositories..." whose Cancel
-cancels that source (named by `display.CancelDescription`), reports "(0 of n)", and runs `RunOnEveryCardAsync` with a
+`describeCanceled`, `CancellationToken`): The core of Pull all, Refresh and Switch branch. It links the caller's token
+into its own `CancellationTokenSource` and, holding `_runningGate`, checks `_stopped`: once the runner was stopped the
+operation is refused - no strip operation, no card's part, every card getting `describeCanceled()` in card order -
+otherwise it adds the source to `_running` under the same lock, so an operation is either canceled by `Stop` or refused,
+never started after it. It then begins a strip operation "{verb} n repositories..." whose Cancel
+cancels that source (named by `display.CancelDescription`), reports "(0 of n)" unless the runner was stopped, and runs
+`RunOnEveryCardAsync` with a
 `cardFinished` callback that counts the finished cards with `Interlocked.Increment` (harmless on the UI thread, and safe
 for a caller without a synchronization context) and reports "(k of n)" unless the runner was stopped
 (`AgentControl-GroupOperationRunner-Progress`, `-Cancel`). In `finally` it disposes the strip
@@ -69,12 +76,14 @@ stops another, and `cardFinished` is called for each card however its part ended
 **RunWithSharedSourceReadsAsync** (internal, generic over the result; `cards`, `run`): The source-read setup of Refresh
 and Switch branch. Before its first await it calls `_beginSourceReads()` (the owner counts the scope as a background
 check in flight and registers the returned memo), creates one `PackageSourceReadRound` over that memo, invalidates the
-`PackageVersionCache` once when there is at least one card - never once per card - and awaits `run(round)`; in `finally`
+`PackageVersionCache` once when there is at least one card and the runner was not stopped (a stopped runner's operation
+is refused and reads nothing) - never once per card - and awaits `run(round)`; in `finally`
 it disposes the round and calls `_endSourceReads(memo)` (`AgentControl-GroupOperationRunner-SharedSourceReads`).
 
 **PullAllAsync** (`cards`, `CancellationToken`): `RunPullAllAsync` with each card's `PullFastForwardOnlyAsync`.
 **RunPullAllAsync** (internal; `cards`, `pullCard`, `CancellationToken`): `RunWithProgressAsync` with the Pull all
-wording and the given card part, an escaped exception becoming `Failed` with `SecretRedactor.SafeMessage`; then a
+wording and the given card part, an escaped exception becoming `Failed` with `SecretRedactor.SafeMessage` and a card of
+an operation refused after `Stop` becoming `Canceled` with "Canceled." (likewise for Refresh and Switch branch); then a
 `PullAllSummary` counted per kind (`CountByKind`) with the skipped, failed and canceled cards as problems.
 
 **RefreshAllAsync** (`cards`, `CancellationToken`): `RunRefreshAllAsync` with each card's
@@ -102,8 +111,11 @@ no runner state.
 throws for a failure of its own, so one repo's failure does not stop another
 (`AgentControl-GroupOperationRunner-CleanRun`).
 
-**Stop**: Sets `_stopped` and cancels every source in `_running`, so the window's closing gives up every card part that
-waits, while a pull or a switch git has started, or a read that has started, finishes.
+**Stop**: Holding `_runningGate`, sets `_stopped` and cancels every source in a copy of `_running` (an operation checks
+`_stopped` and registers its source under the same lock, so none starts after the stop; an operation
+removes its source under the lock before disposing it, so no disposed source is canceled; a part that ends inline
+removes its source from the list meanwhile, which is why a copy is walked), so the window's closing gives up every card
+part that waits, while a pull or a switch git has started, or a read that has started, finishes.
 
 **CountByKind** (private static): Groups the results by their kind into a dictionary; a kind no card ended with is
 absent and reads as zero.

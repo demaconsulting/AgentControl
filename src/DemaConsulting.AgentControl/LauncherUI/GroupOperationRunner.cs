@@ -334,12 +334,20 @@ internal sealed class GroupOperationRunner
 
     /// <summary>
     ///     The cancellations of the operations shown in the strip that are going, which <see cref="Stop"/>
-    ///     signals (UI thread only).
+    ///     signals; guarded by <see cref="_runningGate"/>, because an operation that ends removes its own
+    ///     on whatever thread its continuation runs.
     /// </summary>
     private readonly List<CancellationTokenSource> _running = [];
 
     /// <summary>
-    ///     Whether <see cref="Stop"/> was called, after which no progress is reported any more.
+    ///     Guards <see cref="_running"/>.
+    /// </summary>
+    private readonly Lock _runningGate = new();
+
+    /// <summary>
+    ///     Whether <see cref="Stop"/> was called, after which no progress is reported any more and no
+    ///     operation starts; set under <see cref="_runningGate"/>, where an operation checks it before
+    ///     registering, and read outside it only to decide whether to report.
     /// </summary>
     private volatile bool _stopped;
 
@@ -487,6 +495,7 @@ internal sealed class GroupOperationRunner
             PullAllProgress,
             pullCard,
             ex => new PullAllCardResult(PullAllCardKind.Failed, SecretRedactor.SafeMessage(ex)),
+            static () => new PullAllCardResult(PullAllCardKind.Canceled, "Canceled."),
             cancellationToken);
 
         var counts = CountByKind(results, result => result.Kind);
@@ -549,6 +558,7 @@ internal sealed class GroupOperationRunner
             RefreshAllProgress,
             (card, token) => refreshCard(card, round, token),
             ex => new RefreshAllCardResult(RefreshAllCardKind.Failed, SecretRedactor.SafeMessage(ex)),
+            static () => new RefreshAllCardResult(RefreshAllCardKind.Canceled, "Canceled."),
             cancellationToken));
 
         var counts = CountByKind(results, result => result.Kind);
@@ -623,6 +633,7 @@ internal sealed class GroupOperationRunner
             SwitchBranchAllProgress,
             (card, token) => switchCard(card, round, token),
             ex => new SwitchBranchAllCardResult(SwitchBranchAllCardKind.Failed, SecretRedactor.SafeMessage(ex)),
+            static () => new SwitchBranchAllCardResult(SwitchBranchAllCardKind.Canceled, "Canceled."),
             cancellationToken));
 
         var counts = CountByKind(results, result => result.Kind);
@@ -642,19 +653,30 @@ internal sealed class GroupOperationRunner
 
     /// <summary>
     ///     Stops every operation shown in the strip that is going, for good: the token every one of its
-    ///     cards was given is canceled, and no progress is reported any more.
+    ///     cards was given is canceled, no progress is reported any more, and no operation starts
+    ///     afterwards.
     /// </summary>
     /// <remarks>
     ///     Called when the window closes. A card's part that waits gives up; a pull or a switch git has
-    ///     started, or a read that has started, finishes. Operations started afterwards still run, but
-    ///     report no progress. Call on the UI thread.
+    ///     started, or a read that has started, finishes. An operation started afterwards is refused: it
+    ///     shows nothing in the strip, runs no card's part, and every one of its cards ends canceled.
+    ///     Call on the UI thread.
     /// </remarks>
     public void Stop()
     {
-        _stopped = true;
-        foreach (var running in _running.ToArray())
+        // Set and canceled while holding the lock: an operation checks this flag and registers its
+        // cancellation under the same lock, so it is either registered here and canceled, or sees the
+        // stop and is refused - none can start in between. An operation also removes its cancellation
+        // under the lock before disposing it, so none is canceled after its disposal. The copy is walked
+        // because a card's part may end inline, on this thread, and remove its operation's cancellation
+        // meanwhile
+        lock (_runningGate)
         {
-            running.Cancel();
+            _stopped = true;
+            foreach (var operation in _running.ToArray())
+            {
+                operation.Cancel();
+            }
         }
     }
 
@@ -667,7 +689,9 @@ internal sealed class GroupOperationRunner
     ///     finishes, however it ended; its Cancel button, the caller's token and <see cref="Stop"/> cancel
     ///     the token every card was given. A card whose part throws gets <paramref name="describeFailure"/>'s
     ///     result, so one card's failure never stops another. The strip entry is removed when every card
-    ///     has finished, and the cancellation is then forgotten.
+    ///     has finished, and the cancellation is then forgotten. Once the runner has been stopped the
+    ///     operation is refused: it shows nothing in the strip, runs no card's part, and every card gets
+    ///     <paramref name="describeCanceled"/>'s result.
     /// </remarks>
     /// <typeparam name="TResult">How one card's part ended.</typeparam>
     /// <param name="cards">The cards, in the order the results are returned. Must not be
@@ -678,21 +702,41 @@ internal sealed class GroupOperationRunner
     /// <param name="describeFailure">Describes an exception that escaped <paramref name="runOnCard"/>
     ///     (other than <see cref="OutOfMemoryException"/>, which propagates). Must not be
     ///     <see langword="null"/>.</param>
+    /// <param name="describeCanceled">Gives a card's result when the operation is refused because the
+    ///     runner was stopped - the same result a card's part gives when canceled before it started. Must
+    ///     not be <see langword="null"/>.</param>
     /// <param name="cancellationToken">Cancels the operation, like the strip's Cancel button.</param>
     /// <returns>Each card with its result, in the order of <paramref name="cards"/>.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when any argument other than
+    ///     <paramref name="cancellationToken"/> is <see langword="null"/>.</exception>
     internal async Task<(RepoCardViewModel Card, TResult Result)[]> RunWithProgressAsync<TResult>(
         IReadOnlyList<RepoCardViewModel> cards,
         GroupOperationProgress display,
         Func<RepoCardViewModel, CancellationToken, Task<TResult>> runOnCard,
         Func<Exception, TResult> describeFailure,
+        Func<TResult> describeCanceled,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(cards);
         ArgumentNullException.ThrowIfNull(display);
+        ArgumentNullException.ThrowIfNull(runOnCard);
+        ArgumentNullException.ThrowIfNull(describeFailure);
+        ArgumentNullException.ThrowIfNull(describeCanceled);
 
-        // The operation's own cancellation: the strip's Cancel, the caller's token and Stop
+        // The operation's own cancellation: the strip's Cancel, the caller's token and Stop. The stop is
+        // checked and the cancellation registered under the lock Stop sets the flag and cancels under,
+        // so an operation is either canceled by Stop or refused here - no work starts after Stop
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        _running.Add(cancellation);
+        lock (_runningGate)
+        {
+            if (_stopped)
+            {
+                return [.. cards.Select(card => (card, describeCanceled()))];
+            }
+
+            _running.Add(cancellation);
+        }
+
         var total = cards.Count;
         var done = 0;
         var noun = total == 1 ? "repository" : "repositories";
@@ -701,7 +745,11 @@ internal sealed class GroupOperationRunner
         try
         {
             // Every card starts at once; each one counts towards the strip as it finishes, however it ended
-            progress.Report(0, total, $"{display.Verb} {total} {noun}... (0 of {total})");
+            if (!_stopped)
+            {
+                progress.Report(0, total, $"{display.Verb} {total} {noun}... (0 of {total})");
+            }
+
             return await RunOnEveryCardAsync(
                 cards,
                 runOnCard,
@@ -718,8 +766,14 @@ internal sealed class GroupOperationRunner
         }
         finally
         {
+            // The caller's context orders these in the application; the strip and the list are guarded
+            // too, so operations whose continuations end on different threads at once (a caller without
+            // a single-threaded context) cannot corrupt them
             progress.Dispose();
-            _running.Remove(cancellation);
+            lock (_runningGate)
+            {
+                _running.Remove(cancellation);
+            }
         }
     }
 
@@ -732,7 +786,8 @@ internal sealed class GroupOperationRunner
     ///     round starts meanwhile and drops the listings the operation reads, and a Settings save or closing
     ///     Settings without saving makes the scope's memo forget the source failures recorded before. The
     ///     cached package listings are dropped once, before the cards start, when there is a card - never
-    ///     once per card, and not at all for none. The round is disposed and the scope ended however the
+    ///     once per card, not at all for none, and not once the runner has been stopped (its operation is
+    ///     refused, see <see cref="Stop"/>). The round is disposed and the scope ended however the
     ///     operation ends.
     /// </remarks>
     /// <typeparam name="TResult">What the operation returns.</typeparam>
@@ -754,8 +809,9 @@ internal sealed class GroupOperationRunner
             using var round = new PackageSourceReadRound(failures);
 
             // The operation exists to see what is true now: what an earlier listing cached is dropped once
-            // for the whole operation, never once per card
-            if (cards.Count > 0)
+            // for the whole operation, never once per card - and not by a stopped runner, whose operation
+            // is refused and reads nothing
+            if (cards.Count > 0 && !_stopped)
             {
                 _packageVersionCache.Invalidate();
             }

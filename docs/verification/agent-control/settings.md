@@ -181,3 +181,11 @@ flush the settings were written once, the next load reads the newest change, and
 recorded, covering `AgentControl-Settings-BackgroundWriter` (children: `AgentControl-SettingsWriter-Debounce`,
 `-Serialize`, `-ConfirmedSave`, `-FailureReportedOnce`, `-Flush`, and `AgentControl-SettingsStore-RefusesGuardedThread`,
 each verified by its unit tests).
+
+**Settings_UpdateCheckChoices_SurviveSessionsAndDamagedValuesAreRepaired**: One session saves checking off, a check
+time, skipped version 1.3.0 and a reminder; the next session loads all four unchanged. A hand-damaged file (a string for
+the switch, a number for the check time, a prerelease as the skipped version, a non-date string as the reminder) loads
+with checking on, no time, nothing skipped and no reminder, and the value after them is still read. This scenario is
+tested by `Settings_UpdateCheckChoices_SurviveSessionsAndDamagedValuesAreRepaired`, covering
+`AgentControl-Settings-UpdateCheckChoices` (children: `AgentControl-SettingsStore-UpdateCheckChoices`,
+`-UpdateCheckDefaults`, `-UpdateCheckInvalidRepaired`, each verified by its unit tests).

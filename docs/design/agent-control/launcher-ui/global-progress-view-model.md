@@ -73,8 +73,13 @@ operation has ended.
 
 Invariants: exactly when `_operations` is empty the strip is idle; the shown state is always that of `Shown` - the most
 recently begun running operation that can still be canceled, otherwise the most recently begun running operation. Like
-every view model of the subsystem it is created and changed on the UI thread only (the operations report from the
-continuations of their background work, which resume on the UI thread); it is not thread-safe.
+every view model of the subsystem it is meant to be changed on the UI thread (the operations report from the
+continuations of their background work, which resume on the UI thread), where the bound properties announce their
+changes. `_operations` and every operation's state are nevertheless changed only while holding one lock (`_gate`,
+exposed to the operations as `Gate`), so operations that begin, report or end on different threads at once (an owner
+without a single-threaded synchronization context) cannot corrupt the list: an operation removed by one thread while
+another indexed the list was the cause of an `ArgumentOutOfRangeException`. An operation's cancel action runs outside
+the lock.
 
 #### Key Methods
 

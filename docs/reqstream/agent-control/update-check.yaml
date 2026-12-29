@@ -1,0 +1,78 @@
+---
+# UpdateCheck Subsystem Requirements
+#
+# PURPOSE:
+# - Define requirements for the AgentControl UpdateCheck subsystem
+# - UpdateCheck spans GitHubReleaseClient.cs (finds out the latest published AgentControl release from
+#   GitHub, anonymously) and UpdatePolicy.cs (the rules of the release notice: which builds check, when
+#   a check is due, which release is announced, when a reminder ends)
+# - Subsystem requirements describe what the release check finds out and decides
+
+sections:
+  - title: UpdateCheck Subsystem Requirements
+    requirements:
+      - id: AgentControl-UpdateCheck-LatestRelease
+        title: >-
+          The UpdateCheck subsystem shall find out the latest published release of AgentControl from
+          GitHub, without sending any credential or cookie, leaving out drafts and prereleases, and
+          accepting only the release's own page of the AgentControl repository on GitHub.
+        justification: |
+          The notice must name a real, final release and send the user only to GitHub's release page;
+          the request must reveal nothing about the user or their repositories.
+        children:
+          - AgentControl-GitHubReleaseClient-ReadsLatestRelease
+          - AgentControl-GitHubReleaseClient-AnonymousRequest
+          - AgentControl-GitHubReleaseClient-IgnoresPrerelease
+          - AgentControl-GitHubReleaseClient-GitHubPageOnly
+        tests:
+          - UpdateCheckSubsystem_LatestRelease_NewerReleasePublished_IsFoundAndAnnounced
+          - UpdateCheckSubsystem_LatestRelease_DraftOrPrerelease_NoUsableReleaseAndNothingAnnounced
+          - UpdateCheckSubsystem_LatestRelease_PageNotTheReleasePage_FailedAndNothingAnnounced
+
+      - id: AgentControl-UpdateCheck-FailuresReported
+        title: >-
+          The UpdateCheck subsystem shall report a failure to find out the latest release - no network,
+          a refused or rate-limited request, no answer in time, an answer that cannot be read, names no
+          version or gives a page that is not the release's page - as a failed result with a reason,
+          never as an error that stops its caller.
+        justification: |
+          The background check must fail silently and the About window must say why it could not check;
+          neither is possible if a failure escapes as an error. A latest release that is a draft or a
+          prerelease is not a failure: it is reported as no usable release (see
+          AgentControl-UpdateCheck-LatestRelease).
+        children:
+          - AgentControl-GitHubReleaseClient-FailuresAsResult
+          - AgentControl-GitHubReleaseClient-SafeTagInReason
+        tests:
+          - UpdateCheckSubsystem_Failures_EachKind_ReportedWithoutException
+
+      - id: AgentControl-UpdateCheck-NotifyDecision
+        title: >-
+          The UpdateCheck subsystem shall announce a release only when it is a release version newer than
+          the running one and newer than the version the user skipped, and no reminder pause the user
+          chose is running.
+        justification: |
+          The notice must respect the user's choices: a skipped version stays quiet (a later one is
+          announced), and a reminder pauses every notice until its time.
+        children:
+          - AgentControl-UpdatePolicy-NotifyOnlyNewer
+          - AgentControl-UpdatePolicy-SkippedVersion
+          - AgentControl-UpdatePolicy-Reminder
+          - AgentControl-UpdatePolicy-MalformedValues
+        tests:
+          - UpdateCheckSubsystem_NotifyDecision_SkippedAndRemindedReleasesAreNotAnnounced
+          - UpdateCheckSubsystem_NotifyDecision_SameOrOlderReleaseNotAnnouncedNewerThanSkippedIs
+
+      - id: AgentControl-UpdateCheck-CheckFrequency
+        title: >-
+          The UpdateCheck subsystem shall make a background check due at most once a day while checking
+          is on, and never for a development build.
+        justification: |
+          Asking GitHub on every start would be wasteful and run into its rate limit; a development build
+          (version 0.0.0) is not a release, so every release would look newer.
+        children:
+          - AgentControl-UpdatePolicy-CheckDueOncePerDay
+          - AgentControl-UpdatePolicy-DevelopmentBuildNeverChecks
+        tests:
+          - UpdateCheckSubsystem_CheckFrequency_AtMostOncePerDayAndNeverForDevelopmentBuilds
+          - UpdateCheckSubsystem_CheckFrequency_CheckingOff_NeverDue

@@ -286,6 +286,35 @@
                   IsChecked="{Binding KeepShellOpen}"
                   ToolTip.Tip="Keeps the terminal window open when the agent tool exits, so error messages stay visible and you stay at a prompt in the repo. Clear it to close the window together with the tool. Applies to PowerShell and the Command shell, from the next launch." />
 
+        <Border Height="1" Background="{DynamicResource SurfaceDivider}" Margin="0,4,0,0" />
+
+        <!-- Updates: whether AgentControl looks for a newer release (on by default), and the choices
+             made on the release notice - the skipped version and the reminder - with Reset to clear
+             them. Everything here takes effect when the settings are saved. -->
+        <TextBlock Name="UpdatesHeadingText"
+                   AutomationProperties.AutomationId="UpdatesHeadingText"
+                   Text="Updates" FontWeight="Bold" FontSize="15" />
+        <CheckBox Name="CheckForUpdatesCheckBox"
+                  AutomationProperties.AutomationId="CheckForUpdatesCheckBox"
+                  Content="Check for new versions of AgentControl"
+                  IsChecked="{Binding CheckForUpdates}"
+                  ToolTip.Tip="Once a day, shortly after start-up, AgentControl asks GitHub (api.github.com, anonymously) whether a newer release is published and shows a notice under the app bar. Nothing is downloaded or installed." />
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <TextBlock Grid.Column="0"
+                       Name="UpdateChoicesText"
+                       AutomationProperties.AutomationId="UpdateChoicesText"
+                       Text="{Binding UpdateChoicesText}"
+                       FontSize="12" Opacity="0.75" TextWrapping="Wrap"
+                       VerticalAlignment="Center" />
+            <Button Grid.Column="1"
+                    Name="ResetUpdateChoicesButton"
+                    AutomationProperties.AutomationId="ResetUpdateChoicesButton"
+                    Content="Reset"
+                    Command="{Binding ResetUpdateChoicesCommand}"
+                    ToolTip.Tip="Forget the skipped version and the reminder, so the latest release is announced again"
+                    ToolTip.ShowOnDisabled="True" />
+        </Grid>
+
     </StackPanel>
     </ScrollViewer>
 

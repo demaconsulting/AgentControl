@@ -848,6 +848,146 @@ public class SettingsStoreTests
     }
 
     /// <summary>
+    ///     Test that the release-check choices - the switch, the last check time, the skipped version and
+    ///     the reminder - round-trip through save and load.
+    /// </summary>
+    [Fact]
+    public void SettingsStore_SaveThenLoad_UpdateCheckChoices_RoundTrip()
+    {
+        // Arrange: every release-check choice set
+        var configDir = CreateTempDirectory();
+        var lastCheck = new DateTimeOffset(2027, 3, 15, 9, 30, 0, TimeSpan.FromHours(-5));
+        var remindAfter = new DateTimeOffset(2027, 4, 15, 9, 30, 0, TimeSpan.Zero);
+        try
+        {
+            // Act
+            SettingsStore.Save(
+                new AppSettings
+                {
+                    CheckForUpdates = false,
+                    LastUpdateCheck = lastCheck,
+                    SkippedUpdateVersion = "1.3.0",
+                    UpdateRemindAfter = remindAfter
+                },
+                configDir);
+            var loaded = SettingsStore.Load(configDir);
+
+            // Assert: every value is kept
+            Assert.False(loaded.CheckForUpdates);
+            Assert.Equal(lastCheck, loaded.LastUpdateCheck);
+            Assert.Equal("1.3.0", loaded.SkippedUpdateVersion);
+            Assert.Equal(remindAfter, loaded.UpdateRemindAfter);
+        }
+        finally
+        {
+            Directory.Delete(configDir, recursive: true);
+        }
+    }
+
+    /// <summary>
+    ///     Test that a settings file without release-check values (an older version's) loads with
+    ///     checking on, no check made, nothing skipped and no reminder, and that those unset values are
+    ///     not written.
+    /// </summary>
+    [Fact]
+    public void SettingsStore_Load_NoUpdateCheckValues_ChecksOnAndNoChoices()
+    {
+        // Arrange: an old settings file without the values
+        var configDir = CreateTempDirectory();
+        try
+        {
+            File.WriteAllText(Path.Combine(configDir, "settings.json"), """{ "GitExecutablePath": "git" }""");
+
+            // Act
+            var loaded = SettingsStore.Load(configDir);
+            SettingsStore.Save(loaded, configDir);
+            var json = File.ReadAllText(Path.Combine(configDir, "settings.json"));
+
+            // Assert: the defaults, and only the switch written
+            Assert.True(loaded.CheckForUpdates);
+            Assert.Null(loaded.LastUpdateCheck);
+            Assert.Null(loaded.SkippedUpdateVersion);
+            Assert.Null(loaded.UpdateRemindAfter);
+            Assert.Contains("\"CheckForUpdates\": true", json, StringComparison.Ordinal);
+            Assert.DoesNotContain("LastUpdateCheck", json, StringComparison.Ordinal);
+            Assert.DoesNotContain("SkippedUpdateVersion", json, StringComparison.Ordinal);
+            Assert.DoesNotContain("UpdateRemindAfter", json, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(configDir, recursive: true);
+        }
+    }
+
+    /// <summary>
+    ///     Test that damaged release-check values are repaired on load instead of failing it: a switch
+    ///     that is not a boolean reads as on, dates that are not dates read as none, and a skipped version
+    ///     that is not a string or not a release version reads as none; the value after each is still
+    ///     read.
+    /// </summary>
+    /// <param name="checkJson">The JSON text of the switch.</param>
+    /// <param name="dateJson">The JSON text of the two dates.</param>
+    /// <param name="skippedJson">The JSON text of the skipped version.</param>
+    [Theory]
+    [InlineData("null", "\"yesterday\"", "42")]
+    [InlineData("\"no\"", "17", "\"not a version\"")]
+    [InlineData("[]", "{ \"a\": 1 }", "\"2.0.0-beta.1\"")]
+    [InlineData("0", "[\"2027-01-01\"]", "{ \"v\": \"1.0.0\" }")]
+    public void SettingsStore_Load_DamagedUpdateCheckValues_AreRepaired(string checkJson, string dateJson, string skippedJson)
+    {
+        // Arrange: a settings file with damaged values, each followed by another value
+        var configDir = CreateTempDirectory();
+        try
+        {
+            File.WriteAllText(
+                Path.Combine(configDir, "settings.json"),
+                "{ \"CheckForUpdates\": " + checkJson + ", \"LastUpdateCheck\": " + dateJson +
+                ", \"SkippedUpdateVersion\": " + skippedJson + ", \"UpdateRemindAfter\": " + dateJson +
+                ", \"GitExecutablePath\": \"git-after\" }");
+
+            // Act
+            var loaded = SettingsStore.Load(configDir);
+
+            // Assert: repaired, and the following value still read
+            Assert.True(loaded.CheckForUpdates);
+            Assert.Null(loaded.LastUpdateCheck);
+            Assert.Null(loaded.SkippedUpdateVersion);
+            Assert.Null(loaded.UpdateRemindAfter);
+            Assert.Equal("git-after", loaded.GitExecutablePath);
+        }
+        finally
+        {
+            Directory.Delete(configDir, recursive: true);
+        }
+    }
+
+    /// <summary>
+    ///     Test that a skipped version stored in another spelling of a release version is kept in its
+    ///     canonical spelling.
+    /// </summary>
+    [Fact]
+    public void SettingsStore_Load_SkippedVersionWithMetadata_KeepsCanonicalVersion()
+    {
+        // Arrange: a skipped version with build metadata and white space
+        var configDir = CreateTempDirectory();
+        try
+        {
+            File.WriteAllText(
+                Path.Combine(configDir, "settings.json"), """{ "SkippedUpdateVersion": " 1.3.0+abc " }""");
+
+            // Act
+            var loaded = SettingsStore.Load(configDir);
+
+            // Assert
+            Assert.Equal("1.3.0", loaded.SkippedUpdateVersion);
+        }
+        finally
+        {
+            Directory.Delete(configDir, recursive: true);
+        }
+    }
+
+    /// <summary>
     ///     Creates a unique temporary directory for test isolation.
     /// </summary>
     /// <returns>The created directory's path.</returns>

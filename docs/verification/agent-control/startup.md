@@ -25,3 +25,11 @@ design), with `StartupOptions_Parse_ConfigDirArgument_CapturesValue` and
 `StartupOptions_Parse_UnsupportedArgument_ThrowsArgumentException` cited directly at the
 subsystem level, covering `AgentControl-Startup-ParseArguments` (child:
 `AgentControl-StartupOptions-Parse`).
+
+**Startup_UpdateCheckOverrides_CapturedAndRejected**: The release-check address and running-version overrides are
+captured, and an address that is not an absolute http or https address on a loopback host, or a version that is not a
+version, is rejected, cited at the subsystem level by `StartupOptions_Parse_UpdateCheckUrlArgument_CapturesValue`,
+`StartupOptions_Parse_UpdateCheckVersionArgument_CapturesValue`,
+`StartupOptions_Parse_UpdateCheckUrlNotLoopbackHttp_ThrowsArgumentException` and
+`StartupOptions_Parse_UpdateCheckVersionNotAVersion_ThrowsArgumentException`, covering
+`AgentControl-Startup-UpdateCheckOverrides` (child: `AgentControl-StartupOptions-UpdateCheckOverrides`).
