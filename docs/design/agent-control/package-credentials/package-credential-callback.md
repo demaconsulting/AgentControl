@@ -70,7 +70,7 @@ outcome properties the owner reads to decide
 whether a credential was supplied (and so rejected), whether it came from the user's credential store (so a
 rejection removes it from there as well), whether the user ticked "Remember on this computer", whether the user was
 asked, and whether the user
-cancelled the dialog, so a following failure can be reported as "sign-in canceled" rather than "access
+canceled the dialog, so a following failure can be reported as "sign-in canceled" rather than "access
 denied". One instance serves exactly one operation, which is what makes the memoization safe.
 
 #### Key Methods
@@ -148,7 +148,7 @@ failed for another reason; a credential that `CommitAsync` stored stays register
 
 #### Error Handling
 
-A decline is not an error: it yields `null` and is memoized. A cancelled token surfaces as
+A decline is not an error: it yields `null` and is memoized. A canceled token surfaces as
 `OperationCanceledException` from the awaited answer; other exceptions from the prompt propagate to the NuGet
 library, which reports them as a failure of the operation. A failure of the user's credential store - an
 exception, a refusal or a time-out - is never a failure of the operation: a failed look-up falls through to the

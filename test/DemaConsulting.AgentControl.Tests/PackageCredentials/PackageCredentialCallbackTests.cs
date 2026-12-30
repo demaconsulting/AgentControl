@@ -134,7 +134,7 @@ public sealed class PackageCredentialCallbackTests
     }
 
     /// <summary>
-    ///     Test that a cancelled dialog is remembered for the operation, so a retry by the NuGet
+    ///     Test that a canceled dialog is remembered for the operation, so a retry by the NuGet
     ///     library does not open the dialog again, and the decline is reported.
     /// </summary>
     [Fact]

@@ -674,6 +674,13 @@ internal sealed class RepoCardViewModel : ViewModelBase
     public string RepoName => Path.GetFileName(RepoPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
 
     /// <summary>
+    ///     Gets the text that identifies this row to assistive technology: the list item that hosts the
+    ///     card takes its accessible name from the row's text, which would otherwise be the type's name
+    ///     (the same convention as <see cref="RepoGroupHeaderViewModel"/>).
+    /// </summary>
+    /// <returns><see cref="RepoName"/>.</returns>
+    public override string ToString() => RepoName;
+    /// <summary>
     ///     Gets a value indicating whether the repo path no longer exists on disk (deleted, or an
     ///     unmounted network/removable drive), per architecture.md's "Missing" badge.
     /// </summary>
@@ -2214,7 +2221,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
     }
 
     /// <summary>
-    ///     Gets a value indicating whether the running operation can be cancelled by the user;
+    ///     Gets a value indicating whether the running operation can be canceled by the user;
     ///     false for an operation (such as a git pull) that cannot be interrupted once started.
     /// </summary>
     public bool CanCancelOperation
@@ -2680,7 +2687,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
 
     /// <summary>
     ///     Stops this card for good because it was removed from the recent-repos list: whatever it
-    ///     still has running is cancelled or its result ignored, nothing it does afterwards can
+    ///     still has running is canceled or its result ignored, nothing it does afterwards can
     ///     report to the user (no error box, no release notes, no prompt), and the picture it holds is
     ///     released.
     /// </summary>
@@ -2870,7 +2877,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
     /// <param name="token">Cancels the refresh (see <see cref="RefreshAsync"/>).</param>
     /// <returns>A task that completes when every property is current.</returns>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="token"/> is
-    ///     cancelled; the card keeps whatever was already applied.</exception>
+    ///     canceled; the card keeps whatever was already applied.</exception>
     private Task RefreshCoreAsync(CancellationToken token) => RefreshCoreAsync(token, round: null);
 
     /// <summary>
@@ -3105,7 +3112,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
     ///     land).</param>
     /// <returns>A task that completes when the card's pending reads were applied (or dropped).</returns>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/>
-    ///     is cancelled while waiting.</exception>
+    ///     is canceled while waiting.</exception>
     internal async Task EnsureCurrentRepoStateAsync(CancellationToken cancellationToken = default)
     {
         // A read that waits is moved ahead of everything else; one that runs is simply awaited
@@ -3671,7 +3678,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
     ///     can be asked - because an agentic tool is useful for migrating agent packages, or with
     ///     zero agent files at all.
     /// </remarks>
-    /// <param name="cancellationToken">Signaled when the command itself is cancelled.</param>
+    /// <param name="cancellationToken">Signaled when the command itself is canceled.</param>
     /// <returns>A task that completes once the agent tool has been started, the launch was canceled
     ///     by the user, or the failure has been reported.</returns>
     private Task LaunchAsync(CancellationToken cancellationToken)
@@ -3781,7 +3788,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
     /// <returns>The outcome; <see cref="AgentFilesSyncOutcome.LaunchCanceled"/> is the only one
     ///     that stops the launch (see <see cref="AgentFilesSyncOutcome"/> for the others).</returns>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/>
-    ///     is cancelled while the files are being hashed, the source is being read or a question is
+    ///     is canceled while the files are being hashed, the source is being read or a question is
     ///     open; the launch then proceeds (see <see cref="LaunchAsync"/>).</exception>
     /// <remarks>
     ///     <para>
@@ -3951,7 +3958,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
     ///     (the default, Escape and the no-subscriber case); otherwise the result of the update (see
     ///     <see cref="RestoreOrAskAsync"/>).</returns>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/>
-    ///     is cancelled while the question is open.</exception>
+    ///     is canceled while the question is open.</exception>
     private async Task<AgentFilesSyncOutcome> AskKeepOrUpdateAsync(
         string pinnedPackageName, string? unreadableReason, CancellationToken cancellationToken)
     {
@@ -3998,7 +4005,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
     ///     <see cref="ErrorOccurred"/> and <see cref="AgentFilesSyncOutcome.FailedLaunchAnyway"/> is
     ///     returned, so a host that cannot ask is never blocked.</returns>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/>
-    ///     is cancelled while the source is being read or a question is open.</exception>
+    ///     is canceled while the source is being read or a question is open.</exception>
     private async Task<AgentFilesSyncOutcome> RestoreOrAskAsync(
         string pinnedPackageName,
         AgentFilesSyncOutcome outcomeOnSuccess,
@@ -4050,7 +4057,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
     ///     <see langword="false"/> when the user chose <paramref name="declineText"/>;
     ///     <see langword="null"/> when nobody is subscribed to ask.</returns>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/>
-    ///     is cancelled while the question is open.</exception>
+    ///     is canceled while the question is open.</exception>
     private async Task<bool?> AskAgentFilesChoiceAsync(
         string message, string confirmText, string declineText, CancellationToken cancellationToken)
     {
@@ -4089,7 +4096,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
     ///     ordinary failure (source unreachable, pinned version missing, a republished package, an
     ///     I/O failure).</returns>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/>
-    ///     is cancelled while the source is being read.</exception>
+    ///     is canceled while the source is being read.</exception>
     /// <remarks>
     ///     <para>
     ///     The package is resolved among the configured sources in Settings order: the first source
@@ -4222,7 +4229,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
     ///     Runs <c>git pull</c> in this repo on a worker thread, then refreshes the whole card the way
     ///     <see cref="RefreshAsync"/> does.
     /// </summary>
-    /// <param name="cancellationToken">Signaled when the command itself is cancelled; a pull that
+    /// <param name="cancellationToken">Signaled when the command itself is canceled; a pull that
     ///     has already started is not interrupted.</param>
     /// <returns>A task that completes when the pull and the refresh have finished.</returns>
     private Task PullAsync(CancellationToken cancellationToken) =>
@@ -4248,7 +4255,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
     ///     in full, inside the pull's own busy operation. The pull's outcome stays the card's status:
     ///     the refresh does not replace it, and only a failure to read the pin file is added to it.
     ///     A pull that has completed cannot be undone, so its outcome also survives the refresh being
-    ///     cancelled (the card retired, or the caller's token signaled): the cancellation is absorbed
+    ///     canceled (the card retired, or the caller's token signaled): the cancellation is absorbed
     ///     here instead of reaching <see cref="RunOperationAsync"/>, which would replace the outcome
     ///     with "The operation was canceled."
     /// </remarks>
@@ -4308,7 +4315,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
     /// </summary>
     /// <remarks>
     ///     A change that was made cannot be undone, so its outcome also survives the refresh being
-    ///     cancelled (the card retired, or the caller's token signaled): the cancellation is absorbed here
+    ///     canceled (the card retired, or the caller's token signaled): the cancellation is absorbed here
     ///     instead of reaching <see cref="RunOperationAsync"/>, which would replace the outcome with "The
     ///     operation was canceled." The working tree is what such a change most directly affects, so it
     ///     is still read (through the queue, ahead of background reads) - except for a retired card,
@@ -4801,6 +4808,16 @@ internal sealed class RepoCardViewModel : ViewModelBase
             return FailPull(DescribeJobFailure("Pull", ex));
         }
 
+        // Git has just looked at the working tree itself (status is the first thing a pull reads), so
+        // the card's own view of it may be out of date: the files can have changed on disk since the
+        // card last read them. Only a pull refreshes the whole card below; any other outcome would
+        // otherwise leave a stale "Uncommitted changes" (or clean) state beside its own badge.
+        if (outcome.Kind != GitPullOutcomeKind.Pulled && !_isRetired)
+        {
+            await RefreshRepoStateAsync(
+                RepoRefreshPriority.UserAction, cheapFacts: false, workingTree: true, cancellationToken: CancellationToken.None);
+        }
+
         switch (outcome.Kind)
         {
             case GitPullOutcomeKind.Pulled:
@@ -4886,7 +4903,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
     ///     branch can change everything the card shows - the branch chip, the pin file (each branch can pin
     ///     another package or version, and the launch re-sync rules read the pin at launch, so they follow
     ///     without further work), which agent files are committed and the working tree. A switch that has
-    ///     been made cannot be undone, so its outcome survives the refresh being cancelled.
+    ///     been made cannot be undone, so its outcome survives the refresh being canceled.
     ///     </para>
     ///     <para>
     ///     What is the card's own is how a problem is reported: the user acted on this card, so a switch
@@ -5555,7 +5572,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
     ///     The pin names no source, so the upgrade is resolved among all the user's configured
     ///     sources that offer the package: the newest version wins and a tie keeps Settings order.
     /// </remarks>
-    /// <param name="cancellationToken">Signaled when the command itself is cancelled.</param>
+    /// <param name="cancellationToken">Signaled when the command itself is canceled.</param>
     /// <returns>A task that completes when the upgrade has finished or failed.</returns>
     private Task UpgradeAsync(CancellationToken cancellationToken)
     {
@@ -6131,7 +6148,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
     ///     declined or nobody could be asked, in which case nothing has been changed and the user has
     ///     been told so.</returns>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/>
-    ///     is cancelled while the question is open.</exception>
+    ///     is canceled while the question is open.</exception>
     private async Task<bool> ConfirmCommittedFilesConversionAsync(
         DiscoveredPackage package,
         IReadOnlyList<string> trackedFolders,
@@ -7022,7 +7039,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
     ///     the cards that follow. Nothing in it outlives the round.</param>
     /// <returns>A task that completes when the card's upgrade state is current.</returns>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/>
-    ///     is cancelled; the card keeps its previous upgrade state.</exception>
+    ///     is canceled; the card keeps its previous upgrade state.</exception>
     public async Task RefreshUpgradeStatusAsync(
         CancellationToken cancellationToken = default,
         bool allowPrompt = false,
@@ -7307,7 +7324,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
     /// </remarks>
     /// <param name="busyMessage">The text shown while the operation runs.</param>
     /// <param name="cancelable">Whether the user may cancel the operation.</param>
-    /// <param name="operation">The work to run; receives a token cancelled by either
+    /// <param name="operation">The work to run; receives a token canceled by either
     ///     <paramref name="cancellationToken"/> or the card's cancel command.</param>
     /// <param name="cancellationToken">The caller's cancellation token.</param>
     /// <param name="checkCurrentRepoState">When supplied, the operation needs current repo state: it
@@ -7317,7 +7334,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
     ///     at once.</param>
     /// <returns>A task that completes when the operation has finished; returns immediately
     ///     without running <paramref name="operation"/> when another operation is already
-    ///     running. A cancelled operation sets a status message instead of failing.</returns>
+    ///     running. A canceled operation sets a status message instead of failing.</returns>
     internal async Task RunOperationAsync(
         string busyMessage,
         bool cancelable,
@@ -7406,7 +7423,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
     /// <typeparam name="T">The type of the operation's own result.</typeparam>
     /// <param name="busyMessage">The text shown while the operation runs.</param>
     /// <param name="cancelable">Whether the user may cancel the operation.</param>
-    /// <param name="operation">The work to run; receives a token cancelled by either
+    /// <param name="operation">The work to run; receives a token canceled by either
     ///     <paramref name="cancellationToken"/> or the card's cancel command, and returns its own
     ///     result.</param>
     /// <param name="cancellationToken">The caller's cancellation token.</param>

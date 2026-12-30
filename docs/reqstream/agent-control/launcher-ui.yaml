@@ -389,7 +389,7 @@ sections:
           each of the user's group headers, which asks for one or more repository folders like the
           top-bar add does and puts the repos in that group - moving an existing entry into the
           group and saying so when a repo is already listed - and shall change nothing when the
-          folder choice is cancelled.
+          folder choice is canceled.
         justification: |
           Adding a repo to a group otherwise takes two steps (add, then move to the group); the
           group header is where the developer is already looking when they want a repo there.

@@ -329,7 +329,7 @@ internal sealed class GitHttpsServer : IAsyncDisposable
                 await process.WaitForExitAsync(CancellationToken.None);
             }
 
-            // Observe the reads so a cancelled one is never an unobserved exception
+            // Observe the reads so a canceled one is never an unobserved exception
             foreach (var pending in new Task?[] { copy, error })
             {
                 if (pending is not null)

@@ -779,6 +779,21 @@ public sealed class RepoCardViewModelTests : IDisposable
     }
 
     /// <summary>
+    ///     Test that the card is described by its repo name, because the list item that hosts it takes its
+    ///     accessible name from that text (it would otherwise be the type's name).
+    /// </summary>
+    [Fact]
+    public void RepoCardViewModel_ToString_IsTheRepoName()
+    {
+        // Arrange
+        var repoRoot = CreateTempDirectory();
+        var card = CreateCard(repoRoot, null, null, new AppSettings());
+
+        // Act / Assert
+        Assert.Equal(card.RepoName, card.ToString());
+    }
+
+    /// <summary>
     ///     Test that IsMissing is true (and every other check/action is suppressed to its
     ///     "unavailable" default) when the repo path does not exist on disk.
     /// </summary>
@@ -2984,7 +2999,7 @@ public sealed class RepoCardViewModelTests : IDisposable
     [Fact]
     public async Task RepoCardViewModel_ApplySelectedPackageAsync_Running_IsBusyIgnoresSecondCallAndCancelLeavesPinUnchanged()
     {
-        // Arrange: a source whose version listing never answers unless cancelled
+        // Arrange: a source whose version listing never answers unless canceled
         var provider = new DelegatePackageSourceProvider((_, token) => WaitForCancellationAsync(token));
         var card = CreateCardWithProvider(CreateTempDirectory(), null, null, provider);
         card.RefreshCheap();
@@ -3011,7 +3026,7 @@ public sealed class RepoCardViewModelTests : IDisposable
         card.CancelOperationCommand.Execute(null);
         await running;
 
-        // Assert: idle again, cancelled quietly, nothing pinned
+        // Assert: idle again, canceled quietly, nothing pinned
         Assert.False(card.IsBusy);
         Assert.Null(card.BusyMessage);
         Assert.False(card.CanCancelOperation);
@@ -3028,7 +3043,7 @@ public sealed class RepoCardViewModelTests : IDisposable
     [Fact]
     public async Task RepoCardViewModel_ApplySelectedPackageAsync_SourceSlow_ReturnsToCallerBeforeSourceAnswers()
     {
-        // Arrange: a source whose version listing never answers unless cancelled
+        // Arrange: a source whose version listing never answers unless canceled
         var provider = new DelegatePackageSourceProvider((_, token) => WaitForCancellationAsync(token));
         var card = CreateCardWithProvider(CreateTempDirectory(), null, null, provider);
         var selection = new PackageReference("Default", "contoso-agents", "1.1.0");
@@ -3141,7 +3156,7 @@ public sealed class RepoCardViewModelTests : IDisposable
         card.CancelOperationCommand.Execute(null);
         await running;
 
-        // Assert: cancelled quietly, nothing pinned
+        // Assert: canceled quietly, nothing pinned
         Assert.Equal("The operation was canceled.", card.StatusMessage);
         Assert.Null(error);
         Assert.True(card.IsPackageSelectionNeeded);
@@ -3414,7 +3429,7 @@ public sealed class RepoCardViewModelTests : IDisposable
         card.Retire();
         await running;
 
-        // Assert: it ended (cancelled), idle, with nothing reported and nothing pinned
+        // Assert: it ended (canceled), idle, with nothing reported and nothing pinned
         Assert.False(card.IsBusy);
         Assert.Empty(raised);
         Assert.Null(RepoPinStore.Load(card.RepoPath));
@@ -3483,7 +3498,7 @@ public sealed class RepoCardViewModelTests : IDisposable
     }
 
     /// <summary>
-    ///     Waits until the token is cancelled, then ends with cancellation; models a source that
+    ///     Waits until the token is canceled, then ends with cancellation; models a source that
     ///     never answers.
     /// </summary>
     private static async Task<IReadOnlyList<DiscoveredPackage>> WaitForCancellationAsync(CancellationToken token)

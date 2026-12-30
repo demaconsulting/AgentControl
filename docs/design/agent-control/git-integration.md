@@ -46,7 +46,7 @@ and reports whether a credential helper applies to the feed.
 - *Constraints*: Never interactive, bounded by a time limit that kills the whole process tree, never logs a
   request or response (`AgentControl-GitCredentialClient-NeverInteractive`,
   `AgentControl-GitCredentialClient-BoundedTime`, `AgentControl-GitCredentialClient-SecretsNeverLogged`).
-  Only a cancelled token surfaces as `OperationCanceledException`.
+  Only a canceled token surfaces as `OperationCanceledException`.
 
 **GitRemoteClient**: Runs git against a remote repository that is untrusted, on behalf of the Git package source.
 
@@ -71,7 +71,7 @@ and reports whether a credential helper applies to the feed.
   `GitFailureKind` - `AuthenticationRequired`, `NotFound`, `Unreachable`, `HostKeyUnverified`, `UnsafeRepository`,
   `TimedOut`, `GitNotFound`, `OutputTooLarge`, `GitTooOld`, `ProcessNotStopped` or `Other` - and a fixed message per
   kind that never repeats git's text or the address. `OperationCanceledException` appears only when the caller's token
-  was cancelled and the process was confirmed to have ended
+  was canceled and the process was confirmed to have ended
   (`AgentControl-GitIntegration-RemoteGit`, `-RemoteGitFailureReporting`, with the unit requirements of
   `GitRemoteClient`).
 - *Constraints*: Never interactive in the background; sign-in UI only for work the user started; time limit that kills
@@ -371,5 +371,5 @@ into `Unreachable`, `NotFound` into `NotFound` and `TimedOut` into `TimedOut`; `
 the application can recognize it; every other kind (git missing, an unsafe repository owner, output too large, a
 process that could not be stopped) becomes an `InvalidOperationException` with the client's message. Neither side puts
 git's own text, the address or an argument into a message or a log: the provider's messages name the source alias
-only. A cancelled token is an `OperationCanceledException` at every step. The *GitRemoteClient Design* has the
+only. A canceled token is an `OperationCanceledException` at every step. The *GitRemoteClient Design* has the
 unit-level contract of each operation, and the *GitSourceProvider Design* the validation and the cache.

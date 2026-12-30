@@ -129,6 +129,8 @@ sections:
         tests:
           - GitClient_GetHeadCommitHash_Succeeds_ReturnsTrimmedHash
           - GitClient_GetHeadCommitHash_Fails_ThrowsInvalidOperationException
+          - GitClient_GetHeadCommitHash_RealRepoWithoutCommits_ThrowsWithoutWarning
+          - GitClient_GetHeadCommitHash_RealFolderNotARepository_ThrowsAndWarns
           - GitClient_Constructor_EmptyExecutablePath_ThrowsArgumentException
 
       - id: AgentControl-GitClient-RepositoryRoot

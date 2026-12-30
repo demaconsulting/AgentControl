@@ -103,7 +103,7 @@ unsigned-package, cached-package, fail-closed and generated-configuration tests 
   without a question, and a rejected one is forgotten and asked for again. With no prompt available the
   operation fails with an authentication failure and no question. (Credential-provider plug-ins are not
   exercised; see the Verification Approach.)
-- A wrong password, a cancelled dialog, a missing prompt, a sign-in that takes too long and an address that is
+- A wrong password, a canceled dialog, a missing prompt, a sign-in that takes too long and an address that is
   not a feed each produce a distinct failure after a single question, with no retry loop and a message
   without the secret, the path or the query.
 - A caller's cancellation while the dialog is open propagates as a cancellation, not a failure.
@@ -306,7 +306,7 @@ prompt that is never asked) by
 `AgentControl-NuGetSourceProvider-AccessDenied`.
 
 **NuGetSourceProvider_ServerFailures_DistinctCausesWithSecretFreeMessages**: A wrong password produces
-`AuthenticationFailed` after one question with nothing remembered and a message without the password; a cancelled dialog
+`AuthenticationFailed` after one question with nothing remembered and a message without the password; a canceled dialog
 produces `SignInCanceled` after one question; a remembered credential that the server now rejects is forgotten and the
 user is asked again, being told the last one failed; a sign-in that never completes is stopped after the configured
 authentication timeout and reported as `TimedOut` (not as the caller's cancellation); canceling the caller's token while

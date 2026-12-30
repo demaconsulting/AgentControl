@@ -311,7 +311,7 @@ for a 403 that follows a 401 the user's sign-in answered (for example the servic
 package resource then refuses it). A credential the user typed is committed to the session store only after attempt 2
 succeeded - and handed to the user's credential store at that moment when the user ticked "Remember on this computer"; a
 credential the server rejected (from the stores in attempt 1, or typed in attempt 2) is forgotten and, when it came from
-the user's credential store, removed from there. The removal is not abandoned just because the caller cancelled (it has
+the user's credential store, removed from there. The removal is not abandoned just because the caller canceled (it has
 its own time limit). A caller's cancellation is never turned into a failure
 (`AgentControl-NuGetSourceProvider-AskUserOnce`, `AgentControl-NuGetSourceProvider-CredentialRememberedAfterSuccess`,
 `AgentControl-NuGetSourceProvider-RejectedCredentialForgotten`,
@@ -395,7 +395,7 @@ reported as `PackageSourceAccessException` (derived from
   operation, or no prompt), or the credential supplied was rejected (the rejected credential is forgotten);
 - `AccessDenied` — the server answered 403: it knows the user and refuses access (the account lacks the permission
   to read the feed). No prompt is opened and no credential is forgotten; the message carries the server's reason;
-- `SignInCanceled` — the user cancelled the sign-in dialog;
+- `SignInCanceled` — the user canceled the sign-in dialog;
 - `SignatureRejected` — a package was refused for its signature (unsigned, invalid, or not signed by the pinned
   publisher; the message names the package and the source and never a secret), or the source requires signatures on
   a platform that cannot verify them. This is a security refusal, reported for folder and server sources alike and

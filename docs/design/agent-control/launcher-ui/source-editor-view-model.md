@@ -200,7 +200,7 @@ with the number of versions and the newest; *Package not found* when the server 
 package; *Sign-in failed*, *Access denied* (HTTP 403, with the server's reason), *Sign-in canceled*,
 *Timed out* or *Server unreachable* from the
 `PackageSourceAccessException.Kind`; *Connection failed* for any other failure; and a neutral *Test
-canceled* when the user cancelled. The test may open the sign-in dialog like any other use of the server.
+canceled* when the user canceled. The test may open the sign-in dialog like any other use of the server.
 A result that is showing is dropped as soon as the address, the insecure choice or the package IDs change, so a
 stale "Connection OK" never sits beside an edited address
 (`AgentControl-SourceEditorViewModel-TestConnectionResultDropped`).
@@ -252,7 +252,7 @@ the package name read on the UI thread), so listing the tags never starts git on
 `PackageSourceAccessException.Kind` - *Sign-in needed*, *Repository not found*, *Timed out*, otherwise *Repository
 unreachable* - with the provider's message; a `GitRemoteException` of kind `GitTooOld` is *Git is too old* with its
 message (the minimum supported Git version is required); any other `InvalidOperationException` is *Connection failed*;
-and a cancelled test is the neutral *Test canceled* (`AgentControl-SourceEditorViewModel-GitTestFailureReasons`,
+and a canceled test is the neutral *Test canceled* (`AgentControl-SourceEditorViewModel-GitTestFailureReasons`,
 `-GitTestGitTooOld`, `-GitTestOtherFailure`, `-GitTestCancel`, `-GitTestCancelAndStale`). A result of a test whose
 inputs changed (address, tag pattern, folder, package name) is not shown, and any change clears a showing result and the
 preview, so a stale "Connection OK" or tag list never sits beside an edited pattern (`-GitTagPreviewCleared`).
@@ -300,7 +300,7 @@ when invoked while invalid. A connection test never lets a failure escape: every
 (`PackageSourceAccessException`, other `InvalidOperationException`, and for a Git source the `GitTooOld` failure)
 becomes a result - a refused signature is
 reported as "Signature requirement not met" - and an unexpected one
-is reported by the command's error callback as "Connection failed"; a cancelled test is a neutral result, not
+is reported by the command's error callback as "Connection failed"; a canceled test is a neutral result, not
 an error. Forgetting a saved sign-in reports its outcome as text and never throws. Messages shown never repeat a
 credential.
 

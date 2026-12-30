@@ -29,6 +29,20 @@ namespace DemaConsulting.AgentControl.Tests.Settings;
 public class LaunchProfileResolverTests
 {
     /// <summary>
+    ///     Test that a launch profile choice is described by its label, which is what a combo box exposes
+    ///     to assistive technology as its value, not by the record's member listing.
+    /// </summary>
+    [Fact]
+    public void LaunchProfileChoice_ToString_IsTheLabel()
+    {
+        // Arrange
+        var choice = new LaunchProfileChoice("profile-id", "Everyday", "Uses Everyday.", IsCurrent: true);
+
+        // Act / Assert
+        Assert.Equal("Everyday", choice.ToString());
+    }
+
+    /// <summary>
     ///     The profile chosen for the repo in the tests.
     /// </summary>
     private static readonly LaunchProfile RepoProfile =

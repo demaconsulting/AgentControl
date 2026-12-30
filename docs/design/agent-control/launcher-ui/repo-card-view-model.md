@@ -571,7 +571,7 @@ priority it needs); the wrapper remains for tests.
 never has one to retire). It marks the card retired, advances `_upgradeCheckGeneration` and `_imageGeneration`, and
 takes the next `_cheapRefreshGeneration` and `_gitStatusGeneration`, recording them as applied, so results still on
 their way (including background cheap reads and working-tree checks) are dropped, clears "checking", cancels the running
-operation (`CancelOperation`; the operation ends cancelled, which is never reported as an error), signals
+operation (`CancelOperation`; the operation ends canceled, which is never reported as an error), signals
 `_retiredCancellation` so its reads still waiting in the refresh queue are given up (and shuts down a private queue,
 stopping its running git), sets every event of the card (`ErrorOccurred`, `ReleaseNotesReady`,
 `AgentsMdTemplateOfferRequested`, `FavoriteChanged`, `GroupChanged`, `CardColorChanged`, `LaunchRecorded`,
@@ -836,7 +836,7 @@ cannot be undone, so canceling the refresh part never loses its outcome: the can
 operation (it does not reach the generic "The operation was canceled." handling), the pull's `StatusMessage` and
 `LastActionFailed` are kept, the working-tree status is still read through the queue at `UserAction` (cheap, and the
 most direct effect of a pull) unless the card was retired - a retired card checks nothing - and the upgrade state stays
-as it was, as for a cancelled Refresh. The refresh must not replace the pull's outcome: `StatusMessage` and
+as it was, as for a canceled Refresh. The refresh must not replace the pull's outcome: `StatusMessage` and
 `LastActionFailed` keep the pull's result, and the only status text the refresh can set - a failure to read the pin file
 the pull just changed - is appended after it. A pull that could not be started at all (`InvalidOperationException` from
 `GitClient.Pull`) is reported through `ErrorOccurred` and refreshes nothing.
@@ -1044,7 +1044,10 @@ card is skipped at once with "Busy with another operation." (clearing a failure 
 does, so the Failed and Skipped badges never show together) and nothing starts. Otherwise it is an operation of the card
 (`"Pulling..."`, cancelable, `NoFurtherStateCheck`, so the busy badge shows from the moment it starts, also while the
 pull waits in the queue), and `GitClient.PullFastForwardOnly` is a `PullFastForward` job of the queue. `Pulled` runs
-`RefreshKeepingOutcomeAsync` (the same full refresh as after a Pull); `UpToDate` sets the status; a skip calls
+`RefreshKeepingOutcomeAsync` (the same full refresh as after a Pull); every other outcome first re-reads the working
+tree (a `WorkingTree` read through the queue at user-action priority), because git has just looked at it and the card's
+own view may be out of date - the files can have changed on disk since the card last read them, and a stale
+"Uncommitted changes" badge would otherwise stay beside the new skipped badge; `UpToDate` sets the status; a skip calls
 `MarkSkipped` (skipped badge with the reason, not an error); a failed outcome, a timeout or git that cannot be started
 is `FailPull` (error badge). An operation that did not run is reported from the runner's explicit outcome
 (`RunOperationForOutcomeAsync`, below), never from the card's status text: `Canceled` is `Canceled`, `Refused` (a

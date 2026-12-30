@@ -181,12 +181,12 @@ public sealed class SelectPackageWindowViewModelTests
     }
 
     /// <summary>
-    ///     Test that loading can be cancelled and the cancellation surfaces to the caller.
+    ///     Test that loading can be canceled and the cancellation surfaces to the caller.
     /// </summary>
     [Fact]
     public async Task SelectPackageWindowViewModel_LoadAsync_Cancelled_ThrowsOperationCanceledException()
     {
-        // Arrange: a source that never answers unless cancelled
+        // Arrange: a source that never answers unless canceled
         var registry = new PackageSourceRegistry(
             [new PackageSourceDefinition { Alias = "A", Type = PackageSourceType.Zip, Location = "unused" }],
             _ => new NeverAnsweringPackageSourceProvider("A"));
@@ -724,7 +724,7 @@ public sealed class SelectPackageWindowViewModelTests
     [Fact]
     public async Task SelectPackageWindowViewModel_LoadAsync_CancelledWhilePreferredVersionsLoad_CancelsThatReadToo()
     {
-        // Arrange: the preferred package's versions never arrive unless the read is cancelled
+        // Arrange: the preferred package's versions never arrive unless the read is canceled
         var a = new FakePackageSourceProvider("A", ("contoso-agents", "1.0.0"))
         {
             ListVersionsGate = new TaskCompletionSource().Task
@@ -742,7 +742,7 @@ public sealed class SelectPackageWindowViewModelTests
         await cancellation.CancelAsync();
 
         // Assert: the load ends with the cancellation (it would wait for ever if the version read
-        // were not cancelled) and the version read is over
+        // were not canceled) and the version read is over
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
             () => loading.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
         await viewModel.PendingVersionsLoad.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
@@ -773,7 +773,7 @@ public sealed class SelectPackageWindowViewModelTests
             await Task.Delay(10, TestContext.Current.CancellationToken);
         }
 
-        // Act: the user chooses another package (a newer read), then the load is cancelled
+        // Act: the user chooses another package (a newer read), then the load is canceled
         viewModel.SelectedPackageName = "other-agents";
         Assert.Equal(2, provider.VersionCalls);
         await cancellation.CancelAsync();
@@ -793,7 +793,7 @@ public sealed class SelectPackageWindowViewModelTests
     }
 
     /// <summary>
-    ///     Test that a load whose token is already cancelled when the preferred package would be
+    ///     Test that a load whose token is already canceled when the preferred package would be
     ///     selected makes no selection and starts no version read.
     /// </summary>
     [Fact]

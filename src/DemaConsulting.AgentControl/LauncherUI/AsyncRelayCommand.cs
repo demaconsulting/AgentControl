@@ -151,7 +151,7 @@ internal sealed class AsyncRelayCommand : ICommand
         }
         catch (OperationCanceledException)
         {
-            // A cancelled run is a normal outcome (the user asked for it), not a failure
+            // A canceled run is a normal outcome (the user asked for it), not a failure
         }
         catch (Exception ex)
         {

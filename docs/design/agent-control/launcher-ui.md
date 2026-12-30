@@ -140,14 +140,14 @@ new section is collapsed) has no star to focus.)
   Package..." without a pin, "Change package..." with one, `AgentControl-LauncherUI-ChangePackage`); `Execute`
   delegates to the relevant subsystem
   (`GitIntegration`, `RepoSync`, `AgentToolLauncher`, `RepoConfig`) — Launch only after the agent files were
-  verified against the pin (`AgentControl-LauncherUI-VerifyAgentFilesBeforeLaunch`) and not when the user cancelled it
+  verified against the pin (`AgentControl-LauncherUI-VerifyAgentFilesBeforeLaunch`) and not when the user canceled it
   after a failed restore (`AgentControl-LauncherUI-RestoreFailureChoice`, `AgentControl-LauncherUI-Launch`), Upgrade
   only when a newer
   version exists at a configured source (`AgentControl-LauncherUI-Upgrade`) — and raises a view-model
   event (`LaunchRecorded`, `SelectPackageRequested`, `ReleaseNotesReady`,
   `AgentsMdTemplateOfferRequested`, `ContentChangeConfirmationRequested`, `CommittedFilesConversionRequested`,
   `AgentFilesChoiceRequested`, `ErrorOccurred`, `RemoveRequested`) reporting the outcome.
-  An asynchronous command ignores a second request while it runs and can be cancelled through
+  An asynchronous command ignores a second request while it runs and can be canceled through
   `CancelOperationCommand` (`AgentControl-LauncherUI-OneOperationPerRepo`,
   `AgentControl-LauncherUI-CancelOperation`, `AgentControl-LauncherUI-OperationProgress`). The card also
   exposes the chip properties (package, upgrade, branch, status) the view binds to
@@ -158,7 +158,7 @@ new section is collapsed) has no star to focus.)
   (`AgentControl-LauncherUI-SignInNotGivenKeepsChip`).
 - *Constraints*: Never mutates state before a required confirmation (see `RemoveRequest`
   below); never replaces agent files that differ from the pin without the user choosing to update them, and never
-  starts the agent tool after the user cancelled a launch whose needed agent files could not be installed.
+  starts the agent tool after the user canceled a launch whose needed agent files could not be installed.
 
 **SelectPackageWindowViewModel.ConfirmCommand**: Confirms a source, package and version
 selection.
@@ -388,7 +388,7 @@ the events that need a dialog.
   top-bar `AddRepoButton` (no group) and the group header menu's **Add repository...** (the header's group): it asks
   for folders through the native folder picker with several folders allowed (`AllowMultiple`; a replaceable seam,
   `RepoFolderPicker`, a `Func<Task<IReadOnlyList<string>>>` that tests answer with paths, or with an empty list for a
-  cancel), does nothing at all when the picker is cancelled, calls `MainWindowViewModel.EnqueueAddReposAsync` with the
+  cancel), does nothing at all when the picker is canceled, calls `MainWindowViewModel.EnqueueAddReposAsync` with the
   paths and the group, and - unless the add was canceled - shows the text of
   `MainWindowViewModel.DescribeAddOutcomes`, if any, in a message box
   (`AgentControl-LauncherUI-AddSeveralRepos`, `-AddRepoSummary`). Every folder goes through the same checks (the path
@@ -772,7 +772,7 @@ be kept. Ticking it changes the note to "Saved by your Git credential helper on 
 not store it.", so the dialog always states who keeps the secret
 (`AgentControl-LauncherUI-RememberSignIn`). Sign in is enabled only when both fields are filled; Cancel,
 Escape and closing the window all answer "no credential". Canceling the question's token (the operation was
-cancelled or timed out) closes the dialog as a cancel. The typed password is handed to the caller and never
+canceled or timed out) closes the dialog as a cancel. The typed password is handed to the caller and never
 logged.
 
 `RepoCardViewModel` reuses the existing modal `ConfirmationWindow` (the same Yes/No dialog

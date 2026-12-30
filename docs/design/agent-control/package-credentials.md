@@ -67,7 +67,7 @@ criterion, and which together support `AgentControl-System-CredentialSafety` and
   this operation, and `CanRemember` - whether the user's credential store can keep the sign-in) and a
   cancellation token, and returns a `CredentialPromptAnswer` (the credential and whether the user chose to
   remember it) or no answer when the user declined. An implementation shows at most one question at a time,
-  withdraws the question when the token is cancelled, never logs or persists what was entered, and shows the
+  withdraws the question when the token is canceled, never logs or persists what was entered, and shows the
   remember choice disabled, with an explanation, when `CanRemember` is not set - such an answer is never
   returned as remembered (`AgentControl-PackageCredentials-RememberOfferedOnlyWhenPossible`).
 - *Constraints*: Implementations are called from worker threads and marshal to the UI thread themselves.
@@ -82,7 +82,7 @@ without one.
   sign-in, or none), `ApproveAsync` (keep a credential the feed accepted) and `RejectAsync` (remove a credential
   the feed rejected, or whatever is kept for the origin). Every method works without any user interface, is
   bounded in time, never logs or persists the credential outside the place it stands for, and never throws for an
-  unavailable or failing store (results are "none" or `false`); only a cancelled token surfaces as
+  unavailable or failing store (results are "none" or `false`); only a canceled token surfaces as
   `OperationCanceledException`.
 - *Constraints*: The application's only implementation hands the work to the user's Git credential helper, so
   AgentControl itself never stores a secret.

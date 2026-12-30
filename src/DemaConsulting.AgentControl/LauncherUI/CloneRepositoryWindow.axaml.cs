@@ -61,7 +61,7 @@ internal sealed partial class CloneRepositoryWindow : Window
         DataContext = viewModel;
         viewModel.Completed += (_, request) => Close(request);
 
-        // However the window closes, an unanswered dialog counts as "cancelled"
+        // However the window closes, an unanswered dialog counts as "canceled"
         Closed += (_, _) => viewModel.Cancel();
 
         // Tab stays in the dialog, the address box has the (visible) focus, and Escape cancels

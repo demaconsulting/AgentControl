@@ -186,7 +186,7 @@ parent a failure message contains no trace text. This scenario is tested by
 
 **GitRemoteClient_Process_TimeoutCancelAndTerminationConfirmed**: a command that sleeps four seconds is killed at a
 one-second limit and reported as `TimedOut` with the message `git ls-remote did not finish within 1 seconds and was
-stopped.`, and is killed when cancelled and reported as an `OperationCanceledException`; the process never finishes in
+stopped.`, and is killed when canceled and reported as an `OperationCanceledException`; the process never finishes in
 either case - after the call returns the test waits as long as the whole sleep, which a process that was not killed
 would complete, and finds no finished marker. With a test seam that replaces the termination (it records the process
 and leaves it running, or throws an access error), a timeout and a cancellation are both reported as a
@@ -208,7 +208,7 @@ operating system for the descent into children.
 **GitRemoteClient_ListTags_CancelledWhilePreparingWorkFolders_StartsNoGit**: the `WorkFoldersPrepared` seam holds the
 start on its worker once the work folders were prepared, the caller cancels meanwhile, and the seam then lets it go
 on: the listing is reported as an `OperationCanceledException`, the `ProcessStarting` seam was never called and the
-stub recorded no invocation - no git process was started for the cancelled operation. This scenario is tested by
+stub recorded no invocation - no git process was started for the canceled operation. This scenario is tested by
 `GitRemoteClient_ListTags_CancelledWhilePreparingWorkFolders_StartsNoGit`, covering
 `AgentControl-GitRemoteClient-TimeoutAndCancel`.
 

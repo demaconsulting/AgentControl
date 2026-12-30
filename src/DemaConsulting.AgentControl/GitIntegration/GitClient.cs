@@ -885,15 +885,49 @@ internal sealed partial class GitClient
     ///     by <see cref="BlockingCallGuard"/>; git was not started.</exception>
     public string GetHeadCommitHash(string repositoryPath, CancellationToken cancellationToken = default)
     {
-        var result = RunGit(repositoryPath, _timeouts.LocalCommand, cancellationToken, "rev-parse", "HEAD");
+        // A repository with no commits yet is a normal state: git answers it with a failure, which must
+        // not be logged as a warning. The failure is only a warning when it is not that state
+        var result = RunGitCore(
+            repositoryPath, _timeouts.LocalCommand, cancellationToken, null, failureIsExpected: true, ["rev-parse", "HEAD"]);
         if (!result.Succeeded)
         {
+            if (HasNoCommitsYet(repositoryPath, cancellationToken))
+            {
+                if (_logger.IsEnabled(LogLevel.Debug))
+                {
+                    _logger.LogDebug("The repository '{RepositoryPath}' has no commits yet", repositoryPath);
+                }
+            }
+            else if (_logger.IsEnabled(LogLevel.Warning))
+            {
+                _logger.LogWarning(
+                    "git process '{GitExecutable} rev-parse HEAD' failed with exit code {ExitCode}; stderr: {StandardError}",
+                    _gitExecutablePath, result.ExitCode, SecretRedactor.Redact(result.StandardError));
+            }
+
             throw new InvalidOperationException(
                 $"'git rev-parse HEAD' failed with exit code {result.ExitCode}: {result.StandardError.Trim()}");
         }
 
         return result.StandardOutput.Trim();
     }
+
+    /// <summary>
+    ///     Tells whether <c>HEAD</c> names no commit in a valid repository (a fresh <c>git init</c>), after
+    ///     <c>git rev-parse HEAD</c> failed.
+    /// </summary>
+    /// <remarks>
+    ///     Locale independent: <c>git rev-parse --verify --quiet HEAD</c> exits with 1, and nothing else,
+    ///     when <c>HEAD</c> does not resolve to a commit in a repository; any other failure (not a
+    ///     repository, git broken) exits with another code.
+    /// </remarks>
+    /// <param name="repositoryPath">Absolute path to the repository working directory.</param>
+    /// <param name="cancellationToken">Stops git and abandons the call when signaled.</param>
+    /// <returns><see langword="true"/> when the repository has no commits yet.</returns>
+    private bool HasNoCommitsYet(string repositoryPath, CancellationToken cancellationToken) =>
+        RunGitCore(
+            repositoryPath, _timeouts.LocalCommand, cancellationToken, null, failureIsExpected: true,
+            ["rev-parse", "--verify", "--quiet", "HEAD"]).ExitCode == 1;
 
     /// <summary>
     ///     Determines whether any of the four known agent folders (<c>.github/agents</c>,
@@ -2352,6 +2386,37 @@ internal sealed partial class GitClient
         TimeSpan timeout,
         CancellationToken cancellationToken,
         IReadOnlyDictionary<string, string?>? environment,
+        string[] arguments) =>
+        RunGitCore(repositoryPath, timeout, cancellationToken, environment, failureIsExpected: false, arguments);
+
+    /// <summary>
+    ///     Runs git like the overload without <paramref name="failureIsExpected"/>, optionally treating a
+    ///     non-zero exit code as an ordinary answer that is logged at Debug level instead of as a warning.
+    /// </summary>
+    /// <param name="repositoryPath">Working directory the git process runs in.</param>
+    /// <param name="timeout">How long the command may run before it is stopped.</param>
+    /// <param name="cancellationToken">Stops the command when signaled.</param>
+    /// <param name="environment">Environment variables for this command, or <see langword="null"/>.</param>
+    /// <param name="failureIsExpected">Whether a non-zero exit code is a normal outcome of this command
+    ///     (the caller decides whether it is a real failure and logs it then).</param>
+    /// <param name="arguments">Command-line arguments to pass to git; the first is the
+    ///     subcommand.</param>
+    /// <returns>The captured exit code and output streams.</returns>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="repositoryPath"/> is null,
+    ///     empty, or whitespace.</exception>
+    /// <exception cref="InvalidOperationException">Thrown when the process fails to start.</exception>
+    /// <exception cref="GitCommandTimeoutException">Thrown when the command did not finish in time; it
+    ///     was stopped.</exception>
+    /// <exception cref="OperationCanceledException">Thrown when
+    ///     <paramref name="cancellationToken"/> was signaled; a running command was stopped.</exception>
+    /// <exception cref="BlockingCallOnGuardedThreadException">Thrown on a thread guarded by
+    ///     <see cref="BlockingCallGuard"/>; nothing was started.</exception>
+    private GitCommandResult RunGitCore(
+        string repositoryPath,
+        TimeSpan timeout,
+        CancellationToken cancellationToken,
+        IReadOnlyDictionary<string, string?>? environment,
+        bool failureIsExpected,
         string[] arguments)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(repositoryPath);
@@ -2447,11 +2512,17 @@ internal sealed partial class GitClient
                     _gitExecutablePath, argumentsText.Value, process.ExitCode, stopwatch.ElapsedMilliseconds);
             }
 
-            if (process.ExitCode != 0 && _logger.IsEnabled(LogLevel.Warning))
+            if (process.ExitCode != 0)
             {
-                _logger.LogWarning(
-                    "git process '{GitExecutable} {Arguments}' failed with exit code {ExitCode}; stderr: {StandardError}",
-                    _gitExecutablePath, argumentsText.Value, process.ExitCode, SecretRedactor.Redact(stderr));
+                // An expected failure (a normal answer the caller interprets) is only a debug detail
+                var level = failureIsExpected ? LogLevel.Debug : LogLevel.Warning;
+                if (_logger.IsEnabled(level))
+                {
+                    _logger.Log(
+                        level,
+                        "git process '{GitExecutable} {Arguments}' failed with exit code {ExitCode}; stderr: {StandardError}",
+                        _gitExecutablePath, argumentsText.Value, process.ExitCode, SecretRedactor.Redact(stderr));
+                }
             }
 
             return new GitCommandResult(process.ExitCode, stdout, stderr);

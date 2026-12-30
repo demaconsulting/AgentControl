@@ -43,7 +43,7 @@ namespace DemaConsulting.AgentControl.LauncherUI;
 ///     <para>
 ///     The dialog is modal over the top-most open window (the Settings window, the Select Package
 ///     window or the main window), so it is always in front of whatever started the operation.
-///     Canceling the question's token (the operation was cancelled or timed out) closes the dialog
+///     Canceling the question's token (the operation was canceled or timed out) closes the dialog
 ///     and surfaces as a cancellation. The typed password is handed to the caller and never
 ///     logged. Thread-safe.
 ///     </para>
@@ -102,11 +102,11 @@ internal sealed class AvaloniaCredentialPrompt : ICredentialPrompt
     ///     Shows the dialog and waits for the answer; runs on the UI thread.
     /// </summary>
     /// <param name="request">Which feed and source the credential is for.</param>
-    /// <param name="cancellationToken">Closes the dialog when cancelled.</param>
+    /// <param name="cancellationToken">Closes the dialog when canceled.</param>
     /// <returns>The credential the user entered and whether to remember it, or
-    ///     <see langword="null"/> when cancelled.</returns>
+    ///     <see langword="null"/> when canceled.</returns>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/>
-    ///     was cancelled before the user answered.</exception>
+    ///     was canceled before the user answered.</exception>
     private async Task<CredentialPromptAnswer?> ShowAsync(CredentialPromptRequest request, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -116,7 +116,7 @@ internal sealed class AvaloniaCredentialPrompt : ICredentialPrompt
         var answer = new TaskCompletionSource<CredentialPromptAnswer?>(TaskCreationOptions.RunContinuationsAsynchronously);
         viewModel.Completed += (_, given) => answer.TrySetResult(given);
 
-        // A cancelled operation withdraws the question: canceling the view model closes the window
+        // A canceled operation withdraws the question: canceling the view model closes the window
         using var registration = cancellationToken.Register(() => Dispatcher.UIThread.Post(viewModel.Cancel));
 
         var owner = _getOwner();

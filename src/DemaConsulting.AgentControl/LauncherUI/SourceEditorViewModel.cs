@@ -1089,14 +1089,14 @@ internal sealed partial class SourceEditorViewModel : ViewModelBase
     /// </summary>
     /// <remarks>
     ///     Only the version list is read, never a package, so the test is cheap and changes
-    ///     nothing. Every failure is turned into a sentence that says what to do; a cancelled
+    ///     nothing. Every failure is turned into a sentence that says what to do; a canceled
     ///     test is a neutral outcome, not an error. An edit of the address, the package IDs or the
     ///     insecure-HTTP choice while the test runs cancels it and its result is never shown.
     /// </remarks>
-    /// <param name="cancellationToken">Cancelled by <see cref="CancelTestCommand"/>.</param>
+    /// <param name="cancellationToken">Canceled by <see cref="CancelTestCommand"/>.</param>
     /// <returns>A task that completes when the outcome is shown.</returns>
     /// <exception cref="OperationCanceledException">Thrown, after the outcome is recorded, when
-    ///     the test was cancelled.</exception>
+    ///     the test was canceled.</exception>
     private async Task TestConnectionAsync(CancellationToken cancellationToken)
     {
         if (IsGit)

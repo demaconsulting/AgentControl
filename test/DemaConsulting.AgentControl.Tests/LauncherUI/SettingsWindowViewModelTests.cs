@@ -190,7 +190,7 @@ public class SettingsWindowViewModelTests
     [Fact]
     public async Task SettingsWindowViewModel_Dispose_CancelsPendingFolderChecks()
     {
-        // Arrange: a check that never finishes unless cancelled
+        // Arrange: a check that never finishes unless canceled
         var viewModel = new SettingsWindowViewModel(
             new AppSettings { Sources = [ZipSource("Zips", @"C:\zips")] },
             _ => Task.CompletedTask,

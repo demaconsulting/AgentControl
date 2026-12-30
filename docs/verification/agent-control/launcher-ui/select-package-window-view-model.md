@@ -20,7 +20,7 @@ N/A - standard test environment.
 - All unit tests pass with zero failures.
 - Constructing the view model lists every configured source without reading any of them.
 - Loading reads every source without blocking, shows a progress state while it runs, and can be
-  cancelled.
+  canceled.
 - An unreachable source shows its own inline error and never prevents other sources from loading.
 - Package and version lists reflect only what is actually present at the selected source.
 - A newer package selection supersedes a slower earlier one.
@@ -47,7 +47,7 @@ error. This scenario is tested by
 `SelectPackageWindowViewModel_LoadAsync_SourceWithNoPackages_ReportsEmptyNotError`, covering
 `AgentControl-SelectPackageWindowViewModel-ListPackages`.
 
-**SelectPackageWindowViewModel_AsyncLoading_ShowsProgressAndSupportsCancellation**: A cancelled
+**SelectPackageWindowViewModel_AsyncLoading_ShowsProgressAndSupportsCancellation**: A canceled
 load surfaces as an `OperationCanceledException`; a slow version read leaves the caller free and
 shows a progress state; and a later package selection supersedes a slower earlier one. This
 scenario is tested by

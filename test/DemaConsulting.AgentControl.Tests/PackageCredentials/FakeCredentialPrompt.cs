@@ -25,7 +25,7 @@ namespace DemaConsulting.AgentControl.Tests.PackageCredentials;
 
 /// <summary>
 ///     A scripted <see cref="ICredentialPrompt"/> for tests: answers each question from a queue
-///     (a credential, or <see langword="null"/> for "the user cancelled"), records every question
+///     (a credential, or <see langword="null"/> for "the user canceled"), records every question
 ///     and can instead wait forever so timeout and cancellation behavior can be tested.
 /// </summary>
 /// <remarks>
@@ -50,7 +50,7 @@ internal sealed class FakeCredentialPrompt : ICredentialPrompt
 
     /// <summary>
     ///     Gets or sets a value indicating whether a question is never answered (it completes only
-    ///     when its cancellation token is cancelled), simulating a user who walked away.
+    ///     when its cancellation token is canceled), simulating a user who walked away.
     /// </summary>
     public bool NeverAnswer { get; set; }
 
@@ -75,7 +75,7 @@ internal sealed class FakeCredentialPrompt : ICredentialPrompt
 
     /// <summary>
     ///     Queues an answer: a credential the "user" types, or <see langword="null"/> for a
-    ///     cancelled dialog.
+    ///     canceled dialog.
     /// </summary>
     /// <param name="credential">The answer.</param>
     /// <param name="remember">Whether the "user" ticks "Remember on this computer".</param>

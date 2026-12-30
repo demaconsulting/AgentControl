@@ -98,7 +98,9 @@ accepts (and refuses anything else).
   a failed pull (e.g. merge conflict) is a normal outcome to surface to the user, not an
   exceptional one (`AgentControl-GitClient-Pull`).
 
-**GetHeadCommitHash**: Gets the repo's current `HEAD` commit hash via `git rev-parse HEAD`.
+**GetHeadCommitHash**: Gets the repo's current `HEAD` commit hash via `git rev-parse HEAD`. A repo with no commits yet
+(`git rev-parse --verify --quiet HEAD` exits with 1, which no other failure does) is an expected state: the call still
+throws but logs only at debug level; any other failure is logged as a warning.
 
 - *Parameters*: `string repositoryPath`, `CancellationToken cancellationToken = default`.
 - *Returns*: `string` — the trimmed hash. Per architecture.md's repo-fact caching strategy,

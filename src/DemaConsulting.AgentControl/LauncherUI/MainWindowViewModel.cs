@@ -1745,6 +1745,13 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public bool HasNoDisplayedRepos => DisplayedItems.Count == 0;
 
     /// <summary>
+    ///     Gets a value indicating whether the view shows the empty-state placeholder: nothing is
+    ///     displayed (<see cref="HasNoDisplayedRepos"/>), except while repos are being added to a list that
+    ///     has none yet, when "No repos yet" would be wrong because the progress strip says they are on
+    ///     their way and the cards appear when the add ends.
+    /// </summary>
+    public bool ShowEmptyState => HasNoDisplayedRepos && !(RepoCards.Count == 0 && _addSession is not null);
+    /// <summary>
     ///     Gets the message shown by the empty-state placeholder when
     ///     <see cref="HasNoDisplayedRepos"/> is <see langword="true"/>, distinguishing "no repos
     ///     added yet" from "no repos match the current filter" so the user knows which action
@@ -1963,6 +1970,7 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
         if (_addSession is null || _addSession.Cancellation.IsCancellationRequested)
         {
             _addSession = new AddQueueSession(this);
+            OnPropertyChanged(nameof(ShowEmptyState));
         }
 
         var session = _addSession;
@@ -2331,6 +2339,7 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
                 if (ReferenceEquals(_addSession, session))
                 {
                     _addSession = null;
+                    OnPropertyChanged(nameof(ShowEmptyState));
                 }
             }
         }
@@ -3681,7 +3690,7 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     /// </summary>
     /// <param name="cancellation">The round's cancellation source, which this round disposes.</param>
     /// <returns>A task that completes when every card has been re-checked or the round was
-    ///     cancelled; cancellation is not an error.</returns>
+    ///     canceled; cancellation is not an error.</returns>
     private async Task RecheckUpgradesAsync(CancellationTokenSource cancellation)
     {
         var token = cancellation.Token;
@@ -4255,8 +4264,8 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     /// </summary>
     /// <param name="cards">The cards to check.</param>
     /// <param name="cancellationToken">Cancels the checks that have not completed.</param>
-    /// <returns>A task that completes when every check has finished or been cancelled; a
-    ///     cancelled check is not an error.</returns>
+    /// <returns>A task that completes when every check has finished or been canceled; a
+    ///     canceled check is not an error.</returns>
     /// <remarks>
     ///     <para>
     ///     A card that is busy with an action of its own (<see cref="RepoCardViewModel.IsBusy"/>)
@@ -4780,6 +4789,7 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(HasGroups));
         OnPropertyChanged(nameof(GroupNames));
         OnPropertyChanged(nameof(HasNoDisplayedRepos));
+        OnPropertyChanged(nameof(ShowEmptyState));
         OnPropertyChanged(nameof(EmptyStateMessage));
 
         // Adds one built-in section: its header (when it has any match) and, unless collapsed, its

@@ -59,7 +59,7 @@ internal sealed record PackageCredentialContext(
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="origin"/> is
     ///     <see langword="null"/>.</exception>
     /// <exception cref="OperationCanceledException">Thrown when
-    ///     <paramref name="cancellationToken"/> is cancelled.</exception>
+    ///     <paramref name="cancellationToken"/> is canceled.</exception>
     public async Task<ForgetSignInResult> ForgetSavedSignInAsync(FeedOrigin origin, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(origin);

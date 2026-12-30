@@ -55,6 +55,49 @@ public class GitClientRealRepositoryTests
     }
 
     /// <summary>
+    ///     Test that GetHeadCommitHash on a repository with no commits yet (a fresh <c>git init</c>, a
+    ///     normal state) throws as before but writes no warning to the log.
+    /// </summary>
+    [Fact]
+    public void GitClient_GetHeadCommitHash_RealRepoWithoutCommits_ThrowsWithoutWarning()
+    {
+        // Arrange: the fixture's working repository has no commit; only warnings and above are recorded
+        using var fixture = GitRepositoryFixture.CreateOrSkip();
+        var logger = new GitClientListLogger();
+        logger.Inner.MinimumLevel = LogLevel.Warning;
+        var client = new GitClient("git", logger, null, fixture.IsolationEnvironment);
+
+        // Act
+        var exception = Assert.Throws<InvalidOperationException>(
+            () => client.GetHeadCommitHash(fixture.WorkPath, TestContext.Current.CancellationToken));
+
+        // Assert
+        Assert.Contains("rev-parse HEAD", exception.Message, StringComparison.Ordinal);
+        Assert.Empty(logger.Inner.Snapshot());
+    }
+
+    /// <summary>
+    ///     Test that GetHeadCommitHash on a folder that is not a repository still throws and still
+    ///     warns: only a repository with no commits is an expected outcome.
+    /// </summary>
+    [Fact]
+    public void GitClient_GetHeadCommitHash_RealFolderNotARepository_ThrowsAndWarns()
+    {
+        // Arrange: the fixture's root folder holds the repositories but is none itself
+        using var fixture = GitRepositoryFixture.CreateOrSkip();
+        var logger = new GitClientListLogger();
+        logger.Inner.MinimumLevel = LogLevel.Warning;
+        var client = new GitClient("git", logger, null, fixture.IsolationEnvironment);
+
+        // Act
+        Assert.Throws<InvalidOperationException>(
+            () => client.GetHeadCommitHash(fixture.Root, TestContext.Current.CancellationToken));
+
+        // Assert
+        Assert.Contains(logger.Inner.Snapshot(), line => line.Contains("rev-parse HEAD", StringComparison.Ordinal));
+    }
+
+    /// <summary>
     ///     Test that GetBranches lists local and remote-tracking branches of a real clone, marks the
     ///     current one, and leaves out the remote HEAD pointer and a remote branch that has a local twin.
     /// </summary>

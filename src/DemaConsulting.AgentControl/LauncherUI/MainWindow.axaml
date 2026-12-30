@@ -250,7 +250,7 @@
             <Border Name="EmptyStatePanel"
                      AutomationProperties.AutomationId="EmptyStatePanel"
                      Classes="EmptyState"
-                     IsVisible="{Binding HasNoDisplayedRepos}"
+                     IsVisible="{Binding ShowEmptyState}"
                      HorizontalAlignment="Center"
                      VerticalAlignment="Center">
                 <StackPanel Spacing="14">

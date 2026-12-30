@@ -363,7 +363,11 @@ is tested by
 `MainWindowViewModel_NoRepoCardsAtAll_HasNoDisplayedReposTrueWithAddRepoMessage`,
 `MainWindowViewModel_FilterMatchesNoRepos_HasNoDisplayedReposTrueWithFilterMessage`, and
 `MainWindowViewModel_HasDisplayedRepos_HasNoDisplayedReposFalse`, covering
-`AgentControl-MainWindowViewModel-EmptyState`.
+`AgentControl-MainWindowViewModel-EmptyState`. While a held add to an empty list runs, `ShowEmptyState` is false
+(and true again when the add was canceled and ended with nothing added), and a filter that matches nothing keeps it
+true during an add to a non-empty list; this is tested by
+`MainWindowViewModel_EnqueueAddRepos_ToEmptyList_HidesEmptyStateWhileAdding` and
+`MainWindowViewModel_EnqueueAddRepos_ToNonEmptyList_KeepsFilterEmptyState`.
 
 **MainWindowViewModel_SortOrder_FavoritesFirstThenStoredOrder**: Settings that hold a stored user order (the marker is
 set) whose launch times point the other way round than the order are shown with the favorite first and the others in
@@ -1117,7 +1121,7 @@ tested by `MainWindowViewModel_Constructor_RecheckInterval_DefaultsToFiveMinutes
 open, a tick that arrives while the previous round is still running starts nothing (the source is read once and the
 pending round is the same task), the next tick after the round ended starts a new one; starting the re-check twice
 leaves one timer (one read per tick); a round that a launch-style check (a settings change) supersedes stays
-registered until it has unwound, so a tick that comes after the new check completed - while the cancelled round's
+registered until it has unwound, so a tick that comes after the new check completed - while the canceled round's
 provider call is still in flight - starts no second round, and the first tick after it finished does; a launch-style
 check that a newer one superseded while it was inside a provider call that ignores cancellation holds off the rounds
 until it has unwound, although the newer check completed and `PendingRefresh` is done, and the first tick after it
@@ -1125,7 +1129,7 @@ unwound starts a round that reads the source once; disposing the
 view model (twice is harmless) stops the timer so later ticks read
 nothing and refuses a new start, disposing while a round waits for a source cancels the round without an error and
 leaves the card as it was, and disposing while the launch-time check waits for a source cancels that check too (the
-provider's token is cancelled and a late answer changes no card). This scenario is tested by
+provider's token is canceled and a late answer changes no card). This scenario is tested by
 `MainWindowViewModel_PeriodicRecheck_PreviousRoundStillRunning_SkipsTheTick`,
 `MainWindowViewModel_PeriodicRecheck_RoundSuperseded_NoNewRoundUntilItHasUnwound`,
 `MainWindowViewModel_PeriodicRecheck_SupersededLaunchCheckStillRunning_NoRoundUntilItHasUnwound`,

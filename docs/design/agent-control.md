@@ -465,7 +465,7 @@ draws it, and - for what must persist - `Settings`. Nothing here touches a repo.
   (Settings, the source editors, the sign-in prompt, the package picker, confirmations, message boxes, the
   group-name prompt and About) is shown with its owner window, so the operating system disables the window behind it,
   and applies the shared `DialogBehavior` from its code-behind: Tab and Shift+Tab stay inside the dialog, the first
-  sensible control takes the focus when it opens, and Escape cancels a dialog that can be cancelled. The About dialog
+  sensible control takes the focus when it opens, and Escape cancels a dialog that can be canceled. The About dialog
   shows the logo, name and tagline in a banner composed in XAML from theme brushes, and the version, copyright, license
   and dependency list below it in one scrolling region, with the banner and Close always in view.
 
@@ -488,7 +488,7 @@ retry the save or discard the add (`MainWindowViewModel.AddSaveFailed`); Discard
 been added or moved as not saved. Settings edited in the
 Settings window are likewise saved before they are adopted, and the theme is applied only after that. A repo removed
 from the list is saved first and then its card is retired (`RepoCardViewModel.Retire`): its running operation is
-cancelled, its in-flight checks and picture loads are ignored, and its events are cleared, so a removed repo can no
+canceled, its in-flight checks and picture loads are ignored, and its events are cleared, so a removed repo can no
 longer raise an error box, release notes or a prompt, and the window releases its handlers for it.
 
 ## External Interfaces

@@ -503,7 +503,7 @@ sections:
       - id: AgentControl-GitSourceProvider-CancellationObserved
         title: >-
           The GitSourceProvider class shall stop listing and acquiring when its token is
-          cancelled, with an operation-cancelled exception rather than a failure.
+          canceled, with an operation-canceled exception rather than a failure.
         justification: |
           A user who closes a dialog or leaves a screen must not wait for a slow remote, and
           cancellation is not an error to report.

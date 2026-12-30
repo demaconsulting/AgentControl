@@ -66,7 +66,7 @@ internal sealed partial class LaunchProfilesWindow : Window
             },
             "Confirming the removal of the launch profile");
 
-        // However the window closes, an unanswered editor counts as "cancelled"
+        // However the window closes, an unanswered editor counts as "canceled"
         Closed += (_, _) => viewModel.Cancel();
 
         // Tab stays in the dialog, the list has the focus, and Escape cancels

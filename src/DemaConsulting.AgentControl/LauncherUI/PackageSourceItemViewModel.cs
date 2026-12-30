@@ -246,7 +246,7 @@ internal sealed class PackageSourceItemViewModel : ViewModelBase
     /// <param name="cancellationToken">Cancels waiting for the result (for example when the
     ///     window closes); the row then keeps its "checking" state.</param>
     /// <returns>A task that completes when the status has been updated or the wait was
-    ///     cancelled.</returns>
+    ///     canceled.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="folderExists"/> is
     ///     <see langword="null"/>.</exception>
     public async Task CheckStatusAsync(

@@ -108,7 +108,7 @@ and receive the same credential. This scenario is tested by
 `AgentControl-PackageCredentialCallback-AnswerMemoized` and
 `AgentControl-PackageCredentialCallback-ConcurrentRequestsSameAnswer`.
 
-**PackageCredentialCallback_DeclineMemoized**: A cancelled dialog is remembered for the operation so a retry does not
+**PackageCredentialCallback_DeclineMemoized**: A canceled dialog is remembered for the operation so a retry does not
 reopen it and the decline is reported. This scenario is tested by
 `PackageCredentialCallback_GetCredential_UserDeclines_NullIsMemoizedAndNotAskedAgain`, covering
 `AgentControl-PackageCredentialCallback-DeclineMemoized`.

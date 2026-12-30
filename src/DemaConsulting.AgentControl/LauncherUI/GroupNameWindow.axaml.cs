@@ -59,7 +59,7 @@ internal sealed partial class GroupNameWindow : Window
         DataContext = viewModel;
         viewModel.Completed += (_, name) => Close(name);
 
-        // However the window closes, an unanswered prompt counts as "cancelled"
+        // However the window closes, an unanswered prompt counts as "canceled"
         Closed += (_, _) => viewModel.Cancel();
 
         // Tab stays in the prompt, the name box has the (visible) focus with its text selected, and

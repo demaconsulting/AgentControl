@@ -67,11 +67,11 @@ internal interface ICredentialPrompt
     ///     Asks the user for a credential.
     /// </summary>
     /// <param name="request">Which feed and source the credential is for.</param>
-    /// <param name="cancellationToken">Cancels the question (the operation was cancelled or the
+    /// <param name="cancellationToken">Cancels the question (the operation was canceled or the
     ///     sign-in timed out); the implementation then withdraws any dialog it showed.</param>
     /// <returns>The credential the user entered and whether to remember it, or
     ///     <see langword="null"/> when the user declined to sign in.</returns>
     /// <exception cref="OperationCanceledException">Thrown when
-    ///     <paramref name="cancellationToken"/> is cancelled before the user answered.</exception>
+    ///     <paramref name="cancellationToken"/> is canceled before the user answered.</exception>
     Task<CredentialPromptAnswer?> PromptAsync(CredentialPromptRequest request, CancellationToken cancellationToken);
 }

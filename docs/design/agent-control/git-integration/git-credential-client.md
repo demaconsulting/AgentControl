@@ -116,13 +116,13 @@ cancellation by the caller propagates as `OperationCanceledException`
   sign-in") or on whatever thread the NuGet library calls the credential service on never waits for the process
   start (`AgentControl-GitCredentialClient-StartsOffCallerThread`). `StartGit` asks
   `BlockingCallGuard.ThrowIfGuarded` first (the operation `git credential <operation>`), so a start that slips back
-  onto a thread the tests guard fails them. A token that is already cancelled stops the run before git starts.
+  onto a thread the tests guard fails them. A token that is already canceled stops the run before git starts.
 
 #### Error Handling
 
 A git executable that cannot be started, a failing git, a timeout and a helper that refuses are all *results*, not
 exceptions: `IsAvailableAsync` yields `false`, `FillAsync` yields `null`, `ApproveAsync` and `RejectAsync` yield
-`false`, and a warning without any secret is logged. A cancelled token surfaces as `OperationCanceledException`
+`false`, and a warning without any secret is logged. A canceled token surfaces as `OperationCanceledException`
 (after the process tree has been killed). Invalid constructor arguments throw `ArgumentNullException`,
 `ArgumentException` (blank fixed path) or `ArgumentOutOfRangeException` (non-positive time limit)
 (`AgentControl-GitCredentialClient-UnavailableIsNotAnError`).
