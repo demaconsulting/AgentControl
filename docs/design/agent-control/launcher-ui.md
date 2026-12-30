@@ -507,19 +507,22 @@ it, so the file never loses either. When the window closes, `MainWindowViewModel
 most five seconds; a change made while an add was still saving at the close is written together with the add once the
 add's write succeeded, and left out (and logged) when the add's write is still running after the wait, so the close
 never takes the add out of the file again. An operating-system shutdown or session end cannot be deferred (the `Closing`
-event arrives with `WindowCloseReason.OSShutdown`), so the handler does not cancel it: it starts the same
-`CloseAsync` and waits for it on the UI thread for at most `MainWindow.ShutdownCloseLimit` (6 seconds, a little more
-than the close's own five-second bounds, which run side by side) - the single place the application blocks that thread
-on purpose, because the process ends as soon as the window lets go and the settings and the clones' cleanup would
-otherwise be lost. It cannot deadlock (the close's waits never resume on the UI thread) and it never prevents the
-shutdown: when the limit runs out the window goes anyway and the view model has logged what was not done
-(`AgentControl-LauncherUI-ResponsiveClose`). When a repo is removed, `RemoveRepo` applies and schedules the removal and
-then calls `RepoCardViewModel.Retire`: the card cancels its running operation, ignores the results of upgrade checks and
-picture loads still in flight, clears all its events (so nothing it still does can show an error box, release notes or a
-prompt), and disposes its picture; `MainWindow` detaches its per-card handlers when a card leaves `RepoCards` and
-forgets its bookkeeping for it, and it removes all its subscriptions to the view model (the list, the property and
-request events, and the per-card handlers) when its data context is replaced or cleared and when it closes, so a window
-never handles one view model twice or a view model it no longer shows.
+event arrives with `WindowCloseReason.OSShutdown`), so the handler does not cancel it: it starts the same `CloseAsync`
+and waits for it on the UI thread for at most `MainWindow.ShutdownCloseLimit` (6 seconds, a little more than the close's
+own five-second bounds, which run side by side) - the single place the application blocks that thread on purpose,
+because the process ends as soon as the window lets go and the settings and the clones' cleanup would otherwise be lost.
+It cannot deadlock (the close's waits never resume on the UI thread) and it never prevents the shutdown: when the limit
+runs out the window goes anyway and the view model has logged what was not done
+(`AgentControl-LauncherUI-ResponsiveClose`). An operating-system shutdown that arrives while a user close is already
+awaiting `CloseAsync` is handled the same way and never canceled: the handler waits, bounded, on the same shared close
+task and lets the window go (the "close already in progress" rule that ignores further user closes does not apply to
+it). When a repo is removed, `RemoveRepo` applies and schedules the removal and then calls `RepoCardViewModel.Retire`:
+the card cancels its running operation, ignores the results of upgrade checks and picture loads still in flight, clears
+all its events (so nothing it still does can show an error box, release notes or a prompt), and disposes its picture;
+`MainWindow` detaches its per-card handlers when a card leaves `RepoCards` and forgets its bookkeeping for it, and it
+removes all its subscriptions to the view model (the list, the property and request events, and the per-card handlers)
+when its data context is replaced or cleared and when it closes, so a window never handles one view model twice or a
+view model it no longer shows.
 
 **Background work and the global progress strip.** Reading the cards at start-up, adding folders, refreshing the cards
 after a settings save and checking the working tree of the cards read the disk and run git for every repo; done on the

@@ -336,7 +336,10 @@ held for a moment; the window does not cancel the shutdown, waits for the close 
 application blocks the UI thread, bounded by `MainWindow.ShutdownCloseLimit` - and returns only once the write has ended
 and the settings file exists (`MainWindow_OsShutdown_WhileTheSettingsWriteIsHeld_WaitsForTheWriteAndDoesNotCancel`);
 with the write held for good and a short limit it gives up after the limit, still without canceling the shutdown
-(`MainWindow_OsShutdown_WhenTheCloseNeverFinishes_GivesUpAfterTheLimit`). These tests are in
+(`MainWindow_OsShutdown_WhenTheCloseNeverFinishes_GivesUpAfterTheLimit`); a shutdown that arrives while a user close
+already awaits the held write is not canceled either, waits only for the limit on the same shared close, and the window
+closes once the write ends
+(`MainWindow_OsShutdown_WhileAUserCloseIsInProgress_DoesNotCancelWaitsBoundedAndTheWindowCloses`). These tests are in
 `MainWindowResponsivenessWindowTests.cs`. This covers `AgentControl-LauncherUI-ResponsiveClose` (child
 `AgentControl-MainWindowViewModel-CloseAsync`, whose unit tests check the atomic, once-only close, the bounded waits,
 the clone cleanup and that `Dispose` no longer blocks).

@@ -293,9 +293,10 @@ internal sealed partial class MainWindow : Window
     ///     can take seconds on a slow disk. Waiting for that on the UI thread would freeze the window, so
     ///     the first attempt to close is canceled, the window is disabled, the view model's
     ///     <see cref="MainWindowViewModel.CloseAsync"/> is awaited (the UI keeps pumping), and the window
-    ///     then closes for real. A further attempt while that runs is ignored. An operating-system
-    ///     shutdown cannot be deferred, so it waits for the close on the spot, for a bounded time (see
-    ///     <see cref="WaitForCloseAtShutdown"/>).
+    ///     then closes for real. A further attempt while that runs is ignored, except an operating-system
+    ///     shutdown, which is never canceled: it waits for the close on the spot, for a bounded time (see
+    ///     <see cref="WaitForCloseAtShutdown"/>), whether or not a user close is already awaiting the same
+    ///     shared close task.
     /// </remarks>
     /// <param name="sender">This window.</param>
     /// <param name="e">Closing event arguments; canceled for the first attempt.</param>
@@ -303,6 +304,20 @@ internal sealed partial class MainWindow : Window
     {
         if (_closeApproved)
         {
+            return;
+        }
+
+        // An operating-system shutdown cannot be deferred or canceled, even while a user close is still
+        // awaiting the view model's close: it waits (bounded) on the same shared close task, then lets the
+        // window go
+        if (e.CloseReason == WindowCloseReason.OSShutdown && _isClosing)
+        {
+            if (DataContext is MainWindowViewModel closingViewModel)
+            {
+                WaitForCloseAtShutdown(closingViewModel);
+            }
+
+            _closeApproved = true;
             return;
         }
 

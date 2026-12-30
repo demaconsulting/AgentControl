@@ -181,6 +181,68 @@ public sealed class MainWindowResponsivenessWindowTests : IDisposable
     });
 
     /// <summary>
+    ///     Test that an operating-system shutdown that arrives while a user close is already awaiting the
+    ///     view model's close is not ignored: the window does not cancel it, waits (bounded) on the same
+    ///     shared close task, and the window then closes once the held write ends.
+    /// </summary>
+    [Fact]
+    public void MainWindow_OsShutdown_WhileAUserCloseIsInProgress_DoesNotCancelWaitsBoundedAndTheWindowCloses() => HeadlessTestApp.RunAsync(async () =>
+    {
+        // Arrange: a window whose settings write is held; a short limit for the shutdown's wait
+        var configDirectory = CreateTempDirectory();
+        using var release = new ManualResetEventSlim(false);
+        var writing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var viewModel = new MainWindowViewModel(
+            new AppSettings(),
+            configDirectory: configDirectory,
+            settingsFlushTimeout: TimeSpan.FromSeconds(60),
+            saveSettings: settings =>
+            {
+                writing.TrySetResult();
+                release.Wait();
+                SettingsStore.Save(settings, configDirectory);
+            });
+        var window = new MainWindow { DataContext = viewModel, ShutdownCloseLimit = TimeSpan.FromMilliseconds(200) };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        var closed = false;
+        window.Closed += (_, _) => closed = true;
+
+        try
+        {
+            // Act: the user closes the window (held back, the write is held), then the system shuts down
+            window.Close();
+            await writing.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+            Assert.False(window.IsEnabled);
+            var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+            var canceled = AnnounceOsShutdown(window);
+            stopwatch.Stop();
+
+            // Assert: the shutdown was not canceled; the wait was bounded (the write is still held)
+            Assert.False(canceled);
+            Assert.False(viewModel.CloseSettingsWrite!.IsCompleted);
+            Assert.True(stopwatch.Elapsed >= TimeSpan.FromMilliseconds(150));
+
+            // Act: the write ends (the window may already have gone: the shutdown let it)
+            release.Set();
+            await viewModel.CloseAsync();
+            for (var attempt = 0; attempt < 400 && !closed; attempt++)
+            {
+                Dispatcher.UIThread.RunJobs();
+                await Task.Delay(10, TestContext.Current.CancellationToken);
+            }
+
+            // Assert: the window closed, and the settings were written
+            Assert.True(closed);
+            Assert.True(File.Exists(Path.Combine(configDirectory, "settings.json")));
+        }
+        finally
+        {
+            release.Set();
+        }
+    });
+
+    /// <summary>
     ///     Test that folders dropped from the file manager are turned into paths in the background add and
     ///     not by the drop handler: with the conversion of two hundred dropped items held, the UI thread
     ///     keeps running its jobs, nothing is added yet and the strip shows the add; released, the add

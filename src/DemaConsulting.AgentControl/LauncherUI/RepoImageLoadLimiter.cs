@@ -90,19 +90,27 @@ internal sealed class RepoImageLoadLimiter
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="load"/> or
     ///     <paramref name="shouldRun"/> is <see langword="null"/>.</exception>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> was
-    ///     signaled while the load waited for a slot; no slot was taken and the load never started.</exception>
+    ///     signaled (or <see cref="Shutdown"/> was called) before the load started; the load never ran and
+    ///     no slot stays taken.</exception>
     public async Task<T> RunAsync<T>(
         Func<Task<T>> load, Func<bool> shouldRun, T skipped, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(load);
         ArgumentNullException.ThrowIfNull(shouldRun);
 
-        // Resumes on the caller's context (the UI thread), where the supersession check is safe; a
-        // cancellation throws before the slot is taken, so there is nothing to release
+        // Resumes on the caller's context (the UI thread), where the supersession check is safe
         using var giveUp = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _shutdown.Token);
-        await _slots.WaitAsync(giveUp.Token);
+        var token = giveUp.Token;
+
+        // A wait for a free slot that is already canceled must not start, even when a slot is free
+        token.ThrowIfCancellationRequested();
+        await _slots.WaitAsync(token);
         try
         {
+            // SemaphoreSlim may still hand over a slot when the cancellation and a release race (the
+            // canceled waiter was already signaled before it could be removed); the contract is that a
+            // load given up before it started never runs, so the slot is returned (finally) instead
+            token.ThrowIfCancellationRequested();
             return shouldRun() ? await load() : skipped;
         }
         finally

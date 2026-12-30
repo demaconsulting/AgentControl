@@ -175,36 +175,65 @@ public class RepoImageLoadLimiterTests
 
     /// <summary>
     ///     Test that shutting the limiter down gives up the loads that wait for a slot, and every later
-    ///     one, while the running load finishes.
+    ///     one, while the running load finishes. The running load's slot is released right after the
+    ///     shutdown, so a waiter that was already signaled for the slot must still not run (the race the
+    ///     contract has to survive); repeated to cover the different timings.
     /// </summary>
     [Fact]
     public async Task RepoImageLoadLimiter_Shutdown_CancelsWaitingAndLaterLoads()
     {
-        // Arrange: a one-slot limiter held by a running load, one more load waiting
-        var limiter = new RepoImageLoadLimiter(1);
-        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var running = limiter.RunAsync(
-            async () =>
-            {
-                await gate.Task;
-                return "running";
-            },
-            () => true,
-            "skipped",
-            TestContext.Current.CancellationToken);
-        var waiting = limiter.RunAsync(
-            () => Task.FromResult("waiting"), () => true, "skipped", TestContext.Current.CancellationToken);
+        for (var iteration = 0; iteration < 200; iteration++)
+        {
+            // Arrange: a one-slot limiter held by a running load that has started, one more load waiting
+            var limiter = new RepoImageLoadLimiter(1);
+            var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var runningStarted = false;
+            var running = limiter.RunAsync(
+                async () =>
+                {
+                    runningStarted = true;
+                    await gate.Task;
+                    return "running";
+                },
+                () => true,
+                "skipped",
+                TestContext.Current.CancellationToken);
+            var waitingRan = false;
+            var waiting = limiter.RunAsync(
+                () =>
+                {
+                    waitingRan = true;
+                    return Task.FromResult("waiting");
+                },
+                () => true,
+                "skipped",
+                TestContext.Current.CancellationToken);
 
-        // Act
-        limiter.Shutdown();
-        gate.SetResult();
+            // The slot is taken synchronously, so the first load runs and the second really waits
+            Assert.True(runningStarted);
+            Assert.False(waiting.IsCompleted);
 
-        // Assert
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting);
-        Assert.Equal("running", await running);
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => limiter.RunAsync(
-                () => Task.FromResult("later"), () => true, "skipped", TestContext.Current.CancellationToken));
+            // Act
+            limiter.Shutdown();
+            gate.SetResult();
+
+            // Assert
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting);
+            Assert.False(waitingRan);
+            Assert.Equal("running", await running);
+            var laterRan = false;
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(
+                () => limiter.RunAsync(
+                    () =>
+                    {
+                        laterRan = true;
+                        return Task.FromResult("later");
+                    },
+                    () => true,
+                    "skipped",
+                    TestContext.Current.CancellationToken));
+            Assert.False(laterRan);
+        }
     }
 
     /// <summary>
