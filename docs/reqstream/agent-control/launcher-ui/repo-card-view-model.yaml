@@ -1821,6 +1821,37 @@ sections:
           - RepoCardViewModel_AgentsMdAccept_WritesInBackground
           - RepoCardViewModel_AgentsMdDecline_SavesPinInBackground
 
+      - id: AgentControl-RepoCardViewModel-WorkOnlyThroughRunner
+        title: >-
+          The RepoCardViewModel class shall run every piece of blocking work of its actions - the pull and
+          the other git steps, the extraction of a package, the hash of the installed files, the scan for
+          installed files, the branch switch and the picture's lookup and decode - through the background work
+          runner it was given and never on a thread-pool job of its own, passing no cancellation for work
+          that must not be abandoned once it was handed over, so that a test and the shutdown control all of
+          it the same way.
+        justification: |
+          Work started with its own thread-pool job cannot be held at a gate, counted or controlled by a test
+          or by the shutdown, so the proof that the window stays free while it runs - and that nothing is
+          applied until it ends - would not cover it; one execution seam makes the rule checkable.
+        tests:
+          - RepoCardViewModel_Pull_RunsGitThroughTheBackgroundRunner
+          - BackgroundWorkRunner_RunAsyncAction_RunsTheWorkAndPropagatesItsFailure
+
+      - id: AgentControl-RepoCardViewModel-ImageLoadingBounded
+        title: >-
+          The RepoCardViewModel class shall look up and decode its repo's picture only when a slot of the
+          shared picture limiter - two at a time, as many as the shared repo reads - is free, waiting without
+          blocking a thread, and shall not start at all a lookup that a newer refresh or the card's removal
+          superseded while it waited.
+        justification: |
+          Adding a large number of repos starts a picture lookup and a decode for every card; one thread-pool
+          job per card floods the pool and the disk and competes with the repos' own reads, while a bound
+          queues the pictures and lets the other work proceed.
+        children:
+          - AgentControl-RepoImageLocator-ImageLoadBound
+        tests:
+          - RepoCardViewModel_RepoImage_ManyCards_AtMostTheLimiterBoundLoadAtOnce
+
       - id: AgentControl-RepoCardViewModel-StatusBadges
         title: >-
           The RepoCardViewModel class shall tell the card to show a busy badge, with the text of what runs,

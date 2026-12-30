@@ -112,6 +112,7 @@ sections:
           - AgentControl-RepoCardViewModel-RepoPictureFailureIsolated
           - AgentControl-RepoCardViewModel-RepoPictureNotDecodedAgain
           - AgentControl-RepoCardViewModel-RepoPictureReleased
+          - AgentControl-RepoCardViewModel-ImageLoadingBounded
           - AgentControl-RepoImageLocator-FindsPicture
           - AgentControl-RepoImageLocator-LogoFallback
           - AgentControl-RepoImageLocator-CaseInsensitiveNames
@@ -1150,16 +1151,58 @@ sections:
         title: >-
           The LauncherUI subsystem shall keep the window usable - its UI thread free, the filter,
           collapsing, and the removal of repos and groups working - while the folders of an add are
-          being checked, and shall add them only once every folder was checked.
+          being checked and while the items of a drop or of the folder picker are turned into paths,
+          and shall add them only once every folder was checked, updating the repo lists with a
+          number of notifications that does not grow with the number of repos added.
         justification: |
           Checking a folder reads the disk and runs git; done for many folders on the window's own
-          thread it froze the window for a long time after a large drop. Adding the repos together
-          when all are known keeps the list from jumping while the user works in it.
+          thread it froze the window for a long time after a large drop, and so did turning two
+          hundred dropped items into paths and updating the list control once per repo. Adding the repos
+          together when all are known keeps the list from jumping while the user works in it.
         children:
           - AgentControl-MainWindowViewModel-AddReposInBackground
+          - AgentControl-MainWindowViewModel-AddReposPathsInBackground
+          - AgentControl-MainWindowViewModel-AddReposBoundedListChanges
         tests:
           - MainWindow_DropFolders_WhileChecked_WindowStaysResponsiveAndShowsProgress
           - MainWindow_DropFolders_FilterAndCollapseWhileChecked_TakeEffectAtOnceAndApplyToTheNewCards
+          - MainWindow_DropTwoHundredFolders_ConversionRunsOffTheUiThreadWhileTheUiKeepsPumping
+
+      - id: AgentControl-LauncherUI-ResponsiveClose
+        title: >-
+          The LauncherUI subsystem shall keep the main window responsive while it closes: the first attempt
+          to close shall be held back, the window disabled and the UI thread free, until the clones'
+          cleanup and the write of the settings have ended or their time limits ran out, and the window
+          shall then close for real; a further attempt to close meanwhile shall change nothing.
+        justification: |
+          Closing waited on the UI thread for the settings file and for a clone's cleanup, up to several
+          seconds on a slow or busy disk, which froze the window and looked like a crash; the settings
+          must still be written and the partly cloned folder removed before the process ends.
+        children:
+          - AgentControl-MainWindowViewModel-CloseAsync
+        tests:
+          - MainWindow_Close_WhileTheSettingsWriteIsHeld_KeepsTheUiPumpingUntilItEnds
+
+      - id: AgentControl-LauncherUI-HandlerFailuresContained
+        title: >-
+          The LauncherUI subsystem shall run the asynchronous work of every window's event handlers through
+          one exception boundary that ignores a cancellation and logs - with secrets removed - and, where the
+          window can, shows any other failure, so that no failure of an event handler is unhandled on the UI
+          thread, while starting the work on the calling thread like an asynchronous handler would.
+        justification: |
+          An asynchronous event handler has nobody to catch what it throws: an unexpected failure in a dialog
+          flow would end the application or vanish; one boundary makes the handling the same for every handler
+          and testable once.
+        tests:
+          - UiTaskRunner_RunAsync_WorkSucceeds_LogsAndShowsNothing
+          - UiTaskRunner_RunAsync_WorkCanceled_IsIgnored
+          - UiTaskRunner_RunAsync_WorkFails_LogsAndShowsTheFailure
+          - UiTaskRunner_RunAsync_WorkThrowsSynchronously_IsHandled
+          - UiTaskRunner_RunAsync_FailureMessageHoldsASecret_IsRedacted
+          - UiTaskRunner_RunAsync_ShowingTheFailureFails_IsLoggedAndSwallowed
+          - UiTaskRunner_RunAsync_NoMessageCallback_OnlyLogs
+          - UiTaskRunner_Run_StartsTheWorkBeforeReturningAndNeverThrows
+          - UiTaskRunner_RunAsync_NullArguments_Throw
 
       - id: AgentControl-LauncherUI-GlobalProgress
         title: >-
@@ -1265,6 +1308,7 @@ sections:
           must never be shown as having uncommitted changes before git has said so.
         children:
           - AgentControl-RepoCardViewModel-GitStatusInBackground
+          - AgentControl-RepoCardViewModel-WorkOnlyThroughRunner
         tests:
           - MainWindow_CardShown_ChecksGitStatusInBackground
 
@@ -2343,6 +2387,7 @@ sections:
         children:
           - AgentControl-RepoCardViewModel-BackgroundChecksNeverPrompt
           - AgentControl-RepoCardViewModel-AccessDeniedShown
+          - AgentControl-PackageSourceRegistry-ProvidersFromOneFactory
         tests:
           - RepoCardViewModel_RefreshUpgradeStatusAsync_BackgroundCheckNeedsSignIn_DoesNotPromptAndExplains
           - RepoCardViewModel_RefreshUpgradeStatusAsync_UserRequestedCheck_PromptsOnceThenBackgroundChecksReuseCredential

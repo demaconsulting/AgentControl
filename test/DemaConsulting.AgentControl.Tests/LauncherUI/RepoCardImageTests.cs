@@ -368,6 +368,48 @@ public sealed class RepoCardImageTests : IDisposable
     });
 
     /// <summary>
+    ///     Test that many cards looking for their pictures at once never run more lookups than the shared
+    ///     limiter allows - through the background runner, so a gated runner proves it - and that every
+    ///     card still gets its turn once the first ones end.
+    /// </summary>
+    [Fact]
+    public void RepoCardViewModel_RepoImage_ManyCards_AtMostTheLimiterBoundLoadAtOnce() => HeadlessTestApp.RunAsync(async () =>
+    {
+        // Arrange: ten cards of repos with a picture, one runner that holds all work, a limiter of two
+        var gate = new GatedBackgroundWorkRunner();
+        var limiter = new RepoImageLoadLimiter(2);
+        var cards = Enumerable.Range(0, 10)
+            .Select(index => new RepoCardViewModel(
+                new RecentRepo { Path = CreateRepo("repo" + index, ("icon.png", TestPng.Create(8, 8))) },
+                () => new AppSettings(),
+                new PackageVersionCache(),
+                decodeImage: _ => null,
+                backgroundWork: gate,
+                imageLimiter: limiter))
+            .ToList();
+
+        // Act: every card applies the facts of its repo, which starts its picture lookup
+        foreach (var card in cards)
+        {
+            card.ApplyCheapFacts(new RepoCheapFacts(false, null, null, "main", "abc", false, false));
+        }
+
+        // Assert: only two lookups reached the runner (the others wait for a slot, not a thread)
+        Assert.Equal(2, gate.Calls);
+
+        // Act: let the work run; the waiting cards follow as slots free
+        gate.Release();
+        foreach (var card in cards)
+        {
+            await card.RepoImageRefreshTask;
+        }
+
+        // Assert: all ten looked, never more than two at the same time
+        Assert.Equal(10, gate.Calls);
+        Assert.Equal(2, gate.MaxInFlight);
+    });
+
+    /// <summary>
     ///     Deletes the temporary folders the tests created.
     /// </summary>
     public void Dispose()

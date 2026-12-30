@@ -162,7 +162,7 @@ public sealed class MainWindowViewModelSkippedUpgradeCheckTests : IDisposable
     {
         foreach (var viewModel in _viewModels)
         {
-            viewModel.Dispose();
+            viewModel.CloseAsync().GetAwaiter().GetResult();
         }
 
         foreach (var path in _tempPaths)

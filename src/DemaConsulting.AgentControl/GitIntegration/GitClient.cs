@@ -1199,6 +1199,12 @@ internal sealed partial class GitClient
         {
             return null;
         }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or System.Security.SecurityException)
+        {
+            // A malformed "gitdir:" indirection (an embedded NUL, a stray drive colon, an invalid
+            // path) is an anomaly of the repository, not of the caller: fall back to git
+            return null;
+        }
     }
 
     /// <summary>

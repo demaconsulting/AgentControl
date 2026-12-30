@@ -2012,7 +2012,7 @@ public sealed class MainWindowViewModelRecheckTests : IDisposable
     {
         foreach (var viewModel in _viewModels)
         {
-            viewModel.Dispose();
+            viewModel.CloseAsync().GetAwaiter().GetResult();
         }
 
         foreach (var path in _tempPaths.Where(Directory.Exists))

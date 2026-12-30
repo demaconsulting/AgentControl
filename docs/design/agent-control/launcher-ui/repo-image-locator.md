@@ -12,7 +12,8 @@ unit requirements `AgentControl-RepoImageLocator-FindsPicture`, `-LogoFallback`,
 `-MissingFolder`, `-RootOnly`, `-CrowdedRoot`, `-OnlyGenuinePng`, `-NoEmptyFile`, `-HeaderChunkLength`, `-SizeLimit`,
 `-DimensionLimit`, `-DecodeDimensionLimit`, `-NoLinks`, `-LinkSwap`, `-LinkedRoot`, `-LinkedRootSwap`,
 `-LinkedParentKept`, `-StaysInRoot`, `-ChangedFileRefused`, `-OpenFileVerified`, `-MacOsOpenFileVerified`,
-`-DecodeToTile`, `-NeverFails` and `-ChangeIdentity` (each prefixed `AgentControl-RepoImageLocator`), and together with
+`-DecodeToTile`, `-NeverFails`, `-ChangeIdentity`, `-RefusesGuardedThread` and `-ImageLoadBound` (each prefixed
+`AgentControl-RepoImageLocator`), and together with
 `RepoCardViewModel` (which asks for the picture in the background and exposes it,
 `AgentControl-RepoCardViewModel-RepoPicture`) it provides `AgentControl-LauncherUI-CardIdentityAndStatus`.
 
@@ -132,10 +133,24 @@ are refused. This residual risk is accepted and not mitigated further.
   logged.
 - Nothing is propagated to the caller. A platform that cannot name the file behind the open handle is not an error:
   the answer is unknown, and no picture is offered.
+- `Find` and `Decode` ask `BlockingCallGuard` first, before their `try` blocks, so a call on a thread the tests guard
+  (the UI thread) is refused and recorded and is not turned into "no picture" by the catch-all
+  (`AgentControl-RepoImageLocator-RefusesGuardedThread`); the application never guards a thread.
+
+**RepoImageLoadLimiter** (a supporting type of this unit, `RepoImageLoadLimiter.cs`): bounds how many lookups and
+decodes run at once. `RunAsync(load, shouldRun, skipped)` waits asynchronously for one of the slots of a
+`SemaphoreSlim` (two by default, `RepoRefreshQueue.DefaultMaxConcurrentReads`), asks `shouldRun` once the slot is free
+(a card whose picture refresh was superseded, or that was removed, meanwhile completes with `skipped` without starting
+the load), runs the load and frees the slot in a `finally`, so a failing load frees it too
+(`AgentControl-RepoImageLocator-ImageLoadBound`). `MainWindowViewModel` creates one limiter and hands it to every card;
+a card on its own creates its own, so tests never share slots. The waiting resumes on the caller's context, so
+`shouldRun` is evaluated on the UI thread, where the card's generation counter lives.
 
 #### Dependencies
 
 - **Avalonia** (OTS) - `Bitmap.DecodeToWidth`, the PNG decoder.
+- **BlockingCallGuard** (`Utilities` subsystem) - asked by `Find` and `Decode`.
+- **RepoRefreshQueue** (`LauncherUI`) - only its `DefaultMaxConcurrentReads`, the default bound of the limiter.
 - The .NET file system APIs, `kernel32` (Windows), `/proc` (Linux) and the C library's file-control function (macOS)
   for the handle's final path.
 - No other unit; the project enables unsafe blocks only because the source-generated P/Invoke stubs need it (no

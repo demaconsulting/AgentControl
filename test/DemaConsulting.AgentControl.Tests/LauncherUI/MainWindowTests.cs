@@ -128,7 +128,7 @@ public sealed class MainWindowTests : IDisposable
         window.Show();
 
         // Act: add a repo after the data context was set (exercises collection-changed wiring)
-        Assert.True(viewModel.AddRepo(CreateRepoDirectory()));
+        Assert.True(HeadlessTestApp.RunJobsUntilCompleted(viewModel.AddRepoAsync(CreateRepoDirectory())));
         var card = Assert.Single(viewModel.RepoCards);
 
         // Act: request removal and decline the confirmation dialog
@@ -161,7 +161,7 @@ public sealed class MainWindowTests : IDisposable
         // Arrange
         var window = CreateWindow(out var viewModel);
         window.Show();
-        viewModel.AddRepo(CreateRepoDirectory());
+        HeadlessTestApp.RunJobsUntilCompleted(viewModel.AddRepoAsync(CreateRepoDirectory()));
 
         // Act
         viewModel.RepoCards[0].SelectPackageCommand.Execute(null);
@@ -203,8 +203,8 @@ public sealed class MainWindowTests : IDisposable
         // Arrange: a window with two cards
         var window = CreateWindow(out var viewModel);
         window.Show();
-        Assert.True(viewModel.AddRepo(CreateRepoDirectory()));
-        Assert.True(viewModel.AddRepo(CreateRepoDirectory()));
+        Assert.True(HeadlessTestApp.RunJobsUntilCompleted(viewModel.AddRepoAsync(CreateRepoDirectory())));
+        Assert.True(HeadlessTestApp.RunJobsUntilCompleted(viewModel.AddRepoAsync(CreateRepoDirectory())));
         Assert.Equal(2, window.TrackedCardCount);
         var removed = viewModel.RepoCards[0];
 
@@ -274,7 +274,7 @@ public sealed class MainWindowTests : IDisposable
         // Arrange: a window with one card and no package source configured
         var window = CreateWindow(out var viewModel);
         window.Show();
-        viewModel.AddRepo(CreateRepoDirectory());
+        HeadlessTestApp.RunJobsUntilCompleted(viewModel.AddRepoAsync(CreateRepoDirectory()));
         Dispatcher.UIThread.RunJobs();
 
         // Act: choose "Select Package..." from the card's menu
@@ -306,7 +306,7 @@ public sealed class MainWindowTests : IDisposable
         // Arrange: a window with one card
         var window = CreateWindow(out var viewModel);
         window.Show();
-        viewModel.AddRepo(CreateRepoDirectory());
+        HeadlessTestApp.RunJobsUntilCompleted(viewModel.AddRepoAsync(CreateRepoDirectory()));
         Dispatcher.UIThread.RunJobs();
 
         try
@@ -973,9 +973,11 @@ public sealed class MainWindowTests : IDisposable
 
         try
         {
-            // Act: drop two folders on the list area; the add starts and its checks are held
+            // Act: drop two folders on the list area; the add starts, its paths are read first and then its checks are held
             RepoReorderWindowTests.DropExternal(window, EmptyStateCenter(window), CreateRepoDirectory(), CreateRepoDirectory());
             Dispatcher.UIThread.RunJobs();
+            await gate.FirstCall;
+            gate.ReleaseHeldAndClose();
             await gate.FirstCall;
             var ran = false;
             await Dispatcher.UIThread.InvokeAsync(() => ran = true);
@@ -1457,10 +1459,11 @@ public sealed class MainWindowTests : IDisposable
             await Task.WhenAll(shown.Select(card => card.GitStatusRefreshTask));
 
             // Assert: every shown card has git's answer and no longer says it is refreshing, and never
-            // more than two ran at once
+            // more than two reads ran at once (the cards' pictures, looked up through the same runner
+            // behind their own limiter, may run beside them)
             Assert.All(shown, card => Assert.True(card.GitStatusChecked));
             Assert.All(shown, card => Assert.False(card.IsRefreshing));
-            Assert.Equal(2, gate.MaxInFlight);
+            Assert.InRange(gate.MaxInFlight, 2, 2 + RepoImageLoadLimiter.DefaultMaxConcurrentLoads);
         }
         finally
         {

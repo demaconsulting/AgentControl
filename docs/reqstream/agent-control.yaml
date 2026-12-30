@@ -145,7 +145,7 @@ sections:
       - id: AgentControl-System-ResponsiveRepoListWork
         title: >-
           The tool shall stay usable while repos are being added and while the repo cards are
-          refreshed after the settings are saved, showing the progress of that work under the app
+          refreshed after the settings are saved, and while the main window closes, showing the progress of that work under the app
           bar; it shall let the user cancel an add before anything is added, run an add requested
           meanwhile after the running one, and, when the added repos cannot be saved, let the user
           retry the save, as often as it fails, or discard the add, which leaves the list as it was
@@ -165,6 +165,8 @@ sections:
           not hold the work or keep running unnoticed.
         children:
           - AgentControl-LauncherUI-AddReposResponsive
+          - AgentControl-LauncherUI-ResponsiveClose
+          - AgentControl-LauncherUI-HandlerFailuresContained
           - AgentControl-LauncherUI-GlobalProgress
           - AgentControl-LauncherUI-AddCancel
           - AgentControl-LauncherUI-AddQueued

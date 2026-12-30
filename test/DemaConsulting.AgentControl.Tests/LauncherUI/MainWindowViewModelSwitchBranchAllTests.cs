@@ -276,7 +276,7 @@ public sealed class MainWindowViewModelSwitchBranchAllTests : IDisposable
 
         // Assert: nothing was switched and nothing failed
         Assert.InRange(handedOver, 1, 2);
-        Assert.True(gate.MaxInFlight <= 2);
+        Assert.True(gate.MaxInFlight <= 2 + RepoImageLoadLimiter.DefaultMaxConcurrentLoads); // the start-up reads and picture loads share the gate
         Assert.Equal(0, summary.Switched);
         Assert.Equal(4, summary.Canceled);
         Assert.All(paths, path => Assert.Equal("main", Head(fixture, path)));
@@ -358,7 +358,7 @@ public sealed class MainWindowViewModelSwitchBranchAllTests : IDisposable
     {
         foreach (var viewModel in _viewModels)
         {
-            viewModel.Dispose();
+            viewModel.CloseAsync().GetAwaiter().GetResult();
         }
 
         foreach (var path in _tempPaths)

@@ -916,6 +916,18 @@ This scenario is tested by `RepoCardViewModel_RepoImage_SupersededClearedOrRetir
 `RepoCardViewModel_RepoImage_DecodedByOvertakenRefresh_IsDisposedAndNotPublished`, covering
 `AgentControl-RepoCardViewModel-RepoPictureReleased`.
 
+**RepoCardViewModel_RepoImage_LoadsAreBoundedAndWorkGoesThroughTheRunner**: Ten cards refresh at once over a gated
+background runner and a limiter of two slots: the most picture loads running at the same time never exceeds two, and
+every card shows its picture once the gate is released
+(`RepoCardViewModel_RepoImage_ManyCards_AtMostTheLimiterBoundLoadAtOnce`, covering
+`AgentControl-RepoCardViewModel-ImageLoadingBounded`, child `AgentControl-RepoImageLocator-ImageLoadBound`, whose
+limiter unit tests check the bound, the skip of superseded work and cancellation). A pull over a recording runner hands
+every blocking step - the git steps and the refresh after them - to the runner, and the runner's action overload runs
+the work and propagates its failure, so no card work bypasses the seam
+(`RepoCardViewModel_Pull_RunsGitThroughTheBackgroundRunner`,
+`BackgroundWorkRunner_RunAsyncAction_RunsTheWorkAndPropagatesItsFailure`, covering
+`AgentControl-RepoCardViewModel-WorkOnlyThroughRunner`; `RepoCardBackgroundWorkTests.cs` holds both).
+
 **RepoCardViewModel_MoveToGroup_RulesEventsAndGroupChip**: Tested by `RepoCardColorTests.cs` and
 `RepoGroupingTests.cs` (cards are built over a settings entry, without a refresh, so no git is started for
 `RepoCardColorTests`). A blank stored group reads as no group and the existing groups of the settings are listed

@@ -438,12 +438,12 @@ public sealed class RepoGroupingTests : IDisposable
         // Act
         header.ToggleCommand.Execute(null);
 
-        // Assert: same instances, and only the two hidden cards were removed (no reset)
+        // Assert: same instances, and the two hidden cards were removed in one range removal (no reset)
         Assert.Same(header, viewModel.DisplayedItems.OfType<RepoGroupHeaderViewModel>().Single(h => h.Name == "Work"));
         Assert.Same(ungroupedHeader, viewModel.DisplayedItems.OfType<RepoGroupHeaderViewModel>().Single(h => h.Name == "Ungrouped"));
         Assert.Contains(loose, viewModel.DisplayedItems);
         Assert.True(header.IsCollapsed);
-        Assert.Equal(2, changes);
+        Assert.Equal(1, changes);
     }
 
     /// <summary>
@@ -557,7 +557,7 @@ public sealed class RepoGroupingTests : IDisposable
         var newRepo = CreateRepoDirectory("fresh");
 
         // Act: the group is asked for in different letter case
-        var result = viewModel.AddRepoToGroup(newRepo, "work");
+        var result = await viewModel.AddRepoToGroupAsync(newRepo, "work");
 
         // Assert: a new card, in "Work" (as spelled), saved, and listed in the Work section
         Assert.Equal(AddRepoResult.Added, result);
@@ -575,14 +575,14 @@ public sealed class RepoGroupingTests : IDisposable
     ///     instead of adding a second one.
     /// </summary>
     [Fact]
-    public void MainWindowViewModel_AddRepoToGroup_RepoAlreadyListed_MovesItIntoTheGroup()
+    public async Task MainWindowViewModel_AddRepoToGroup_RepoAlreadyListed_MovesItIntoTheGroup()
     {
         // Arrange: "loose" is ungrouped, "w1" holds the Work group
         var viewModel = CreateViewModel(new Spec("w1", Group: "Work"), new Spec("loose"));
         var loose = viewModel.RepoCards.Single(card => card.RepoName == "loose");
 
         // Act
-        var result = viewModel.AddRepoToGroup(loose.RepoPath, "Work");
+        var result = await viewModel.AddRepoToGroupAsync(loose.RepoPath, "Work");
 
         // Assert: still two repos, and the existing one is now in Work
         Assert.Equal(AddRepoResult.MovedExisting, result);
@@ -595,14 +595,14 @@ public sealed class RepoGroupingTests : IDisposable
     ///     Test that a repo whose folder does not exist is not added, and nothing changes.
     /// </summary>
     [Fact]
-    public void MainWindowViewModel_AddRepoToGroup_FolderMissing_AddsNothing()
+    public async Task MainWindowViewModel_AddRepoToGroup_FolderMissing_AddsNothing()
     {
         // Arrange
         var viewModel = CreateViewModel(new Spec("w1", Group: "Work"));
         var missing = Path.Combine(CreateTempDirectory(), "does-not-exist");
 
         // Act
-        var result = viewModel.AddRepoToGroup(missing, "Work");
+        var result = await viewModel.AddRepoToGroupAsync(missing, "Work");
 
         // Assert
         Assert.Equal(AddRepoResult.Missing, result);
@@ -613,7 +613,7 @@ public sealed class RepoGroupingTests : IDisposable
     ///     Test that adding to a collapsed group opens it, so the repo that was just added is visible.
     /// </summary>
     [Fact]
-    public void MainWindowViewModel_AddRepoToGroup_CollapsedGroup_ExpandsIt()
+    public async Task MainWindowViewModel_AddRepoToGroup_CollapsedGroup_ExpandsIt()
     {
         // Arrange
         var viewModel = CreateViewModel(new Spec("w1", Group: "Work"));
@@ -621,7 +621,7 @@ public sealed class RepoGroupingTests : IDisposable
         Assert.True(viewModel.IsGroupCollapsed("Work"));
 
         // Act
-        viewModel.AddRepoToGroup(CreateRepoDirectory("fresh"), "Work");
+        await viewModel.AddRepoToGroupAsync(CreateRepoDirectory("fresh"), "Work");
 
         // Assert
         Assert.False(viewModel.IsGroupCollapsed("Work"));
@@ -638,13 +638,13 @@ public sealed class RepoGroupingTests : IDisposable
     [InlineData("   ")]
     [InlineData("Favorites")]
     [InlineData("Ungrouped")]
-    public void MainWindowViewModel_AddRepoToGroup_InvalidGroupName_ThrowsAndAddsNothing(string groupName)
+    public async Task MainWindowViewModel_AddRepoToGroup_InvalidGroupName_ThrowsAndAddsNothing(string groupName)
     {
         // Arrange
         var viewModel = CreateViewModel(new Spec("w1", Group: "Work"));
 
         // Act / Assert
-        Assert.Throws<ArgumentException>(() => viewModel.AddRepoToGroup(CreateRepoDirectory("fresh"), groupName));
+        await Assert.ThrowsAsync<ArgumentException>(() => viewModel.AddRepoToGroupAsync(CreateRepoDirectory("fresh"), groupName));
         Assert.Single(viewModel.RepoCards);
     }
 
@@ -965,7 +965,7 @@ public sealed class RepoGroupingTests : IDisposable
         foreach (var viewModel in _viewModels)
         {
             Task.Run(viewModel.WhenRepoStateSettledAsync).GetAwaiter().GetResult();
-            viewModel.Dispose();
+            viewModel.CloseAsync().GetAwaiter().GetResult();
         }
 
         foreach (var path in _tempPaths.Where(Directory.Exists))

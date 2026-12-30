@@ -49,15 +49,18 @@ the test machine.
 
 #### Error Handling
 
-`Detect` never throws — every branch has a guaranteed final fallback (`cmd.exe` on Windows,
+`Detect` never throws on a thread that may block - every branch has a guaranteed final fallback (`cmd.exe` on Windows,
 `/bin/sh` on POSIX), so shell detection always produces an answer. The default `PATH`-scanning
 implementation silently skips malformed `PATH` entries (e.g. containing invalid path
-characters) rather than treating them as a detection failure.
+characters) rather than treating them as a detection failure. The one refusal is the guard: on a thread
+the tests guarded (the UI thread) it throws `BlockingCallOnGuardedThreadException` before probing anything
+(`AgentControl-ShellDetector-RefusesGuardedThread`).
 
 #### Dependencies
 
 - **ShellKind**, **DetectedShell** (subsystem-level types, folded into
   `docs/design/agent-control/agent-tool-launcher.md`) — the detection result type.
+- **BlockingCallGuard** (`Utilities`) — asked before the probes, a regression guard for UI-thread work.
 - **.NET BCL** — `Environment.GetEnvironmentVariable`, `File.Exists`, `OperatingSystem.IsWindows`.
 
 #### Callers

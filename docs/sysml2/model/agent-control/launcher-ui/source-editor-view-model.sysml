@@ -1,4 +1,5 @@
 package AgentControl_SourceEditorViewModel {
+    private import AgentControl_PackageSourceRegistry::*;
     private import SoftwareItemMetadata::*;
 
     part def SourceEditorViewModel {
@@ -12,4 +13,7 @@ package AgentControl_SourceEditorViewModel {
             requirementFiles = ("docs/reqstream/agent-control/launcher-ui/source-editor-view-model.yaml");
         }
     }
+
+    // Its connection test's default provider comes from the PackageSourceProviderFactory supporting type
+    dependency SourceEditorViewModel to PackageSourceRegistry;
 }

@@ -73,18 +73,24 @@ meaning the real ones) to every card it creates. They exist so tests can capture
 
 **Action work off the UI thread** (`AgentControl-RepoCardViewModel-ActionIoInBackground`): **_backgroundWork**
 (`IBackgroundWorkRunner`, from the optional constructor parameter `backgroundWork`; `null` means
-`ThreadPoolBackgroundWorkRunner.Instance`, and `MainWindowViewModel` passes its own) runs the disk, hashing and
-process work of the card's actions: the pin reads of the launch check, the restore and the apply
-(`LoadPinForComparisonAsync`, `LoadExistingPinForApply`), the folder check of an older pin before a launch, the
-content identity of an acquired package (read on the worker after every `AcquireAsync` of the card - free when the
-registry's decorator already computed it, the hash itself when a provider computes it lazily), the
-`.gitignore`/pin/release-notes step of an apply (`WriteAppliedPackage`), the AGENTS.md offer check
-(`FindAgentsMdTemplateToOffer`), the AGENTS.md answer (`WriteAgentsMdTemplate` and the decline's pin write), and the
-shell detection and process start of a launch. Each step is a static method or a closure over values read on the UI
-thread first (the repo path, the settings, the pinned package) that touches no view-model state and returns an
-immutable result; the outcome is applied on the UI thread after the `await`. Tests pass a gated runner to prove
-that nothing is applied while the work is held and that the calling thread made no blocking call. The extraction, the
-pull, the git tracking steps, `HasInstalledFiles` and the installed-files hash keep their own `Task.Run`.
+`ThreadPoolBackgroundWorkRunner.Instance`, and `MainWindowViewModel` passes its own) runs the disk, hashing and process
+work of the card's actions: the pin reads of the launch check, the restore and the apply (`LoadPinForComparisonAsync`,
+`LoadExistingPinForApply`), the folder check of an older pin before a launch, the content identity of an acquired
+package (read on the worker after every `AcquireAsync` of the card - free when the registry's decorator already computed
+it, the hash itself when a provider computes it lazily), the `.gitignore`/pin/release-notes step of an apply
+(`WriteAppliedPackage`), the AGENTS.md offer check (`FindAgentsMdTemplateToOffer`), the AGENTS.md answer
+(`WriteAgentsMdTemplate` and the decline's pin write), and the shell detection and process start of a launch. Each step
+is a static method or a closure over values read on the UI thread first (the repo path, the settings, the pinned
+package) that touches no view-model state and returns an immutable result; the outcome is applied on the UI thread after
+the `await`. Tests pass a gated runner to prove that nothing is applied while the work is held and that the calling
+thread made no blocking call. The runner is the card's only execution seam: the extraction, the pull, the git tracking
+steps (`GetTrackedAgentFolders`, `UntrackAgentFolders`, `RestoreAgentFolderTracking`), the branch switch of a group,
+`HasInstalledFiles`, the installed-files hash and the picture's lookup and decode all run through it too, so a test (and
+the shutdown) controls every piece of work the same way. Work that must not be abandoned once the user started it (the
+extraction, a pull, a branch switch, the removal of agent folders from git's index) passes `CancellationToken.None`,
+which makes it uninterruptible after it was handed over while it stays held, counted and controlled by the runner; work
+that the operation's cancellation may stop before it starts (`HasInstalledFiles`, the installed-files hash) passes the
+operation's token (`AgentControl-RepoCardViewModel-WorkOnlyThroughRunner`).
 
 **Refresh queue**: the optional constructor parameter `refreshQueue` (`RepoRefreshQueue`, see its own design) is the
 queue every read of the card's repo state goes through - its cheap facts and its `git status` - so that across all cards
@@ -310,23 +316,23 @@ additionally raises `IsTileColorChosen`.
 **Repo picture** (`AgentControl-RepoCardViewModel-RepoPicture`): **RepoImage** (`Bitmap?`), **HasRepoImage**,
 **ShowAvatarInitials** and **ShowAvatarFolderGlyph** tell the tile what to show. Applying the cheap facts starts
 `RefreshRepoImageAsync` (never for a missing folder, which just clears the picture,
-`AgentControl-RepoCardViewModel-RepoPictureFallback`); on a worker thread it asks
-`RepoImageLocator` for the repo's picture, and decodes it with `RepoImageLocator.Decode` unless it is the same
-file (path, last-write time and size) as the one already decoded - a failed decode is remembered the same way
-(`-RepoPictureNotDecodedAgain`) - and
-then publishes the bitmap on the caller's context, so the UI thread never touches the disk or the decoder and
-repeated refreshes cost one probe of the repo root. A newer refresh supersedes an older one (a generation counter,
-`_imageGeneration`, taken when
-the refresh starts and also advanced by a missing folder and by `Retire`), and any
-exception from the locator, the decoder or an injected decoder - of whatever type - means "no picture", so the
-background task never faults (`-RepoPictureFailureIsolated`). Only the latest refresh may clear the picture on such a
-failure: an older refresh
-failing after a newer one published leaves the newer picture alone. Which file is acceptable, and how it is checked
-(the repo root, links, PNG header
-limits, handle verification), is the `RepoImageLocator` unit's design; this view model relies on it to return
-only a bounded, scaled bitmap and treats its result as untrusted-derived display data. The view letterboxes the
-picture (`Stretch="Uniform"`) on a
-light backing inside the same tile.
+`AgentControl-RepoCardViewModel-RepoPictureFallback`); it asks the shared **_imageLimiter** (`RepoImageLoadLimiter`, the
+constructor's optional `imageLimiter`; `MainWindowViewModel` hands one limiter of two to every card, a card on its own
+creates its own) for a slot - waiting asynchronously, and not starting at all when a newer refresh superseded it
+meanwhile - so adding many repos queues the pictures instead of starting a thread-pool job per card
+(`AgentControl-RepoCardViewModel-ImageLoadingBounded`); with the slot, on a worker thread (through `_backgroundWork`) it
+asks `RepoImageLocator` for the repo's picture, and decodes it with `RepoImageLocator.Decode` unless it is the same file
+(path, last-write time and size) as the one already decoded - a failed decode is remembered the same way
+(`-RepoPictureNotDecodedAgain`) - and then publishes the bitmap on the caller's context, so the UI thread never touches
+the disk or the decoder and repeated refreshes cost one probe of the repo root. A newer refresh supersedes an older one
+(a generation counter, `_imageGeneration`, taken when the refresh starts and also advanced by a missing folder and by
+`Retire`), and any exception from the locator, the decoder or an injected decoder - of whatever type - means "no
+picture", so the background task never faults (`-RepoPictureFailureIsolated`). Only the latest refresh may clear the
+picture on such a failure: an older refresh failing after a newer one published leaves the newer picture alone. Which
+file is acceptable, and how it is checked (the repo root, links, PNG header limits, handle verification), is the
+`RepoImageLocator` unit's design; this view model relies on it to return only a bounded, scaled bitmap and treats its
+result as untrusted-derived display data. The view letterboxes the picture (`Stretch="Uniform"`) on a light backing
+inside the same tile.
 
 **Bitmap ownership** (`AgentControl-RepoCardViewModel-RepoPictureReleased`): the card owns the bitmap it publishes in
 `RepoImage`. When the property is replaced or cleared, the superseded bitmap is disposed right after the change was
@@ -740,18 +746,17 @@ them or asks when they are not.
      `Updated`, or a failure.
 
   Check 3 comes before check 4 so that an empty or absent set of folders is repaired for every pin; check 4 exists
-  because without an identity the files can only be compared with a package, and obtaining the package costs a
-  source listing or a download on every launch (`AgentControl-RepoCardViewModel-PinWithoutIdentityKeepsFolderCheck`).
-  Choosing the package again with Select Package, Change package or Upgrade records an identity and turns the full
-  check on; a launch never writes the pin. Folder existence is no longer the "in sync" test, because a repo whose
-  folders existed but held only part of the files (an interrupted extraction has no rollback) looked synced and was
-  launched forever without a repair (`AgentControl-RepoCardViewModel-VerifyFilesAgainstPinIdentity`). The hash
-  covers exactly the files `PackageContentExtractor.Extract` writes, as raw bytes, with the same path rules as the
-  pin's identity, so an untouched extraction of a zip, NuGet or Git package equals the recorded identity by
-  construction and the repo's own `AGENTS.md`, other `.github` content and empty folders take no part.
-  `HasInstalledFiles` and the hash run inside `Task.Run`, so the window stays responsive, and the hash observes the
-  operation's cancellation (`AgentControl-RepoCardViewModel-VerifyOffUiThread`,
-  `AgentControl-RepoCardViewModel-NoPackageAccessWhenInSync`).
+  because without an identity the files can only be compared with a package, and obtaining the package costs a source
+  listing or a download on every launch (`AgentControl-RepoCardViewModel-PinWithoutIdentityKeepsFolderCheck`). Choosing
+  the package again with Select Package, Change package or Upgrade records an identity and turns the full check on; a
+  launch never writes the pin. Folder existence is no longer the "in sync" test, because a repo whose folders existed
+  but held only part of the files (an interrupted extraction has no rollback) looked synced and was launched forever
+  without a repair (`AgentControl-RepoCardViewModel-VerifyFilesAgainstPinIdentity`). The hash covers exactly the files
+  `PackageContentExtractor.Extract` writes, as raw bytes, with the same path rules as the pin's identity, so an
+  untouched extraction of a zip, NuGet or Git package equals the recorded identity by construction and the repo's own
+  `AGENTS.md`, other `.github` content and empty folders take no part. `HasInstalledFiles` and the hash run through the
+  background work runner, so the window stays responsive, and the hash observes the operation's cancellation
+  (`AgentControl-RepoCardViewModel-VerifyOffUiThread`, `AgentControl-RepoCardViewModel-NoPackageAccessWhenInSync`).
 - *Keep/Update question* (`AskKeepOrUpdateAsync`): raises `AgentFilesChoiceRequested` with an
   `AgentFilesChoiceRequest` whose message names the repo, the pinned package and version, says that files may be
   missing, changed or added (for example because the user is trying out new agent files), says why when the
@@ -1137,14 +1142,14 @@ client (`AgentControl-RepoCardViewModel-SwitchBranchInBackground`).
 **SwitchBranchAsync** (public, `BranchChoice`, `CancellationToken`): Switches the repo to the chosen branch as an
 operation of the card: `RunOperationAsync("Switching to {name}...", cancelable: false, ..., NoFurtherStateCheck)`, so it
 holds `IsBusy`, waits for the card's pending state reads first and does nothing for a missing folder, and an unexpected
-failure is reported through `ReportUnexpectedFailure` rather than thrown into the window's fire-and-forget handler.
-When the card is already busy (the dialog was answered and then another operation started) the switch is not started
-and `StatusMessage` says *Another operation is running on this card; switching to 'x' was not started.*
-(`AgentControl-RepoCardViewModel-SwitchBranch`).
-The core (`SwitchBranchCoreAsync`) is the card's thin wrapper around the shared switch execution (`ExecuteSwitchAsync`,
-below) and mirrors `PullCoreAsync`: (1) its job runs `GitClient.SwitchBranch(path, choice.FullName,
-choice.IsRemote)` on a worker thread (`Task.Run`; `git switch` never forced, `--track` for a remote branch; the
-path is read on the UI thread before the worker starts), always attempting the switch the user chose
+failure is reported through `ReportUnexpectedFailure` rather than thrown into the window's fire-and-forget handler. When
+the card is already busy (the dialog was answered and then another operation started) the switch is not started and
+`StatusMessage` says *Another operation is running on this card; switching to 'x' was not started.*
+(`AgentControl-RepoCardViewModel-SwitchBranch`). The core (`SwitchBranchCoreAsync`) is the card's thin wrapper around
+the shared switch execution (`ExecuteSwitchAsync`, below) and mirrors `PullCoreAsync`: (1) its job runs
+`GitClient.SwitchBranch(path, choice.FullName, choice.IsRemote)` on a worker thread (through the background work runner,
+uninterruptible once handed over; `git switch` never forced, `--track` for a remote branch; the path is read on the UI
+thread before the worker starts), always attempting the switch the user chose
 (`AgentControl-RepoCardViewModel-SwitchBranch`, `-SwitchBranchInBackground`); (2) when git **refused**, nothing was
 changed: the execution's text `Could not switch to 'x': {git's message, credentials removed} Nothing was changed.`
 becomes the `StatusMessage` and is raised through `ErrorOccurred` (which marks the card as failed and shows the message
@@ -1362,7 +1367,8 @@ for a read that failed (the dialog names the repo), but never for a fetch that f
 - **LaunchProfileResolver**, **LaunchProfileRules**, **AgentToolCatalog** (`Settings` subsystem) — the launch profile
   the repo launches with and its menu entries, the check of a chosen reference, and the tool's command and short name.
 - **RepoImageLocator** (`LauncherUI`) — finds and decodes the repo's picture, enforcing every rule about what may be
-  shown.
+  shown; **RepoImageLoadLimiter** (`LauncherUI`, a supporting type of `RepoImageLocator`) — bounds how many pictures
+  are looked up and decoded at once.
 - **RepoPinStore** (`RepoConfig` subsystem) — reads/writes the repo's pin, including the recorded content
   identity and the read-time `LegacySource` hint.
 - **PackageContentIdentity**, **IPackageContentReader.ContentIdentity**
@@ -1370,11 +1376,11 @@ for a read that failed (the dialog names the repo), but never for a fetch that f
   comparison with the recorded identity (also what verifies which source delivers the files a pin recorded), and
   `PackageContentIdentity.ComputeInstalledFilesIdentity`, the identity of the files installed in the repo that the
   pre-launch check compares with the pin.
-- **PackageSourceRegistry**, **IPackageSourceProvider**, **PackageVersionCache**,
-  **DiscoveredPackage**, **PackageSourceAccessException** (`AgentPackageManagement` subsystem) — package discovery
-  across all configured sources, acquisition, upgrade-availability checks, the invalidation of Git sources on
-  Refresh, and
-  the failure cause that distinguishes "needs a sign-in" from other failures.
+- **PackageSourceRegistry**, **PackageSourceProviderFactory** (the supporting type that builds a registry from the
+  credentials, the cache roots and the git executable, used by `CreateSourceRegistry`), **IPackageSourceProvider**,
+  **PackageVersionCache**, **DiscoveredPackage**, **PackageSourceAccessException** (`AgentPackageManagement` subsystem)
+  — package discovery across all configured sources, acquisition, upgrade-availability checks, the invalidation of Git
+  sources on Refresh, and the failure cause that distinguishes "needs a sign-in" from other failures.
 - **PackageSourceReadRound** (`AgentPackageManagement` subsystem) — the source-read round of a group's Refresh or
   Switch branch, given to `RefreshAsPartOfGroupAsync` and `SwitchBranchAsPartOfGroupAsync`: the card's upgrade check
   takes its turn in it and reads with its `Failures` memo.
@@ -1399,8 +1405,10 @@ for a read that failed (the dialog names the repo), but never for a fetch that f
 - **GroupBranchCoverage** (`LauncherUI`) — decides what its part of a group's Switch branch does with the repo
   (`PlanSwitch`); `RepoBranchSnapshot` is what its group read returns.
 - **IBackgroundWorkRunner** / **ThreadPoolBackgroundWorkRunner** (`LauncherUI` supporting type,
-  `BackgroundWorkRunner.cs`) — runs the disk, hashing and process work of the card's actions, and is the runner under a
+  `BackgroundWorkRunner.cs`) — runs all of the card's disk, hashing, git and process work, and is the runner under a
   card's private refresh queue (a card created without the shared one).
+- **BlockingCallGuard** (`Utilities` subsystem) — asked indirectly through the units the card calls (`GitClient`,
+  `RepoPinStore`, `RepoImageLocator`, `ShellDetector`), so a test refuses any of that work made on the UI thread.
 - **CommittedFilesConversionRequest** (`LauncherUI`, own file) — carries the conversion question to the view layer
   and the answer back to the waiting operation.
 - **AgentFilesChoiceRequest**, **AgentFilesSyncOutcome** (`LauncherUI`, own file `AgentFilesChoiceRequest.cs`) —

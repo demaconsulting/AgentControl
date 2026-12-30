@@ -389,7 +389,7 @@ public sealed class MainWindowViewModelLaunchProfileTests : IDisposable
     {
         foreach (var viewModel in _viewModels)
         {
-            viewModel.Dispose();
+            viewModel.CloseAsync().GetAwaiter().GetResult();
         }
 
         foreach (var path in _tempPaths.Where(Directory.Exists))

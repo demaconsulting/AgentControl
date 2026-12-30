@@ -155,7 +155,9 @@ background, at launch). This scenario is tested by
 `MainWindowViewModel_Constructor_DoesNotInvokeWorkingTreeDirtyCheckSubprocess`, covering
 `AgentControl-MainWindowViewModel-PopulateRecentRepos`.
 
-**MainWindowViewModel_AddRepo_ValidatesExistenceDuplicationAndGitRoot**: `AddRepo` is called with a
+**MainWindowViewModel_AddRepo_ValidatesExistenceDuplicationAndGitRoot**: A folder is added through the background add
+(the test helper `AddRepoAsync`, which starts the add on a thread the blocking-call guard guards and fails the test when
+the start makes a blocking call; there is no synchronous add) with a
 valid new existing path (inserted and persisted), a nonexistent path (rejected, returns
 false), an already-tracked path (rejected, returns false), and a folder without a `.git` folder or file and a
 subfolder of a repository (rejected as not a Git repository). A listed folder added again with a trailing directory
@@ -172,7 +174,7 @@ case. This scenario is tested by
 `MainWindowViewModel_AddRepo_SubfolderOfARepository_IsRefused`, covering
 `AgentControl-MainWindowViewModel-AddRepo`.
 
-**MainWindowViewModel_AddRepoToGroup_AddsOrMovesRepoIntoTheGroup**: `AddRepoToGroup` (tested in
+**MainWindowViewModel_AddRepoToGroup_AddsOrMovesRepoIntoTheGroup**: An add with a group (tested in
 `RepoGroupingTests.cs`) puts a new repo in the requested group - spelled as the existing group when only the letter case
 differs - saves once and lists it in that group's section; moves the existing entry into the group when the repo is
 already listed (still two cards, not three); returns `Missing` for a folder that does not exist; refuses a subfolder
@@ -218,8 +220,8 @@ These cover `AgentControl-MainWindowViewModel-AddRepos`.
 **MainWindowViewModel_AddReposInBackground_ReturnsAtOnceAndAddsWhenAllAreChecked**: With the folder checks held at the
 gate, a background add of two repos has not completed, no card is added and the global progress is active with Cancel;
 once released both are added in request order and the progress is cleared
-(`MainWindowViewModel_AddReposAsync_WhileFoldersAreChecked_ReturnsAndAddsNothingYet`). A repo added another way while
-the background add checks it is reported `AlreadyListed` and listed once
+(`MainWindowViewModel_AddReposAsync_WhileFoldersAreChecked_ReturnsAndAddsNothingYet`). A repo listed while
+the background add checks it (an entry added to the settings meanwhile) is reported `AlreadyListed` and listed once
 (`MainWindowViewModel_AddReposAsync_RepoListedMeanwhile_IsAlreadyListed`). A listed ungrouped repo (with a pin) and a
 new folder are added to the group `Work`, and while their checks are held the listed repo and the group `Work` are
 removed; once released both are `Added` into `Work`, which exists again and is expanded, with exactly one more save,
@@ -285,12 +287,49 @@ shown, and Discard is answered: the flush writes the favorite and the color, wit
 **MainWindowViewModel_AddReposSummary_NothingOneMessageOrOneSummary**: `DescribeAddOutcomes` returns nothing when every
 folder was added (`MainWindowViewModel_DescribeAddOutcomes_AllAdded_ReturnsNull`); for one folder it gives the
 single-add message naming the folder and the reason - already in the list, moved into the group, does not exist, not
-the top folder of a Git repository, could not be saved with the problem - and nothing for an added folder or a failed
-move (`MainWindowViewModel_DescribeAddOutcomes_Single_KeepsTheSingleAddMessages`); for several it gives one summary
+the top folder of a Git repository, could not be saved with the problem - and nothing for an added folder
+(`MainWindowViewModel_DescribeAddOutcomes_Single_KeepsTheSingleAddMessages`); for several it gives one summary
 that starts with how many were added, has one line per kind of outcome naming the folders by their last segment, at
 most five per line followed by how many more, and ends with the save problem
 (`MainWindowViewModel_DescribeAddOutcomes_SeveralMixed_OneSummaryByOutcomeWithAtMostFiveNames`). These cover
 `AgentControl-MainWindowViewModel-AddReposSummary`.
+
+**MainWindowViewModel_AddReposBoundedListChanges_OneNotificationPerRun**: Adding two hundred repository folders through
+the background add (on the headless UI thread, with a git that cannot be started so no process is spawned) adds all of
+them in request order to `RepoCards`, `DisplayedRepoCards` and `DisplayedItems` with exactly one `Add` notification of
+two hundred items for `RepoCards` and at most two notifications for each displayed list
+(`MainWindowViewModel_EnqueueAddRepos_TwoHundredRepos_UpdatesTheListsWithAHandfulOfChanges`). Brought to a new state
+with `SyncCollection`, two hundred new items appended to a list are one notification at the right index
+(`MainWindowViewModel_SyncCollection_TwoHundredItemsAppended_RaisesOneNotification`), a list that is already right
+raises nothing (`MainWindowViewModel_SyncCollection_AlreadyUpToDate_RaisesNothing`), runs removed, one move and runs
+inserted cost one notification per run
+(`MainWindowViewModel_SyncCollection_RunsRemovedMovedAndInserted_OneNotificationPerRun`), and, for three hundred random
+starting lists and wanted orders (fixed seed), the list always ends exactly as wanted
+(`MainWindowViewModel_SyncCollection_RandomListsAndOrders_EndsExactlyAsWanted`). The `RangeObservableCollection` raises
+one `Add` or `Remove` notification, with the count changed, for a run of items, nothing for an empty run, and refuses a
+run outside the collection (`RangeObservableCollection_InsertRange_RaisesOneAddNotificationForTheWholeRun`,
+`RangeObservableCollection_RemoveRange_RaisesOneRemoveNotificationForTheWholeRun` and
+`RangeObservableCollection_EmptyRunsAndBadPositions_DoNothingOrThrow`). These cover
+`AgentControl-MainWindowViewModel-AddReposBoundedListChanges`.
+
+**MainWindowViewModel_AddReposPathsInBackground_DropConversionRunsOffTheUiThread**: Two hundred folders dropped on the
+empty-state panel of a headless window whose path conversion is held at a gate: the conversion is called once, with all
+two hundred items, on a worker thread the tests do not guard (not the UI thread); while it is held, twenty jobs posted
+to the UI thread each run (the UI thread keeps pumping), the add has not completed, the global progress is active and
+no card is added; released, the add completes and the message says `Added 0 of 200 folders.` (none is a repository)
+(`MainWindow_DropTwoHundredFolders_ConversionRunsOffTheUiThreadWhileTheUiKeepsPumping`). Reading a folder for an add is
+a guard point: `InspectFolder` on a guarded thread is refused and recorded
+(`MainWindowViewModel_InspectFolder_OnGuardedThread_IsRefused`), and every add of the test suite starts on a guarded
+thread (`MainWindowViewModelAddExtensions`). These cover `AgentControl-MainWindowViewModel-AddReposPathsInBackground`.
+
+**MainWindowViewModel_CloseAsync_WindowStaysResponsiveWhileSettingsAreWritten**: A headless window whose settings write
+is held at a gate is closed: the first attempt to close is held back (the window stays visible, disabled, not closed)
+while the write is held, twenty jobs posted to the UI thread each run, a second attempt to close changes nothing and the
+view model's close write has not completed; once the write is released the window closes for real and the settings file
+exists (`MainWindow_Close_WhileTheSettingsWriteIsHeld_KeepsTheUiPumpingUntilItEnds`). Closing on a guarded thread makes
+no blocking call and the change is in the file once the close has ended
+(`MainWindowViewModel_Dispose_OnGuardedThread_WritesPendingChangeWithoutBlockingCall`). These cover
+`AgentControl-MainWindowViewModel-CloseAsync`.
 
 **MainWindowViewModel_RemoveRepo_RemovesAndPersistsOnlyOnExplicitCall**: `RemoveRepo` is
 called directly, removing the card from both collections and persisting the update; a card's
@@ -941,8 +980,9 @@ raises no second notice, nor does the successful write after it. This scenario i
 `MainWindowViewModel_CollapseSaveFails_SectionCollapsedAndReported`, covering
 `AgentControl-MainWindowViewModel-SaveFailureReported`.
 
-**MainWindowViewModel_FailedSave_RefusesAddsAndSettings**: With writing failing, adding a repo throws to the caller and
-adds nothing, and the same repo can be added once writing works (`MainWindowViewModel_AddRepoSaveFails_NothingAdded`);
+**MainWindowViewModel_FailedSave_RefusesAddsAndSettings**: With writing failing, a background add of a repo reports it
+as not saved and adds nothing, and the same repo can be added once writing works
+(`MainWindowViewModel_AddRepoSaveFails_NothingAdded`);
 a multi-folder add reports every folder as not saved and adds nothing
 (`MainWindowViewModel_AddRepos_SaveFails_NothingAddedAndEveryFolderReportedNotSaved`); and applying the Settings
 window's values throws through its task with the reason, adopts nothing (the same settings instance stays live, the
@@ -960,16 +1000,16 @@ flush (`MainWindowViewModel_ApplySettingsAsync_ChangeDuringSave_KeptAndWrittenAf
 `AgentControl-MainWindowViewModel-ApplySettingsSaveInBackground`.
 
 **MainWindowViewModel_Dispose_WritesWhatIsNotWrittenYet**: On a clock that never fires by itself, a favorite is marked
-and nothing has been written; the view model is disposed inside a `BlockingCallGuard` scope: no blocking call is
-recorded on the closing thread, and the settings file holds the favorite. This scenario is tested by
-`MainWindowViewModel_Dispose_OnGuardedThread_WritesPendingChangeWithoutBlockingCall`, covering
+and nothing has been written; the view model is closed (`CloseAsync`) inside a `BlockingCallGuard` scope: no blocking
+call is recorded on the closing thread, and once the close has ended the settings file holds the favorite. This scenario
+is tested by `MainWindowViewModel_Dispose_OnGuardedThread_WritesPendingChangeWithoutBlockingCall`, covering
 `AgentControl-MainWindowViewModel-SettingsFlushedOnClose`.
 
-**MainWindowViewModel_Dispose_WhileAddSaving_WritesAddAndChange**: On the headless UI thread (so, as in the
-application, the add's own completion cannot run while the close blocks that thread), writes are held at a gate; an
-add is started and its save is held; a favorite is marked meanwhile (deferred while the add saves); the gate is opened
-and the view model disposed in the same UI-thread turn: the settings file holds both repos, the added one included,
-and the favorite. This scenario is tested by
+**MainWindowViewModel_Dispose_WhileAddSaving_WritesAddAndChange**: On the headless UI thread (which the close does not
+block, so the add's own completion can run while the close waits), writes are held at a gate; an add is started and its
+save is held; a favorite is marked meanwhile (deferred while the add saves); the gate is opened and the view model
+closed (`CloseAsync`) in the same UI-thread turn: once the close has ended the settings file holds both repos, the added
+one included, and the favorite. This scenario is tested by
 `MainWindowViewModel_Dispose_WhileAddSavingAfterAnotherChange_WritesAddAndChange`, covering
 `AgentControl-MainWindowViewModel-SettingsFlushedOnClose`.
 
@@ -1145,13 +1185,12 @@ real git, `MainWindowViewModel_CloneRepositoryAsync_Cancel_RemovesPartialFolderA
 `AgentControl-MainWindowViewModel-CloneLeftoverFolderReported`.
 
 **MainWindowViewModel_CloneStopsWhenWindowCloses_WaitsBoundedForTheCleanup**: With a git whose clone creates its working
-folder and then hangs, disposing the view model returns only after git was stopped and the working folder removed (the
-parent folder is empty and the stub did not run to its end the moment `Dispose` returns); the clone's result is
-`Canceled`, no card was added, and a clone requested after the close does nothing. With the background work held at a
-gate that never opens and a bound of 200 milliseconds, `Dispose` waits for about that bound (at least 150
-milliseconds, well under the default five seconds) and returns while the clone has not completed; once the gate opens
-the clone ends `Canceled`. This scenario is tested by
-`MainWindowViewModel_CloneRepositoryAsync_Dispose_CancelsRunningClone` and
+folder and then hangs, closing the view model (`CloseAsync`) completes only after git was stopped and the working folder
+removed (the parent folder is empty and the stub did not run to its end the moment the close completed); the clone's
+result is `Canceled`, no card was added, and a clone requested after the close does nothing. With the background work
+held at a gate that never opens and a bound of 200 milliseconds, the close completes after about that bound (at least
+150 milliseconds, well under the default five seconds) while the clone has not completed; once the gate opens the clone
+ends `Canceled`. This scenario is tested by `MainWindowViewModel_CloneRepositoryAsync_Dispose_CancelsRunningClone` and
 `MainWindowViewModel_CloneRepositoryAsync_DisposeWhileCloneNeverEnds_ReturnsWithinTheBound`, covering
 `AgentControl-MainWindowViewModel-CloneStopsWhenWindowCloses`.
 

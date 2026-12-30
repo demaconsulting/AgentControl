@@ -301,3 +301,34 @@ sections:
           picture again.
         tests:
           - RepoImageLocator_Find_FileChanged_KeyDiffers
+
+      - id: AgentControl-RepoImageLocator-RefusesGuardedThread
+        title: >-
+          The RepoImageLocator class shall refuse to look for or to decode a picture on a thread the
+          blocking-call guard guards, before it reads anything, and a refusal shall not be turned into
+          "no picture".
+        justification: |
+          The lookup reads the disk and the decode reads and decodes a file; the application must
+          never do either on the UI thread, and the guard is how the tests prove it - which only works
+          when the refusal is recorded and not swallowed by the rule that any failure means no picture.
+        children:
+          - AgentControl-BlockingCallGuard-RefusesGuardedThread
+        tests:
+          - RepoImageLocator_FindAndDecode_OnGuardedThread_AreRefused
+
+      - id: AgentControl-RepoImageLocator-ImageLoadBound
+        title: >-
+          The RepoImageLoadLimiter supporting type shall let at most its bound of picture loads run at
+          once - two by default, the number of the shared repo reads - start a waiting load as a running
+          one ends, free the slot of a load that failed, and skip a load that is no longer wanted when its
+          turn comes without starting it.
+        justification: |
+          A card looks its picture up and decodes it on a worker; without a bound, adding a large number of
+          repos starts one job per card at once. The limiter is the one place that bounds them, and
+          skipping a superseded load keeps a removed card from costing disk work.
+        tests:
+          - RepoImageLoadLimiter_DefaultBound_MatchesTheRefreshQueue
+          - RepoImageLoadLimiter_Constructor_BoundBelowOne_Throws
+          - RepoImageLoadLimiter_RunAsync_ManyLoads_AtMostTheBoundRunAtOnce
+          - RepoImageLoadLimiter_RunAsync_NoLongerWanted_SkipsTheLoad
+          - RepoImageLoadLimiter_RunAsync_LoadFails_FreesTheSlot

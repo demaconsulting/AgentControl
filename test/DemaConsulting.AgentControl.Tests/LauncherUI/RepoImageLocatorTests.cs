@@ -20,6 +20,7 @@
 
 using Avalonia.Media.Imaging;
 using DemaConsulting.AgentControl.LauncherUI;
+using DemaConsulting.AgentControl.Utilities;
 
 namespace DemaConsulting.AgentControl.Tests.LauncherUI;
 
@@ -260,13 +261,13 @@ public sealed class RepoImageLocatorTests : IDisposable
         {
             // Arrange: a found valid picture, then a replacement with a malformed header chunk
             var root = CreateRepo(("icon.png", TestPng.Create(8, 8)));
-            var found = RepoImageLocator.Find(root)!.Value;
+            var found = FindOffUi(root)!.Value;
             var malformed = TestPng.Create(8, 8);
             System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(malformed.AsSpan(8, 4), 14);
             File.WriteAllBytes(found.Path, malformed);
 
             // Act / Assert
-            Assert.Null(RepoImageLocator.Decode(found));
+            Assert.Null(DecodeOffUi(found));
         });
 
     /// <summary>
@@ -329,8 +330,8 @@ public sealed class RepoImageLocatorTests : IDisposable
         var root = CreateRepo(("icon.png", TestPng.Create(64, 64)));
 
         // Act
-        var found = RepoImageLocator.Find(root);
-        using var bitmap = found is { } file ? RepoImageLocator.Decode(file) : null;
+        var found = FindOffUi(root);
+        using var bitmap = found is { } file ? DecodeOffUi(file) : null;
 
         // Assert
         Assert.NotNull(found);
@@ -422,10 +423,10 @@ public sealed class RepoImageLocatorTests : IDisposable
     {
         // Arrange: a 400 x 200 logo
         var root = CreateRepo(("logo.png", TestPng.Create(400, 200)));
-        var file = RepoImageLocator.Find(root)!.Value;
+        var file = FindOffUi(root)!.Value;
 
         // Act
-        using var bitmap = RepoImageLocator.Decode(file);
+        using var bitmap = DecodeOffUi(file);
 
         // Assert
         Assert.NotNull(bitmap);
@@ -443,20 +444,20 @@ public sealed class RepoImageLocatorTests : IDisposable
     {
         // Arrange: a header with sane dimensions but no image data
         var corruptRoot = CreateRepo(("icon.png", TestPng.CreateHeaderOnly(16, 16)));
-        var corrupt = RepoImageLocator.Find(corruptRoot)!.Value;
+        var corrupt = FindOffUi(corruptRoot)!.Value;
 
         var vanishingRoot = CreateRepo(("icon.png", TestPng.Create(8, 8)));
-        var vanishing = RepoImageLocator.Find(vanishingRoot)!.Value;
+        var vanishing = FindOffUi(vanishingRoot)!.Value;
         File.Delete(vanishing.Path);
 
         var replacedRoot = CreateRepo(("icon.png", TestPng.Create(8, 8)));
-        var replaced = RepoImageLocator.Find(replacedRoot)!.Value;
+        var replaced = FindOffUi(replacedRoot)!.Value;
         File.WriteAllText(replaced.Path, "no longer a PNG, but long enough to look like a file");
 
         // Act / Assert
-        Assert.Null(RepoImageLocator.Decode(corrupt));
-        Assert.Null(RepoImageLocator.Decode(vanishing));
-        Assert.Null(RepoImageLocator.Decode(replaced));
+        Assert.Null(DecodeOffUi(corrupt));
+        Assert.Null(DecodeOffUi(vanishing));
+        Assert.Null(DecodeOffUi(replaced));
     });
 
     /// <summary>
@@ -547,7 +548,7 @@ public sealed class RepoImageLocatorTests : IDisposable
         // Arrange: a valid picture in one repo, claimed to belong to another repo's root
         var repo = CreateRepo(("icon.png", TestPng.Create(8, 8)));
         var otherRoot = CreateRepo(("logo.png", TestPng.Create(8, 8)));
-        var found = RepoImageLocator.Find(repo)!.Value;
+        var found = FindOffUi(repo)!.Value;
         var misattributed = found with { Root = otherRoot };
 
         // Subfolder of the recorded root: a file one level below it is outside the root too
@@ -557,9 +558,9 @@ public sealed class RepoImageLocatorTests : IDisposable
         var below = found with { Path = Path.Combine(nested, "icon.png") };
 
         // Act / Assert
-        Assert.Null(RepoImageLocator.Decode(misattributed));
-        Assert.Null(RepoImageLocator.Decode(below));
-        Assert.Null(RepoImageLocator.Decode(found with { Root = Path.Combine(repo, "no-such-folder") }));
+        Assert.Null(DecodeOffUi(misattributed));
+        Assert.Null(DecodeOffUi(below));
+        Assert.Null(DecodeOffUi(found with { Root = Path.Combine(repo, "no-such-folder") }));
     });
 
     /// <summary>
@@ -593,8 +594,51 @@ public sealed class RepoImageLocatorTests : IDisposable
         CreateFileSymlinkOrSkip(found.Path, Path.Combine(outside, "secret.png"));
 
         // Act / Assert
-        HeadlessTestApp.Run(() => Assert.Null(RepoImageLocator.Decode(found)));
+        HeadlessTestApp.Run(() => Assert.Null(DecodeOffUi(found)));
     }
+
+    /// <summary>
+    ///     Test that the picture lookup and decode are guard points: on a thread the tests have guarded (the
+    ///     UI thread) they are refused and recorded, so no UI code can read a repo's picture there.
+    /// </summary>
+    [Fact]
+    public void RepoImageLocator_FindAndDecode_OnGuardedThread_AreRefused()
+    {
+        // Arrange
+        var root = CreateRepo(("icon.png", TestPng.Create(8, 8)));
+        var found = RepoImageLocator.Find(root)!.Value;
+        BlockingCallGuard.TakeViolations();
+
+        // Act
+        Exception? findRefusal;
+        Exception? decodeRefusal;
+        using (BlockingCallGuard.GuardCurrentThread())
+        {
+            findRefusal = Record.Exception(() => RepoImageLocator.Find(root));
+            decodeRefusal = Record.Exception(() => RepoImageLocator.Decode(found));
+        }
+
+        // Assert
+        Assert.IsType<BlockingCallOnGuardedThreadException>(findRefusal);
+        Assert.IsType<BlockingCallOnGuardedThreadException>(decodeRefusal);
+        Assert.Equal(["repo picture lookup", "repo picture decode"], BlockingCallGuard.TakeViolations());
+    }
+
+    /// <summary>
+    ///     Finds a repo's picture on a worker thread, for a test that runs on the guarded UI thread.
+    /// </summary>
+    /// <param name="root">The repo's root.</param>
+    /// <returns>The found file, or <see langword="null"/>.</returns>
+    private static RepoImageFile? FindOffUi(string root) =>
+        HeadlessTestApp.RunOffUiThread(() => RepoImageLocator.Find(root));
+
+    /// <summary>
+    ///     Decodes a repo's picture on a worker thread, for a test that runs on the guarded UI thread.
+    /// </summary>
+    /// <param name="file">The file to decode.</param>
+    /// <returns>The bitmap, or <see langword="null"/>.</returns>
+    private static Bitmap? DecodeOffUi(RepoImageFile file) =>
+        HeadlessTestApp.RunOffUiThread(() => RepoImageLocator.Decode(file));
 
     /// <summary>
     ///     Test that a picture that is replaced, after it was found, by one declaring dimensions
@@ -613,11 +657,11 @@ public sealed class RepoImageLocatorTests : IDisposable
         {
             // Arrange
             var root = CreateRepo(("icon.png", TestPng.Create(8, 8)));
-            var found = RepoImageLocator.Find(root)!.Value;
+            var found = FindOffUi(root)!.Value;
             File.WriteAllBytes(found.Path, TestPng.CreateHeaderOnly(width, height));
 
             // Act / Assert
-            Assert.Null(RepoImageLocator.Decode(found));
+            Assert.Null(DecodeOffUi(found));
         });
 
     /// <summary>
@@ -686,7 +730,7 @@ public sealed class RepoImageLocatorTests : IDisposable
         Bitmap? bitmap = null;
         if (found is { } file)
         {
-            HeadlessTestApp.Run(() => bitmap = RepoImageLocator.Decode(file));
+            HeadlessTestApp.Run(() => bitmap = DecodeOffUi(file));
         }
 
         // Assert
@@ -710,7 +754,7 @@ public sealed class RepoImageLocatorTests : IDisposable
         createLink(root, outside);
 
         // Act / Assert
-        HeadlessTestApp.Run(() => Assert.Null(RepoImageLocator.Decode(found)));
+        HeadlessTestApp.Run(() => Assert.Null(DecodeOffUi(found)));
     }
 
     /// <summary>

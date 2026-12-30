@@ -248,7 +248,7 @@ public sealed class MainWindowViewModelPullAllTests : IDisposable
         // Assert: no more than two were handed to the background; none of them had started git, so every
         // pull was given up and no repo changed
         Assert.InRange(handedOver, 1, 2);
-        Assert.True(gate.MaxInFlight <= 2);
+        Assert.True(gate.MaxInFlight <= 2 + RepoImageLoadLimiter.DefaultMaxConcurrentLoads); // the start-up reads and picture loads share the gate
         Assert.Equal(0, summary.Pulled);
         Assert.Equal(4, summary.Canceled);
         Assert.DoesNotContain(paths, path => File.Exists(Path.Combine(path, "second.txt")));
@@ -296,7 +296,7 @@ public sealed class MainWindowViewModelPullAllTests : IDisposable
     {
         foreach (var viewModel in _viewModels)
         {
-            viewModel.Dispose();
+            viewModel.CloseAsync().GetAwaiter().GetResult();
         }
 
         foreach (var path in _tempPaths)

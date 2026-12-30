@@ -49,37 +49,43 @@ declared glue with no logic of their own to verify apart from the units that bin
 `ConnectionTestResultKind` and `CardColorPalette` are small enumerations and static tables belonging to the card view
 model; `BackgroundWorkRunner.cs` (`IBackgroundWorkRunner` and its application implementation
 `ThreadPoolBackgroundWorkRunner`, a stateless `Task.Run` wrapper with one shared `Instance`) is the seam through which
-`RepoRefreshQueue` runs the blocking file-system and git reads of `MainWindowViewModel` and `RepoCardViewModel` off
-the UI thread; it has
-no logic of its own, and the tests replace it with `GatedBackgroundWorkRunner` (a test helper that holds every piece
-of work at a gate until released) to prove the callers stay free while the work runs;
-`AsyncRelayCommand` and `ThirdPartyDependencies` have dedicated test files
-(`AsyncRelayCommandTests.cs`, `ThirdPartyDependenciesTests.cs`) because each is independent of any Avalonia control;
-and the pure display helpers - the `RepoListBox` list control (the repo list with multiple selection, described under
-*Selecting several repos*, exercised through the window tests of `AgentControl-LauncherUI-RepoMultiSelect`), the value
-converters `FavoriteIconConverter`, `GroupIndentConverter` (the indent of a
-row of the tree as the margin that draws it, exercised through the window's indentation test),
-`AgentToolKindDisplayNameConverter` and
+`RepoRefreshQueue` runs the blocking file-system and git reads of `MainWindowViewModel` and `RepoCardViewModel` off the
+UI thread; it has no logic of its own (its `RunAsync` extension for work without a result only wraps the work), and the
+tests replace it with `GatedBackgroundWorkRunner` (a test helper that holds every piece of work at a gate until
+released) to prove the callers stay free while the work runs; the runner is the only execution seam of the view models -
+a repo card never calls `Task.Run` itself - and work that must not be abandoned once started passes
+`CancellationToken.None`; `UiTaskRunner.cs` (`UiTaskRunner`) is the one exception boundary of the windows' asynchronous
+event handlers: a handler is a plain method that hands its work to `UiTaskRunner.Run`, which starts it on the calling
+thread (as an `async void` handler runs up to its first await), ignores a cancellation and logs - through a
+`SecretRedactingLogger` - and, where the window can, shows any other failure (the main window in a message box), so no
+handler ends unhandled on the UI thread (`AgentControl-LauncherUI-HandlerFailuresContained`);
+`RangeObservableCollection.cs` (`RangeObservableCollection<T>`) is an `ObservableCollection<T>` that inserts or removes
+a run of items with one notification, used for the repo lists of `MainWindowViewModel` (see its `SyncCollection`);
+`RepoImageLoadLimiter.cs` (`RepoImageLoadLimiter`) bounds how many card pictures are looked up and decoded at once, as a
+supporting type of the `RepoImageLocator` unit; `AsyncRelayCommand` and `ThirdPartyDependencies` have dedicated test
+files (`AsyncRelayCommandTests.cs`, `ThirdPartyDependenciesTests.cs`) because each is independent of any Avalonia
+control; and the pure display helpers - the `RepoListBox` list control (the repo list with multiple selection, described
+under *Selecting several repos*, exercised through the window tests of `AgentControl-LauncherUI-RepoMultiSelect`), the
+value converters `FavoriteIconConverter`, `GroupIndentConverter` (the indent of a row of the tree as the margin that
+draws it, exercised through the window's indentation test), `AgentToolKindDisplayNameConverter` and
 `ThemePreferenceDisplayNameConverter` (each maps one value to its display text or glyph; the last two have their own
 test files) and the `PathEllipsisText` control (a presentational control that only shortens text to the width it is
-given, with its own `PathEllipsisTextTests.cs`) - are exercised through the subsystem requirements that name their
-tests (`AgentControl-LauncherUI-UpToDateCue`, `AgentControl-LauncherUI-Appearance`,
-`AgentControl-LauncherUI-FavoriteStar`) and are reviewed with the subsystem. The `ColorPalettePanel` control (the
-content of the card and group color pop-ups, built in code like `PathEllipsisText`, with no `.axaml` file; it only
-shows the palette and reports the color chosen) is likewise a supporting type, exercised through
-`AgentControl-LauncherUI-GroupColor` and `AgentControl-LauncherUI-CardColor`, whose headless tests drive it.
-`PathEllipsisText` and
-`ThemePreferenceDisplayNameConverter` are thus deliberately documented supporting types, not units: the SysML2
-model points their design, verification and requirements at this subsystem's documents (the convention for units
-without a dedicated companion document) and the subsystem requirements link their tests. `RepoGroupName` is
-different: it is a unit of the `Settings` subsystem with its own requirements, design
-(`docs/design/agent-control/settings/repo-group-name.md`), verification and review set, which this subsystem only
-uses. The subsystem depends on the
-`AgentPackageManagement` subsystem (sources, providers, failure causes) and on the `PackageCredentials`
-subsystem (`PackageCredentialContext`, and the `ICredentialPrompt` that `AvaloniaCredentialPrompt` implements) and
-on `SignatureVerificationSupport` (whether the signature requirement can be offered). The repo card's package chip
-shows a small shield (`RequiresSignature`, `SignatureTooltip` of `RepoCardViewModel`) when the pinned NuGet source
-requires signed packages, with an automation identifier `PackageSignatureIcon`
+given, with its own `PathEllipsisTextTests.cs`) - are exercised through the subsystem requirements that name their tests
+(`AgentControl-LauncherUI-UpToDateCue`, `AgentControl-LauncherUI-Appearance`, `AgentControl-LauncherUI-FavoriteStar`)
+and are reviewed with the subsystem. The `ColorPalettePanel` control (the content of the card and group color pop-ups,
+built in code like `PathEllipsisText`, with no `.axaml` file; it only shows the palette and reports the color chosen) is
+likewise a supporting type, exercised through `AgentControl-LauncherUI-GroupColor` and
+`AgentControl-LauncherUI-CardColor`, whose headless tests drive it. `PathEllipsisText` and
+`ThemePreferenceDisplayNameConverter` are thus deliberately documented supporting types, not units: the SysML2 model
+points their design, verification and requirements at this subsystem's documents (the convention for units without a
+dedicated companion document) and the subsystem requirements link their tests. `RepoGroupName` is different: it is a
+unit of the `Settings` subsystem with its own requirements, design
+(`docs/design/agent-control/settings/repo-group-name.md`), verification and review set, which this subsystem only uses.
+The subsystem depends on the `AgentPackageManagement` subsystem (sources, providers, failure causes) and on the
+`PackageCredentials` subsystem (`PackageCredentialContext`, and the `ICredentialPrompt` that `AvaloniaCredentialPrompt`
+implements) and on `SignatureVerificationSupport` (whether the signature requirement can be offered). The repo card's
+package chip shows a small shield (`RequiresSignature`, `SignatureTooltip` of `RepoCardViewModel`) when the pinned NuGet
+source requires signed packages, with an automation identifier `PackageSignatureIcon`
 (`AgentControl-LauncherUI-SignatureIndicator`).
 
 ### Interfaces
@@ -92,7 +98,7 @@ collapsed sections.)
 - *Type*: In-process .NET observable collection (data-bound to `MainWindow`'s `ListBox`, which picks the
   header or the card template by row type).
 - *Role*: Provider.
-- *Contract*: Reflects `EnqueueAddReposAsync`/`AddRepos`/`RemoveRepo` mutations, `FilterText` changes, grouping
+- *Contract*: Reflects `EnqueueAddReposAsync`/`RemoveRepo` mutations, `FilterText` changes, grouping
   changes and repo
   order. The order is the user's own, never the launch time: with no repo in a group it is flat - favorites
   first, then the other repos in the order the user keeps them in (a new repo at the end, Move and drag reorder it).
@@ -106,7 +112,8 @@ collapsed sections.)
   `AgentControl-LauncherUI-RepoGroups`, `AgentControl-LauncherUI-GroupOrder`,
   `AgentControl-LauncherUI-NestedGroupTree`).
 - *Constraints*: Recomputed synchronously on the UI thread whenever a dependency changes, updating the
-  collection in place so unchanged rows keep their controls.
+  collection in place (a `RangeObservableCollection`, one notification per run of added or removed rows) so unchanged
+  rows keep their controls.
 
 **RepoCardViewModel's action commands**: `LaunchCommand`, `PullCommand`,
 `SelectPackageCommand`, `UpgradeCommand`, `RemoveCommand`,
@@ -298,8 +305,9 @@ and About opened again shows its answer. The Settings window's **Updates** secti
 
 `MainWindowViewModel` owns the `ObservableCollection<RepoCardViewModel>` backing the
 recent-repos list; on construction it creates one `RepoCardViewModel` per `RecentRepo` in the
-loaded `AppSettings`. It exposes `EnqueueAddReposAsync` (the background, queued add the window uses), `AddRepos` (the
-same add, synchronous, and the single-folder `AddRepo`/`AddRepoToGroup`, each saved before it takes effect) and
+loaded `AppSettings`. It exposes `EnqueueAddReposAsync` (the background, queued add the window uses; the only way to
+add a repo, singly, into a group or many at once) and `EnqueueAddReposFromAsync` (the same add whose paths are produced
+in the background) and
 `RemoveRepo` (applied at once and saved in the background, see *Background persistence* below), a `FilterText`
 property driving `DisplayedRepoCards`/`DisplayedItems`, and
 `ApplySettingsAsync`
@@ -481,21 +489,21 @@ a streak, and the main view-model raises `SettingsSaveFailed` with a message say
 effect, which `MainWindow` shows in a message box it does not wait for - once per failure streak, not for every click
 (`AgentControl-LauncherUI-FailedSaveReported`). The changes that must be on disk before they are applied - an add, and
 the Settings window's values (`ApplySettingsAsync`) - are confirmed saves of the same writer, made on a worker thread:
-they are applied only once written, and a failure changes nothing and reaches their caller - `AddRepos` reports every
-folder that would have been added or moved as not saved, the background add asks the user through `AddSaveFailed`
-whether to retry or discard (see *Background work and the global progress strip*), and the Settings window stays open
-with the reason. A change made in the window while a confirmed save runs is applied at once and written after it,
-together with it, so the file never loses either. When the window closes, `MainWindowViewModel.Dispose` writes what is
-not written yet, on a worker thread, waiting at most five seconds; a change made while an add was still saving at the
-close is written together with the add once the add's write succeeded, and left out (and logged) when the add's write is
-still running after the wait, so the close never takes the add out of the file again. When a repo is removed,
-`RemoveRepo` applies and schedules the removal and then calls `RepoCardViewModel.Retire`: the card cancels its running
-operation, ignores the results of upgrade checks and picture loads still in flight, clears all its events (so nothing it
-still does can show an error box, release notes or a prompt), and disposes its picture; `MainWindow` detaches its
-per-card handlers when a card leaves `RepoCards` and forgets its bookkeeping for it, and it removes all its
-subscriptions to the view model (the list, the property and request events, and the per-card handlers) when its data
-context is replaced or cleared and when it closes, so a window never handles one view model twice or a view model it no
-longer shows.
+they are applied only once written, and a failure changes nothing and reaches their caller - an add reports every folder
+that would have been added or moved as not saved, the background add asks the user through `AddSaveFailed` whether to
+retry or discard (see *Background work and the global progress strip*), and the Settings window stays open with the
+reason. A change made in the window while a confirmed save runs is applied at once and written after it, together with
+it, so the file never loses either. When the window closes, `MainWindowViewModel.CloseAsync` (awaited by the window's
+`Closing` handler, which holds the close back meanwhile) writes what is not written yet, on a worker thread, waiting at
+most five seconds; a change made while an add was still saving at the close is written together with the add once the
+add's write succeeded, and left out (and logged) when the add's write is still running after the wait, so the close
+never takes the add out of the file again. When a repo is removed, `RemoveRepo` applies and schedules the removal and
+then calls `RepoCardViewModel.Retire`: the card cancels its running operation, ignores the results of upgrade checks and
+picture loads still in flight, clears all its events (so nothing it still does can show an error box, release notes or a
+prompt), and disposes its picture; `MainWindow` detaches its per-card handlers when a card leaves `RepoCards` and
+forgets its bookkeeping for it, and it removes all its subscriptions to the view model (the list, the property and
+request events, and the per-card handlers) when its data context is replaced or cleared and when it closes, so a window
+never handles one view model twice or a view model it no longer shows.
 
 **Background work and the global progress strip.** Reading the cards at start-up, adding folders, refreshing the cards
 after a settings save and checking the working tree of the cards read the disk and run git for every repo; done on the
@@ -564,9 +572,9 @@ the per-card `CommittedAgentFilesCache`, is lock-guarded (`AgentControl-GitInteg
   Settings also skip a card whose state was never read.
 - *Regression guard*: `BlockingCallGuard` is switched on for the headless test session's UI thread
   (`HeadlessTestApp`), so a git command (`GitClient`) made on the UI thread fails the test that made it; the
-  synchronous `RefreshCheap`/`RefreshDirtyStatus` remain only for callers off the UI thread (tests), and the
-  synchronous test-only adds (`AddRepo`, `AddRepoToGroup`, `AddRepos`) check only the folder and leave the card's
-  state to the queue.
+  synchronous `RefreshCheap`/`RefreshDirtyStatus` remain only for callers off the UI thread (tests), and every add of
+  the tests starts on a guarded thread, so an add that did blocking work there fails the test; `InspectFolder`,
+  `RepoImageLocator` and `ShellDetector` are guard points too.
 - *A git that hangs* (`AgentControl-LauncherUI-GitTimeoutShown`): every git command runs under a time limit
   (`GitClient`, 60 seconds for the local repository); a command past it is stopped and the card's status message says
   that git did not answer and was stopped, that the repo's Git state is unknown and that Refresh tries again, until a
@@ -1404,14 +1412,17 @@ list's handlers answer every drag over the list; the `RepoListArea` handlers ans
 (files are added ungrouped there; any other data is refused with `None`). The platform raises a drag-leave and a
 drag-enter whenever the element under the pointer changes, so the handlers treat drag-enter like drag-over. The paths
 come from `IDataTransfer.TryGetFiles()` and `IStorageItem.TryGetLocalPath()` (falling back to `Path.LocalPath` of a
-`file` URI); items without a local path are left out. The drop is answered at once (Copy) and the add is posted to the
-UI thread with `Dispatcher.UIThread.Post`, which calls `MainWindowViewModel.EnqueueAddReposAsync` (queued after any
-add still running, checked in the background with progress in the strip; a dropped file is reported as not a Git
-repository, and every folder is checked like a picked one, `AgentControl-LauncherUI-AddRepoGitRootOnly`) and then
+`file` URI); items without a local path are left out. The drop is answered at once (Copy): the handler captures only the
+dropped storage items (`GetDroppedItems`, whose lifetime is the event) and posts the add to the UI thread with
+`Dispatcher.UIThread.Post`, which calls `MainWindowViewModel.EnqueueAddReposFromAsync` with a function that converts the
+items to paths (`MainWindow.StoragePathExtractor`, `GetLocalPaths` by default, a seam for tests): the conversion -
+linear in the number of items - runs in the background add, through the `IBackgroundWorkRunner`, never on the UI thread
+(`AgentControl-MainWindowViewModel-AddReposPathsInBackground`); the folder picker's items take the same route (queued
+after any add still running, checked in the background with progress in the strip; a dropped file is reported as not a
+Git repository, and every folder is checked like a picked one, `AgentControl-LauncherUI-AddRepoGitRootOnly`) and then
 shows the message of `DescribeAddOutcomes`, if any (nothing after a cancel), so neither the add nor a modal dialog runs
-inside the operating system's drag-and-drop loop
-(`AgentControl-LauncherUI-AddRepoSummary`). A drag of a card or a group header is never taken for folders, and folders
-are never taken for a card move (see *Telling drags apart*).
+inside the operating system's drag-and-drop loop (`AgentControl-LauncherUI-AddRepoSummary`). A drag of a card or a group
+header is never taken for folders, and folders are never taken for a card move (see *Telling drags apart*).
 
 **Settings window package-source actions.** One **Add** button opens a menu with the source types that can be added
 (zip-package folder, NuGet-package folder, NuGet-package server, Git repository), each with its type's icon (the one the
@@ -1630,25 +1641,28 @@ a card wait, but never the window. The rule is met as follows:
   taken on the UI thread) and writes it on a worker thread 300 ms after the last change, one write at a time. An add and
   the Settings window's Save are confirmed writes (`SaveNowAsync`), applied only once written. A failed background write
   is reported once per failure streak through a message box the window does not wait for, and the change is written
-  again with the next change and at the close. `MainWindowViewModel.Dispose` flushes what is not written yet, waiting at
-  most five seconds.
+  again with the next change and at the close. `MainWindowViewModel.CloseAsync` flushes what is not written yet, waiting
+  at most five seconds without blocking the UI thread.
 - *Packages and sources*: every built-in provider that `PackageSourceRegistry.Create` builds is wrapped in
   `BackgroundPackageSourceProvider`, which runs each call on the thread pool and computes a delivered package's
   content identity there. `GitRemoteClient` and `GitCredentialClient` start git off the caller's thread. The card's
   pin reads and writes, the extraction, the `.gitignore`, the release notes, the AGENTS.md offer and its answer, and
-  the launch (shell detection and the process start) run through `IBackgroundWorkRunner`. The source editor runs Test
+  the launch (shell detection and the process start) run through `IBackgroundWorkRunner` - and only through it, with
+  `CancellationToken.None` for work that must not be abandoned once started (an extraction, a pull, a branch switch,
+  the removal of agent folders from git's index). The source editor runs Test
   connection and Forget saved sign-in in `Task.Run`, and checks a feed address for a Git credential helper 400 ms
   after the typing stops, off the UI thread. A release-notes link is opened by a shell start on a worker thread.
 - *Exceptions*, each justified:
   - Before the window exists: `SettingsStore.Load` (plus a one-time order-seeding save of an older file), creating
     the log folder and the credential profile probe. Each is one small local file or folder, needed to build the
-    window.
-  - At the close: the bounded settings flush (at most five seconds, after the window has closed).
+    window. Loading the settings and the logging before the window is a known remaining cost, deferred.
+  - At the close: nothing waits on the UI thread any more; the bounded settings flush and clone cleanup are awaited
+    asynchronously by `CloseAsync` while the window stays open and responsive.
   - Serilog's synchronous file sink, for the few lines a user action logs on the UI thread.
   - `Path.GetFullPath` in path normalization, which is lexical (no I/O).
-  - The synchronous `RepoCardViewModel.RefreshCheap`/`RefreshDirtyStatus` and `MainWindowViewModel.AddRepo`,
-    `AddRepoToGroup` and `AddRepos` remain for tests and callers off the UI thread; no production code calls them on
-    the UI thread.
+  - The synchronous `RepoCardViewModel.RefreshCheap`/`RefreshDirtyStatus` remain for tests and callers off the UI
+    thread; no production code calls them on the UI thread. There is no synchronous add: a repo is added only through
+    `MainWindowViewModel.EnqueueAddReposAsync`.
 - *Regression guard* (`Quality-UiThreadRegressionGuard`): `BlockingCallGuard` is a no-op in the application. The
   headless test session marks its UI thread as guarded, so a guarded call made there fails the test that made it. The
   guard points are:
@@ -1660,3 +1674,14 @@ a card wait, but never the window. The rule is met as follows:
   - `GitRemoteClient` (its process start)
   - `GitCredentialClient` (its process start)
   - the release-notes link's shell start
+  - `MainWindowViewModel.InspectFolder` (the folder inspection of an add)
+  - `RepoImageLocator.Find` and `RepoImageLocator.Decode` (a repo's picture lookup and decode)
+  - `ShellDetector.Detect` (the shell probe of a launch)
+- *Responsive close and handler failures*: the window's `Closing` handler holds the first attempt to close back
+  while `MainWindowViewModel.CloseAsync` waits, without blocking a thread, for the clones' cleanup and the settings
+  write; every asynchronous event handler of the windows runs through `UiTaskRunner` (see *Supporting types*), so
+  nothing an event handler does can end unhandled on the UI thread.
+- *Bounded pictures*: a card's picture lookup and decode run through the `IBackgroundWorkRunner` behind a
+  `RepoImageLoadLimiter` of two (the queue's number) shared by the cards of a window, so adding many repos queues the
+  pictures instead of starting a thread-pool job per card
+  (`AgentControl-RepoCardViewModel-ImageLoadingBounded`).

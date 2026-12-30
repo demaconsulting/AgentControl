@@ -123,8 +123,10 @@ public sealed class RepoReorderWindowTests : IDisposable
         try
         {
             // Act
-            Assert.True(viewModel.AddRepo(CreateRepoDirectory("u3")));
-            Assert.Equal(AddRepoResult.Added, viewModel.AddRepoToGroup(CreateRepoDirectory("w2"), "Work"));
+            Assert.True(HeadlessTestApp.RunJobsUntilCompleted(viewModel.AddRepoAsync(CreateRepoDirectory("u3"))));
+            Assert.Equal(
+                AddRepoResult.Added,
+                HeadlessTestApp.RunJobsUntilCompleted(viewModel.AddRepoToGroupAsync(CreateRepoDirectory("w2"), "Work")));
             Dispatcher.UIThread.RunJobs();
 
             // Assert

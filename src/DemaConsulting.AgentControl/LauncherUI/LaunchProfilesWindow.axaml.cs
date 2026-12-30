@@ -55,14 +55,16 @@ internal sealed partial class LaunchProfilesWindow : Window
         ArgumentNullException.ThrowIfNull(viewModel);
         DataContext = viewModel;
         viewModel.Completed += (_, _) => Close();
-        viewModel.RemoveRequested += async (_, profile) =>
-        {
-            var confirmed = await new ConfirmationWindow(LaunchProfilesViewModel.GetRemovalWarning(profile)).ShowDialog<bool>(this);
-            if (confirmed)
+        viewModel.RemoveRequested += (_, profile) => UiTaskRunner.Run(
+            async () =>
             {
-                viewModel.Remove(profile);
-            }
-        };
+                var confirmed = await new ConfirmationWindow(LaunchProfilesViewModel.GetRemovalWarning(profile)).ShowDialog<bool>(this);
+                if (confirmed)
+                {
+                    viewModel.Remove(profile);
+                }
+            },
+            "Confirming the removal of the launch profile");
 
         // However the window closes, an unanswered editor counts as "cancelled"
         Closed += (_, _) => viewModel.Cancel();

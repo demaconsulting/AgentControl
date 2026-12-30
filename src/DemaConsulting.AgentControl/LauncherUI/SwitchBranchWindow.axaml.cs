@@ -77,7 +77,7 @@ internal sealed partial class SwitchBranchWindow : Window
 
         // Tab stays in the dialog, the filter box has the (visible) focus, and Escape cancels
         DialogBehavior.Apply(this, "SwitchBranchFilterTextBox", viewModel.Cancel);
-        Opened += async (_, _) => await LoadBranchesAsync(viewModel);
+        Opened += (_, _) => UiTaskRunner.Run(() => LoadBranchesAsync(viewModel), "Reading the branches");
     }
 
     /// <summary>

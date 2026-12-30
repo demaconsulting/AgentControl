@@ -118,14 +118,17 @@ stays absent). This scenario is tested by
 
 **GitClient_CurrentBranch_FastPathHandlesAllHeadFormsWithSubprocessFallback**: The fast path
 resolves a normal branch, a detached HEAD marker, and a worktree indirection directly from
-`.git/HEAD` without invoking git; a missing `.git` directory or unrecognized `HEAD` content
-falls back to a subprocess call; and a fallback failure throws `InvalidOperationException`.
+`.git/HEAD` without invoking git; a missing `.git` directory, unrecognized `HEAD` content or a
+malformed `gitdir:` indirection (an embedded NUL character, which makes the path APIs throw) falls
+back to a subprocess call and never lets a path exception escape; and a fallback failure throws
+`InvalidOperationException`.
 This scenario is tested by
 `GitClient_GetCurrentBranch_FastPathNormalBranch_ReturnsBranchNameWithoutInvokingGit`,
 `GitClient_GetCurrentBranch_FastPathDetachedHead_ReturnsDetachedMarker`,
 `GitClient_GetCurrentBranch_FastPathWorktreeIndirection_ReturnsBranchName`,
 `GitClient_GetCurrentBranch_NoGitDirectory_FallsBackToSubprocess`,
-`GitClient_GetCurrentBranch_UnrecognizedHeadContent_FallsBackToSubprocess`, and
+`GitClient_GetCurrentBranch_UnrecognizedHeadContent_FallsBackToSubprocess`,
+`GitClient_GetCurrentBranch_MalformedGitdirIndirection_FallsBackToSubprocess`, and
 `GitClient_GetCurrentBranch_FallbackFails_ThrowsInvalidOperationException`, covering
 `AgentControl-GitClient-CurrentBranch`.
 

@@ -115,6 +115,7 @@ words:
   - pathspecs
   - PATHSPECS
   - refspec
+  - Reentrancy
   - renameat
   - renamex
   - renderable

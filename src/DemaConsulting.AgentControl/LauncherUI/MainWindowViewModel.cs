@@ -30,13 +30,14 @@ using DemaConsulting.AgentControl.RepoConfig;
 using DemaConsulting.AgentControl.Settings;
 using DemaConsulting.AgentControl.Startup;
 using DemaConsulting.AgentControl.UpdateCheck;
+using DemaConsulting.AgentControl.Utilities;
 using Microsoft.Extensions.Logging;
 
 namespace DemaConsulting.AgentControl.LauncherUI;
 
 /// <summary>
 ///     What became of a folder that was asked to be added to the repo list (see
-///     <see cref="MainWindowViewModel.AddRepoToGroup"/> and <see cref="MainWindowViewModel.AddRepos"/>).
+///     <see cref="MainWindowViewModel.EnqueueAddReposAsync"/>).
 /// </summary>
 internal enum AddRepoResult
 {
@@ -49,13 +50,6 @@ internal enum AddRepoResult
     ///     The repo was already listed, and its existing entry was moved into the requested group.
     /// </summary>
     MovedExisting,
-
-    /// <summary>
-    ///     The repo was already listed but could not be moved because the settings could not be
-    ///     saved; the failure has already been reported through
-    ///     <see cref="MainWindowViewModel.SettingsSaveFailed"/>.
-    /// </summary>
-    MoveFailed,
 
     /// <summary>
     ///     The repo is already listed and no group was requested, so nothing changed.
@@ -80,7 +74,7 @@ internal enum AddRepoResult
 }
 
 /// <summary>
-///     What became of one folder of a multi-folder add (see <see cref="MainWindowViewModel.AddRepos"/>).
+///     What became of one folder of a multi-folder add (see <see cref="MainWindowViewModel.EnqueueAddReposAsync"/>).
 /// </summary>
 /// <param name="Path">The folder's path, as it was given.</param>
 /// <param name="Result">What became of it.</param>
@@ -489,6 +483,12 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     private readonly IBackgroundWorkRunner _backgroundWork;
 
     /// <summary>
+    ///     Bounds how many card pictures are looked up and decoded at once, shared by every card
+    ///     this window creates, so adding many repos queues the pictures.
+    /// </summary>
+    private readonly RepoImageLoadLimiter _imageLimiter = new();
+
+    /// <summary>
     ///     The one queue every lazy repo-state read goes through - the folder checks of adds, the
     ///     cards' refresh after a settings save and the working-tree checks of the cards shown - so only
     ///     a few git processes run at once; see the constructor.
@@ -582,6 +582,12 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     ///     Whether this view model was disposed, after which no re-check starts.
     /// </summary>
     private bool _disposed;
+
+    /// <summary>
+    ///     The task of the close's waits, or <see langword="null"/> before the close (see
+    ///     <see cref="CloseAsync"/>); makes closing, and disposing after closing, happen once.
+    /// </summary>
+    private Task? _closeTask;
 
     /// <summary>
     ///     Cancels the background upgrade check started by the most recent
@@ -897,7 +903,7 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     ///     else does (launching, refreshing and filtering never move a card). Each section of
     ///     <see cref="DisplayedItems"/> shows its cards in this relative order.
     /// </remarks>
-    public ObservableCollection<RepoCardViewModel> RepoCards { get; }
+    internal RangeObservableCollection<RepoCardViewModel> RepoCards { get; }
 
     /// <summary>
     ///     Gets the filtered cards that are currently shown: those of
@@ -910,7 +916,7 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     ///     See <see cref="DisplayedItems"/> for the order. When no repo is in a group the list is
     ///     flat: favorites first, then the user's own order.
     /// </remarks>
-    public ObservableCollection<RepoCardViewModel> DisplayedRepoCards { get; }
+    internal RangeObservableCollection<RepoCardViewModel> DisplayedRepoCards { get; }
 
     /// <summary>
     ///     The cards the user selected in the list, in the order the list shows them; kept by
@@ -1704,7 +1710,7 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     ///     every section is shown expanded and sections without a match disappear, so a match is
     ///     never hidden; the remembered collapsed state and the order are not changed by filtering.
     /// </remarks>
-    public ObservableCollection<object> DisplayedItems { get; }
+    internal RangeObservableCollection<object> DisplayedItems { get; }
 
     /// <summary>
     ///     Gets a value indicating whether at least one repo is in a group of the user's own, or a
@@ -1815,118 +1821,6 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     internal PackageCredentialContext? Credentials { get; }
 
     /// <summary>
-    ///     Adds a repository to the end of the repo list (the bottom of its section) and persists
-    ///     the updated settings.
-    /// </summary>
-    /// <remarks>
-    ///     The synchronous single add, kept for callers that add one known folder (the tests; no window
-    ///     code calls it): it waits for the folder check and for the confirmed save, which the
-    ///     background settings writer makes on a worker thread. The window adds through
-    ///     <see cref="EnqueueAddReposAsync"/>, which waits for neither. Both use the same checks and
-    ///     the same all-or-nothing commit. Only the folder is checked here
-    ///     (the file system, no git): the new card's repo state is read in the background through the
-    ///     shared queue, as at startup, and its working-tree check runs when the card is first shown.
-    /// </remarks>
-    /// <param name="repoPath">Absolute path to the repository root to add.</param>
-    /// <returns>
-    ///     <see langword="true"/> if the repo was added; <see langword="false"/> if
-    ///     <paramref name="repoPath"/> does not exist, is already present in the list (see
-    ///     <see cref="IsSameRepoPath"/>), or is not the top
-    ///     folder of a Git repository (see <see cref="GitClient.IsRepositoryRoot"/>).
-    /// </returns>
-    /// <exception cref="ArgumentException">Thrown when <paramref name="repoPath"/> is null,
-    ///     empty, or whitespace.</exception>
-    /// <exception cref="InvalidOperationException">Thrown when the settings file cannot be written;
-    ///     the repo was not added (the list, the cards and the file are unchanged).</exception>
-    public bool AddRepo(string repoPath) => AddRepoCore(repoPath, null) == AddRepoResult.Added;
-
-    /// <summary>
-    ///     Adds a repository to the repo list straight into one of the user's groups (at the bottom
-    ///     of it), or, when the repository is already listed, moves its existing entry to the bottom
-    ///     of that group.
-    /// </summary>
-    /// <remarks>
-    ///     The same add as <see cref="AddRepo"/> (same folder and Git repository checks, same pin
-    ///     loading, one save), with the group set on the new entry before it is saved, so the repo
-    ///     never shows up ungrouped in between. A group that is collapsed is expanded in the same save
-    ///     so the repo that was just added is visible. The group is a per-user setting and is never
-    ///     written to the repository.
-    /// </remarks>
-    /// <param name="repoPath">Absolute path to the repository root to add.</param>
-    /// <param name="groupName">The group to put the repo in; it must be a valid group name (see
-    ///     <see cref="RepoGroupName.Validate"/>). A name matching an existing group ignoring letter
-    ///     case joins that group under its own spelling.</param>
-    /// <returns>What became of the repo (see <see cref="AddRepoResult"/>); never
-    ///     <see cref="AddRepoResult.AlreadyListed"/> for a repo that has a card (it is moved), nor
-    ///     <see cref="AddRepoResult.SaveFailed"/> (a failed save of an add throws; a failed save of a
-    ///     move is reported through <see cref="SettingsSaveFailed"/> and gives
-    ///     <see cref="AddRepoResult.MoveFailed"/>).</returns>
-    /// <exception cref="ArgumentException">Thrown when <paramref name="repoPath"/> is null, empty or
-    ///     whitespace, or <paramref name="groupName"/> is not a valid group name.</exception>
-    /// <exception cref="InvalidOperationException">Thrown when the settings file cannot be written for
-    ///     a new repo; the repo was not added (the list, the cards and the file are unchanged).</exception>
-    public AddRepoResult AddRepoToGroup(string repoPath, string groupName)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(repoPath);
-
-        var target = ResolveAddTargetGroup(groupName);
-        return AddRepoCore(repoPath, target);
-    }
-
-    /// <summary>
-    ///     Adds several folders at once, synchronously, each as <see cref="AddRepo"/> (or, with a group,
-    ///     <see cref="AddRepoToGroup"/>) would, and reports what became of each.
-    /// </summary>
-    /// <remarks>
-    ///     The synchronous core of the add, kept for callers that add known folders (the tests; no
-    ///     window code calls it): it waits for the folder checks and for the confirmed save, which the
-    ///     background settings writer makes on a worker thread. The window adds through
-    ///     <see cref="EnqueueAddReposAsync"/>, which reads the folders off the UI thread, shows
-    ///     progress and waits for nothing. Both share the same checks and the same commit: one that is missing, not a
-    ///     Git repository root or already listed does not stop the others; a folder that appears more
-    ///     than once (see <see cref="IsSameRepoPath"/>) is handled once; blank entries are ignored. With
-    ///     a group, a repo that is already listed is moved into it, and a collapsed group is opened
-    ///     when anything was added to or moved into it. Everything the batch changes is saved
-    ///     <b>once</b> and the list is rebuilt once; when that save fails nothing at all changed and
-    ///     every folder that would have been added or moved is reported as
-    ///     <see cref="AddRepoResult.SaveFailed"/> with the reason. Only the folders are checked here (the
-    ///     file system, no git): the new cards' repo state is read in the background through the shared
-    ///     queue, their upgrade checks follow it, and their working-tree checks run when their cards are
-    ///     first shown.
-    /// </remarks>
-    /// <param name="repoPaths">The folders' absolute paths, in the order to add them.</param>
-    /// <param name="groupName">The group to put the repos in, or <see langword="null"/> for none;
-    ///     when given it must be a valid group name (see <see cref="RepoGroupName.Validate"/>), and a
-    ///     name matching an existing group ignoring letter case joins that group.</param>
-    /// <returns>One outcome per distinct, non-blank path, in the order given.</returns>
-    /// <exception cref="ArgumentNullException">Thrown when <paramref name="repoPaths"/> is
-    ///     <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException">Thrown when <paramref name="groupName"/> is given but is
-    ///     not a valid group name; nothing was added.</exception>
-    public IReadOnlyList<AddRepoOutcome> AddRepos(IEnumerable<string> repoPaths, string? groupName)
-    {
-        ArgumentNullException.ThrowIfNull(repoPaths);
-
-        var target = groupName is null ? null : ResolveAddTargetGroup(groupName);
-
-        // The same steps as the background add, inline: plan, read every folder, commit once
-        var plan = PlanAddBatch(repoPaths);
-        var facts = plan.Folders
-            .Select(folder => InspectFolder(folder.Path, folder.Listed, plan.GitExecutablePath, _gitTimeouts, CancellationToken.None, readCheapFacts: false))
-            .ToList();
-        var commit = PrepareAddCommit(facts, target);
-        try
-        {
-            ApplyAddCommitNow(commit);
-            return commit.Outcomes;
-        }
-        catch (InvalidOperationException ex)
-        {
-            return commit.ToSaveFailedOutcomes(SecretRedactor.SafeMessage(ex));
-        }
-    }
-
-    /// <summary>
     ///     Checks the group an add was asked to put repos in and finds how it is spelled.
     /// </summary>
     /// <param name="groupName">The requested group name.</param>
@@ -2003,6 +1897,49 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     public Task<AddReposBatchResult> EnqueueAddReposAsync(IReadOnlyList<string> repoPaths, string? groupName)
     {
         ArgumentNullException.ThrowIfNull(repoPaths);
+        return EnqueueAdd(repoPaths, null, groupName);
+    }
+
+    /// <summary>
+    ///     Adds folders like <see cref="EnqueueAddReposAsync"/>, but obtains their paths in the
+    ///     background, when the add's turn comes, instead of taking them ready-made.
+    /// </summary>
+    /// <remarks>
+    ///     For a caller whose paths cost work to produce: converting the items of a drop or of a folder
+    ///     picker to local paths is linear in their number and may touch the file system, so the window
+    ///     captures the items in its event handler and hands the conversion here, where it runs through
+    ///     the <see cref="IBackgroundWorkRunner"/> and never on the UI thread. Everything else is as for
+    ///     <see cref="EnqueueAddReposAsync"/>; a cancel before the paths are known adds nothing.
+    /// </remarks>
+    /// <param name="resolvePaths">Produces the folders' absolute paths, in the order to add them; runs
+    ///     off the UI thread and must not touch view-model state. A failure of it faults the returned
+    ///     task.</param>
+    /// <param name="groupName">The group to put the repos in, or <see langword="null"/> for none;
+    ///     when given it must be a valid group name.</param>
+    /// <returns>A task that completes with what became of each folder, or with a canceled result.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="resolvePaths"/> is
+    ///     <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="groupName"/> is given but is
+    ///     not a valid group name; nothing was queued.</exception>
+    public Task<AddReposBatchResult> EnqueueAddReposFromAsync(Func<IReadOnlyList<string>> resolvePaths, string? groupName)
+    {
+        ArgumentNullException.ThrowIfNull(resolvePaths);
+        return EnqueueAdd(null, resolvePaths, groupName);
+    }
+
+    /// <summary>
+    ///     Queues an add whose paths are given or produced in the background (see
+    ///     <see cref="EnqueueAddReposAsync"/>).
+    /// </summary>
+    /// <param name="repoPaths">The folders' paths, or <see langword="null"/> when
+    ///     <paramref name="resolvePaths"/> produces them.</param>
+    /// <param name="resolvePaths">Produces the paths in the background, or <see langword="null"/> when
+    ///     <paramref name="repoPaths"/> is given.</param>
+    /// <param name="groupName">The group to put the repos in, or <see langword="null"/>.</param>
+    /// <returns>What became of each folder.</returns>
+    private Task<AddReposBatchResult> EnqueueAdd(
+        IReadOnlyList<string>? repoPaths, Func<IReadOnlyList<string>>? resolvePaths, string? groupName)
+    {
         if (groupName is not null)
         {
             ResolveAddTargetGroup(groupName);
@@ -2023,7 +1960,7 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
         var session = _addSession;
         session.Pending++;
-        var batch = RunQueuedAddAsync(PendingAddRepos, session, repoPaths, groupName);
+        var batch = RunQueuedAddAsync(PendingAddRepos, session, repoPaths, resolvePaths, groupName);
         PendingAddRepos = batch;
         return batch;
     }
@@ -2078,8 +2015,8 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     ///     guard holds from the start of the clone until the add that follows it has ended. A failure
     ///     (git's reason, redacted of credentials; the folder was refused after all; git cannot be
     ///     started; the time limit) is reported in the result and never thrown. A cancel is silent,
-    ///     unless the partial folder could not be removed: the notice then says what remains. Disposing the view
-    ///     model cancels the clones that run and waits, at most <see cref="CloneStopTimeout"/>, for
+    ///     unless the partial folder could not be removed: the notice then says what remains. Closing the view
+    ///     model (<see cref="CloseAsync"/>) cancels the clones that run and waits, at most <see cref="CloneStopTimeout"/>, for
     ///     git to stop and the partial folders to be removed. Must be called on the UI thread.
     ///     </para>
     /// </remarks>
@@ -2326,11 +2263,18 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     /// <param name="previous">The adds queued before this one; may have faulted, which does not stop
     ///     this one.</param>
     /// <param name="session">The session this add belongs to.</param>
-    /// <param name="repoPaths">The folders to add.</param>
+    /// <param name="repoPaths">The folders to add, or <see langword="null"/> when
+    ///     <paramref name="resolvePaths"/> produces them.</param>
+    /// <param name="resolvePaths">Produces the folders' paths in the background, or
+    ///     <see langword="null"/> when <paramref name="repoPaths"/> is given.</param>
     /// <param name="groupName">The group to put them in, or <see langword="null"/>.</param>
     /// <returns>What became of each folder.</returns>
     private async Task<AddReposBatchResult> RunQueuedAddAsync(
-        Task previous, AddQueueSession session, IReadOnlyList<string> repoPaths, string? groupName)
+        Task previous,
+        AddQueueSession session,
+        IReadOnlyList<string>? repoPaths,
+        Func<IReadOnlyList<string>>? resolvePaths,
+        string? groupName)
     {
         try
         {
@@ -2340,6 +2284,21 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
             var operation = session.Progress;
             operation.AllowCancel = true;
             operation.SetIndeterminate("Adding repositories...");
+
+            // Paths that cost work to produce (the items of a drop or a picker) are converted here, in
+            // the background, after the add's turn has come
+            if (repoPaths is null)
+            {
+                try
+                {
+                    repoPaths = await _backgroundWork.RunAsync(resolvePaths!, session.Cancellation.Token);
+                }
+                catch (OperationCanceledException)
+                {
+                    return new AddReposBatchResult([], Canceled: true);
+                }
+            }
+
             var progress = new ImmediateProgress<AddReposProgress>(report =>
                 operation.Report(
                     report.Completed,
@@ -2371,7 +2330,7 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>
-    ///     Adds folders the way <see cref="AddRepos"/> does, but reads each folder off the UI thread and
+    ///     Adds folders as <see cref="EnqueueAddReposAsync"/> describes, reading each folder off the UI thread and
     ///     can be canceled until it saves; the body of every queued add.
     /// </summary>
     /// <remarks>
@@ -2520,47 +2479,6 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>
-    ///     The shared single add behind <see cref="AddRepo"/> and <see cref="AddRepoToGroup"/>: one
-    ///     folder through the batch steps, read inline.
-    /// </summary>
-    /// <param name="repoPath">Absolute path to the repository root.</param>
-    /// <param name="groupName">The already validated and canonical group to put the repo in, or
-    ///     <see langword="null"/> for none (the top-bar add).</param>
-    /// <returns>What became of the repo; never <see cref="AddRepoResult.SaveFailed"/> (a failed save of
-    ///     an add throws; a failed save of a move is reported and gives
-    ///     <see cref="AddRepoResult.MoveFailed"/>).</returns>
-    /// <exception cref="InvalidOperationException">Thrown when the settings file cannot be written for
-    ///     a new repo; nothing was added.</exception>
-    private AddRepoResult AddRepoCore(string repoPath, string? groupName)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(repoPath);
-
-        var plan = PlanAddBatch([repoPath]);
-        var folder = plan.Folders[0];
-        var commit = PrepareAddCommit(
-            [InspectFolder(folder.Path, folder.Listed, plan.GitExecutablePath, _gitTimeouts, CancellationToken.None, readCheapFacts: false)], groupName);
-        var result = commit.Outcomes[0].Result;
-        if (result != AddRepoResult.MovedExisting)
-        {
-            // A failed save of a new repo throws, as a single add always did
-            ApplyAddCommitNow(commit);
-            return result;
-        }
-
-        // A repo that is already listed moved from a button the user pressed: a failed save is told
-        try
-        {
-            ApplyAddCommitNow(commit);
-            return result;
-        }
-        catch (InvalidOperationException ex)
-        {
-            ReportSaveFailure(ex);
-            return AddRepoResult.MoveFailed;
-        }
-    }
-
-    /// <summary>
     ///     Plans an add on the UI thread: drops blank and repeated paths, notes which folders are
     ///     already listed and which git executable to run, without touching the file system.
     /// </summary>
@@ -2601,20 +2519,19 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     /// <param name="gitTimeouts">The time limits of the git commands, or <see langword="null"/> for
     ///     <see cref="GitClientTimeouts.Default"/>.</param>
     /// <param name="cancellationToken">Stops a running git when signaled (the window closed).</param>
-    /// <param name="readCheapFacts">Whether the new card's cheap facts are read here (with git);
-    ///     <see langword="false"/> checks the folder only and leaves the facts to the card's own read
-    ///     through the shared queue, so a caller on the UI thread runs no git.</param>
     /// <returns>The facts.</returns>
     /// <exception cref="OperationCanceledException">Thrown when
     ///     <paramref name="cancellationToken"/> was signaled; git was stopped.</exception>
+    /// <exception cref="BlockingCallOnGuardedThreadException">Thrown when called on a thread a test has
+    ///     guarded (see <see cref="BlockingCallGuard"/>); nothing was read.</exception>
     internal static RepoFolderFacts InspectFolder(
         string path,
         bool listed,
         string gitExecutablePath,
         GitClientTimeouts? gitTimeouts = null,
-        CancellationToken cancellationToken = default,
-        bool readCheapFacts = true)
+        CancellationToken cancellationToken = default)
     {
+        BlockingCallGuard.ThrowIfGuarded("folder inspection");
         var normalized = NormalizeRepoPath(path);
         if (!Directory.Exists(path))
         {
@@ -2627,7 +2544,7 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
             return new RepoFolderFacts(path, normalized, RepoFolderKind.NotAGitRepositoryRoot, listed, null);
         }
 
-        var cheap = listed || !readCheapFacts ? null : RepoCardViewModel.ReadCheapFacts(
+        var cheap = listed ? null : RepoCardViewModel.ReadCheapFacts(
             normalized, new GitClient(gitExecutablePath, timeouts: gitTimeouts), cache: null, cancellationToken);
         return new RepoFolderFacts(path, normalized, RepoFolderKind.GitRoot, listed, cheap);
     }
@@ -2735,44 +2652,6 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
             ? Task.CompletedTask
             : SaveConfirmedAsync(
                 settings => ApplyAddChange(settings, commit), () => AdoptAddCommit(commit), commit.Describe());
-
-    /// <summary>
-    ///     Carries out a prepared add synchronously, for the synchronous adds (<see cref="AddRepos"/>,
-    ///     <see cref="AddRepo"/>, <see cref="AddRepoToGroup"/>): waits for the confirmed write, then
-    ///     applies it (see <see cref="AdoptAddCommit"/>).
-    /// </summary>
-    /// <remarks>
-    ///     The write still runs on a worker thread (the settings writer never needs the calling
-    ///     thread, so waiting for it cannot deadlock); only these synchronous adds, which no window code
-    ///     calls, wait for it. A failed save changed nothing.
-    /// </remarks>
-    /// <param name="commit">The prepared add.</param>
-    /// <exception cref="InvalidOperationException">Thrown when the settings file cannot be written;
-    ///     nothing changed.</exception>
-    private void ApplyAddCommitNow(AddBatchCommit commit)
-    {
-        if (commit.Steps.Count == 0)
-        {
-            return;
-        }
-
-        // A closed window saves nothing more: a write now could follow the close's own write
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        _settingsWriter.SaveNowAsync(CreateAddCandidate(commit)).GetAwaiter().GetResult();
-        AdoptAddCommit(commit);
-
-        // A confirmed save that is still running was built without this add: write the result after it
-        _saveDeferred |= _runningConfirmedSaves.Count > 0;
-    }
-
-    /// <summary>
-    ///     Builds what an add saves: a snapshot of the live settings with the add's change applied and
-    ///     the group colors and order repaired, leaving the live settings untouched.
-    /// </summary>
-    /// <param name="commit">The prepared add.</param>
-    /// <returns>The candidate settings.</returns>
-    private AppSettings CreateAddCandidate(AddBatchCommit commit) =>
-        ApplyAddChange(_settings.CreateSnapshot(), commit);
 
     /// <summary>
     ///     Applies an add's change to settings that are not the live ones (a candidate or the snapshot
@@ -3111,7 +2990,7 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     ///     <c>Added N of M folders.</c> followed by one line per kind of outcome that occurred, each
     ///     naming the folders (at most five, then how many more). Pure.
     /// </remarks>
-    /// <param name="outcomes">What became of each folder (see <see cref="AddRepos"/>).</param>
+    /// <param name="outcomes">What became of each folder (see <see cref="EnqueueAddReposAsync"/>).</param>
     /// <param name="groupName">The group the folders were added to, or <see langword="null"/>.</param>
     /// <returns>The message, or <see langword="null"/> when there is nothing to tell.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="outcomes"/> is
@@ -3151,7 +3030,7 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
         AddSummaryLine(
             lines, outcomes, "Not the top folder of a Git repository (no .git folder or file)", AddRepoResult.NotAGitRepository);
         AddSummaryLine(lines, outcomes, "Not found", AddRepoResult.Missing);
-        AddSummaryLine(lines, outcomes, "Not saved", AddRepoResult.SaveFailed, AddRepoResult.MoveFailed);
+        AddSummaryLine(lines, outcomes, "Not saved", AddRepoResult.SaveFailed);
         var problem = outcomes.FirstOrDefault(outcome => outcome.Problem is not null)?.Problem;
         if (problem is not null)
         {
@@ -3271,7 +3150,7 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     /// <summary>
     ///     Replaces the current settings with <paramref name="updated"/> (preserving the
     ///     repo list and its order, the collapsed sections and the group colors and order, which are
-    ///     only ever changed from the main window, e.g. via <see cref="AddRepo"/>/
+    ///     only ever changed from the main window, e.g. via <see cref="EnqueueAddReposAsync"/>/
     ///     <see cref="RemoveRepo"/>/<see cref="MoveCard"/>/<see cref="DropCard"/>/<see cref="SetGroupColor"/>/<see cref="MoveGroup"/>),
     ///     persists them in the background (adopting them only once that succeeded), invalidates the shared
     ///     <see cref="PackageVersionCache"/> for each package source that was changed or removed
@@ -3879,15 +3758,16 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     ///     change, added repo) and card refresh that are running, the adds that have not saved
     ///     yet, the clones that run (waiting for git to stop and the partial folders to go), and
     ///     every repo read of the shared refresh queue (a running git is stopped), then
-    ///     writes the settings that are not written yet; called when the main window closes.
+    ///     writes the settings that are not written yet; called when the main window closes. It starts the
+    ///     close and returns at once: it never waits (see <see cref="CloseAsync"/> for the awaited close).
     /// </summary>
     /// <remarks>
     ///     <para>
-    ///     The calling thread waits for the clones' own background work, at most
-    ///     <see cref="CloneStopTimeout"/> in all: stopping git and removing the partial folder need no
-    ///     UI thread, so it cannot deadlock, and without the wait the process could end before the
-    ///     folder is removed. When the time runs out the close goes on and logs a warning; the cleanup
-    ///     finishes if the process lives long enough.
+    ///     The close waits (asynchronously, see <see cref="CloseAsync"/>) for the clones' own background
+    ///     work, at most <see cref="CloneStopTimeout"/> in all: stopping git and removing the partial
+    ///     folder need no UI thread, so it cannot deadlock, and without the wait the process could end
+    ///     before the folder is removed. When the time runs out the close goes on and logs a warning; the
+    ///     cleanup finishes if the process lives long enough.
     ///     </para>
     ///     <para>
     ///     The settings are written on a worker thread, after every write that is still running, by
@@ -3904,10 +3784,10 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     ///     older write can never follow it and take a change out of the file again.
     ///     </para>
     ///     <para>
-    ///     The calling thread waits for that write at most <see cref="SettingsFlushTimeout"/> in all
-    ///     (the one wait for the disk left on the UI thread; it comes after the window has closed, and
+    ///     The close waits for that write at most <see cref="SettingsFlushTimeout"/> in all, without
+    ///     blocking the UI thread (the main window stays open, and responsive, until the wait has ended;
     ///     the writes never need the UI thread, so it cannot deadlock). When the time runs out the
-    ///     close returns anyway, so the process can exit: the close's write stays queued behind the
+    ///     close completes anyway, so the process can exit: the close's write stays queued behind the
     ///     write that is still running and still happens if the process lives that long, and what is
     ///     not on disk yet - and is lost if the process ends first - is logged, because nobody can be
     ///     told any more; so is a close's write that failed.
@@ -3921,11 +3801,34 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     /// </remarks>
     public void Dispose()
     {
-        if (_disposed)
-        {
-            return;
-        }
+        // Starts the close and returns at once; nothing here waits. A caller that needs the close to
+        // have finished (the main window before it closes, a test that reads the settings file) awaits
+        // CloseAsync instead.
+        _ = CloseAsync();
+    }
 
+    /// <summary>
+    ///     Closes the view model like <see cref="Dispose"/> and completes once the clones' cleanup and the
+    ///     close's write of the settings have ended, or their time limits ran out; the main window awaits
+    ///     it before it really closes, so the UI keeps running while the disk is waited for.
+    /// </summary>
+    /// <remarks>
+    ///     Everything that cancels work and snapshots the settings happens synchronously, before this
+    ///     returns (so a view model is disposed from then on); only the waiting is asynchronous: for the
+    ///     clones' own cleanup (stopping git and removing the partial folders need no UI thread, so it
+    ///     cannot deadlock) at most <see cref="CloneStopTimeout"/>, and for the settings' write at most
+    ///     <see cref="SettingsFlushTimeout"/>, the two waits running side by side. Calling it again, or
+    ///     <see cref="Dispose"/> after it, returns the same task. It never faults.
+    /// </remarks>
+    /// <returns>A task that completes when the close's waits have ended; never faults.</returns>
+    public Task CloseAsync() => _closeTask ??= BeginClose();
+
+    /// <summary>
+    ///     Does the close's synchronous part (see <see cref="CloseAsync"/>) and starts its waits.
+    /// </summary>
+    /// <returns>The task of the waits; never faults.</returns>
+    private Task BeginClose()
+    {
         _disposed = true;
 
         // Every confirmed save still running is decided by the close, here and once: its own completion
@@ -3956,12 +3859,6 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
         }
 
         var cloneWork = _cloneWork.ToArray();
-        if (cloneWork.Length > 0 && !WaitQuietly(Task.WhenAll(cloneWork), _cloneStopTimeout))
-        {
-            Logger.LogWarning(
-                "A clone's cleanup is still running after {Seconds} seconds; it finishes if the process lives long enough",
-                _cloneStopTimeout.TotalSeconds);
-        }
 
         // The launch-time check must not keep waiting for a slow source (or publish to cards) after
         // the window closed
@@ -3991,7 +3888,33 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
         var atClose = _settings.CreateSnapshot();
         var closeWrite = Task.Run(() => WriteSettingsAtCloseAsync(pending, atClose), CancellationToken.None);
         CloseSettingsWrite = closeWrite;
-        if (WaitQuietly(closeWrite, _settingsFlushTimeout))
+        return WaitForCloseAsync(cloneWork, closeWrite, pending);
+    }
+
+    /// <summary>
+    ///     The close's waits (see <see cref="CloseAsync"/>): for the clones' cleanup and for the close's
+    ///     write of the settings, each for a bounded time, side by side; logs what is still running when
+    ///     a time runs out.
+    /// </summary>
+    /// <param name="cloneWork">The clones' own work, which stops git and removes the partial folders.</param>
+    /// <param name="closeWrite">The close's write of the settings.</param>
+    /// <param name="pending">The confirmed saves the close decided.</param>
+    /// <returns>A task that completes when both waits have ended; never faults.</returns>
+    private async Task WaitForCloseAsync(Task[] cloneWork, Task<bool> closeWrite, RunningConfirmedSave[] pending)
+    {
+        var cloneWait = cloneWork.Length == 0
+            ? Task.FromResult(true)
+            : CompletesWithinAsync(Task.WhenAll(cloneWork), _cloneStopTimeout);
+        var writeWait = CompletesWithinAsync(closeWrite, _settingsFlushTimeout);
+
+        if (!await cloneWait)
+        {
+            Logger.LogWarning(
+                "A clone's cleanup is still running after {Seconds} seconds; it finishes if the process lives long enough",
+                _cloneStopTimeout.TotalSeconds);
+        }
+
+        if (await writeWait)
         {
             return;
         }
@@ -4430,9 +4353,7 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     ///     The changes stay applied: they are in effect while the application runs and are written
     ///     again with the next change and when the window closes. Raised on the UI thread, once per
     ///     failure streak (the first failure after a write that succeeded), so a disk that keeps
-    ///     failing does not interrupt every click; not raised after the window closed. Also raised,
-    ///     with its own message, when a synchronous <see cref="AddRepoToGroup"/> could not save the
-    ///     move of a listed repo.
+    ///     failing does not interrupt every click; not raised after the window closed.
     /// </remarks>
     public event EventHandler<string>? SettingsSaveFailed;
 
@@ -4590,22 +4511,33 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>
-    ///     Waits a bounded time for a task, ignoring how it ended.
+    ///     Waits a bounded time for a task without blocking a thread, ignoring how it ended.
     /// </summary>
     /// <param name="task">The task.</param>
     /// <param name="timeout">How long to wait at most.</param>
-    /// <returns><see langword="true"/> when the task ended in time.</returns>
-    private static bool WaitQuietly(Task task, TimeSpan timeout)
+    /// <returns>A task that completes with <see langword="true"/> when the task ended in time
+    ///     (successfully or not) and with <see langword="false"/> when the time ran out; never
+    ///     faults.</returns>
+    private static async Task<bool> CompletesWithinAsync(Task task, TimeSpan timeout)
     {
+        using var stopDelay = new CancellationTokenSource();
+        var first = await Task.WhenAny(task, Task.Delay(timeout, stopDelay.Token));
+        if (!ReferenceEquals(first, task))
+        {
+            return false;
+        }
+
+        await stopDelay.CancelAsync();
         try
         {
-            return task.Wait(timeout);
+            await task;
         }
-        catch (AggregateException)
+        catch (Exception)
         {
             // Ended, by failing: the task logged what it could not do
-            return true;
         }
+
+        return true;
     }
 
     /// <summary>
@@ -4692,14 +4624,6 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
             "AgentControl closes.");
     }
 
-    /// <summary>
-    ///     Tells the user (through <see cref="SettingsSaveFailed"/>) that the move of a listed repo by a
-    ///     synchronous <see cref="AddRepoToGroup"/> was not saved and so not applied.
-    /// </summary>
-    /// <param name="exception">The failure.</param>
-    private void ReportSaveFailure(InvalidOperationException exception) =>
-        SettingsSaveFailed?.Invoke(
-            this, $"The change was not applied because it could not be saved. {SecretRedactor.SafeMessage(exception)}");
     /// <summary>
     ///     Drops the shared cache's entries for every source that existed before a settings change
     ///     and is now removed or different, so a stale result is never reused for an edited source
@@ -4980,42 +4904,80 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>
-    ///     Makes <paramref name="target"/> contain exactly <paramref name="desired"/>, in order, by
-    ///     removing, moving and inserting only what differs.
+    ///     Makes <paramref name="target"/> contain exactly <paramref name="desired"/>, in order, with the
+    ///     fewest notifications: runs of unwanted items are removed with one change each, the items that
+    ///     stay are moved only when their order changed, and runs of new items are inserted with one
+    ///     change each, however many repos an add brings.
     /// </summary>
+    /// <remarks>
+    ///     Linear in the size of the lists apart from the moves, which cost what the collection's own
+    ///     move costs; it never searches the target once per desired item. The updates are in place
+    ///     (never a reset), so a bound list keeps its selection, focus and scroll position.
+    /// </remarks>
     /// <typeparam name="T">The element type; compared by reference.</typeparam>
     /// <param name="target">The collection the view is bound to.</param>
     /// <param name="desired">The wanted contents, without duplicates.</param>
-    private static void SyncCollection<T>(ObservableCollection<T> target, IReadOnlyList<T> desired)
+    internal static void SyncCollection<T>(RangeObservableCollection<T> target, IReadOnlyList<T> desired)
         where T : class
     {
-        // First drop what is no longer wanted, so the passes below only move or add
+        // First drop what is no longer wanted, a run at a time from the end so positions stay valid
         var wanted = new HashSet<T>(desired, ReferenceEqualityComparer.Instance);
-        for (var i = target.Count - 1; i >= 0; i--)
+        var end = target.Count;
+        for (var i = target.Count - 1; i >= -1; i--)
         {
-            if (!wanted.Contains(target[i]))
-            {
-                target.RemoveAt(i);
-            }
-        }
-
-        // Then walk the wanted order: everything before position i already matches
-        for (var i = 0; i < desired.Count; i++)
-        {
-            if (i < target.Count && ReferenceEquals(target[i], desired[i]))
+            if (i >= 0 && !wanted.Contains(target[i]))
             {
                 continue;
             }
 
-            var existing = target.IndexOf(desired[i]);
-            if (existing > i)
+            // target[i + 1 .. end) is a run of unwanted items
+            target.RemoveRange(i + 1, end - (i + 1));
+            end = i;
+        }
+
+        // What stays, in the wanted order: every desired item that is already in the target
+        var present = new HashSet<T>(target, ReferenceEqualityComparer.Instance);
+        var common = desired.Where(present.Contains).ToList();
+
+        // Reorder the items that stay: everything before position i already matches. Only a real
+        // reorder gets here with a mismatch, and the wanted item is always at or after i
+        for (var i = 0; i < common.Count; i++)
+        {
+            if (ReferenceEquals(target[i], common[i]))
             {
-                target.Move(existing, i);
+                continue;
             }
-            else
+
+            var existing = i + 1;
+            while (!ReferenceEquals(target[existing], common[i]))
             {
-                target.Insert(i, desired[i]);
+                existing++;
             }
+
+            target.Move(existing, i);
+        }
+
+        // Now the target holds the items that stay in the wanted order: insert the new ones, a run
+        // of consecutive new items at a time
+        var run = new List<T>();
+        for (var i = 0; i < desired.Count; i++)
+        {
+            if (!present.Contains(desired[i]))
+            {
+                run.Add(desired[i]);
+                continue;
+            }
+
+            if (run.Count > 0)
+            {
+                target.InsertRange(i - run.Count, run);
+                run.Clear();
+            }
+        }
+
+        if (run.Count > 0)
+        {
+            target.InsertRange(desired.Count - run.Count, run);
         }
     }
 
@@ -6363,7 +6325,7 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     /// <summary>
     ///     Raised when the user asks to add a repository to a group from its header's menu (the
     ///     group's name is the argument); the window shows the folder picker (several folders may be
-    ///     chosen) and calls <see cref="AddRepos"/> with the group.
+    ///     chosen) and calls <see cref="EnqueueAddReposAsync"/> with the group.
     /// </summary>
     public event EventHandler<string>? GroupAddRepoRequested;
 
@@ -6972,33 +6934,37 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
             shellDetector: _shellDetector,
             backgroundWork: _backgroundWork,
             refreshQueue: _refreshQueue,
-            gitTimeouts: _gitTimeouts);
+            gitTimeouts: _gitTimeouts,
+            imageLimiter: _imageLimiter);
 
     /// <summary>
     ///     Creates the provider that the settings window's "Test connection" lists versions
-    ///     through for a source being edited. A NuGet source gets a NuGet provider with the same
-    ///     credential facilities and cache location the cards use; a Git source gets a Git
-    ///     provider that runs the configured git executable, may show Git's own sign-in (the user
-    ///     started the test) and refuses a git older than the supported version before listing
-    ///     any tag.
+    ///     through for a source being edited, from the factory that holds the same credential
+    ///     facilities, cache locations and git executable the cards use (see
+    ///     <see cref="PackageSourceProviderFactory.CreateConnectionTestProvider"/>).
     /// </summary>
     /// <param name="definition">The source as currently edited (not yet saved).</param>
     /// <returns>A provider for the source's kind: NuGet that can sign in through the
-    ///     application's sign-in dialog, or Git as described above.</returns>
+    ///     application's sign-in dialog, or Git that may show Git's own sign-in and refuses a git
+    ///     older than the supported version before listing any tag.</returns>
     /// <exception cref="InvalidOperationException">Thrown when the definition is not an
     ///     acceptable NuGet source or, for a Git source, is not an acceptable Git source (an
     ///     unusable address, tag pattern, folder or package name).</exception>
     /// <exception cref="ArgumentException">Thrown when the definition is a Git source whose
     ///     settings the Git provider refuses.</exception>
     internal IPackageSourceProvider CreateConnectionTestProvider(PackageSourceDefinition definition) =>
-        definition.Type == PackageSourceType.Git
-            ? new GitSourceProvider(
-                definition,
-                new GitSourceOptions(
-                    () => RepoCardViewModel.ResolveGitExecutablePath(_settings, _startupOptions),
-                    RepoCardViewModel.GetGitCacheRoot(_startupOptions),
-                    Interactive: true,
-                    EnforceMinimumGitVersion: true))
-            : new NuGetSourceProvider(definition, RepoCardViewModel.GetNuGetRootBase(_startupOptions), Credentials);
+        CreatePackageSourceProviderFactory().CreateConnectionTestProvider(definition);
+
+    /// <summary>
+    ///     Creates the factory of package-source providers from the live settings, startup
+    ///     overrides and credential facilities of this window.
+    /// </summary>
+    /// <returns>The factory.</returns>
+    private PackageSourceProviderFactory CreatePackageSourceProviderFactory() =>
+        new(
+            () => RepoCardViewModel.ResolveGitExecutablePath(_settings, _startupOptions),
+            RepoCardViewModel.GetGitCacheRoot(_startupOptions),
+            RepoCardViewModel.GetNuGetRootBase(_startupOptions),
+            Credentials);
 }
 

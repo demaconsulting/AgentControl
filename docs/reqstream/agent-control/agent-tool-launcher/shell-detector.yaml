@@ -55,3 +55,14 @@ sections:
           - ShellDetector_Detect_WithPosixKeywordPreference_ReturnsPosixShell
           - ShellDetector_Detect_WithCustomShellPreference_ReturnsPosixShellWithThatPath
           - ShellDetector_Detect_WithBlankPreference_FallsBackToAutoDetection
+
+      - id: AgentControl-ShellDetector-RefusesGuardedThread
+        title: >-
+          The ShellDetector class shall refuse to detect a shell on a thread the tests have guarded
+          as the UI thread, before probing the PATH or the file system.
+        justification: |
+          Shell detection scans the PATH and the file system, so it must run on a worker; the guard
+          makes a regression that calls it from the UI thread fail the headless tests instead of
+          freezing the window on a slow disk.
+        tests:
+          - ShellDetector_Detect_OnGuardedThread_IsRefused

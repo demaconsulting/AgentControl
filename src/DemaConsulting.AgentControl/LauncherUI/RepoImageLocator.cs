@@ -24,6 +24,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 using System.Text;
 using Avalonia.Media.Imaging;
+using DemaConsulting.AgentControl.Utilities;
 using Microsoft.Win32.SafeHandles;
 
 namespace DemaConsulting.AgentControl.LauncherUI;
@@ -148,8 +149,11 @@ internal static partial class RepoImageLocator
     ///     <c>icon.png</c> that is not acceptable does not stop <c>logo.png</c> being used), or
     ///     <see langword="null"/> when the folder does not exist, cannot be read or has no
     ///     acceptable file.</returns>
+    /// <exception cref="BlockingCallOnGuardedThreadException">Thrown when called on a thread a test has
+    ///     guarded (see <see cref="BlockingCallGuard"/>); nothing was read.</exception>
     public static RepoImageFile? Find(string repoRoot)
     {
+        BlockingCallGuard.ThrowIfGuarded("repo picture lookup");
         try
         {
             // A repo root that is itself a link (or does not exist) has no picture
@@ -247,8 +251,11 @@ internal static partial class RepoImageLocator
     ///     ratio, and a smaller image is not enlarged beyond its own size by the decoder's choice.</param>
     /// <returns>The bitmap, or <see langword="null"/> when the file is no longer acceptable or
     ///     cannot be decoded.</returns>
+    /// <exception cref="BlockingCallOnGuardedThreadException">Thrown when called on a thread a test has
+    ///     guarded (see <see cref="BlockingCallGuard"/>); nothing was read.</exception>
     public static Bitmap? Decode(RepoImageFile file, int decodeWidth = TileDecodeWidth)
     {
+        BlockingCallGuard.ThrowIfGuarded("repo picture decode");
         try
         {
             var bytes = ReadValidated(file);

@@ -179,5 +179,7 @@ sections:
           - AgentControl-RepoConfig-RefusesGuardedThread
           - AgentControl-RepoSync-RefusesGuardedThread
           - AgentControl-AgentPackageManagement-HashRefusedOnGuardedThread
+          - AgentControl-RepoImageLocator-RefusesGuardedThread
+          - AgentControl-ShellDetector-RefusesGuardedThread
         tests:
           - HeadlessTestApp_UiThread_GitCallIsRefusedAndRecorded

@@ -306,18 +306,42 @@ folder keeps its single-add message. These cover `AgentControl-LauncherUI-AddRep
 `AgentControl-MainWindowViewModel-AddReposSummary`, whose unit tests check every wording and the five-name limit).
 
 **LauncherUI_AddReposResponsive_WindowStaysUsableWhileFoldersAreChecked**: In a headless main window whose background
-runner is a gate, two folders are dropped on the empty-state panel; while their checks are held the UI thread runs
-other work, no card is added yet, and the strip shows "Adding 0 of 2 repositories..." (also the progress bar's
-accessible name) with its Cancel button. Once the checks are released both folders are added, silently, and the strip
-is gone (`MainWindow_DropFolders_WhileChecked_WindowStaysResponsiveAndShowsProgress`). With two repos in the group
-`Work` and one in `Home`, two folders are dropped on the `Work` header; while their checks are held (the add is still
-pending and the strip shown) clicking the `Home` header toggle collapses it at once and typing a filter narrows the
-shown cards at once. Once released both folders are added into `Work`, silently, the shown cards follow the filter in
-force (only the new folder that matches it appears) and the strip is gone; with the filter cleared `Home` stays
-collapsed and the new repos follow `Work`'s stored repos in drop order
-(`MainWindow_DropFolders_FilterAndCollapseWhileChecked_TakeEffectAtOnceAndApplyToTheNewCards`). The removal of repos
-and groups during an add is verified through the child. This covers
-`AgentControl-LauncherUI-AddReposResponsive` (child `AgentControl-MainWindowViewModel-AddReposInBackground`).
+runner is a gate, two folders are dropped on the empty-state panel; while their checks are held the UI thread runs other
+work, no card is added yet, and the strip shows "Adding 0 of 2 repositories..." (also the progress bar's accessible
+name) with its Cancel button. Once the checks are released both folders are added, silently, and the strip is gone
+(`MainWindow_DropFolders_WhileChecked_WindowStaysResponsiveAndShowsProgress`). With two repos in the group `Work` and
+one in `Home`, two folders are dropped on the `Work` header; while their checks are held (the add is still pending and
+the strip shown) clicking the `Home` header toggle collapses it at once and typing a filter narrows the shown cards at
+once. Once released both folders are added into `Work`, silently, the shown cards follow the filter in force (only the
+new folder that matches it appears) and the strip is gone; with the filter cleared `Home` stays collapsed and the new
+repos follow `Work`'s stored repos in drop order
+(`MainWindow_DropFolders_FilterAndCollapseWhileChecked_TakeEffectAtOnceAndApplyToTheNewCards`). The removal of repos and
+groups during an add is verified through the child. A drop of two hundred folders, with the conversion of the dropped
+items into paths held at the gate, leaves the UI thread free (a heartbeat posted to it completes) and the conversion
+runs after the strip is shown (`MainWindow_DropTwoHundredFolders_ConversionRunsOffTheUiThreadWhileTheUiKeepsPumping`,
+child `AgentControl-MainWindowViewModel-AddReposPathsInBackground`; the child `-AddReposBoundedListChanges` counts the
+list notifications of a 200-repo add in
+`MainWindowViewModel_EnqueueAddRepos_TwoHundredRepos_UpdatesTheListsWithAHandfulOfChanges`). This covers
+`AgentControl-LauncherUI-AddReposResponsive` (children `AgentControl-MainWindowViewModel-AddReposInBackground`,
+`-AddReposPathsInBackground` and `-AddReposBoundedListChanges`).
+
+**LauncherUI_ResponsiveClose_WindowStaysPumpingWhileTheSettingsAreWritten**: In a headless main window whose settings
+write is held at a gate, closing the window is held back (the window stays open and disabled) while a heartbeat posted
+to the UI thread keeps completing; once the write is released the window closes for real, with the settings written
+(`MainWindow_Close_WhileTheSettingsWriteIsHeld_KeepsTheUiPumpingUntilItEnds`). This covers
+`AgentControl-LauncherUI-ResponsiveClose` (child `AgentControl-MainWindowViewModel-CloseAsync`, whose unit tests check
+the bounded waits, the clone cleanup and that `Dispose` no longer blocks).
+
+**LauncherUI_HandlerFailuresContained_EveryHandlerRunsThroughOneBoundary**: The boundary shared by the windows'
+asynchronous handlers, `UiTaskRunner`, ignores a cancellation, logs any other failure with secrets removed, shows it
+through the window's callback when there is one - a failing callback is logged and swallowed - and starts the work on
+the calling thread (`UiTaskRunner_RunAsync_WorkSucceeds_LogsAndShowsNothing`,
+`UiTaskRunner_RunAsync_WorkCanceled_IsIgnored`, `UiTaskRunner_RunAsync_WorkFails_LogsAndShowsTheFailure`,
+`UiTaskRunner_RunAsync_WorkThrowsSynchronously_IsHandled`,
+`UiTaskRunner_RunAsync_FailureMessageHoldsASecret_IsRedacted`,
+`UiTaskRunner_RunAsync_ShowingTheFailureFails_IsLoggedAndSwallowed`, `UiTaskRunner_RunAsync_NoMessageCallback_OnlyLogs`,
+`UiTaskRunner_Run_StartsTheWorkBeforeReturningAndNeverThrows`, `UiTaskRunner_RunAsync_NullArguments_Throw`). This covers
+`AgentControl-LauncherUI-HandlerFailuresContained`.
 
 **LauncherUI_GlobalProgress_StripShownOnlyWhileBulkWorkRuns**: The strip is collapsed in an idle window, shows the add's
 count and Cancel while dropped folders are checked and goes when they are added

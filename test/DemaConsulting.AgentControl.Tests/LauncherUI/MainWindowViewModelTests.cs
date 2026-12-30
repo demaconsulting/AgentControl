@@ -85,7 +85,7 @@ public sealed class MainWindowViewModelTests : IDisposable
         var viewModel = new MainWindowViewModel(new AppSettings(), configDirectory: configDir);
 
         // Act: add the new repo
-        var added = viewModel.AddRepo(newRepo);
+        var added = await viewModel.AddRepoAsync(newRepo);
 
         // Assert: the card was added, and settings were persisted
         Assert.True(added);
@@ -103,14 +103,14 @@ public sealed class MainWindowViewModelTests : IDisposable
     ///     exist.
     /// </summary>
     [Fact]
-    public void MainWindowViewModel_AddRepo_PathDoesNotExist_ReturnsFalse()
+    public async Task MainWindowViewModel_AddRepo_PathDoesNotExist_ReturnsFalse()
     {
         // Arrange: a path that does not exist on disk
         var missingPath = Path.Combine(Path.GetTempPath(), "agentcontrol_missing_repo_" + Guid.NewGuid());
         var viewModel = new MainWindowViewModel(new AppSettings(), configDirectory: CreateTempDirectory());
 
         // Act: attempt to add the missing path
-        var added = viewModel.AddRepo(missingPath);
+        var added = await viewModel.AddRepoAsync(missingPath);
 
         // Assert: not added
         Assert.False(added);
@@ -121,7 +121,7 @@ public sealed class MainWindowViewModelTests : IDisposable
     ///     Test that AddRepo returns false for a path already present in the recent-repos list.
     /// </summary>
     [Fact]
-    public void MainWindowViewModel_AddRepo_DuplicatePath_ReturnsFalse()
+    public async Task MainWindowViewModel_AddRepo_DuplicatePath_ReturnsFalse()
     {
         // Arrange: a repo already in the recent-repos list
         var repoPath = CreateTempDirectory();
@@ -129,7 +129,7 @@ public sealed class MainWindowViewModelTests : IDisposable
         var viewModel = new MainWindowViewModel(settings, configDirectory: CreateTempDirectory());
 
         // Act: attempt to add the same path again
-        var added = viewModel.AddRepo(repoPath);
+        var added = await viewModel.AddRepoAsync(repoPath);
 
         // Assert: not added again
         Assert.False(added);
@@ -141,7 +141,7 @@ public sealed class MainWindowViewModelTests : IDisposable
     ///     and nothing is added.
     /// </summary>
     [Fact]
-    public void MainWindowViewModel_AddRepo_FolderWithoutGit_IsRefusedAsNotAGitRepository()
+    public async Task MainWindowViewModel_AddRepo_FolderWithoutGit_IsRefusedAsNotAGitRepository()
     {
         // Arrange
         var configDir = CreateTempDirectory();
@@ -149,8 +149,8 @@ public sealed class MainWindowViewModelTests : IDisposable
         var viewModel = new MainWindowViewModel(new AppSettings(), configDirectory: configDir);
 
         // Act
-        var added = viewModel.AddRepo(plainFolder);
-        var outcomes = viewModel.AddRepos([plainFolder], null);
+        var added = await viewModel.AddRepoAsync(plainFolder);
+        var outcomes = await viewModel.AddFoldersAsync([plainFolder], null);
 
         // Assert
         Assert.False(added);
@@ -164,7 +164,7 @@ public sealed class MainWindowViewModelTests : IDisposable
     ///     added, whatever group it is added to.
     /// </summary>
     [Fact]
-    public void MainWindowViewModel_AddRepo_SubfolderOfARepository_IsRefused()
+    public async Task MainWindowViewModel_AddRepo_SubfolderOfARepository_IsRefused()
     {
         // Arrange
         var repo = CreateRepoDirectory();
@@ -173,8 +173,8 @@ public sealed class MainWindowViewModelTests : IDisposable
         var viewModel = new MainWindowViewModel(new AppSettings(), configDirectory: CreateTempDirectory());
 
         // Act
-        var plain = viewModel.AddRepo(subfolder);
-        var grouped = viewModel.AddRepoToGroup(subfolder, "Work");
+        var plain = await viewModel.AddRepoAsync(subfolder);
+        var grouped = await viewModel.AddRepoToGroupAsync(subfolder, "Work");
 
         // Assert
         Assert.False(plain);
@@ -187,15 +187,15 @@ public sealed class MainWindowViewModelTests : IDisposable
     ///     folder of a Git repository and is added.
     /// </summary>
     [Fact]
-    public void MainWindowViewModel_AddRepo_FolderWithGitFile_IsAdded()
+    public async Task MainWindowViewModel_AddRepo_FolderWithGitFile_IsAdded()
     {
         // Arrange
         var worktree = CreateTempDirectory();
-        File.WriteAllText(Path.Combine(worktree, ".git"), "gitdir: ../main/.git/worktrees/feature\n");
+        await File.WriteAllTextAsync(Path.Combine(worktree, ".git"), "gitdir: ../main/.git/worktrees/feature\n", TestContext.Current.CancellationToken);
         var viewModel = new MainWindowViewModel(new AppSettings(), configDirectory: CreateTempDirectory());
 
         // Act
-        var added = viewModel.AddRepo(worktree);
+        var added = await viewModel.AddRepoAsync(worktree);
 
         // Assert
         Assert.True(added);
@@ -207,16 +207,16 @@ public sealed class MainWindowViewModelTests : IDisposable
     ///     repository, while a path that does not exist is reported as missing.
     /// </summary>
     [Fact]
-    public void MainWindowViewModel_AddRepos_ExistingFile_IsNotAGitRepository()
+    public async Task MainWindowViewModel_AddRepos_ExistingFile_IsNotAGitRepository()
     {
         // Arrange
         var file = Path.Combine(CreateTempDirectory(), "notes.txt");
-        File.WriteAllText(file, "not a repository");
+        await File.WriteAllTextAsync(file, "not a repository", TestContext.Current.CancellationToken);
         var missing = Path.Combine(CreateTempDirectory(), "gone");
         var viewModel = new MainWindowViewModel(new AppSettings(), configDirectory: CreateTempDirectory());
 
         // Act
-        var outcomes = viewModel.AddRepos([file, missing], null);
+        var outcomes = await viewModel.AddFoldersAsync([file, missing], null);
 
         // Assert
         Assert.Equal(
@@ -239,8 +239,8 @@ public sealed class MainWindowViewModelTests : IDisposable
 
         // Act
         var viewModel = new MainWindowViewModel(settings, configDirectory: configDir);
-        var again = viewModel.AddRepos([plainFolder], null);
-        Assert.True(viewModel.AddRepo(CreateRepoDirectory()));
+        var again = await viewModel.AddFoldersAsync([plainFolder], null);
+        Assert.True(await viewModel.AddRepoAsync(CreateRepoDirectory()));
 
         // Assert: still listed (and saved with the next change), and reported as already listed
         Assert.Equal(plainFolder, viewModel.RepoCards[0].RepoPath);
@@ -267,7 +267,7 @@ public sealed class MainWindowViewModelTests : IDisposable
         var viewModel = new MainWindowViewModel(settings, configDirectory: configDir);
 
         // Act
-        var outcomes = viewModel.AddRepos([first, listed, plainFolder, missing, second, first.ToUpperInvariant(), "  "], null);
+        var outcomes = await viewModel.AddFoldersAsync([first, listed, plainFolder, missing, second, first.ToUpperInvariant(), "  "], null);
 
         // Assert
         Assert.Equal([first, listed, plainFolder, missing, second], outcomes.Select(outcome => outcome.Path));
@@ -296,7 +296,7 @@ public sealed class MainWindowViewModelTests : IDisposable
         var viewModel = new MainWindowViewModel(new AppSettings(), configDirectory: configDir);
 
         // Act
-        var outcomes = viewModel.AddRepos([withSeparator, repo], null);
+        var outcomes = await viewModel.AddFoldersAsync([withSeparator, repo], null);
 
         // Assert: one outcome, one card and one saved entry, all for the folder without the separator
         Assert.Equal(AddRepoResult.Added, Assert.Single(outcomes).Result);
@@ -310,7 +310,7 @@ public sealed class MainWindowViewModelTests : IDisposable
     ///     already listed and not added twice.
     /// </summary>
     [Fact]
-    public void MainWindowViewModel_AddRepos_ListedFolderWithTrailingSeparator_IsAlreadyListed()
+    public async Task MainWindowViewModel_AddRepos_ListedFolderWithTrailingSeparator_IsAlreadyListed()
     {
         // Arrange: a repository already in the list
         var repo = CreateRepoDirectory();
@@ -318,8 +318,8 @@ public sealed class MainWindowViewModelTests : IDisposable
         var viewModel = new MainWindowViewModel(settings, configDirectory: CreateTempDirectory());
 
         // Act
-        var outcomes = viewModel.AddRepos([repo + Path.DirectorySeparatorChar], null);
-        var added = viewModel.AddRepo(repo + Path.DirectorySeparatorChar);
+        var outcomes = await viewModel.AddFoldersAsync([repo + Path.DirectorySeparatorChar], null);
+        var added = await viewModel.AddRepoAsync(repo + Path.DirectorySeparatorChar);
 
         // Assert
         Assert.Equal(AddRepoResult.AlreadyListed, Assert.Single(outcomes).Result);
@@ -332,7 +332,7 @@ public sealed class MainWindowViewModelTests : IDisposable
     ///     is kept as stored and still recognized when the folder is added again without it.
     /// </summary>
     [Fact]
-    public void MainWindowViewModel_AddRepo_StoredWithTrailingSeparator_IsAlreadyListed()
+    public async Task MainWindowViewModel_AddRepo_StoredWithTrailingSeparator_IsAlreadyListed()
     {
         // Arrange: an entry saved in the old form, with a trailing separator
         var repo = CreateRepoDirectory();
@@ -341,7 +341,7 @@ public sealed class MainWindowViewModelTests : IDisposable
         var viewModel = new MainWindowViewModel(settings, configDirectory: CreateTempDirectory());
 
         // Act
-        var added = viewModel.AddRepo(repo);
+        var added = await viewModel.AddRepoAsync(repo);
 
         // Assert: not added again, and the stored entry is left as it was
         Assert.False(added);
@@ -375,7 +375,7 @@ public sealed class MainWindowViewModelTests : IDisposable
     ///     listed repo into it, and opens the group once so the repos can be seen.
     /// </summary>
     [Fact]
-    public void MainWindowViewModel_AddRepos_IntoCollapsedGroup_OpensItOnce()
+    public async Task MainWindowViewModel_AddRepos_IntoCollapsedGroup_OpensItOnce()
     {
         // Arrange: Work holds one repo and is collapsed; another repo is ungrouped
         var member = CreateRepoDirectory();
@@ -389,14 +389,14 @@ public sealed class MainWindowViewModelTests : IDisposable
         var fresh = CreateRepoDirectory();
 
         // Act: the group in other letter case
-        var outcomes = viewModel.AddRepos([fresh, loose], "work");
+        var outcomes = await viewModel.AddFoldersAsync([fresh, loose], "work");
 
         // Assert
         Assert.Equal([AddRepoResult.Added, AddRepoResult.MovedExisting], outcomes.Select(outcome => outcome.Result));
         Assert.All(viewModel.RepoCards, card => Assert.Equal("Work", card.GroupName));
         Assert.False(viewModel.IsGroupCollapsed("Work"));
         Assert.Equal(3, viewModel.DisplayedRepoCards.Count);
-        Assert.Throws<ArgumentException>(() => viewModel.AddRepos([fresh], RepoGroupName.FavoritesName));
+        await Assert.ThrowsAsync<ArgumentException>(() => viewModel.AddFoldersAsync([fresh], RepoGroupName.FavoritesName));
     }
 
     /// <summary>
@@ -436,7 +436,6 @@ public sealed class MainWindowViewModelTests : IDisposable
             $"'{path}' could not be added: it is not the top folder of a Git repository (it has no .git folder or file).",
             Describe(AddRepoResult.NotAGitRepository));
         Assert.Equal($"'{path}' could not be added. Disk full.", Describe(AddRepoResult.SaveFailed, "Disk full."));
-        Assert.Null(Describe(AddRepoResult.MoveFailed));
     }
 
     /// <summary>
@@ -1108,7 +1107,7 @@ public sealed class MainWindowViewModelTests : IDisposable
             new AppSettings { PackageSourcePath = sourceDir }, configDirectory: CreateTempDirectory());
 
         // Act
-        Assert.True(viewModel.AddRepo(repoPath));
+        Assert.True(await viewModel.AddRepoAsync(repoPath));
         await viewModel.PendingRefresh;
 
         // Assert
@@ -1406,14 +1405,14 @@ public sealed class MainWindowViewModelTests : IDisposable
         var add = viewModel.EnqueueAddReposAsync([repo], null);
         await gate.FirstCall;
 
-        // Act: the same repo is added another way meanwhile, then the background add completes
-        Assert.True(viewModel.AddRepo(repo));
+        // Act: the same repo gets listed meanwhile (an entry in the settings, as another path of
+        // adding would leave), then the background add completes
+        viewModel.Settings.RecentRepos.Add(new RecentRepo { Path = repo });
         gate.Release();
         var result = await add;
 
         // Assert: reported as already listed, and listed once
         Assert.Equal(AddRepoResult.AlreadyListed, Assert.Single(result.Outcomes).Result);
-        Assert.Single(viewModel.RepoCards);
         Assert.Single(viewModel.Settings.RecentRepos);
     }
 
@@ -1655,7 +1654,7 @@ public sealed class MainWindowViewModelTests : IDisposable
         Assert.Equal([AddRepoResult.Added, AddRepoResult.Added], firstResult.Outcomes.Select(outcome => outcome.Result));
         Assert.Equal([AddRepoResult.AlreadyListed, AddRepoResult.Added], secondResult.Outcomes.Select(outcome => outcome.Result));
         Assert.Equal([repoA, repoB, repoC], viewModel.RepoCards.Select(card => card.RepoPath));
-        Assert.Equal(4, gate.Calls);
+        Assert.InRange(gate.Calls, 4, 4 + 3); // the checks, and a picture lookup per added card
         Assert.False(viewModel.GlobalProgress.IsActive);
     }
 
@@ -1758,8 +1757,8 @@ public sealed class MainWindowViewModelTests : IDisposable
         // Assert: every folder checked and added, never more than two at once
         Assert.All(result.Outcomes, outcome => Assert.Equal(AddRepoResult.Added, outcome.Result));
         Assert.Equal(repos, viewModel.RepoCards.Select(card => card.RepoPath));
-        Assert.Equal(6, gate.Calls);
-        Assert.Equal(2, gate.MaxInFlight);
+        Assert.InRange(gate.Calls, 6, 6 + 6); // the checks, and a picture lookup per added card
+        Assert.InRange(gate.MaxInFlight, 2, 2 + RepoImageLoadLimiter.DefaultMaxConcurrentLoads);
     }
 
     /// <summary>
@@ -1800,8 +1799,8 @@ public sealed class MainWindowViewModelTests : IDisposable
 
         // Assert: every read ran, never more than two at once, and the strip is gone
         Assert.Equal(6, viewModel.RepoCards.Count);
-        Assert.Equal(6, gate.Calls - callsBefore);
-        Assert.Equal(2, gate.MaxInFlight);
+        Assert.InRange(gate.Calls - callsBefore, 6, 6 + 6); // the reads, and a picture lookup per card
+        Assert.InRange(gate.MaxInFlight, 2, 2 + RepoImageLoadLimiter.DefaultMaxConcurrentLoads);
         Assert.False(viewModel.GlobalProgress.IsActive);
     }
 

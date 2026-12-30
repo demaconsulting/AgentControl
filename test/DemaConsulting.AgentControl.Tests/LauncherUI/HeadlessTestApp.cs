@@ -150,6 +150,21 @@ public static class HeadlessTestApp
     }
 
     /// <summary>
+    ///     Runs the UI thread's jobs until <paramref name="task"/> has completed and returns its result,
+    ///     for a test that runs on the UI thread and cannot <see langword="await"/> (a task whose
+    ///     continuations are posted to the UI thread, such as a background add, needs the thread's jobs
+    ///     to run to complete).
+    /// </summary>
+    /// <typeparam name="T">The type of the task's result.</typeparam>
+    /// <param name="task">The task to wait for.</param>
+    /// <returns>The task's result; a failure of the task is thrown.</returns>
+    internal static T RunJobsUntilCompleted<T>(Task<T> task)
+    {
+        RunJobsUntil(() => task.IsCompleted, "The task did not complete.");
+        return task.GetAwaiter().GetResult();
+    }
+
+    /// <summary>
     ///     Runs the UI thread's jobs until <paramref name="condition"/> holds, for a test that runs on the UI
     ///     thread and must wait for background work whose results are applied there.
     /// </summary>

@@ -104,17 +104,19 @@ sections:
           The GitClient class shall resolve a repo's current branch name, reading `.git/HEAD`
           directly as a fast path (recognizing a normal branch, a detached HEAD, and a
           worktree indirection) and falling back to invoking git when the fast path cannot
-          determine an answer.
+          determine an answer, including when the `.git` file's `gitdir:` indirection is malformed
+          (a path the file system APIs refuse), which never escapes as a path exception.
         justification: |
           Displaying the current branch on every repo card must be fast even across many
           repos, while still producing a correct answer for the less-common cases a direct
-          file read cannot resolve alone.
+          file read cannot resolve alone; a damaged `.git` file must not fault a card's refresh.
         tests:
           - GitClient_GetCurrentBranch_FastPathNormalBranch_ReturnsBranchNameWithoutInvokingGit
           - GitClient_GetCurrentBranch_FastPathDetachedHead_ReturnsDetachedMarker
           - GitClient_GetCurrentBranch_FastPathWorktreeIndirection_ReturnsBranchName
           - GitClient_GetCurrentBranch_NoGitDirectory_FallsBackToSubprocess
           - GitClient_GetCurrentBranch_UnrecognizedHeadContent_FallsBackToSubprocess
+          - GitClient_GetCurrentBranch_MalformedGitdirIndirection_FallsBackToSubprocess
           - GitClient_GetCurrentBranch_FallbackFails_ThrowsInvalidOperationException
 
       - id: AgentControl-GitClient-HeadHash

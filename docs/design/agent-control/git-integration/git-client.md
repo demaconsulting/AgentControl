@@ -258,7 +258,9 @@ guard; the clone dialog runs it through the background work runner and `Clone` r
 - *Postconditions*: Implements a hybrid fast path: first attempts a direct read of
   `<repositoryPath>/.git/HEAD` (following one level of `gitdir:` indirection for worktrees/
   submodules), parsing `ref: refs/heads/<name>` or detecting a raw hex commit hash. On any
-  parse/IO anomaly, falls back unconditionally to `git rev-parse --abbrev-ref HEAD` via
+  parse/IO anomaly (missing file, unexpected format, permission failure, or a malformed `gitdir:`
+  indirection that makes the path APIs throw `ArgumentException`, `NotSupportedException` or a
+  security exception), falls back unconditionally to `git rev-parse --abbrev-ref HEAD` via
   `RunGit`, so correctness never depends on the fast path being right — only on it usually
   being right, keeping the common case free of a subprocess spawn
   (`AgentControl-GitClient-CurrentBranch`).
