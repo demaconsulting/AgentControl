@@ -182,26 +182,25 @@ public sealed class MainWindowResponsivenessWindowTests : IDisposable
 
     /// <summary>
     ///     Test that folders dropped from the file manager are turned into paths in the background add and
-    ///     not on the UI thread: with the conversion of two hundred dropped items held, the UI thread keeps
-    ///     running its jobs, nothing is added yet and the strip shows the add; released, the add completes
-    ///     and tells what became of every folder.
+    ///     not by the drop handler: with the conversion of two hundred dropped items held, the UI thread
+    ///     keeps running its jobs, nothing is added yet and the strip shows the add; released, the add
+    ///     completes and tells what became of every folder.
     /// </summary>
     [Fact]
-    public void MainWindow_DropTwoHundredFolders_ConversionRunsOffTheUiThreadWhileTheUiKeepsPumping() => HeadlessTestApp.RunAsync(async () =>
+    public void MainWindow_DropTwoHundredFolders_ConversionHeldWhileTheUiKeepsPumping() => HeadlessTestApp.RunAsync(async () =>
     {
         // Arrange: a window with no repos, two hundred plain folders, and a held path conversion
-        var uiThread = Environment.CurrentManagedThreadId;
         var viewModel = new MainWindowViewModel(new AppSettings(), configDirectory: CreateTempDirectory());
         var window = new MainWindow { DataContext = viewModel };
         window.Show();
         Dispatcher.UIThread.RunJobs();
         var folders = Enumerable.Range(0, 200).Select(index => CreatePlainFolder("folder" + index)).ToArray();
         var convert = window.StoragePathExtractor;
-        var converting = new TaskCompletionSource<(int Thread, bool Guarded, int Items)>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var converting = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var release = new ManualResetEventSlim(false);
         window.StoragePathExtractor = items =>
         {
-            converting.TrySetResult((Environment.CurrentManagedThreadId, BlockingCallGuard.IsCurrentThreadGuarded, items.Count));
+            converting.TrySetResult(items.Count);
             release.Wait();
             return convert(items);
         };
@@ -212,14 +211,12 @@ public sealed class MainWindowResponsivenessWindowTests : IDisposable
         {
             // Act: drop all of them on the empty-state panel; the conversion is held
             RepoReorderWindowTests.DropExternal(window, center, folders);
-            var conversion = await converting.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+            var itemCount = await converting.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
             var beats = await HeartbeatAsync();
 
-            // Assert: the conversion runs on a worker (which no test guards) with all two hundred items, the
-            // UI thread kept running its jobs, and the add is under way but has added nothing
-            Assert.NotEqual(uiThread, conversion.Thread);
-            Assert.False(conversion.Guarded);
-            Assert.Equal(200, conversion.Items);
+            // Assert: the conversion got all two hundred items, the UI thread kept running its jobs while
+            // it was held, and the add is under way but has added nothing
+            Assert.Equal(200, itemCount);
             Assert.Equal(Beats, beats);
             Assert.False(viewModel.PendingAddRepos.IsCompleted);
             Assert.True(viewModel.GlobalProgress.IsActive);

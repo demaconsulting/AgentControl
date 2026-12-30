@@ -1795,6 +1795,11 @@ internal sealed class RepoCardViewModel : ViewModelBase
         {
             await LoadRepoImageAsync(generation);
         }
+        catch (OperationCanceledException)
+        {
+            // The card was retired or the window closed while the load waited for a slot: nothing to
+            // publish and nothing to clear
+        }
         catch (Exception)
         {
             // Whatever went wrong with a repo's picture file - the locator, the decoder or an
@@ -1834,7 +1839,8 @@ internal sealed class RepoCardViewModel : ViewModelBase
                 },
                 CancellationToken.None),
             () => generation == _imageGeneration,
-            (null, null, false));
+            (null, null, false),
+            _retiredToken);
 
         // Skipped while waiting: a newer refresh (or the card's removal) has the last word
         if (generation != _imageGeneration)

@@ -319,7 +319,7 @@ repos follow `Work`'s stored repos in drop order
 (`MainWindow_DropFolders_FilterAndCollapseWhileChecked_TakeEffectAtOnceAndApplyToTheNewCards`). The removal of repos and
 groups during an add is verified through the child. A drop of two hundred folders, with the conversion of the dropped
 items into paths held at the gate, leaves the UI thread free (a heartbeat posted to it completes) and the conversion
-runs after the strip is shown (`MainWindow_DropTwoHundredFolders_ConversionRunsOffTheUiThreadWhileTheUiKeepsPumping`, in
+runs after the strip is shown (`MainWindow_DropTwoHundredFolders_ConversionHeldWhileTheUiKeepsPumping`, in
 `MainWindowResponsivenessWindowTests.cs`; the child `AgentControl-MainWindowViewModel-AddReposPathsInBackground` is
 verified directly on the view model; the child `-AddReposBoundedListChanges` counts the list notifications of a 200-repo
 add in `MainWindowViewModel_EnqueueAddRepos_TwoHundredRepos_UpdatesTheListsWithAHandfulOfChanges`). This covers
@@ -349,7 +349,8 @@ the calling thread (`UiTaskRunner_RunAsync_WorkSucceeds_LogsAndShowsNothing`,
 `UiTaskRunner_RunAsync_WorkThrowsSynchronously_IsHandled`,
 `UiTaskRunner_RunAsync_FailureMessageHoldsASecret_IsRedacted`,
 `UiTaskRunner_RunAsync_ShowingTheFailureFails_IsLoggedAndSwallowed`, `UiTaskRunner_RunAsync_NoMessageCallback_OnlyLogs`,
-`UiTaskRunner_Run_StartsTheWorkBeforeReturningAndNeverThrows`, `UiTaskRunner_RunAsync_NullArguments_Throw`). This covers
+`UiTaskRunner_Run_StartsTheWorkBeforeReturningAndNeverThrows`, `UiTaskRunner_Run_NullArguments_ThrowsToTheCaller`,
+`UiTaskRunner_RunAsync_NullArguments_Throw`). This covers
 `AgentControl-LauncherUI-HandlerFailuresContained`.
 
 **LauncherUI_GlobalProgress_StripShownOnlyWhileBulkWorkRuns**: The strip is collapsed in an idle window, shows the add's

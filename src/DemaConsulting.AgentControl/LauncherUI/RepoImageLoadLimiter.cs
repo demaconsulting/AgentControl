@@ -29,7 +29,9 @@ namespace DemaConsulting.AgentControl.LauncherUI;
 ///     it to every card it owns, so the bound holds across the cards; a card used on its own (as in
 ///     tests) gets a limiter of its own. The default bound is the same small number as
 ///     <see cref="RepoRefreshQueue.DefaultMaxConcurrentReads"/>. Waiting for a free slot is
-///     asynchronous (the caller's context is not blocked) and honors the caller's cancellation.
+///     asynchronous (the caller's context is not blocked) and honors the caller's cancellation token
+///     (the card passes one that is canceled when the card is retired) and <see cref="Shutdown"/> (the
+///     window calls it when it closes), so a queued load is dropped instead of waiting for a slot.
 ///     Safe for concurrent use.
 /// </remarks>
 internal sealed class RepoImageLoadLimiter
@@ -46,6 +48,15 @@ internal sealed class RepoImageLoadLimiter
     private readonly SemaphoreSlim _slots;
 
     /// <summary>
+    ///     Signaled by <see cref="Shutdown"/>; gives up every wait for a slot. Never disposed: it holds no
+    ///     timer or wait handle, and the limiter lives as long as the window, so there is nothing to
+    ///     release (disposing it would only race with the waits that link to it).
+    /// </summary>
+#pragma warning disable S2930 // See the summary: no unmanaged resource is held, and waits link to the token
+    private readonly CancellationTokenSource _shutdown = new();
+#pragma warning restore S2930
+
+    /// <summary>
     ///     Initializes a new <see cref="RepoImageLoadLimiter"/>.
     /// </summary>
     /// <param name="maxConcurrentLoads">How many loads may run at once; at least 1.</param>
@@ -58,6 +69,12 @@ internal sealed class RepoImageLoadLimiter
     }
 
     /// <summary>
+    ///     Gives up every load that still waits for a slot, and every later one, when the window closes;
+    ///     loads that already run are not interrupted. Idempotent.
+    /// </summary>
+    public void Shutdown() => _shutdown.Cancel();
+
+    /// <summary>
     ///     Waits for a free slot, runs <paramref name="load"/> and frees the slot again.
     /// </summary>
     /// <typeparam name="T">The type of the load's result.</typeparam>
@@ -66,16 +83,24 @@ internal sealed class RepoImageLoadLimiter
     ///     (the picture was superseded while it waited) and completes with
     ///     <paramref name="skipped"/>.</param>
     /// <param name="skipped">The result when the load was skipped.</param>
+    /// <param name="cancellationToken">Gives up the wait for a free slot (a retired card, or the window
+    ///     closing, must not keep a queued load alive); a load that already started is not interrupted
+    ///     by it.</param>
     /// <returns>A task that completes with the load's result, or with <paramref name="skipped"/>.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="load"/> or
     ///     <paramref name="shouldRun"/> is <see langword="null"/>.</exception>
-    public async Task<T> RunAsync<T>(Func<Task<T>> load, Func<bool> shouldRun, T skipped)
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> was
+    ///     signaled while the load waited for a slot; no slot was taken and the load never started.</exception>
+    public async Task<T> RunAsync<T>(
+        Func<Task<T>> load, Func<bool> shouldRun, T skipped, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(load);
         ArgumentNullException.ThrowIfNull(shouldRun);
 
-        // Resumes on the caller's context (the UI thread), where the supersession check is safe
-        await _slots.WaitAsync();
+        // Resumes on the caller's context (the UI thread), where the supersession check is safe; a
+        // cancellation throws before the slot is taken, so there is nothing to release
+        using var giveUp = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _shutdown.Token);
+        await _slots.WaitAsync(giveUp.Token);
         try
         {
             return shouldRun() ? await load() : skipped;

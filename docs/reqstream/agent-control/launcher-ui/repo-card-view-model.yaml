@@ -247,6 +247,7 @@ sections:
           - RepoCardViewModel_SwitchBranchAsync_CardRetiredDuringSwitch_ReadsNothingAndReportsOutcome
           - RepoCardViewModel_SwitchBranchAsync_CardBusy_DropsTheSwitchWithAMessage
           - RepoCardViewModel_SwitchBranchAsync_OverlappingQueuedReads_EndsWithTheNewBranch
+          - RepoCardViewModel_SwitchBranchAsync_ReadOfTheOldBranchLandsLate_IsDropped
 
       - id: AgentControl-RepoCardViewModel-SwitchBranchGitCannotBeStarted
         title: >-

@@ -30,6 +30,19 @@ namespace DemaConsulting.AgentControl.Tests.LauncherUI;
 public class UiTaskRunnerTests
 {
     /// <summary>
+    ///     Test that a null work or logger is refused synchronously by <c>Run</c>, as documented, instead
+    ///     of becoming a faulted task nobody observes.
+    /// </summary>
+    [Fact]
+    public void UiTaskRunner_Run_NullArguments_ThrowsToTheCaller()
+    {
+        // Act and assert
+        Assert.Throws<ArgumentNullException>(() => UiTaskRunner.Run(null!, new ListLogger(), "Doing the work"));
+        Assert.Throws<ArgumentNullException>(() => UiTaskRunner.Run(() => Task.CompletedTask, null!, "Doing the work"));
+        Assert.Throws<ArgumentNullException>(() => UiTaskRunner.Run(null!, "Doing the work"));
+    }
+
+    /// <summary>
     ///     Test that work that ends normally is awaited and leaves nothing in the log or on screen.
     /// </summary>
     [Fact]

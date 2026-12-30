@@ -321,7 +321,7 @@ function that produces the paths, held at a gate: the function is called on a wo
 the UI thread that called), the caller has its task back and it is not complete, and no card is added; once released the
 folder is added (`MainWindowViewModel_EnqueueAddReposFrom_PathsFunctionHeld_CallerIsNotHeldAndNothingAddedYet`, which
 covers `AgentControl-MainWindowViewModel-AddReposPathsInBackground`). The window-level proof for a drop of two hundred
-folders is `MainWindow_DropTwoHundredFolders_ConversionRunsOffTheUiThreadWhileTheUiKeepsPumping` (subsystem level, see
+folders is `MainWindow_DropTwoHundredFolders_ConversionHeldWhileTheUiKeepsPumping` (subsystem level, see
 the subsystem verification). Reading a folder for an add is a guard point, which is test-only evidence that no add code
 inspects a folder on the UI thread: `InspectFolder` on a guarded thread is refused and recorded
 (`MainWindowViewModel_InspectFolder_OnGuardedThread_IsRefused`, covering

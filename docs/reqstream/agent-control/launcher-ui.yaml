@@ -1166,7 +1166,7 @@ sections:
         tests:
           - MainWindow_DropFolders_WhileChecked_WindowStaysResponsiveAndShowsProgress
           - MainWindow_DropFolders_FilterAndCollapseWhileChecked_TakeEffectAtOnceAndApplyToTheNewCards
-          - MainWindow_DropTwoHundredFolders_ConversionRunsOffTheUiThreadWhileTheUiKeepsPumping
+          - MainWindow_DropTwoHundredFolders_ConversionHeldWhileTheUiKeepsPumping
 
       - id: AgentControl-LauncherUI-ResponsiveClose
         title: >-
@@ -1207,6 +1207,7 @@ sections:
           - UiTaskRunner_RunAsync_ShowingTheFailureFails_IsLoggedAndSwallowed
           - UiTaskRunner_RunAsync_NoMessageCallback_OnlyLogs
           - UiTaskRunner_Run_StartsTheWorkBeforeReturningAndNeverThrows
+          - UiTaskRunner_Run_NullArguments_ThrowsToTheCaller
           - UiTaskRunner_RunAsync_NullArguments_Throw
 
       - id: AgentControl-LauncherUI-GlobalProgress

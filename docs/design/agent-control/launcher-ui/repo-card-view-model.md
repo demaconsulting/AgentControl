@@ -318,21 +318,21 @@ additionally raises `IsTileColorChosen`.
 `RefreshRepoImageAsync` (never for a missing folder, which just clears the picture,
 `AgentControl-RepoCardViewModel-RepoPictureFallback`); it asks the shared **_imageLimiter** (`RepoImageLoadLimiter`, the
 constructor's optional `imageLimiter`; `MainWindowViewModel` hands one limiter of two to every card, a card on its own
-creates its own) for a slot - waiting asynchronously, and not starting at all when a newer refresh superseded it
-meanwhile - so adding many repos queues the pictures instead of starting a thread-pool job per card
-(`AgentControl-RepoCardViewModel-ImageLoadingBounded`); with the slot, on a worker thread (through `_backgroundWork`) it
-asks `RepoImageLocator` for the repo's picture, and decodes it with `RepoImageLocator.Decode` unless it is the same file
-(path, last-write time and size) as the one already decoded - a failed decode is remembered the same way
-(`-RepoPictureNotDecodedAgain`) - and then publishes the bitmap on the caller's context, so the UI thread never touches
-the disk or the decoder and repeated refreshes cost one probe of the repo root. A newer refresh supersedes an older one
-(a generation counter, `_imageGeneration`, taken when the refresh starts and also advanced by a missing folder and by
-`Retire`), and any exception from the locator, the decoder or an injected decoder - of whatever type - means "no
-picture", so the background task never faults (`-RepoPictureFailureIsolated`). Only the latest refresh may clear the
-picture on such a failure: an older refresh failing after a newer one published leaves the newer picture alone. Which
-file is acceptable, and how it is checked (the repo root, links, PNG header limits, handle verification), is the
-`RepoImageLocator` unit's design; this view model relies on it to return only a bounded, scaled bitmap and treats its
-result as untrusted-derived display data. The view letterboxes the picture (`Stretch="Uniform"`) on a light backing
-inside the same tile.
+creates its own) for a slot - waiting asynchronously, giving the wait up when the card is retired or the window closes,
+and not starting at all when a newer refresh superseded it meanwhile - so adding many repos queues the pictures instead
+of starting a thread-pool job per card (`AgentControl-RepoCardViewModel-ImageLoadingBounded`); with the slot, on a
+worker thread (through `_backgroundWork`) it asks `RepoImageLocator` for the repo's picture, and decodes it with
+`RepoImageLocator.Decode` unless it is the same file (path, last-write time and size) as the one already decoded - a
+failed decode is remembered the same way (`-RepoPictureNotDecodedAgain`) - and then publishes the bitmap on the caller's
+context, so the UI thread never touches the disk or the decoder and repeated refreshes cost one probe of the repo root.
+A newer refresh supersedes an older one (a generation counter, `_imageGeneration`, taken when the refresh starts and
+also advanced by a missing folder and by `Retire`), and any exception from the locator, the decoder or an injected
+decoder - of whatever type - means "no picture", so the background task never faults (`-RepoPictureFailureIsolated`).
+Only the latest refresh may clear the picture on such a failure: an older refresh failing after a newer one published
+leaves the newer picture alone. Which file is acceptable, and how it is checked (the repo root, links, PNG header
+limits, handle verification), is the `RepoImageLocator` unit's design; this view model relies on it to return only a
+bounded, scaled bitmap and treats its result as untrusted-derived display data. The view letterboxes the picture
+(`Stretch="Uniform"`) on a light backing inside the same tile.
 
 **Bitmap ownership** (`AgentControl-RepoCardViewModel-RepoPictureReleased`): the card owns the bitmap it publishes in
 `RepoImage`. When the property is replaced or cleared, the superseded bitmap is disposed right after the change was

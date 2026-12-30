@@ -3914,6 +3914,9 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
         _refreshProgress?.Dispose();
         _refreshProgress = null;
 
+        // Picture loads still waiting for a slot are dropped; none starts after the window closed
+        _imageLimiter.Shutdown();
+
         // The live settings hold every change made in the window and no change of a confirmed save that
         // was not adopted; taken here, on the UI thread, and always written by the worker as the last
         // write, after the confirmed writes still running have ended, with the change of each one that

@@ -319,3 +319,5 @@ sections:
           - RepoImageLoadLimiter_RunAsync_ManyLoads_AtMostTheBoundRunAtOnce
           - RepoImageLoadLimiter_RunAsync_NoLongerWanted_SkipsTheLoad
           - RepoImageLoadLimiter_RunAsync_LoadFails_FreesTheSlot
+          - RepoImageLoadLimiter_RunAsync_TokenSignaledWhileWaiting_CancelsTheQueuedLoad
+          - RepoImageLoadLimiter_Shutdown_CancelsWaitingAndLaterLoads

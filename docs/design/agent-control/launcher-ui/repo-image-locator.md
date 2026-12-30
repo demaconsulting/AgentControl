@@ -139,13 +139,14 @@ are refused. This residual risk is accepted and not mitigated further.
   guards a thread.
 
 **RepoImageLoadLimiter** (a supporting type of this unit, `RepoImageLoadLimiter.cs`): bounds how many lookups and
-decodes run at once. `RunAsync(load, shouldRun, skipped)` waits asynchronously for one of the slots of a
-`SemaphoreSlim` (two by default, `RepoRefreshQueue.DefaultMaxConcurrentReads`), asks `shouldRun` once the slot is free
-(a card whose picture refresh was superseded, or that was removed, meanwhile completes with `skipped` without starting
-the load), runs the load and frees the slot in a `finally`, so a failing load frees it too
-(`AgentControl-RepoImageLocator-ImageLoadBound`). `MainWindowViewModel` creates one limiter and hands it to every card;
-a card on its own creates its own, so tests never share slots. The waiting resumes on the caller's context, so
-`shouldRun` is evaluated on the UI thread, where the card's generation counter lives.
+decodes run at once. `RunAsync(load, shouldRun, skipped, cancellationToken)` waits asynchronously for one of the slots
+of a `SemaphoreSlim` (two by default, `RepoRefreshQueue.DefaultMaxConcurrentReads`) - giving the wait up, before any
+slot is taken, when the token is signaled (a retired card) or `Shutdown()` was called (the window closed) - asks
+`shouldRun` once the slot is free (a card whose picture refresh was superseded, or that was removed, meanwhile completes
+with `skipped` without starting the load), runs the load and frees the slot in a `finally`, so a failing load frees it
+too (`AgentControl-RepoImageLocator-ImageLoadBound`). `MainWindowViewModel` creates one limiter, hands it to every card
+and shuts it down when it closes; a card on its own creates its own, so tests never share slots. The waiting resumes on
+the caller's context, so `shouldRun` is evaluated on the UI thread, where the card's generation counter lives.
 
 #### Dependencies
 

@@ -393,13 +393,16 @@ branch 'other'.` (never "The operation was canceled."), the card is not marked f
 switches, the same status is reported and git is asked nothing after the switch; a second switch asked for while the
 first runs is not started (git saw one `switch`) and the card's status says *Another operation is running on this card;
 switching to 'third' was not started.* until the first ends. Against a real clone whose card reads are held at a gate
-after the first read, the switch to `origin/feature` is made, its own refresh and a background read queued beside it are
-held, and once the gate opens the card shows the branch `feature`, the pin 2.0.0 and the switch's status, idle and not
-failed. This scenario is tested by
+after the first read, the switch to `origin/feature` is made first (its git job alone passes the gate), its own refresh
+and a background read queued beside it are then held, and once the gate opens the card shows the branch `feature`, the
+pin 2.0.0 and the switch's status, idle and not failed. A background read that read `main` before the switch was made,
+with its answer held until the switch's own refresh was applied, is dropped when it lands: the card shows `feature`
+before and after it. This scenario is tested by
 `RepoCardViewModel_SwitchBranchAsync_RefreshCanceledAfterSwitch_KeepsSwitchedMessageAndReadsBranch`,
 `RepoCardViewModel_SwitchBranchAsync_CardRetiredDuringSwitch_ReadsNothingAndReportsOutcome`,
-`RepoCardViewModel_SwitchBranchAsync_CardBusy_DropsTheSwitchWithAMessage` and
-`RepoCardViewModel_SwitchBranchAsync_OverlappingQueuedReads_EndsWithTheNewBranch`, covering
+`RepoCardViewModel_SwitchBranchAsync_CardBusy_DropsTheSwitchWithAMessage`,
+`RepoCardViewModel_SwitchBranchAsync_OverlappingQueuedReads_EndsWithTheNewBranch` and
+`RepoCardViewModel_SwitchBranchAsync_ReadOfTheOldBranchLandsLate_IsDropped`, covering
 `AgentControl-RepoCardViewModel-SwitchBranch`.
 
 **RepoCardViewModel_SwitchBranchGitCannotBeStarted_ReportsErrorWithoutThrowing**: A git executable that does not exist

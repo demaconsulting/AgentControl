@@ -59,6 +59,11 @@ internal static class UiTaskRunner
     ///     <paramref name="logger"/> is <see langword="null"/>.</exception>
     public static void Run(Func<Task> work, ILogger logger, string operation, Action<string>? showError = null)
     {
+        // Validated here, synchronously, so a bad argument throws to the caller instead of becoming a
+        // faulted task that nobody observes
+        ArgumentNullException.ThrowIfNull(work);
+        ArgumentNullException.ThrowIfNull(logger);
+
         // The task never faults, so dropping it is safe; it is not awaited because the handler
         // returns to the dispatcher
         _ = RunAsync(work, logger, operation, showError);
