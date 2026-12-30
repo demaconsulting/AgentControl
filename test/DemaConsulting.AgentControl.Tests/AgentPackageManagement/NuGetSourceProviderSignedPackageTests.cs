@@ -187,9 +187,11 @@ public sealed class NuGetSourceProviderSignedPackageTests : IDisposable
     }
 
     /// <summary>
-    ///     Test that a package already in the private cache is checked against the pinned publisher
-    ///     again: after the author's pin let it in, changing the pin to someone else rejects the
-    ///     cached package.
+    ///     Test that a package already in the package cache is checked against the pinned publisher
+    ///     again: after the author's pin let it in, the source pinned to someone else (a provider
+    ///     built after the pin was edited, which shares the source's one package cache) rejects the
+    ///     cached package - from the cache alone, without copying anything and with the feed no
+    ///     longer offering the package.
     /// </summary>
     [Fact]
     public async Task NuGetSourceProvider_Acquire_PinnedSignerChangedAfterPackageWasCached_RejectsTheCachedPackage()
@@ -202,13 +204,56 @@ public sealed class NuGetSourceProviderSignedPackageTests : IDisposable
         var package = Assert.Single(await authorPinned.ListVersionsAsync(SignedNuGetFixture.PackageId, CancellationToken.None));
         await AssertSignatureAcceptedAsync(authorPinned, package);
 
-        // Act: the same source, now pinned to someone else
+        // Arrange: the same source, now pinned to someone else, finding the package in the shared
+        // cache (nothing is copied) while the feed no longer offers it
         var otherPinned = new NuGetSourceProvider(Definition(feed, SignedNuGetFixture.UnknownFingerprint), rootBase);
+        Assert.Equal(authorPinned.PackagesFolder, otherPinned.PackagesFolder);
+        Assert.NotEmpty(InstalledPackages(otherPinned));
+        NuGetFeedBuilder.RemovePackages(feed);
+
+        // Act
         var ex = await Assert.ThrowsAsync<PackageSourceAccessException>(
             () => otherPinned.AcquireAsync(package, CancellationToken.None));
 
         // Assert
         Assert.Equal(PackageSourceFailureKind.SignatureRejected, ex.Kind);
+    }
+
+    /// <summary>
+    ///     Test that two providers of one source pinned to different publishers, used interleaved
+    ///     (both prepared before either acquires, as a repo card built before an edit of the pin and
+    ///     one built after can be), each check the signed package against their own pin: the one
+    ///     pinned to someone else rejects it - also when asked again after the other accepted it -
+    ///     and the one pinned to its author accepts it.
+    /// </summary>
+    [Fact]
+    public async Task NuGetSourceProvider_Acquire_DifferentPinsOfOneSourceInterleaved_EachIsCheckedAgainstItsOwnPin()
+    {
+        // Arrange: one feed and cache base, two pins of the same source, both prepared
+        using var scope = SignedNuGetFixture.Arrange();
+        var rootBase = CreateTempDirectory();
+        var feed = CreateFeed();
+        var otherPinned = new NuGetSourceProvider(Definition(feed, SignedNuGetFixture.UnknownFingerprint), rootBase);
+        var authorPinned = new NuGetSourceProvider(Definition(feed, SignedNuGetFixture.AuthorFingerprint), rootBase);
+        var package = Assert.Single(await otherPinned.ListVersionsAsync(SignedNuGetFixture.PackageId, CancellationToken.None));
+        Assert.Single(await authorPinned.ListVersionsAsync(SignedNuGetFixture.PackageId, CancellationToken.None));
+
+        // Act: the provider prepared first acquires after the other was prepared, and again after
+        // the other acquired
+        var first = await Assert.ThrowsAsync<PackageSourceAccessException>(
+            () => otherPinned.AcquireAsync(package, CancellationToken.None));
+        var installedAfterFirst = InstalledPackages(otherPinned);
+        await AssertSignatureAcceptedAsync(authorPinned, package);
+        var second = await Assert.ThrowsAsync<PackageSourceAccessException>(
+            () => otherPinned.AcquireAsync(package, CancellationToken.None));
+
+        // Assert: also from the shared cache, where the author's pin installed the package
+        Assert.Equal(PackageSourceFailureKind.SignatureRejected, first.Kind);
+        Assert.Equal(PackageSourceFailureKind.SignatureRejected, second.Kind);
+        Assert.Contains("00000000…0000", second.Message, StringComparison.Ordinal);
+        Assert.Empty(installedAfterFirst);
+        Assert.NotEmpty(InstalledPackages(otherPinned));
+        Assert.NotEqual(otherPinned.RootFolder, authorPinned.RootFolder);
     }
 
     /// <summary>
@@ -230,13 +275,14 @@ public sealed class NuGetSourceProviderSignedPackageTests : IDisposable
     }
 
     /// <summary>
-    ///     Finds the packages unpacked into a provider's private cache.
+    ///     Finds the packages unpacked into a provider's package cache (shared by every provider of
+    ///     its source).
     /// </summary>
     /// <param name="provider">The provider.</param>
     /// <returns>The paths of the completion markers of installed packages.</returns>
     private static string[] InstalledPackages(NuGetSourceProvider provider)
     {
-        var packages = Path.Combine(provider.RootFolder, "packages");
+        var packages = provider.PackagesFolder;
         return Directory.Exists(packages)
             ? Directory.GetFiles(packages, ".nupkg.metadata", SearchOption.AllDirectories)
             : [];

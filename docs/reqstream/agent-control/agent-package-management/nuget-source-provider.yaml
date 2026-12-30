@@ -26,6 +26,7 @@ sections:
           - AgentControl-OTS-NuGetCaching-ServerListing
         tests:
           - NuGetSourceProvider_ListVersions_FolderFeedWithVersions_ReturnsAllVersionsStampedWithAlias
+          - NuGetSourceProvider_ListVersions_ManyProvidersOfOneSourceAtOnce_AllListTheVersions
 
       - id: AgentControl-NuGetSourceProvider-ListVersionsUnknownPackageIsEmpty
         title: >-
@@ -108,15 +109,24 @@ sections:
         title: >-
           The NuGetSourceProvider class shall refuse to supply a package whose unpacked folder, or
           any folder between the source's private package cache and it, is a symbolic link or
-          junction, and shall refuse - before calling the NuGet library - to use a private package
-          cache folder that is a link or that NuGet's package-cache environment variable overrides.
+          junction; shall refuse - before calling the NuGet library - to use a private package
+          cache folder that is a link or that NuGet's package-cache environment variable overrides;
+          and, when preparing its cache for listing as well as for acquiring, shall refuse a source
+          folder, package cache folder or configuration folder, or any folder above them down from
+          the AgentControl cache base, that is a symbolic link or junction - checking before using
+          any folder, and rejecting a link detected at any level.
         justification: |
           A link that replaced a cache folder still lies lexically inside the cache while
           redirecting every read elsewhere, so the package's content could come from a location
-          the source does not control.
+          the source does not control. A link that replaced the source folder or configuration
+          folder would also make the preparation create folders and write files outside the
+          AgentControl cache, even when only listing versions.
         tests:
           - NuGetSourceProvider_Acquire_CacheFolderReplacedByLink_ThrowsInvalidOperationException
           - NuGetSourceProvider_Acquire_PackagesFolderIsLink_RefusedBeforeAnythingIsWritten
+          - NuGetSourceProvider_ListVersions_SourceFolderIsJunction_RefusedBeforeAnythingIsCreated
+          - NuGetSourceProvider_ListVersions_ConfigFolderIsJunction_RefusedBeforeAnythingIsCreated
+          - NuGetSourceProvider_Acquire_SourceFolderIsJunction_RefusedBeforeAnythingIsCreated
 
       - id: AgentControl-NuGetSourceProvider-RejectPackageWithoutContent
         title: >-
@@ -162,6 +172,25 @@ sections:
         tests:
           - NuGetSourceProvider_Constructor_RelativeRootBase_ThrowsArgumentException
           - NuGetSourceProvider_Constructor_NoRootBase_RootIsAbsoluteUnderLocalApplicationData
+
+      - id: AgentControl-NuGetSourceProvider-CacheConfigurationBrieflyHeld
+        title: >-
+          The NuGetSourceProvider class shall prepare its private cache's NuGet configuration
+          even when another program holds that configuration file open for a moment, retrying a
+          bounded number of times with short pauses and leaving no temporary file behind, and
+          shall report a file held for longer than that as a failure to prepare the source's
+          package cache, which the next use of the source retries.
+        justification: |
+          Several providers, the NuGet client reading the file, and other programs such as virus
+          scanners can have the file open while it is checked or replaced; failing at once would
+          report a perfectly good source as unreadable, and a repo card could then choose another
+          source for the same version. Retrying without bound would hang the operation instead.
+        tests:
+          - NuGetSourceProvider_ListVersions_ManyProvidersOfOneSourceAtOnce_AllListTheVersions
+          - NuGetSourceProvider_ListVersions_EquivalentSpellingsOfOneBase_ShareFoldersAndList
+          - NuGetSourceProvider_WriteConfigFile_ConfigHeldThenReleased_RetriesAndLeavesNoTemporaryFile
+          - NuGetSourceProvider_WriteConfigFile_ConfigHeldBeyondRetries_ThrowsAndKeepsTheFileWithoutTemporaryFiles
+          - NuGetSourceProvider_ListVersions_ConfigHeldBeyondRetries_ReportsPreparationFailureAndRecoversAfterRelease
 
       - id: AgentControl-NuGetSourceProvider-NoRepoNuGetConfig
         title: >-
@@ -594,10 +623,13 @@ sections:
       - id: AgentControl-NuGetSourceProvider-ChangedPinAppliesToCachedPackages
         title: >-
           The NuGetSourceProvider class shall apply a changed pin to packages already held in the
-          source's private cache.
+          source's package cache - including when the feed can no longer be reached - by checking
+          them again against the new pin.
         justification: |
           Changing the pin to another publisher must take effect at once rather than leave the
-          packages of the previous publisher in use.
+          packages of the previous publisher in use, and must not depend on downloading them again:
+          every provider of a source shares one package cache, so a provider built after the edit
+          finds the packages the earlier one cached and verifies them under the new pin.
         tests:
           - NuGetSourceProvider_Acquire_PinnedSignerChangedAfterPackageWasCached_RejectsTheCachedPackage
 
@@ -613,7 +645,31 @@ sections:
         tests:
           - NuGetSourceProvider_PinnedSigner_GeneratesTrustedSignersWithOnlyThatAuthor
           - NuGetSourceProvider_RequireSignedWithoutPin_ClearsInheritedSignersAndNoRequirementWritesNone
-          - NuGetSourceProvider_PinnedSignerChanged_RewritesTheConfigurationInTheSameRoot
+          - NuGetSourceProvider_PinnedSignerChanged_UsesItsOwnRootAndLeavesThePreviousConfigurationAlone
+
+      - id: AgentControl-NuGetSourceProvider-SignaturePolicyNotShared
+        title: >-
+          The NuGetSourceProvider class shall check every package it supplies against its own
+          source description's signature requirement and pinned publisher, even while another
+          provider of the same source (same alias and location) with a different requirement or
+          pin is in use at the same time, and shall not share stored NuGet configuration between
+          providers of the same source whose signature policies differ (while the packages cache
+          stays shared, and every cached package is checked against the policy of the provider
+          that supplies it).
+        justification: |
+          Several providers of one source exist at once - each repo card and the settings window
+          builds its own, and a card built before the source's pin was edited lives on beside one
+          built after. If they shared the generated NuGet configuration, one provider could
+          rewrite the trusted signers another provider's acquisition is about to be checked
+          against, and a package would be accepted under a publisher the source does not trust.
+          Only the configuration is kept apart: providers share one package cache, so a package is
+          not downloaded once per repo card or per pin, and the library checks a package that is
+          already cached against the calling provider's own policy.
+        tests:
+          - NuGetSourceProvider_DifferentSignaturePoliciesOfOneSource_InterleavedUse_EachKeepsItsOwnConfiguration
+          - NuGetSourceProvider_Acquire_DifferentPinsOfOneSourceInterleaved_EachIsCheckedAgainstItsOwnPin
+          - NuGetSourceProvider_BuildPolicyKey_SignaturePolicy_DistinctPerPolicyAndIgnoredWhenNotRequired
+          - NuGetSourceProvider_PinnedSignerChanged_UsesItsOwnRootAndLeavesThePreviousConfigurationAlone
 
       - id: AgentControl-NuGetSourceProvider-NoSignerConfigurationWithoutRequirement
         title: >-

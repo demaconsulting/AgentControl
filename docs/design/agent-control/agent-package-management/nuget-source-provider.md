@@ -39,7 +39,8 @@ signatures cannot be verified (`AgentControl-NuGetSourceProvider-RequireSigned`,
 `AgentControl-NuGetSourceProvider-ChangedPinAppliesToCachedPackages`,
 `AgentControl-NuGetSourceProvider-GeneratedSignerConfiguration`,
 `AgentControl-NuGetSourceProvider-NoSignerConfigurationWithoutRequirement`,
-`AgentControl-NuGetSourceProvider-SignerTrustIsolated`, `AgentControl-NuGetSourceProvider-SignatureFailureReported`,
+`AgentControl-NuGetSourceProvider-SignerTrustIsolated`, `AgentControl-NuGetSourceProvider-SignaturePolicyNotShared`,
+`AgentControl-NuGetSourceProvider-SignatureFailureReported`,
 `AgentControl-NuGetSourceProvider-SignatureFailureNamesPinnedPublisher`,
 `AgentControl-NuGetSourceProvider-FailClosedWithoutVerification`,
 `AgentControl-NuGetSourceProvider-UnsupportedPlatformDoesNotAffectOpenSources`,
@@ -58,7 +59,8 @@ signatures cannot be verified (`AgentControl-NuGetSourceProvider-RequireSigned`,
 `AgentControl-NuGetSourceProvider-ServerAddressMustBeServiceIndex`,
 `AgentControl-NuGetSourceProvider-CredentialInAddressRefused`,
 `AgentControl-NuGetSourceProvider-HttpsAddressAccepted`, `AgentControl-NuGetSourceProvider-ExplicitCacheRoot`,
-`AgentControl-NuGetSourceProvider-CacheRootMustBeAbsolute`, `AgentControl-NuGetSourceProvider-NoRepoNuGetConfig`
+`AgentControl-NuGetSourceProvider-CacheRootMustBeAbsolute`,
+`AgentControl-NuGetSourceProvider-CacheConfigurationBrieflyHeld`, `AgentControl-NuGetSourceProvider-NoRepoNuGetConfig`
 and `AgentControl-NuGetSourceProvider-NoCredentialServiceRegistration`.
 
 #### Data Model
@@ -96,15 +98,64 @@ none). A feed cannot be enumerated cheaply, so these are the packages
 offered.
 
 **\_root**: `string` — the AgentControl-owned folder passed to the NuGet library as its starting
-folder: `{base}/{key}`, where `{base}` is the supplied base folder or, by default, `nuget` under
-AgentControl's per-user local application-data folder, and `{key}` is the sanitized alias plus a
-hash of the case-folded alias and normalized location (`BuildSourceKey`; the location's case is folded only
-where the comparison is case-insensitive - a URL's scheme and host, a Windows folder path - so locations that
-differ only by case in a URL path or on a case-sensitive file system get separate caches). Editing a source's
-location therefore starts a fresh cache and two sources never share one
-(`AgentControl-NuGetSourceProvider-ExplicitCacheRoot`).
+folder, which holds only the provider's generated `nuget.config`: `{base}/{sourceKey}-{policyKey}`, where `{base}` is
+the supplied base folder or, by default, `nuget` under AgentControl's per-user local application-data folder,
+`{sourceKey}` is the sanitized alias plus a hash of the case-folded alias and the normalized location
+(`BuildSourceKey`; the location's case is folded only where the comparison is case-insensitive - a URL's scheme and
+host, a Windows folder path - so locations that differ only by case in a URL path or on a case-sensitive file system
+get separate caches), and `{policyKey}` is a hash of the signature policy (`BuildPolicyKey`). The policy
+part is the `trustedSigners` section the generated configuration holds (`BuildTrustedSigners`: none when signatures
+are not required, so a leftover fingerprint changes nothing; a clear-only section for any signer; the pinned
+certificate otherwise), rendered by the same code that writes it, so every provider that shares a root writes exactly
+the same `nuget.config`. Two providers of one source with different policies - a repo card built before the pin was
+edited and one built after, or the settings window and a card - therefore never share a configuration, so neither can
+change the trusted signers the other's acquisition is checked against
+(`AgentControl-NuGetSourceProvider-ExplicitCacheRoot`, `AgentControl-NuGetSourceProvider-SignaturePolicyNotShared`).
+The configuration root is a sibling of the source's folder (below), never inside it, so no configuration file in the
+source's folder - one an earlier version wrote there - is found by NuGet's walk up from `_root`. A configuration root
+that no provider uses any more (one of a policy the source no longer has, or one named by an earlier version) is never
+written again and holds only a small file, so it does not grow; the user can delete it at any time.
 
-**\_prepared** / **\_prepareLock**: one-time, locked preparation of `_root`.
+**\_packagesFolder**: `string` — the source's package cache, `{base}/{sourceKey}/packages`, named by the alias and
+location alone and **shared by every provider of the source whatever its signature policy**. Every provider's
+generated configuration names it as NuGet's `globalPackagesFolder`. Editing a source's location starts a fresh cache,
+two sources never share one, and the cache is downloaded once per source rather than once per repo card or per pin
+(`AgentControl-NuGetSourceProvider-PrivateCachePerSource`). Sharing it is safe for the signature policy because the
+library checks a package already in the cache against the calling provider's own policy every time (the signature
+requirement is passed per call and the trusted signers come from that provider's own configuration;
+`AgentControl-NuGetSourceProvider-SignatureCheckedForCachedPackage`): a package a looser policy let in is re-verified,
+from the cache alone, when a stricter one (for example the same source after its pin was edited) asks for it, also
+when the feed is unreachable (`AgentControl-NuGetSourceProvider-ChangedPinAppliesToCachedPackages`). Concurrent
+writers are safe because NuGet itself serializes the extraction of each package of a global packages folder with a
+per-package file lock that every provider and every process using the folder takes, which is also how the user's own
+NuGet cache is shared by every `dotnet` process. An earlier version's root `{base}/{sourceKey}` holds exactly this
+`packages` folder, so an existing cache is reused (its old `nuget.config` there is never read).
+
+**\_prepared** / **RootPreparationLocks**: one-time preparation of `_root` and `_packagesFolder`, locked across every
+provider in the process by a fixed table of 64 stripe locks picked by a case-insensitive hash of the root folder (the
+same root always takes the same lock, the table never grows, and two roots that share a stripe only serialize their
+short preparation). Each repo card builds providers of its own, so several providers of the same source prepare the same
+root at once; a lock of each provider's own would let two of them check and replace the generated `nuget.config`
+together, and the replace then fails with "access denied" while the other holds the file open - the source would be
+reported as unreadable and a card would move to another source that offers the same version. The lock is not held across
+the NuGet library calls that later read the configuration, and need not be: every provider of a root writes the same
+content (above), which the check finds already in place, so a library call can never read another policy's trusted
+signers. Holding it across the calls instead would serialize every listing and download of a source, including sign-in
+prompts that can wait for minutes. Creating the shared packages folder is idempotent and needs no lock of its own. The
+cache base is canonicalized once, in the constructor (dot segments resolved, trailing separators trimmed), and the root,
+packages folder and lock key all derive from it, so equivalent spellings of one base name the same folders and take the
+same lock. Preparation is also the place the folders are created safely: before using any folder, every folder of the
+packages path and of the configuration-root path, from the cache base down, is checked not to be a symbolic link or
+junction (`RejectLinkedCacheFolders`, the check acquisition uses), and the folders are then created one level at a time
+with the check repeated after each, so a source folder or configuration root swapped for a link fails the preparation -
+for a listing as well as an acquisition - rather than having the shared packages folder or the configuration created at
+the link's target (`AgentControl-NuGetSourceProvider-RejectLinkedCacheFolder`).
+
+**Residual risk**: a link inserted between the check of a parent folder and the `Directory.CreateDirectory` call that
+follows it is not prevented - .NET offers no handle-relative or no-follow directory creation. This is accepted:
+exploiting it needs write access to the user's own AgentControl cache folder and precise timing, by which point the
+attacker already runs as the user, and the check repeated after each level detects the swap and fails the operation, so
+nothing is acquired, written into or trusted from a linked location.
 
 The provider is otherwise stateless and thread-safe.
 
@@ -160,7 +211,8 @@ environment variable overrides the generated configuration and so could serve a 
 same-version package from another source (`AgentControl-NuGetSourceProvider-PrivateCachePerSource`,
 `AgentControl-NuGetSourceProvider-AcquireOnlyFromOwnSource`). Before calling the library it refuses
 (`InvalidOperationException`) when `NUGET_PACKAGES` redirects the package cache or the private `packages` folder
-is a link, so nothing is written outside the private root. It also refuses (`InvalidOperationException`) a
+is a link, so nothing is written outside the private cache; the same check also covers the source folder and the
+configuration root down from the cache base. It also refuses (`InvalidOperationException`) a
 package whose folder, or any folder between the private cache and it, is a symbolic link or junction, because
 a link there still lies lexically inside the cache while redirecting every read
 (`AgentControl-NuGetSourceProvider-RejectLinkedCacheFolder`). The reader it returns,
@@ -198,12 +250,22 @@ NuGet's signature exception — only for a source that requires signatures and n
 Such an error is wrapped as `PackageSourceFailureKind.SignatureRejected` (the original is kept only as a sanitized
 description), for folders and servers alike.
 
-**PrepareRoot / WriteConfigIfChanged**: Creates `_root` and writes its `nuget.config`, which
-contains a `globalPackagesFolder` entry pointing at `{_root}/packages` — no sources and no credentials — and, **only
+**PrepareRoot / WriteConfigIfChanged / WriteConfigFile**: Creates `_root` (and the shared `_packagesFolder`) and writes
+the root's `nuget.config`, which
+contains a `globalPackagesFolder` entry pointing at `{_packagesFolder}` — no sources and no credentials — and, **only
 when the source requires signed packages**, a `trustedSigners` section that begins with `<clear />` and, when a
 publisher is pinned, continues with one `author` entry carrying the pinned certificate fingerprint with
-`hashAlgorithm="SHA256"` and `allowUntrustedRoot="false"`. The file is replaced atomically and only when its
-content differs, so a changed pin is written into the same root and applies to packages already cached. Why
+`hashAlgorithm="SHA256"` and `allowUntrustedRoot="false"`. `WriteConfigFile` replaces the file atomically (through a
+temporary file in the same folder) and only when its content differs; a changed pin has a root of its own (see
+`_root`), so it applies at once and never alters the configuration of a provider still built with the previous pin.
+Another process, or the NuGet library reading the file for a call already running, may hold it open for a moment, so
+a check or replace that fails with an `IOException` or `UnauthorizedAccessException` is retried, up to
+`ConfigWriteAttempts` (five) attempts in all, after a pause that grows by 50 ms each time (at most 0.5 s of waiting);
+each attempt checks the content again, and a failed attempt's temporary file is removed. When the file is still held
+after the last attempt, that failure is thrown, the file keeps its earlier content, and `PrepareRoot` reports it as
+`InvalidOperationException` ("Failed to prepare the package cache for source ..."); the provider is not marked
+prepared, so its next operation tries again (`AgentControl-NuGetSourceProvider-CacheConfigurationBrieflyHeld`). The
+pause is an injected delegate (`Thread.Sleep` in production) so tests can release a held file deterministically. Why
 `<clear />`: the NuGet client merges the trusted signers of every configuration it discovers (the user's, the
 machine's and any in a parent folder of the root); without the clear, a signer configured elsewhere would widen
 what the source accepts (with a pin) or a list naming only other signers would narrow it (without one). With the
@@ -289,8 +351,10 @@ one preemptively.
 - Every library call passes the AgentControl-owned `_root`, never the target repo or the current
   directory, so no repo `nuget.config` is ever discovered, read or written
   (`AgentControl-NuGetSourceProvider-NoRepoNuGetConfig`).
-- The private `packages` folder means a package unpacked for one source (or present in the
-  developer's own NuGet cache) can never be served as another source's package.
+- The source's own `packages` folder means a package unpacked for one source (or present in the
+  developer's own NuGet cache) can never be served as another source's package. Providers of one source with
+  different signature policies share it, which never lets a package in under a policy it does not meet: the
+  library checks a cached package against the calling provider's own policy (see `_packagesFolder`).
 - The provider never registers a NuGet credential service itself (the service is process-wide and
   is registered by the NuGet library, which applies the per-call callback and timeout it is given) and
   never persists a credential; one test observes that the process-wide service is unchanged after

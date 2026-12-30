@@ -259,11 +259,12 @@ unsigned package from a server is refused.
 
 #### NuGetSourceProvider_Acquire_RequirementEnabledAfterPackageWasCached_RejectsTheCachedPackage
 
-**Scenario**: An unsigned package is acquired without the requirement, so it lands in the cache; the same package is
-then acquired again with signed packages required.
+**Scenario**: An unsigned package is acquired without the requirement, so it lands in that configuration's cache; the
+cached copy is placed in the cache of a configuration that requires signed packages, the package is removed from the
+feed, and the package is then acquired with signed packages required.
 
-**Expected**: The library refuses the cached package, proving the signature is checked for a package already in the
-cache and not only on download.
+**Expected**: The library refuses the cached package (the feed no longer offers it, so only the cached copy can be
+checked), proving the signature is checked for a package already in the cache and not only on download.
 
 **Requirement coverage**: `AgentControl-OTS-NuGetCaching-CachedUnsignedRejected`.
 
@@ -299,11 +300,12 @@ fingerprint of the package's author certificate.
 
 #### NuGetSourceProvider_Acquire_PinnedSignerChangedAfterPackageWasCached_RejectsTheCachedPackage
 
-**Scenario**: The real signed package is acquired with the author trusted, and then acquired again, from the same
-cache, after the trusted-signers list was changed to a different signer.
+**Scenario**: The real signed package is acquired with the author trusted; the cached copy is placed in the cache of
+a configuration whose trusted-signers list names a different signer, the package is removed from the feed, and the
+package is acquired under that configuration.
 
-**Expected**: The cached package is refused under the new list, proving the library re-evaluates the trusted signers
-for a package already in the cache.
+**Expected**: The cached package is refused under the other list (the feed no longer offers it, so only the cached
+copy can be checked), proving the library evaluates the trusted signers for a package already in the cache.
 
 **Requirement coverage**: `AgentControl-OTS-NuGetCaching-CachedSignerRechecked`.
 

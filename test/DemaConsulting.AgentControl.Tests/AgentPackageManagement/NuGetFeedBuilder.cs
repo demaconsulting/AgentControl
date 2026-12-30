@@ -102,6 +102,19 @@ internal static class NuGetFeedBuilder
     }
 
     /// <summary>
+    ///     Removes every package file from a folder feed, so that a package can only be supplied
+    ///     from a cache that already holds it.
+    /// </summary>
+    /// <param name="feedFolder">The feed folder.</param>
+    public static void RemovePackages(string feedFolder)
+    {
+        foreach (var file in Directory.GetFiles(feedFolder, "*.nupkg", SearchOption.AllDirectories))
+        {
+            File.Delete(file);
+        }
+    }
+
+    /// <summary>
     ///     Builds the text of a minimal nuspec.
     /// </summary>
     /// <param name="packageId">The package ID.</param>

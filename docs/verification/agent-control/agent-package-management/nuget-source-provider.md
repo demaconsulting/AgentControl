@@ -64,30 +64,35 @@ widening a pin nor narrowing an unpinned source (the tests fail without the `<cl
 
 #### Test Environment
 
-Requires the `NUGET_PACKAGES` environment variable to be unset (acquisition deliberately fails
-closed when it redirects the package cache outside the per-source folder); symbolic links are used only
-by the cache-link test, which skips where they cannot be created. The server tests need loopback networking and the
-ASP.NET Core shared framework that the
-test project references. The real-signed-package tests need access to nuget.org on first use and an operating
-system whose trust store holds the roots the package's certificates chain to; they are skipped - and only then -
-when nuget.org cannot be reached or those roots are missing (a Linux distribution that dropped the legacy roots, for
-example), so they run on the Windows, Ubuntu and macOS builds of the project. The unsigned-package, cached-package,
-fail-closed and generated-configuration tests need no network.
+Requires the `NUGET_PACKAGES` environment variable to be unset (acquisition deliberately fails closed when it redirects
+the package cache outside the per-source folder); symbolic links are used only by the cache-link tests, which skip where
+they cannot be created (the junction tests use `mklink /J`, on Windows only). The server tests need loopback networking
+and the ASP.NET Core shared framework that the test project references. The real-signed-package tests need access to
+nuget.org on first use and an operating system whose trust store holds the roots the package's certificates chain to;
+they are skipped - and only then - when nuget.org cannot be reached or those roots are missing (a Linux distribution
+that dropped the legacy roots, for example), so they run on the Windows, Ubuntu and macOS builds of the project. The
+unsigned-package, cached-package, fail-closed and generated-configuration tests need no network.
 
 #### Acceptance Criteria
 
 - All unit tests pass with zero failures.
 - Versions of a package (including prereleases and four-part versions) are listed with the source
-  alias; an absent package yields an empty list; a missing feed folder is reported as such.
+  alias; an absent package yields an empty list; a missing feed folder is reported as such; many
+  providers of the same source listing at once (sharing one cache root) all list the versions.
+- A generated configuration held open by another holder for one attempt is still written after a short pause,
+  leaving no temporary file; one held beyond the retries fails after the bounded attempts and pauses, keeps its
+  earlier content and leaves no temporary file, and the source reports that its package cache could not be prepared
+  and works again once the file is released.
 - A token that is already canceled makes listing and acquiring throw `OperationCanceledException` before any
   preflight work: no missing-folder report, no signature-support probe and no cache root or configuration
   created.
 - Acquisition yields a reader over the package's `content` folder (managed files, release notes,
   AGENTS.md template), a wrong-layout package is rejected, and the content can be applied to a repo
   through the shared extractor.
-- The root folder passed to the library is AgentControl-owned, absolute and distinct per source (a
-  relative cache base is refused); two sources with the same package ID and version each yield
-  their own content.
+- The root folder passed to the library is AgentControl-owned, absolute and distinct per source and per signature
+  policy (a relative cache base is refused); two sources with the same package ID and version each yield their own
+  content; providers of one source with different signature policies keep separate configurations even when used
+  interleaved, while providers with the same policy share one root and cache.
 - Listing and acquiring leave the process-wide NuGet credential service unchanged.
 - The reader reports the SHA-256 identity of the package file, and a package folder whose package file cannot be
   identified is refused.
@@ -126,8 +131,10 @@ several versions (a release, a prerelease, a four-part version) of one package a
 package lists exactly the requested package's versions stamped with the alias; an absent package
 returns an empty list; a missing feed folder throws `DirectoryNotFoundException`; the configured package IDs
 are returned trimmed, de-duplicated and sorted, and a definition whose package-ID list is null offers no
-packages rather than crashing. This scenario is tested by
-`NuGetSourceProvider_ListVersions_FolderFeedWithVersions_ReturnsAllVersionsStampedWithAlias`
+packages rather than crashing; sixteen providers of the same source (as separate repo cards build) listing at once,
+each preparing the one shared configuration root and package cache, all list the version. This scenario is tested by
+`NuGetSourceProvider_ListVersions_FolderFeedWithVersions_ReturnsAllVersionsStampedWithAlias` and
+`NuGetSourceProvider_ListVersions_ManyProvidersOfOneSourceAtOnce_AllListTheVersions`
 (`AgentControl-NuGetSourceProvider-ListVersions`),
 `NuGetSourceProvider_ListVersions_PackageNotInFeed_ReturnsEmptyList`
 (`AgentControl-NuGetSourceProvider-ListVersionsUnknownPackageIsEmpty`),
@@ -168,7 +175,15 @@ has been replaced by a symbolic link to a copy outside it, acquiring the package
 `NuGetSourceProvider_Acquire_CacheFolderReplacedByLink_ThrowsInvalidOperationException`
 (`AgentControl-NuGetSourceProvider-RejectLinkedCacheFolder`; skipped where symbolic links cannot be created). A
 private cache folder that is itself a link is refused before the library is called, leaving the link's target
-empty (`NuGetSourceProvider_Acquire_PackagesFolderIsLink_RefusedBeforeAnythingIsWritten`, same requirement).
+empty (`NuGetSourceProvider_Acquire_PackagesFolderIsLink_RefusedBeforeAnythingIsWritten`, same requirement). A source
+folder or a configuration root replaced by a directory junction is refused with `InvalidOperationException` naming a
+link when listing versions, and the junction's target is left empty - no packages folder, no configuration (a link
+inserted in the instant between a level's check and its creation is an accepted residual risk, detected by the
+re-check after the level, see the design) - tested by
+`NuGetSourceProvider_ListVersions_SourceFolderIsJunction_RefusedBeforeAnythingIsCreated` and
+`NuGetSourceProvider_ListVersions_ConfigFolderIsJunction_RefusedBeforeAnythingIsCreated`; acquiring is refused the same
+way (`NuGetSourceProvider_Acquire_SourceFolderIsJunction_RefusedBeforeAnythingIsCreated`; same requirement; the three
+junction tests run on Windows only and skip where a junction cannot be created).
 
 **NuGetSourceProvider_ExplicitRoot_AgentControlOwnedAndGeneratedConfigOnly**: The root folder is
 directly under the supplied base, its generated `nuget.config` contains a global-packages-folder
@@ -347,13 +362,14 @@ covering `AgentControl-NuGetSourceProvider-SavedSignInLookedUpOnce`; by
 `AgentControl-NuGetSourceProvider-SignInSavedOnlyWhenChosen`.
 
 **NuGetSourceProvider_RequireSigned_UnsignedAndCachedPackagesAreRefused**: An unsigned package from a source that
-requires signatures is refused as a signature failure with a message that names the package, the version and the
-source, with a sanitized inner exception, and nothing is installed; the same package is accepted when signatures are
-not required; turning the requirement on after the package was cached refuses the cached package; a server source
-that requires signatures refuses an unsigned package as a signature failure (not as an unreachable or unauthorized
-server); and the real signed package is accepted when no publisher is pinned. This scenario is tested by
-`NuGetSourceProvider_Acquire_RequireSignedAndPackageUnsigned_IsRejectedAndNothingIsInstalled` and
-`NuGetSourceProvider_Acquire_ServerRequiresSignaturesAndPackageUnsigned_IsRejectedAsASignatureFailure`
+requires signatures is refused as a signature failure with a message that names the package, the version and the source,
+with a sanitized inner exception, and nothing is installed; the same package is accepted when signatures are not
+required; a package that is already in the private cache of a source that requires signatures (the copy cached while
+signatures were not required by another provider of the same source, which shares the cache, with the feed no longer
+offering it) is refused; a server source that requires signatures refuses an unsigned package as a signature failure
+(not as an unreachable or unauthorized server); and the real signed package is accepted when no publisher is pinned.
+This scenario is tested by `NuGetSourceProvider_Acquire_RequireSignedAndPackageUnsigned_IsRejectedAndNothingIsInstalled`
+and `NuGetSourceProvider_Acquire_ServerRequiresSignaturesAndPackageUnsigned_IsRejectedAsASignatureFailure`
 (`AgentControl-NuGetSourceProvider-RequireSigned`),
 `NuGetSourceProvider_Acquire_RequirementEnabledAfterPackageWasCached_RejectsTheCachedPackage`
 (`AgentControl-NuGetSourceProvider-SignatureCheckedForCachedPackage`),
@@ -365,8 +381,10 @@ server); and the real signed package is accepted when no publisher is pinned. Th
 **NuGetSourceProvider_SignerPin_OnlyThePinnedAuthorIsAccepted**: With the real signed package, pinning its author
 certificate (however the fingerprint is typed) accepts it; pinning another fingerprint rejects it and installs
 nothing, with the "not signed by the trusted publisher" message; pinning the repository countersignature's
-certificate, which is not the author, rejects it; and after the author's pin let the package in, changing the pin
-rejects the package now in the cache. This scenario is tested by
+certificate, which is not the author, rejects it; and after the author's pin let the package in, the source pinned
+to someone else (a provider built after the pin was edited, sharing the source's one package cache) rejects that
+package from the cache - nothing is copied and the feed no longer offers it, so only the cached copy can be checked
+under the new pin. This scenario is tested by
 `NuGetSourceProvider_Acquire_SignedPackageAndMatchingAuthorPinned_SignatureIsAccepted` and
 `NuGetSourceProvider_Acquire_SignedPackageAndOtherSignerPinned_IsRejectedAndNotInstalled`
 (`AgentControl-NuGetSourceProvider-SignerPin`),
@@ -375,20 +393,21 @@ rejects the package now in the cache. This scenario is tested by
 `NuGetSourceProvider_Acquire_PinnedSignerChangedAfterPackageWasCached_RejectsTheCachedPackage`
 (`AgentControl-NuGetSourceProvider-ChangedPinAppliesToCachedPackages`).
 
-**NuGetSourceProvider_GeneratedSignerConfiguration_ClearsInheritedSignersAndPinsOneAuthor**: A pinned source's
-generated `nuget.config`, read back from the source's private root, holds a `trustedSigners` section with the
-clear entry (`<clear />`) and exactly one author entry with the normalized fingerprint, SHA-256 and no trust for
-untrusted roots, next to the private packages folder, and writes no signature mode and no sources; a source that
-requires signatures without a pin gets only the clear entry; a source that does not require signatures gets no
-section even if a fingerprint remains in its settings; changing the pin rewrites the file in the same root. This
-scenario is tested by `NuGetSourceProvider_PinnedSigner_GeneratesTrustedSignersWithOnlyThatAuthor`,
+**NuGetSourceProvider_GeneratedSignerConfiguration_ClearsInheritedSignersAndPinsOneAuthor**: A pinned source's generated
+`nuget.config`, read back from the source's private root, holds a `trustedSigners` section with the clear entry
+(`<clear />`) and exactly one author entry with the normalized fingerprint, SHA-256 and no trust for untrusted roots,
+with the global packages folder set to the source's shared package cache, and writes no signature mode and no sources; a
+source that requires signatures without a pin gets only the clear entry; a source that does not require signatures gets
+no section even if a fingerprint remains in its settings; changing the pin gives the source a root of its own whose file
+names the new publisher, and leaves the previous pin's root and file unchanged. This scenario is tested by
+`NuGetSourceProvider_PinnedSigner_GeneratesTrustedSignersWithOnlyThatAuthor`,
 `NuGetSourceProvider_RequireSignedWithoutPin_ClearsInheritedSignersAndNoRequirementWritesNone` and
-`NuGetSourceProvider_PinnedSignerChanged_RewritesTheConfigurationInTheSameRoot`, covering
+`NuGetSourceProvider_PinnedSignerChanged_UsesItsOwnRootAndLeavesThePreviousConfigurationAlone`, covering
 `AgentControl-NuGetSourceProvider-GeneratedSignerConfiguration`, and by
 `NuGetSourceProvider_RequireSignedWithoutPin_ClearsInheritedSignersAndNoRequirementWritesNone`, covering
 `AgentControl-NuGetSourceProvider-NoSignerConfigurationWithoutRequirement`. That the NuGet library honors the
-trusted-signers it finds is a property of the OTS item (see its verification design); this unit's own contribution -
-the generated configuration - is what these tests read back.
+trusted-signers it finds is a property of the OTS item (see its verification design); this unit's own contribution - the
+generated configuration - is what these tests read back.
 
 **NuGetSourceProvider_SignerTrustIsolated_OnlyTheSourcesOwnDescriptionDecides**: With a user-level
 configuration in a folder above the cache root, a configuration that trusts the package's author does not rescue a
@@ -397,6 +416,44 @@ signed package (both tests fail without the clear entry). This scenario is teste
 `NuGetSourceProvider_Acquire_UsersConfigurationTrustsTheAuthorButOtherSignerPinned_IsStillRejected` and
 `NuGetSourceProvider_Acquire_UsersConfigurationTrustsOnlyAnotherSignerAndNoneIsPinned_SignatureIsAccepted`, covering
 `AgentControl-NuGetSourceProvider-SignerTrustIsolated`.
+
+**NuGetSourceProvider_SignaturePolicyNotShared_EachProviderChecksAgainstItsOwnPolicy**: Providers of one source (same
+alias, location and cache base) whose signature policies differ - not required, any signer, and two different pinned
+publishers - are used interleaved: the pinned provider prepares first, every other policy prepares after it, and only
+then does the pinned provider acquire. Each has its own configuration root, each root's configuration still holds its
+own policy, the pinned provider rejects the package naming its own pinned publisher and installs nothing, and a second
+provider that requires nothing shares the first one's root; after that provider installs the package into the
+source's shared package cache, the pinned provider still rejects it, now from the cache. With the real signed
+package, two providers pinned to the author and to someone else, both prepared before either acquires, are each
+checked against their own pin: the one pinned to someone else rejects the package before and after the other accepted
+it (the second time from the shared cache). The policy key differs for every policy, is the same for the same policy,
+and ignores a fingerprint on a source that does not require signatures. Both interleaving tests fail when providers
+of different policies share one configuration (the signed-package test then accepts the package under the other
+provider's pin). This scenario is tested by
+`NuGetSourceProvider_DifferentSignaturePoliciesOfOneSource_InterleavedUse_EachKeepsItsOwnConfiguration`,
+`NuGetSourceProvider_Acquire_DifferentPinsOfOneSourceInterleaved_EachIsCheckedAgainstItsOwnPin`,
+`NuGetSourceProvider_BuildPolicyKey_SignaturePolicy_DistinctPerPolicyAndIgnoredWhenNotRequired` and
+`NuGetSourceProvider_PinnedSignerChanged_UsesItsOwnRootAndLeavesThePreviousConfigurationAlone`, covering
+`AgentControl-NuGetSourceProvider-SignaturePolicyNotShared`.
+
+**NuGetSourceProvider_CacheConfigurationBrieflyHeld_RetriedThenReported**: On Windows (where an open file cannot be
+read against its sharing mode or replaced; skipped elsewhere), an existing generated configuration held open - once
+without any sharing, once readable but not replaceable - during the first attempt is written on the second attempt
+after one 50 ms pause, with the holder released inside the injected pause so the test is deterministic, and the folder
+holds no temporary file afterwards; a configuration held readable-but-not-replaceable for the whole call fails with
+the last attempt's I/O or access-denied failure after `ConfigWriteAttempts` attempts and pauses of 50, 100, 150 and
+200 ms, keeps its earlier content and leaves no temporary file; and a provider whose configuration is held that way
+fails to list with "Failed to prepare the package cache for source 'Feed'", then lists the version once the file is
+released. Sixteen providers of one source listing at once (see the listing scenario) cover the in-process half of the
+same protection, and sixteen providers whose cache base is spelled four equivalent ways (trailing separator, dot
+segment) resolve one root and one packages folder - so they share one preparation lock - and all list. This scenario
+is tested by
+`NuGetSourceProvider_WriteConfigFile_ConfigHeldThenReleased_RetriesAndLeavesNoTemporaryFile`,
+`NuGetSourceProvider_WriteConfigFile_ConfigHeldBeyondRetries_ThrowsAndKeepsTheFileWithoutTemporaryFiles`,
+`NuGetSourceProvider_ListVersions_ConfigHeldBeyondRetries_ReportsPreparationFailureAndRecoversAfterRelease`,
+`NuGetSourceProvider_ListVersions_ManyProvidersOfOneSourceAtOnce_AllListTheVersions` and
+`NuGetSourceProvider_ListVersions_EquivalentSpellingsOfOneBase_ShareFoldersAndList`, covering
+`AgentControl-NuGetSourceProvider-CacheConfigurationBrieflyHeld`.
 
 **NuGetSourceProvider_SignatureFailureReported_NamesPackageSourceAndPinnedPublisher**: The refusal of an unsigned
 package carries the "signature rejected" kind, a message naming the package, version and source and saying the source

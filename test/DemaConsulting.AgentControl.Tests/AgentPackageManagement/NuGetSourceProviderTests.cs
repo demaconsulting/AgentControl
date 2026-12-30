@@ -74,6 +74,194 @@ public sealed class NuGetSourceProviderTests : IDisposable
     }
 
     /// <summary>
+    ///     Test that many providers of the same source (each repo card builds its own) can list at the
+    ///     same time: preparing their shared cache root at once must not make any of them fail, or a
+    ///     card would wrongly see the source as unreadable.
+    /// </summary>
+    [Fact]
+    public async Task NuGetSourceProvider_ListVersions_ManyProvidersOfOneSourceAtOnce_AllListTheVersions()
+    {
+        // Arrange: one feed, one cache base and several providers of the same source, none prepared yet
+        var feed = CreateTempDirectory();
+        var rootBase = CreateTempDirectory();
+        var id = UniqueId();
+        NuGetFeedBuilder.CreateAgentPackage(feed, id, "1.0.0");
+        var definition = CreateDefinition("Feed", feed);
+        var providers = Enumerable.Range(0, 16).Select(_ => new NuGetSourceProvider(definition, rootBase)).ToList();
+
+        // Act: every provider lists at once
+        var listings = await Task.WhenAll(providers.Select(provider =>
+            Task.Run(() => provider.ListVersionsAsync(id, CancellationToken.None), TestContext.Current.CancellationToken)));
+
+        // Assert: each one listed the version, from the one shared root
+        Assert.All(listings, versions => Assert.Equal("1.0.0", Assert.Single(versions).Version.ToString()));
+        Assert.Single(providers.Select(provider => provider.RootFolder).Distinct());
+    }
+
+    /// <summary>
+    ///     Test that equivalent spellings of one cache base (trailing separator, dot segment) resolve
+    ///     to the same root and packages folders, so they also share one preparation lock, and that
+    ///     providers built that way can list at the same time.
+    /// </summary>
+    [Fact]
+    public async Task NuGetSourceProvider_ListVersions_EquivalentSpellingsOfOneBase_ShareFoldersAndList()
+    {
+        // Arrange: one feed and one cache base spelled four equivalent ways
+        var feed = CreateTempDirectory();
+        var rootBase = CreateTempDirectory();
+        var id = UniqueId();
+        NuGetFeedBuilder.CreateAgentPackage(feed, id, "1.0.0");
+        var definition = CreateDefinition("Feed", feed);
+        var sep = Path.DirectorySeparatorChar;
+        string[] spellings =
+        [
+            rootBase,
+            rootBase + sep,
+            Path.Combine(rootBase, ".") + sep,
+            Path.Combine(rootBase, "other", "..")
+        ];
+        var providers = Enumerable.Range(0, 16)
+            .Select(index => new NuGetSourceProvider(definition, spellings[index % spellings.Length]))
+            .ToList();
+
+        // Assert: every spelling resolves to the same folders
+        Assert.Single(providers.Select(provider => provider.RootFolder).Distinct());
+        Assert.Single(providers.Select(provider => provider.PackagesFolder).Distinct());
+
+        // Act: every provider lists at once
+        var listings = await Task.WhenAll(providers.Select(provider =>
+            Task.Run(() => provider.ListVersionsAsync(id, CancellationToken.None), TestContext.Current.CancellationToken)));
+
+        // Assert: each one listed the version
+        Assert.All(listings, versions => Assert.Equal("1.0.0", Assert.Single(versions).Version.ToString()));
+    }
+
+    /// <summary>
+    ///     Test that the generated configuration is still written when another holder (another
+    ///     process, or the NuGet library reading it) has it open during the first attempt - whether
+    ///     the holder lets nobody else open it or only stops it from being replaced - once the
+    ///     holder lets go: the write is retried after a short pause and leaves no temporary file.
+    ///     The holder is released inside the pause seam, so the test is deterministic; it runs on
+    ///     Windows only, where an open file cannot be read against its sharing mode or replaced.
+    /// </summary>
+    /// <param name="share">The sharing the holder allows.</param>
+    [Theory]
+    [InlineData(FileShare.None)]
+    [InlineData(FileShare.Read)]
+    public void NuGetSourceProvider_WriteConfigFile_ConfigHeldThenReleased_RetriesAndLeavesNoTemporaryFile(FileShare share)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Skip("Only Windows refuses to read or replace a file that another holder has open.");
+        }
+
+        // Arrange: an existing configuration with other content, held open
+        var folder = CreateTempDirectory();
+        var configPath = Path.Combine(folder, "nuget.config");
+        File.WriteAllText(configPath, "<configuration />");
+        FileStream? holder = new(configPath, FileMode.Open, FileAccess.Read, share);
+        var delays = new List<TimeSpan>();
+        void Delay(TimeSpan wait)
+        {
+            delays.Add(wait);
+            holder?.Dispose();
+            holder = null;
+        }
+
+        try
+        {
+            // Act
+            NuGetSourceProvider.WriteConfigFile(configPath, "<configuration><config /></configuration>", Delay);
+        }
+        finally
+        {
+            holder?.Dispose();
+        }
+
+        // Assert: one failed attempt, one pause, then written; nothing else in the folder
+        Assert.Equal([TimeSpan.FromMilliseconds(50)], delays);
+        Assert.Equal("<configuration><config /></configuration>", File.ReadAllText(configPath));
+        Assert.Equal(["nuget.config"], Directory.GetFileSystemEntries(folder).Select(Path.GetFileName));
+    }
+
+    /// <summary>
+    ///     Test that a generated configuration held open for longer than the retries allow is given
+    ///     up on after the bounded number of attempts with growing pauses: the last attempt's failure
+    ///     is thrown, the file keeps its earlier content and no temporary file is left behind.
+    ///     Windows only, where an open file cannot be replaced.
+    /// </summary>
+    [Fact]
+    public void NuGetSourceProvider_WriteConfigFile_ConfigHeldBeyondRetries_ThrowsAndKeepsTheFileWithoutTemporaryFiles()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Skip("Only Windows refuses to replace a file that another holder has open.");
+        }
+
+        // Arrange: an existing configuration, readable but not replaceable for the whole call
+        var folder = CreateTempDirectory();
+        var configPath = Path.Combine(folder, "nuget.config");
+        File.WriteAllText(configPath, "<configuration />");
+        var delays = new List<TimeSpan>();
+
+        // Act
+        Exception? failure;
+        using (new FileStream(configPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            failure = Record.Exception(
+                () => NuGetSourceProvider.WriteConfigFile(configPath, "<configuration><config /></configuration>", delays.Add));
+        }
+
+        // Assert: every attempt made, with growing pauses between them, and nothing changed
+        Assert.True(failure is IOException or UnauthorizedAccessException, $"Unexpected failure: {failure}");
+        Assert.Equal(NuGetSourceProvider.ConfigWriteAttempts - 1, delays.Count);
+        Assert.Equal(
+            Enumerable.Range(1, NuGetSourceProvider.ConfigWriteAttempts - 1).Select(attempt => TimeSpan.FromMilliseconds(50 * attempt)),
+            delays);
+        Assert.Equal("<configuration />", File.ReadAllText(configPath));
+        Assert.Equal(["nuget.config"], Directory.GetFileSystemEntries(folder).Select(Path.GetFileName));
+    }
+
+    /// <summary>
+    ///     Test that a source whose generated configuration stays held open beyond the retries
+    ///     reports that its package cache could not be prepared (and not that its feed is
+    ///     unreadable), and works on its next use once the file is released. Windows only, where an
+    ///     open file cannot be replaced.
+    /// </summary>
+    [Fact]
+    public async Task NuGetSourceProvider_ListVersions_ConfigHeldBeyondRetries_ReportsPreparationFailureAndRecoversAfterRelease()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Skip("Only Windows refuses to replace a file that another holder has open.");
+        }
+
+        // Arrange: a feed, and a provider whose root already holds a stale configuration
+        var feed = CreateTempDirectory();
+        var id = UniqueId();
+        NuGetFeedBuilder.CreateAgentPackage(feed, id, "1.0.0");
+        var provider = new NuGetSourceProvider(CreateDefinition("Feed", feed), CreateTempDirectory());
+        Directory.CreateDirectory(provider.RootFolder);
+        var configPath = Path.Combine(provider.RootFolder, "nuget.config");
+        await File.WriteAllTextAsync(configPath, "<configuration />", TestContext.Current.CancellationToken);
+
+        // Act: list while the configuration cannot be replaced, then again after it is released
+        InvalidOperationException failure;
+        using (new FileStream(configPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            failure = await Assert.ThrowsAsync<InvalidOperationException>(
+                () => provider.ListVersionsAsync(id, CancellationToken.None));
+        }
+
+        var versions = await provider.ListVersionsAsync(id, CancellationToken.None);
+
+        // Assert
+        Assert.StartsWith("Failed to prepare the package cache for source 'Feed':", failure.Message, StringComparison.Ordinal);
+        Assert.Equal("1.0.0", Assert.Single(versions).Version.ToString());
+        Assert.Equal(["nuget.config"], Directory.GetFiles(provider.RootFolder).Select(Path.GetFileName));
+    }
+
+    /// <summary>
     ///     Test that listing versions of a package the feed does not carry returns an empty list
     ///     rather than failing.
     /// </summary>
@@ -369,7 +557,7 @@ public sealed class NuGetSourceProviderTests : IDisposable
         var package = Assert.Single(await provider.ListVersionsAsync(id, CancellationToken.None));
         (await provider.AcquireAsync(package, CancellationToken.None)).Dispose();
 
-        var idFolder = Directory.GetDirectories(Path.Combine(provider.RootFolder, "packages")).Single();
+        var idFolder = Directory.GetDirectories(provider.PackagesFolder).Single();
         var outside = Path.Combine(CreateTempDirectory(), "moved");
         Directory.Move(idFolder, outside);
         try
@@ -404,7 +592,7 @@ public sealed class NuGetSourceProviderTests : IDisposable
         var provider = new NuGetSourceProvider(CreateDefinition("Feed", feed), rootBase);
         var package = Assert.Single(await provider.ListVersionsAsync(id, CancellationToken.None));
         var outside = CreateTempDirectory();
-        var packagesLink = Path.Combine(provider.RootFolder, "packages");
+        var packagesLink = provider.PackagesFolder;
         if (Directory.Exists(packagesLink))
         {
             Directory.Delete(packagesLink, recursive: true);
@@ -426,6 +614,118 @@ public sealed class NuGetSourceProviderTests : IDisposable
         // Assert: refused, and the link's target was left empty
         Assert.Contains("link", thrown.Message, StringComparison.OrdinalIgnoreCase);
         Assert.Empty(Directory.GetFileSystemEntries(outside));
+    }
+
+    /// <summary>
+    ///     Test that a source folder replaced by a junction is refused when listing - before the
+    ///     shared packages folder is created - so nothing is created at the junction's target.
+    /// </summary>
+    [Fact]
+    public async Task NuGetSourceProvider_ListVersions_SourceFolderIsJunction_RefusedBeforeAnythingIsCreated()
+    {
+        // Arrange: the source's folder under the cache base is a junction to a folder outside it
+        var feed = CreateTempDirectory();
+        var rootBase = CreateTempDirectory();
+        var outside = CreateTempDirectory();
+        var provider = new NuGetSourceProvider(CreateDefinition("Feed", feed), rootBase);
+        CreateJunctionOrSkip(Path.GetDirectoryName(provider.PackagesFolder)!, outside);
+
+        // Act
+        var thrown = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => provider.ListVersionsAsync(UniqueId(), CancellationToken.None));
+
+        // Assert: refused for the link, and neither the packages folder nor anything else was
+        // created through it
+        Assert.Contains("link", thrown.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(Directory.GetFileSystemEntries(outside));
+        Assert.False(Directory.Exists(provider.RootFolder));
+    }
+
+    /// <summary>
+    ///     Test that a configuration root replaced by a junction is refused when listing, so the
+    ///     generated configuration is not written at the junction's target.
+    /// </summary>
+    [Fact]
+    public async Task NuGetSourceProvider_ListVersions_ConfigFolderIsJunction_RefusedBeforeAnythingIsCreated()
+    {
+        // Arrange: the configuration root under the cache base is a junction to a folder outside it
+        var feed = CreateTempDirectory();
+        var rootBase = CreateTempDirectory();
+        var outside = CreateTempDirectory();
+        var provider = new NuGetSourceProvider(CreateDefinition("Feed", feed), rootBase);
+        CreateJunctionOrSkip(provider.RootFolder, outside);
+
+        // Act
+        var thrown = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => provider.ListVersionsAsync(UniqueId(), CancellationToken.None));
+
+        // Assert
+        Assert.Contains("link", thrown.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(Directory.GetFileSystemEntries(outside));
+        Assert.False(Directory.Exists(provider.PackagesFolder));
+    }
+
+    /// <summary>
+    ///     Test that a source folder replaced by a junction is refused when acquiring too, because
+    ///     the acquisition prepares the cache the same way a listing does.
+    /// </summary>
+    [Fact]
+    public async Task NuGetSourceProvider_Acquire_SourceFolderIsJunction_RefusedBeforeAnythingIsCreated()
+    {
+        // Arrange
+        var feed = CreateTempDirectory();
+        var rootBase = CreateTempDirectory();
+        var outside = CreateTempDirectory();
+        var id = UniqueId();
+        NuGetFeedBuilder.CreateAgentPackage(feed, id, "1.0.0", marker: "agents v1");
+        var provider = new NuGetSourceProvider(CreateDefinition("Feed", feed), rootBase);
+        CreateJunctionOrSkip(Path.GetDirectoryName(provider.PackagesFolder)!, outside);
+        Assert.True(PackageVersion.TryParse("1.0.0", out var version));
+        var package = new DiscoveredPackage(id, version!, "1.0.0", "Feed");
+
+        // Act
+        var thrown = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => provider.AcquireAsync(package, CancellationToken.None));
+
+        // Assert
+        Assert.Contains("link", thrown.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(Directory.GetFileSystemEntries(outside));
+    }
+
+    /// <summary>
+    ///     Creates a directory junction (which, unlike a symbolic link, needs no privilege) or skips
+    ///     the test where that is not possible.
+    /// </summary>
+    /// <param name="link">The junction to create; must not exist.</param>
+    /// <param name="target">The existing folder it points to.</param>
+    private static void CreateJunctionOrSkip(string link, string target)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Skip("Directory junctions exist on Windows only.");
+        }
+
+        Directory.CreateDirectory(Path.GetDirectoryName(link)!);
+        var startInfo = new System.Diagnostics.ProcessStartInfo("cmd.exe")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
+        startInfo.ArgumentList.Add("/c");
+        startInfo.ArgumentList.Add("mklink");
+        startInfo.ArgumentList.Add("/J");
+        startInfo.ArgumentList.Add(link);
+        startInfo.ArgumentList.Add(target);
+        using var process = System.Diagnostics.Process.Start(startInfo);
+        process!.StandardOutput.ReadToEnd();
+        process.StandardError.ReadToEnd();
+        process.WaitForExit();
+        if (process.ExitCode != 0 || !new DirectoryInfo(link).Attributes.HasFlag(FileAttributes.ReparsePoint))
+        {
+            Assert.Skip("Cannot create a directory junction in this environment.");
+        }
     }
 
     /// <summary>
@@ -451,7 +751,8 @@ public sealed class NuGetSourceProviderTests : IDisposable
     /// <summary>
     ///     Test that the root folder handed to the NuGet library is an AgentControl-owned folder
     ///     under the supplied base, holding a generated configuration that only redirects the
-    ///     package cache into that same folder.
+    ///     package cache into the source's own packages folder (also under the base, and not inside
+    ///     the configuration root).
     /// </summary>
     [Fact]
     public async Task NuGetSourceProvider_Acquire_UsesExplicitAgentControlOwnedRootWithGeneratedConfig()
@@ -468,14 +769,18 @@ public sealed class NuGetSourceProviderTests : IDisposable
         using var reader = await provider.AcquireAsync(package, CancellationToken.None);
 
         // Assert: the root is directly under the supplied base, its nuget.config only sets the
-        // global packages folder (no sources, no credentials), and the package was unpacked there
+        // global packages folder (no sources, no credentials) to the source's packages folder,
+        // and the package was unpacked there
         Assert.Equal(rootBase, Path.GetDirectoryName(provider.RootFolder));
+        Assert.StartsWith(rootBase, provider.PackagesFolder, StringComparison.OrdinalIgnoreCase);
+        Assert.False(provider.PackagesFolder.StartsWith(provider.RootFolder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
         var config = await File.ReadAllTextAsync(
             Path.Combine(provider.RootFolder, "nuget.config"), TestContext.Current.CancellationToken);
         Assert.Contains("globalPackagesFolder", config, StringComparison.Ordinal);
+        Assert.Contains(provider.PackagesFolder, config, StringComparison.Ordinal);
         Assert.DoesNotContain("packageSources", config, StringComparison.Ordinal);
         Assert.DoesNotContain("credential", config, StringComparison.OrdinalIgnoreCase);
-        Assert.True(Directory.Exists(Path.Combine(provider.RootFolder, "packages", id.ToLowerInvariant())));
+        Assert.True(Directory.Exists(Path.Combine(provider.PackagesFolder, id.ToLowerInvariant())));
     }
 
     /// <summary>
@@ -567,6 +872,7 @@ public sealed class NuGetSourceProviderTests : IDisposable
         Assert.Equal("from A", ReadFile(readerA, ".github/agents/copilot.md"));
         Assert.Equal("from B", ReadFile(readerB, ".github/agents/copilot.md"));
         Assert.NotEqual(providerA.RootFolder, providerB.RootFolder);
+        Assert.NotEqual(providerA.PackagesFolder, providerB.PackagesFolder);
     }
 
     /// <summary>
@@ -714,7 +1020,7 @@ public sealed class NuGetSourceProviderTests : IDisposable
     }
 
     /// <summary>
-    ///     Test that the per-source root key is stable for the same alias and location (alias case
+    ///     Test that the per-source folder key is stable for the same alias and location (alias case
     ///     and trailing separators ignored), changes when the location changes, and is safe as a
     ///     folder name.
     /// </summary>
@@ -736,7 +1042,7 @@ public sealed class NuGetSourceProviderTests : IDisposable
     }
 
     /// <summary>
-    ///     Test that the per-source root key keeps the case of a server URL's path (a different
+    ///     Test that the per-source folder key keeps the case of a server URL's path (a different
     ///     path is a different feed) while ignoring the case of its host, and keeps the case of a
     ///     folder path where the file system is case-sensitive.
     /// </summary>
@@ -754,6 +1060,34 @@ public sealed class NuGetSourceProviderTests : IDisposable
         Assert.Equal(url, urlHostCase);
         Assert.NotEqual(url, urlPathCase);
         Assert.Equal(OperatingSystem.IsWindows(), folder == folderCase);
+    }
+
+    /// <summary>
+    ///     Test that the policy key covers the signature policy written to the generated
+    ///     configuration: not required, required from any publisher, and required from each pinned
+    ///     publisher all get different keys, the same policy always gets the same key, and a
+    ///     fingerprint left on a source that does not require signatures changes nothing.
+    /// </summary>
+    [Fact]
+    public void NuGetSourceProvider_BuildPolicyKey_SignaturePolicy_DistinctPerPolicyAndIgnoredWhenNotRequired()
+    {
+        // Arrange
+        var pinA = new string('A', 64);
+        var pinB = new string('B', 64);
+
+        // Act
+        var notRequired = NuGetSourceProvider.BuildPolicyKey(false, null);
+        var notRequiredWithFingerprint = NuGetSourceProvider.BuildPolicyKey(false, pinA);
+        var anySigner = NuGetSourceProvider.BuildPolicyKey(true, null);
+        var pinnedA = NuGetSourceProvider.BuildPolicyKey(true, pinA);
+        var pinnedAAgain = NuGetSourceProvider.BuildPolicyKey(true, pinA);
+        var pinnedB = NuGetSourceProvider.BuildPolicyKey(true, pinB);
+
+        // Assert
+        Assert.Equal(notRequired, notRequiredWithFingerprint);
+        Assert.Equal(pinnedA, pinnedAAgain);
+        Assert.Equal(4, new[] { notRequired, anySigner, pinnedA, pinnedB }.Distinct(StringComparer.Ordinal).Count());
+        Assert.All(new[] { notRequired, anySigner, pinnedA, pinnedB }, key => Assert.DoesNotContain(key, c => Path.GetInvalidFileNameChars().Contains(c)));
     }
 
     /// <summary>

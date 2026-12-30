@@ -234,6 +234,7 @@ sections:
           - AgentControl-NuGetSourceProvider-RejectPackageWithoutContent
           - AgentControl-NuGetSourceProvider-ExplicitCacheRoot
           - AgentControl-NuGetSourceProvider-CacheRootMustBeAbsolute
+          - AgentControl-NuGetSourceProvider-CacheConfigurationBrieflyHeld
           - AgentControl-NuGetSourceProvider-NoRepoNuGetConfig
           - AgentControl-NuGetSourceProvider-NoCredentialServiceRegistration
           - AgentControl-NuGetSourceProvider-ValidateLocation
@@ -414,6 +415,7 @@ sections:
           - AgentControl-NuGetSourceProvider-GeneratedSignerConfiguration
           - AgentControl-NuGetSourceProvider-NoSignerConfigurationWithoutRequirement
           - AgentControl-NuGetSourceProvider-SignerTrustIsolated
+          - AgentControl-NuGetSourceProvider-SignaturePolicyNotShared
           - AgentControl-NuGetSourceProvider-SignatureFailureReported
           - AgentControl-NuGetSourceProvider-SignatureFailureNamesPinnedPublisher
           - AgentControl-NuGetSourceProvider-UnreadableFingerprintRefused
