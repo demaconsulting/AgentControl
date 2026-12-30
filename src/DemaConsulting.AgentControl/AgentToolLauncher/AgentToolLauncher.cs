@@ -59,7 +59,8 @@ internal static class AgentToolLauncher
     ///     PowerShell <c>$</c>, backticks and <c>;</c> are special; in cmd <c>&amp;</c>, <c>|</c>,
     ///     <c>^</c> and <c>%</c>). The result is still one script text for <see cref="BuildProcessStartInfo"/>, so a
     ///     command that begins with a quoted path keeps PowerShell's call operator. Arguments must be one
-    ///     line: a carriage return or line feed would end the shell's command line and start another
+    ///     line: a carriage return, line feed, next line (U+0085), line separator (U+2028) or paragraph separator
+    ///     (U+2029) would end the shell's command line and start another
     ///     command, so it is refused. Nothing is expanded: an environment variable referenced as
     ///     <c>$env:NAME</c>, <c>%NAME%</c> or <c>$NAME</c> stays a reference in the result (and in the log),
     ///     and only the shell puts in its value. Pure and thread-safe.
@@ -69,12 +70,12 @@ internal static class AgentToolLauncher
     /// <returns>The trimmed command when there are no arguments; otherwise the trimmed command, one space
     ///     and the trimmed arguments.</returns>
     /// <exception cref="ArgumentException">Thrown when <paramref name="command"/> is null, empty, or
-    ///     whitespace, or when <paramref name="arguments"/> contains a carriage return or line
-    ///     feed.</exception>
+    ///     whitespace, or when <paramref name="arguments"/> contains a carriage return, line feed,
+    ///     next line, line separator or paragraph separator.</exception>
     public static string ComposeCommandLine(string command, string? arguments)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(command);
-        if (arguments is not null && arguments.AsSpan().IndexOfAny('\r', '\n') >= 0)
+        if (arguments is not null && arguments.AsSpan().IndexOfAny("\r\n\u0085\u2028\u2029") >= 0)
         {
             throw new ArgumentException("The agent tool arguments must be one line.", nameof(arguments));
         }

@@ -74,10 +74,10 @@ detected shell.
   `"C:\x y\tool.exe" --a` becomes `& "C:\x y\tool.exe" --a --model m`
   (`AgentControl-AgentToolLauncher-ComposedQuotedCommand`). Nothing is expanded: an environment variable the arguments
   reference stays a reference. The arguments must be one line: the callers keep them on one line
-  (`LaunchProfileRules.NormalizeArguments`), and arguments holding a carriage return or line feed are refused, since a
-  line break would end the shell's command line and start another command
-  (`AgentControl-AgentToolLauncher-ArgumentsOneLine`).
-- *Exceptions*: `ArgumentException` for a blank command or for arguments with a carriage return or line feed.
+  (`LaunchProfileRules.NormalizeArguments`), and arguments holding a carriage return, line feed, next line, line
+  separator or paragraph separator are refused, since a line break would end the shell's command line and start another
+  command (`AgentControl-AgentToolLauncher-ArgumentsOneLine`).
+- *Exceptions*: `ArgumentException` for a blank command or for arguments with any of those line breaks.
 
 **Launch**: Starts a process from a previously built `ProcessStartInfo`.
 

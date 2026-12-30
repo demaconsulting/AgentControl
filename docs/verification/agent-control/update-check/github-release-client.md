@@ -26,7 +26,8 @@ N/A - standard test environment; no network access is needed.
 - A tag that is not a version reaches the failure reason without control characters and cut to 64 characters.
 - Error statuses (403, 404, 429, 500), a redirect (not followed: no second request is sent), a network error, a
   time-out, an answer over the size limit and answers that are not a release are failures with a reason (the status is
-  named and logged); only the caller's cancellation is thrown. The default handler does not follow redirects.
+  named and logged); only a cancellation (the caller's, or the client's disposal during the call) is thrown. The default
+  handler does not follow redirects.
 
 #### Test Scenarios
 
@@ -66,5 +67,7 @@ settings), `GitHubReleaseClient_GetLatestReleaseAsync_AnswerOverSizeLimit_Return
 `MaxResponseBytes`), `GitHubReleaseClient_GetLatestReleaseAsync_NetworkError_ReturnsFailure`,
 `GitHubReleaseClient_GetLatestReleaseAsync_Timeout_ReturnsFailure`,
 `GitHubReleaseClient_GetLatestReleaseAsync_MalformedJson_ReturnsFailure` (not JSON, an array, no tag, a tag that is not
-a version, no page) and `GitHubReleaseClient_GetLatestReleaseAsync_CallerCanceled_ThrowsOperationCanceledException`.
+a version, no page), `GitHubReleaseClient_GetLatestReleaseAsync_CallerCanceled_ThrowsOperationCanceledException` and
+`GitHubReleaseClient_GetLatestReleaseAsync_DisposedDuringCall_ThrowsOperationCanceledException` (the client is disposed
+while the handler waits: the call is canceled, not reported as "did not answer").
 Cover `AgentControl-GitHubReleaseClient-FailuresAsResult`.

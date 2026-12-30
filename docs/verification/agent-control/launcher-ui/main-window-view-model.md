@@ -1361,6 +1361,15 @@ This covers `AgentControl-MainWindowViewModel-UpdateChoicesKept`.
   is stored, written to the file, followed by the card's Launch label and tooltip (with a change notification), and
   Inherit takes it away; an unknown group or profile is refused and the group's picker lists Inherit and then only
   the profiles. Cover `AgentControl-MainWindowViewModel-GroupDefaultProfile`.
+- **MainWindowViewModel_SetGroupLaunchProfile_UnchangedChoice_NothingSaved**: choosing the profile a group already has
+  (in other letter case) and Inherit for a group with no choice return `true`, write no settings and notify no card.
+  Covers `AgentControl-MainWindowViewModel-GroupDefaultProfile`.
+- **MainWindowViewModel_GetGroupLaunchProfileTooltip_SelectionSize_SaysOnlyThisGroupChanges**: a theory over a
+  selection of none, one and three groups: only the last tooltip says that only this group changes and that the other
+  two selected groups keep their own choice. Covers `AgentControl-MainWindowViewModel-GroupDefaultProfile`.
+- **MainWindowViewModel_ApplySettingsAsync_DefaultChanged_CardsAreToldAtOnce**: a Settings save that makes another
+  profile the default notifies every card of the new Launch label and tooltip while the save is adopted, before the
+  refresh it starts has been assigned. Covers `AgentControl-MainWindowViewModel-LaunchProfileDefaultsKept`.
 - **MainWindowViewModel_GroupRenamedOrRemoved_DefaultFollowsTheGroup** and
   **MainWindowViewModel_ApplySettingsAsync_KeepsDefaultsAndForgetsRemovedProfile**: the default moves with a rename and
   goes with the group; a Settings save that keeps one profile and removes another keeps the group default and forgets

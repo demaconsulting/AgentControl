@@ -38,6 +38,7 @@ public class LaunchProfileRulesTests
     [InlineData("--model x", "--model x")]
     [InlineData("  --model   x  ", "--model   x")]
     [InlineData("--model x\r\n--agent y", "--model x  --agent y")]
+    [InlineData("--model x\u2028--agent y\u2029\u0085z", "--model x --agent y  z")]
     [InlineData("--a\t\"b c\"", "--a \"b c\"")]
     [InlineData("\r\n", null)]
     [InlineData("   ", null)]
@@ -61,6 +62,7 @@ public class LaunchProfileRulesTests
     [InlineData("--model x\r\n--agent y", "--model x  --agent y")]
     [InlineData("--model ", "--model ")]
     [InlineData("a\tb\nc", "a b c")]
+    [InlineData("a\u2028b\u2029c\u0085d", "a b c d")]
     [InlineData("", "")]
     [InlineData(null, null)]
     public void LaunchProfileRules_ToOneLine_TypedText_ReplacesLineBreaksWithoutTrimming(string? typed, string? expected)

@@ -28,11 +28,13 @@ State: **_knownRelease** (`LatestRelease?`, the release the background check fou
 (`LatestRelease?`, the newer release the last manual check found), **_started** and **_disposed** (`bool`).
 
 Bound properties: **IsVisible** (`bool`) and **Message** (`string?`, `AgentControl X.Y.Z is available`, `null` while
-hidden); **IsCheckingNow** (`bool`, mirrors `CheckNowCommand.IsRunning`), **ManualCheckMessage** (`string?`) and
-**ManualReleaseAvailable** (`bool`). Commands: **ViewReleaseCommand** and **ViewManualReleaseCommand**
-(`AsyncRelayCommand`), **RemindInDayCommand**, **RemindInWeekCommand**, **RemindInMonthCommand**,
-**SkipVersionCommand**, **DontCheckCommand** (`RelayCommand`) and **CheckNowCommand** (`AsyncRelayCommand`).
-**BackgroundCheck** (`Task`, internal): the background check, for tests; never faults.
+hidden); **IsCheckingNow** (`bool`, mirrors `CheckNowCommand.IsRunning`), **CheckNowButtonText** (`string`,
+`Checking...` while `IsCheckingNow`, otherwise `Check for updates`; the command cannot run again while it runs, so the
+About window's button is disabled and shows it), **ManualCheckMessage** (`string?`) and **ManualReleaseAvailable**
+(`bool`). Commands: **ViewReleaseCommand** and **ViewManualReleaseCommand** (`AsyncRelayCommand`),
+**RemindInDayCommand**, **RemindInWeekCommand**, **RemindInMonthCommand**, **SkipVersionCommand**, **DontCheckCommand**
+(`RelayCommand`) and **CheckNowCommand** (`AsyncRelayCommand`). **BackgroundCheck** (`Task`, internal): the background
+check, for tests; never faults.
 
 Invariant: `IsVisible` is `true` exactly when checking is on, the build is checkable, a release was found and
 `UpdatePolicy.ShouldNotify` accepts it with the live settings and the current time; `Message` is set exactly then.

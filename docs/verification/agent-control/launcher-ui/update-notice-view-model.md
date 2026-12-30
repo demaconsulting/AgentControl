@@ -50,8 +50,10 @@ N/A - standard test environment.
 **Manual check**: `UpdateNoticeViewModel_CheckNow_NewerRelease_ReportsAvailableWithViewRelease`,
 `UpdateNoticeViewModel_CheckNow_SameVersion_ReportsUpToDate`,
 `UpdateNoticeViewModel_CheckNow_LookupFails_ReportsCouldNotCheck`,
-`UpdateNoticeViewModel_CheckNow_ChecksOffSkippedAndCheckedToday_StillChecks` and
-`UpdateNoticeViewModel_CheckNow_DevelopmentBuild_ReportsNotChecked`. Cover
+`UpdateNoticeViewModel_CheckNow_ChecksOffSkippedAndCheckedToday_StillChecks`,
+`UpdateNoticeViewModel_CheckNow_DevelopmentBuild_ReportsNotChecked` and
+`UpdateNoticeViewModel_CheckNow_WhileRunning_ShowsBusyStateAndDisablesCommand` (a held look-up: the button text reads
+"Checking..." and the command cannot run until the answer arrives, then it reads "Check for updates" again). Cover
 `AgentControl-UpdateNoticeViewModel-CheckNow`.
 
 **Settings changed**: `UpdateNoticeViewModel_SettingsChanged_ChoicesReset_ShowsKnownReleaseAgain` and

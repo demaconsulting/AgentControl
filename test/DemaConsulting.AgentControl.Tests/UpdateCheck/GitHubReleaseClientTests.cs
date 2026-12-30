@@ -444,4 +444,31 @@ public class GitHubReleaseClientTests
         // Act / Assert: the cancellation is thrown
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.GetLatestReleaseAsync(cancellation.Token));
     }
+
+    /// <summary>
+    ///     Test that disposing the client while a call waits ends the call as a cancellation, not as the
+    ///     failure "GitHub did not answer".
+    /// </summary>
+    [Fact]
+    public async Task GitHubReleaseClient_GetLatestReleaseAsync_DisposedDuringCall_ThrowsOperationCanceledException()
+    {
+        // Arrange: a handler that waits until canceled and tells when the request has arrived
+        var arrived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new GitHubReleaseClient(
+            "1.0.0",
+            handler: new FakeHttpMessageHandler(async (_, token) =>
+            {
+                arrived.TrySetResult();
+                await Task.Delay(Timeout.Infinite, token);
+                return new HttpResponseMessage(HttpStatusCode.OK);
+            }));
+        var call = client.GetLatestReleaseAsync(TestContext.Current.CancellationToken);
+        await arrived.Task.WaitAsync(TestContext.Current.CancellationToken);
+
+        // Act: dispose the client while the call waits
+        client.Dispose();
+
+        // Assert: the call ends as a cancellation, never as a result that blames GitHub
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call);
+    }
 }

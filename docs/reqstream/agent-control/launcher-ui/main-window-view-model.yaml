@@ -1786,14 +1786,20 @@ sections:
       - id: AgentControl-MainWindowViewModel-GroupDefaultProfile
         title: >-
           The MainWindowViewModel class shall store a group's default launch profile (a profile or
-          inherit) in the user's settings, refuse a group or profile that does not exist, update the
+          inherit) in the user's settings for that group only, save nothing when the group already has the
+          choice, refuse a group or profile that does not exist, update the
           Launch label and tooltip of the cards that inherit it (also when a group is moved into or out of
           another group), and list the choices - Inherit naming what the group gets from the group it is
-          inside or from Settings, then only the launch profiles.
+          inside or from Settings, then only the launch profiles; and shall give the menu item a tooltip
+          that says only the clicked group changes when several groups are selected.
         justification: |
           A choice made once for a customer's group must reach all of its repos, and the user must see
-          what Inherit gives.
+          what Inherit gives. Unlike the actions that work through the repos of every selected group, the
+          group's own settings (color, rename, sort and this default) belong to the group whose menu was
+          opened, and the menu must not suggest otherwise.
         tests:
+          - MainWindowViewModel_SetGroupLaunchProfile_UnchangedChoice_NothingSaved
+          - MainWindowViewModel_GetGroupLaunchProfileTooltip_SelectionSize_SaysOnlyThisGroupChanges
           - MainWindowViewModel_SetGroupLaunchProfile_SavedAndFollowedByCards
           - MainWindowViewModel_SetGroupLaunchProfile_UnknownGroupOrProfile_Refused
           - MainWindowViewModel_MoveGroupInto_GroupWithDefault_CardsFollowTheInheritedProfile
@@ -1805,12 +1811,14 @@ sections:
           is renamed, forget it when the group is deleted, and keep the group and repo defaults when the
           Settings window's settings are saved, forgetting every group and repo default of a profile the
           save removed (a global default that names it moving to the first profile) and leaving every
-          default as it was when the save fails.
+          default as it was when the save fails, and tell every card at once that its Launch label and
+          tooltip may have changed when a save is adopted.
         justification: |
           The defaults are organizing choices the Settings window does not carry; they must follow the
           groups and must not name a profile that no longer exists.
         tests:
           - MainWindowViewModel_GroupRenamedOrRemoved_DefaultFollowsTheGroup
           - MainWindowViewModel_ApplySettingsAsync_KeepsDefaultsAndForgetsRemovedProfile
+          - MainWindowViewModel_ApplySettingsAsync_DefaultChanged_CardsAreToldAtOnce
           - MainWindowViewModel_ApplySettingsAsync_SaveFails_RepoDefaultsUntouched
           - MainWindowViewModel_WithOrganizingFrom_RemovedProfile_OrganizingLeftUntouched

@@ -110,7 +110,7 @@ sections:
       - id: AgentControl-AgentToolLauncher-ArgumentsOneLine
         title: >-
           The AgentToolLauncher class shall refuse to compose a command line from arguments that contain
-          a carriage return or a line feed.
+          a carriage return, a line feed, or a Unicode next line, line separator or paragraph separator.
         justification: |
           The command line is one line of shell script text; a line break in the arguments would end it
           and start another command.

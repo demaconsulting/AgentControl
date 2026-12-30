@@ -319,12 +319,13 @@ internal static class LaunchProfileRules
     /// <remarks>
     ///     The arguments are appended to the command and handed to the shell as one line of script
     ///     text; a line break or another control character would end that line (or start another
-    ///     command), so each becomes a space. Nothing else is changed: quotes and spacing inside the
-    ///     text are the user's own.
+    ///     command), so each becomes a space; so does each Unicode line or paragraph separator
+    ///     (U+2028, U+2029), which is not a control character but still ends a line. Nothing else is
+    ///     changed: quotes and spacing inside the text are the user's own.
     /// </remarks>
     /// <param name="arguments">The arguments as typed or stored; may be <see langword="null"/>.</param>
-    /// <returns>The arguments with every control character replaced by a space and the ends trimmed,
-    ///     or <see langword="null"/> when nothing is left.</returns>
+    /// <returns>The arguments with every control character and line or paragraph separator replaced by a
+    ///     space and the ends trimmed, or <see langword="null"/> when nothing is left.</returns>
     public static string? NormalizeArguments(string? arguments)
     {
         if (string.IsNullOrWhiteSpace(arguments))
@@ -345,8 +346,9 @@ internal static class LaunchProfileRules
     ///     through it, so a pasted line break shows at once as a space.
     /// </remarks>
     /// <param name="text">The text; may be <see langword="null"/>.</param>
-    /// <returns>The text with every control character (line breaks, tabs and the like) replaced by a
-    ///     space; <see langword="null"/> for <see langword="null"/>.</returns>
+    /// <returns>The text with every control character (line breaks, tabs and the like) and Unicode line or
+    ///     paragraph separator (U+2028, U+2029) replaced by a space; <see langword="null"/> for
+    ///     <see langword="null"/>.</returns>
     [return: NotNullIfNotNull(nameof(text))]
     public static string? ToOneLine(string? text)
     {
@@ -358,7 +360,7 @@ internal static class LaunchProfileRules
         var builder = new StringBuilder(text.Length);
         foreach (var character in text)
         {
-            builder.Append(char.IsControl(character) ? ' ' : character);
+            builder.Append(char.IsControl(character) || character is '\u2028' or '\u2029' ? ' ' : character);
         }
 
         return builder.ToString();

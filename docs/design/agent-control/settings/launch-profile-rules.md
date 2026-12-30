@@ -30,16 +30,17 @@ The supporting data type **LaunchProfile** (`Settings/LaunchProfile.cs`) holds `
 
 **NormalizeArguments**: Keeps arguments on one line (`AgentControl-LaunchProfileRules-ArgumentsSingleLine`).
 
-- *Algorithm*: every control character (line breaks, tabs) becomes a space, then the ends are trimmed; the inside is
+- *Algorithm*: every control character (line breaks, tabs) and the Unicode line and paragraph separators (U+2028,
+  U+2029) become a space, then the ends are trimmed; the inside is
   left as typed, because quotes and spacing are the user's own.
 - *Returns*: `string?` — `null` when nothing is left.
 
 **ToOneLine**: Makes text being typed into an arguments box one line
 (`AgentControl-LaunchProfileRules-ArgumentsTypedOneLine`).
 
-- *Algorithm*: every control character becomes a space; nothing is trimmed, so a space typed at the end stays while
-  the user goes on typing. The launch profile editor passes every edit of its arguments box through it, so a pasted
-  line break shows as a space at once. `NormalizeArguments` uses it before trimming.
+- *Algorithm*: every control character and U+2028 or U+2029 becomes a space; nothing is trimmed, so a space typed at the
+  end stays while the user goes on typing. The launch profile editor passes every edit of its arguments box through it,
+  so a pasted line break shows as a space at once. `NormalizeArguments` uses it before trimming.
 - *Returns*: `string?` — `null` only for `null`.
 
 **CreateToolProfile**: Makes the launch profile for an agent tool (`AgentControl-LaunchProfileRules-ToolProfile`).

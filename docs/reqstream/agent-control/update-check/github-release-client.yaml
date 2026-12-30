@@ -71,7 +71,7 @@ sections:
           The GitHubReleaseClient class shall return a failure with a reason, instead of throwing, when the
           request cannot be sent, GitHub answers with an error status or with a redirect (which it shall not
           follow), no answer comes within its time limit, the answer is larger than its size limit, or the
-          answer is not a usable release, and shall throw only when its caller cancels.
+          answer is not a usable release, and shall throw only when its caller cancels or the client is disposed while the call waits.
         justification: |
           A background check must never fail its caller; the reason is what the About window shows and
           the log records. Not following a redirect keeps the check from contacting any host but GitHub's
@@ -85,3 +85,4 @@ sections:
           - GitHubReleaseClient_GetLatestReleaseAsync_Timeout_ReturnsFailure
           - GitHubReleaseClient_GetLatestReleaseAsync_MalformedJson_ReturnsFailure
           - GitHubReleaseClient_GetLatestReleaseAsync_CallerCanceled_ThrowsOperationCanceledException
+          - GitHubReleaseClient_GetLatestReleaseAsync_DisposedDuringCall_ThrowsOperationCanceledException

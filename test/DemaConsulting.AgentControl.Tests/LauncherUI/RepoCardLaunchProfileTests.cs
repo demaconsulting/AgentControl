@@ -162,6 +162,28 @@ public sealed class RepoCardLaunchProfileTests : IDisposable
     }
 
     /// <summary>
+    ///     Test that launching once with a null profile reference is refused rather than quietly becoming a
+    ///     plain launch.
+    /// </summary>
+    [Fact]
+    public async Task RepoCardViewModel_LaunchWithProfileAsync_NullReference_ThrowsArgumentNullException()
+    {
+        // Arrange
+        var settings = CreateProfileSettings();
+        var recent = new RecentRepo { Path = CreateTempDirectory() };
+        var starter = new FakeAgentToolProcessStarter();
+        var card = CreateCard(recent, settings, starter);
+
+        // Act
+        var exception = await Record.ExceptionAsync(() => card.LaunchWithProfileAsync(null!));
+
+        // Assert
+        Assert.Multiple(
+            () => Assert.IsType<ArgumentNullException>(exception),
+            () => Assert.Empty(starter.Started));
+    }
+
+    /// <summary>
     ///     Test that choosing the repo's default launch profile stores it on the repo, updates the Launch
     ///     label and tooltip, and that an unknown profile is refused.
     /// </summary>

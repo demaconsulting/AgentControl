@@ -12,7 +12,7 @@ sections:
       - id: AgentControl-AgentToolCatalog-Commands
         title: >-
           The AgentToolCatalog class shall give the published command of each built-in agent tool
-          (copilot, cursor, claude), the trimmed custom command for the custom tool, and no command
+          (copilot, cursor-agent, claude), the trimmed custom command for the custom tool, and no command
           when the custom command is blank or the tool is unknown.
         justification: |
           A launch must start the tool the user chose; a blank custom command must be reported as

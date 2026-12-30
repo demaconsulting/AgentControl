@@ -132,6 +132,12 @@ internal sealed class GitHubReleaseClient : IDisposable
     private readonly ILogger _logger;
 
     /// <summary>
+    ///     Whether <see cref="Dispose"/> was called; a call that ends in a cancellation then ended because
+    ///     the client was disposed, not because GitHub was slow.
+    /// </summary>
+    private volatile bool _disposed;
+
+    /// <summary>
     ///     Initializes a client.
     /// </summary>
     /// <param name="userAgentVersion">The running AgentControl version to name in the
@@ -197,7 +203,8 @@ internal sealed class GitHubReleaseClient : IDisposable
     ///     prerelease), or with the reason the look-up failed; it never faults for a network or answer
     ///     problem.</returns>
     /// <exception cref="OperationCanceledException">Thrown through the task when
-    ///     <paramref name="cancellationToken"/> is canceled.</exception>
+    ///     <paramref name="cancellationToken"/> is canceled, or when this client is disposed while the
+    ///     call is waiting (that is a cancellation, not a failure of GitHub to answer).</exception>
     /// <exception cref="BlockingCallOnGuardedThreadException">Thrown when called on a thread a test has
     ///     guarded; nothing is sent.</exception>
     /// <exception cref="ObjectDisposedException">Thrown through the task when this client was
@@ -211,9 +218,10 @@ internal sealed class GitHubReleaseClient : IDisposable
         {
             result = await LookUpAsync(cancellationToken).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested || _disposed)
         {
-            // The caller's own cancellation is not a failure to report
+            // The caller's own cancellation, or the client's disposal that cancels the request in flight,
+            // is not a failure to report
             throw;
         }
         catch (OperationCanceledException)
@@ -251,7 +259,12 @@ internal sealed class GitHubReleaseClient : IDisposable
     }
 
     /// <inheritdoc />
-    public void Dispose() => _client.Dispose();
+    public void Dispose()
+    {
+        // Set first: disposing the client cancels a request in flight, and that call must see the flag
+        _disposed = true;
+        _client.Dispose();
+    }
 
     /// <summary>
     ///     Sends the request and interprets the answer.

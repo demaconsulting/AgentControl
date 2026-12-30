@@ -67,20 +67,21 @@ and a short time limit; the composition root (`App`) passes the address override
 6. Otherwise `Found` with the version and page (`AgentControl-GitHubReleaseClient-ReadsLatestRelease`).
 7. The outcome is logged at information level.
 
-**Dispose()**: Disposes the `HttpClient` and its handler.
+**Dispose()**: Records that the client is disposed, then disposes the `HttpClient` and its handler (which
+cancels a request in flight).
 
 #### Error Handling
 
 Every failure is returned, never thrown (`AgentControl-GitHubReleaseClient-FailuresAsResult`): an
-`OperationCanceledException` the caller did not ask for is the client's own time limit ("GitHub did not answer within 15
-seconds"); `HttpRequestException` (offline, DNS, TLS, refused connection, an answer over the size limit) reads "GitHub
-could not be reached (...)"; `JsonException` reads "GitHub's answer was not readable"; `IOException` while reading the
-body reads "GitHub's answer could not be read (...)". The exception message in a reason passes through
-`SecretRedactor.SafeMessage`, like every other error message AgentControl shows. Only the caller's own cancellation
-propagates, as an
-`OperationCanceledException`, and a call on a guarded thread throws `BlockingCallOnGuardedThreadException` before
-anything is sent. A call after `Dispose` throws `ObjectDisposedException` through the task (the view model turns it into
-a failure).
+`OperationCanceledException` that neither the caller nor `Dispose` caused is the client's own time limit ("GitHub did
+not answer within 15 seconds"); `HttpRequestException` (offline, DNS, TLS, refused connection, an answer over the size
+limit) reads "GitHub could not be reached (...)"; `JsonException` reads "GitHub's answer was not readable";
+`IOException` while reading the body reads "GitHub's answer could not be read (...)". The exception message in a reason
+passes through `SecretRedactor.SafeMessage`, like every other error message AgentControl shows. Only a cancellation
+propagates, as an `OperationCanceledException`: the caller's own, or the one that disposing the client causes in a
+call that is still waiting (that is never reported as "did not answer"). A call on a guarded thread throws
+`BlockingCallOnGuardedThreadException` before anything is sent. A call after `Dispose` throws `ObjectDisposedException`
+through the task (the view model turns it into a failure).
 
 #### Dependencies
 

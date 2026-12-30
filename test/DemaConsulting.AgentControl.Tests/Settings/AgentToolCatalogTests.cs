@@ -36,7 +36,7 @@ public class AgentToolCatalogTests
     /// <param name="expected">The expected command.</param>
     [Theory]
     [InlineData("CopilotCli", "copilot")]
-    [InlineData("Cursor", "cursor")]
+    [InlineData("Cursor", "cursor-agent")]
     [InlineData("ClaudeCode", "claude")]
     public void AgentToolCatalog_GetCommand_BuiltInTool_ReturnsWellKnownCommand(string tool, string expected)
     {
@@ -95,6 +95,12 @@ public class AgentToolCatalogTests
     [InlineData("Custom", "\"/opt/my tools/agent.sh\" --fast", "agent")]
     [InlineData("Custom", "/usr/local/bin/agent", "agent")]
     [InlineData("Custom", "long-program-name --fast", null)]
+    [InlineData("Custom", "aider\t--model x", "aider")]
+    [InlineData("Custom", "\"\" foo", null)]
+    [InlineData("Custom", "\"\"", null)]
+    [InlineData("Custom", "\"   \" foo", null)]
+    [InlineData("Custom", "\"agent --fast", null)]
+    [InlineData("Custom", "\"agent", "agent")]
     [InlineData("Custom", "   ", null)]
     [InlineData("Custom", null, null)]
     public void AgentToolCatalog_GetShortName_Tool_ReturnsLabelName(string tool, string? customCommand, string? expected)

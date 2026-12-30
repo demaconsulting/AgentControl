@@ -86,16 +86,19 @@ sections:
           The UpdateNoticeViewModel class shall, when asked to check now, check whatever the setting, the
           skipped version, the reminder and the last check time say, report that AgentControl is up to
           date, that a newer version is available with a way to open its page, that it could not check
-          and why, or that a development build does not check, and change none of the stored choices.
+          and why, or that a development build does not check, change none of the stored choices, and show a busy state
+          (the check cannot be started again, and its button text reads Checking...) while a check runs.
         justification: |
           The About window's check answers the user's question directly; it must not be blocked by, or
-          change, the choices that govern the background check.
+          change, the choices that govern the background check; a check that takes seconds must show that
+          it is running, rather than look as if the click was ignored.
         tests:
           - UpdateNoticeViewModel_CheckNow_NewerRelease_ReportsAvailableWithViewRelease
           - UpdateNoticeViewModel_CheckNow_SameVersion_ReportsUpToDate
           - UpdateNoticeViewModel_CheckNow_LookupFails_ReportsCouldNotCheck
           - UpdateNoticeViewModel_CheckNow_ChecksOffSkippedAndCheckedToday_StillChecks
           - UpdateNoticeViewModel_CheckNow_DevelopmentBuild_ReportsNotChecked
+          - UpdateNoticeViewModel_CheckNow_WhileRunning_ShowsBusyStateAndDisablesCommand
 
       - id: AgentControl-UpdateNoticeViewModel-SettingsChanged
         title: >-

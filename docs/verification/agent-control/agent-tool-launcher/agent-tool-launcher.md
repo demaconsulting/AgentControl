@@ -89,8 +89,8 @@ composed with arguments is started in PowerShell with the call operator before t
 `AgentControl-AgentToolLauncher-ComposedQuotedCommand`.
 
 **AgentToolLauncher_ComposeCommandLine_ArgumentsWithLineBreak_ThrowsArgumentException**: Arguments with a Windows line
-break, a line feed followed by a command, and a trailing carriage return are refused. Covers
-`AgentControl-AgentToolLauncher-ArgumentsOneLine`.
+break, a line feed followed by a command, a trailing carriage return, and a Unicode line separator, paragraph separator
+or next line character followed by a command are refused. Covers `AgentControl-AgentToolLauncher-ArgumentsOneLine`.
 
 **AgentToolLauncher_BuildProcessStartInfo_CmdQuotedPathAndQuotedArguments_ReceivesThemAsTyped** and
 **AgentToolLauncher_BuildProcessStartInfo_RealCmdQuotedPathAndArguments_RunsAsTyped**: A quoted program path with a

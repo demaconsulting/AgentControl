@@ -54,6 +54,11 @@ public sealed class MainWindowViewModelLaunchProfileTests : IDisposable
     private volatile bool _failSaves;
 
     /// <summary>
+    ///     How many settings writes the view models have made.
+    /// </summary>
+    private int _saveCount;
+
+    /// <summary>
     ///     Test that choosing a group's default launch profile is saved, makes the group's cards name the
     ///     profile in their Launch tooltip, and that choosing Inherit takes it away again.
     /// </summary>
@@ -86,6 +91,60 @@ public sealed class MainWindowViewModelLaunchProfileTests : IDisposable
         // Assert
         Assert.Null(viewModel.Settings.FindGroupLaunchProfile("Work"));
         Assert.Equal("Launch Copilot", card.LaunchButtonText);
+    }
+
+    /// <summary>
+    ///     Test that choosing the choice a group already has changes nothing: no settings write is scheduled
+    ///     and no card is told anything changed, whether the choice is a profile or Inherit.
+    /// </summary>
+    [Fact]
+    public async Task MainWindowViewModel_SetGroupLaunchProfile_UnchangedChoice_NothingSaved()
+    {
+        // Arrange: Work chose Review and the choice is saved; a second group has no choice
+        var (viewModel, _) = CreateViewModel(("alpha", "Work"), ("beta", "Other"));
+        Assert.True(viewModel.SetGroupLaunchProfile("Work", "review"));
+        await viewModel.FlushSettingsAsync();
+        var savesBefore = Volatile.Read(ref _saveCount);
+        var changed = new List<string?>();
+        foreach (var card in viewModel.RepoCards)
+        {
+            card.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        }
+
+        // Act: the same profile in another letter case, and Inherit for the group that has no choice
+        var again = viewModel.SetGroupLaunchProfile("work", "REVIEW");
+        var inheritAgain = viewModel.SetGroupLaunchProfile("Other", null);
+        await viewModel.FlushSettingsAsync();
+
+        // Assert
+        Assert.Multiple(
+            () => Assert.True(again),
+            () => Assert.True(inheritAgain),
+            () => Assert.Equal(savesBefore, Volatile.Read(ref _saveCount)),
+            () => Assert.Empty(changed),
+            () => Assert.Equal("review", viewModel.Settings.FindGroupLaunchProfile("Work")));
+    }
+
+    /// <summary>
+    ///     Test that the group header's Default launch profile tooltip says that only the group whose menu
+    ///     was opened changes when it is one of several selected groups, and says nothing of the kind
+    ///     otherwise.
+    /// </summary>
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, false)]
+    [InlineData(3, true)]
+    public void MainWindowViewModel_GetGroupLaunchProfileTooltip_SelectionSize_SaysOnlyThisGroupChanges(
+        int selectionSize, bool expectedNote)
+    {
+        // Act
+        var tooltip = MainWindowViewModel.GetGroupLaunchProfileTooltip(selectionSize);
+
+        // Assert
+        Assert.Multiple(
+            () => Assert.Equal(expectedNote, tooltip.Contains("Only this group changes", StringComparison.Ordinal)),
+            () => Assert.Equal(expectedNote, tooltip.Contains("the other 2 selected groups", StringComparison.Ordinal)),
+            () => Assert.Contains("launch profile this group", tooltip, StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -163,6 +222,57 @@ public sealed class MainWindowViewModelLaunchProfileTests : IDisposable
             () => Assert.Contains("Review", alpha.LaunchTooltip, StringComparison.Ordinal),
             () => Assert.Equal("review", saved.FindGroupLaunchProfile("Work")),
             () => Assert.All(saved.RecentRepos, repo => Assert.Null(repo.LaunchProfileId)));
+    }
+
+    /// <summary>
+    ///     Test that adopting saved Settings tells every card its Launch label and tooltip may have changed
+    ///     when the save changed the profiles or the default, at once and not only when the card's own
+    ///     refresh ends.
+    /// </summary>
+    [Fact]
+    public async Task MainWindowViewModel_ApplySettingsAsync_DefaultChanged_CardsAreToldAtOnce()
+    {
+        // Arrange: two repos launching with the Settings default Quick fix
+        var (viewModel, _) = CreateViewModel(("alpha", "Work"), ("beta", null));
+        await viewModel.PendingRefresh;
+        var refreshBefore = viewModel.PendingRefresh;
+        var adoptedNotices = new List<(string Card, string? Property)>();
+        foreach (var card in viewModel.RepoCards)
+        {
+            card.PropertyChanged += (_, e) =>
+            {
+                // Told while the save is adopted: the refresh it starts has not been assigned yet
+                if (ReferenceEquals(viewModel.PendingRefresh, refreshBefore))
+                {
+                    lock (adoptedNotices)
+                    {
+                        adoptedNotices.Add((card.RepoName, e.PropertyName));
+                    }
+                }
+            };
+        }
+
+        // Act: a save that makes Review the default
+        await viewModel.ApplySettingsAsync(new AppSettings
+        {
+            CheckForUpdates = false,
+            LaunchProfiles = [Review(), new LaunchProfile { Id = "quick", Name = "Quick fix", AgentTool = AgentToolKind.CopilotCli }],
+            DefaultLaunchProfileId = "review"
+        });
+
+        // Assert
+        (string Card, string? Property)[] notices;
+        lock (adoptedNotices)
+        {
+            notices = [.. adoptedNotices];
+        }
+
+        Assert.Multiple(
+            () => Assert.Contains(("alpha", nameof(RepoCardViewModel.LaunchTooltip)), notices),
+            () => Assert.Contains(("alpha", nameof(RepoCardViewModel.LaunchButtonText)), notices),
+            () => Assert.Contains(("beta", nameof(RepoCardViewModel.LaunchTooltip)), notices),
+            () => Assert.Contains(("beta", nameof(RepoCardViewModel.LaunchButtonText)), notices),
+            () => Assert.All(viewModel.RepoCards, card => Assert.Equal("Launch Claude", card.LaunchButtonText)));
     }
 
     /// <summary>
@@ -339,6 +449,7 @@ public sealed class MainWindowViewModelLaunchProfileTests : IDisposable
                     }
 
                     SettingsStore.Save(snapshot, configDirectory);
+                    Interlocked.Increment(ref _saveCount);
                 });
             _viewModels.Add(viewModel);
             return (viewModel, configDirectory);

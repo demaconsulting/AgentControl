@@ -553,7 +553,8 @@ public class AgentToolLauncherTests
     }
 
     /// <summary>
-    ///     Test that arguments holding a line break cannot be composed, so they can never end the shell's
+    ///     Test that arguments holding a line break (including a next line, line separator or paragraph
+    ///     separator character) cannot be composed, so they can never end the shell's
     ///     command line and start another command.
     /// </summary>
     /// <param name="arguments">The arguments.</param>
@@ -561,6 +562,9 @@ public class AgentToolLauncherTests
     [InlineData("--model m\r\n--agent a")]
     [InlineData("--model m\n& calc")]
     [InlineData("--model m\r")]
+    [InlineData("--model m\u2028& calc")]
+    [InlineData("--model m\u2029& calc")]
+    [InlineData("--model m\u0085& calc")]
     public void AgentToolLauncher_ComposeCommandLine_ArgumentsWithLineBreak_ThrowsArgumentException(string arguments)
     {
         // Act / Assert

@@ -1021,8 +1021,11 @@ internal sealed class RepoCardViewModel : ViewModelBase
     ///     repo resolves to.</param>
     /// <returns>A task that completes when the launch has ended; nothing happens while the Launch command
     ///     cannot run.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="reference"/> is
+    ///     <see langword="null"/>.</exception>
     public async Task LaunchWithProfileAsync(string reference)
     {
+        ArgumentNullException.ThrowIfNull(reference);
         if (!LaunchCommand.CanExecute(null))
         {
             return;

@@ -15,7 +15,7 @@ N/A - standard test environment (no files, windows or processes are involved).
 #### Acceptance Criteria
 
 - All unit tests pass with zero failures.
-- The built-in tools start with `copilot`, `cursor` and `claude` whatever the custom command says; the custom tool
+- The built-in tools start with `copilot`, `cursor-agent` and `claude` whatever the custom command says; the custom tool
   starts with its trimmed custom command, and a blank custom command or an unknown tool has no command.
 - Every tool has its friendly name, and an unknown tool shows its own name.
 - The short names are Copilot, Cursor and Claude; a custom command gives its program's name without quotes, folder or
@@ -37,7 +37,8 @@ shown as its number. Covers `AgentControl-AgentToolCatalog-DisplayNames`.
 
 **AgentToolCatalog_GetShortName_Tool_ReturnsLabelName**: A theory over the built-in tools and custom commands: a plain
 program, a quoted Windows path with spaces, a Windows path with an extension, a quoted and a plain POSIX path (on every
-platform), a name over 10 characters, a blank and a missing command.
+platform), a program followed by a tab, an empty or blank quoted program, an unterminated quote, a name over 10
+characters, a blank and a missing command.
 Covers `AgentControl-AgentToolCatalog-ShortName`.
 
 **AgentToolCatalog_GetArgumentsHelp_CopilotCli_ListsFlagsAndExample**,

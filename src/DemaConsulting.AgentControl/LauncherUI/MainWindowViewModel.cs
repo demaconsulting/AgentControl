@@ -3369,7 +3369,7 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
     /// <summary>
     ///     Adopts settings from the Settings window once they were saved: keeps the live repo list and
-    ///     organizing choices, applies the theme, drops the cached results of changed sources, makes the
+    ///     organizing choices, refreshes every card's Launch label and tooltip, applies the theme, drops the cached results of changed sources, makes the
     ///     running checks forget the source failures they recorded (a group Refresh or Switch branch, which
     ///     the save does not cancel, included) and starts the cards' refresh and the upgrade check (see
     ///     <see cref="ApplySettingsAsync"/>).
@@ -3399,6 +3399,10 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
         // A launch profile the save removed is forgotten by the repos and groups that chose it
         _settings.RepairGroupSettings();
         OnPropertyChanged(nameof(Settings));
+
+        // The profiles or the default the save changed show on every card's Launch label and tooltip now,
+        // not only when its own refresh below ends
+        RaiseCardsLaunchProfileChanged();
 
         // The switch and Reset of the release choices take effect on the notice at once
         UpdateNotice.SettingsChanged();
@@ -5480,12 +5484,38 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
             LaunchProfileResolver.Resolve(_settings, null, GetGroupParent(groupName)));
 
     /// <summary>
+    ///     Gets the tooltip of a group header's "Default launch profile" item.
+    /// </summary>
+    /// <remarks>
+    ///     The item changes only the group whose menu was opened (see <see cref="SetGroupLaunchProfile"/>),
+    ///     so when that group is one of several selected the tooltip says the others are left as they are.
+    /// </remarks>
+    /// <param name="selectionSize">How many groups are selected together with the group whose menu was
+    ///     opened (the header's <see cref="RepoGroupHeaderViewModel.SelectionSize"/>); 0 or 1 for a group
+    ///     that is not one of several.</param>
+    /// <returns>The tooltip text.</returns>
+    public static string GetGroupLaunchProfileTooltip(int selectionSize) =>
+        selectionSize > 1
+            ? "Choose the launch profile this group's repos and subgroups launch with unless they choose their own. " +
+              $"Only this group changes; the other {selectionSize - 1} selected groups keep their own choice " +
+              "(stored only in your AgentControl settings)"
+            : "Choose the launch profile this group's repos and subgroups launch with unless they choose their own " +
+              "(stored only in your AgentControl settings)";
+
+    /// <summary>
     ///     Chooses the default launch profile of one of the user's groups (inherited by its repos and the
     ///     groups inside it that chose none) and saves the choice, only in the per-user settings.
     /// </summary>
+    /// <remarks>
+    ///     Unlike Pull all, Refresh, Switch branch and Move into group, this acts on the one group whose menu
+    ///     was opened, never on the other selected groups, as the group header's color, rename and sort
+    ///     do; <see cref="GetGroupLaunchProfileTooltip"/> says so in the menu. Nothing is saved when the
+    ///     group already has the choice.
+    /// </remarks>
     /// <param name="groupName">The group's name; letter case is ignored.</param>
     /// <param name="reference">A profile id, or <see langword="null"/> to inherit.</param>
-    /// <returns><see langword="true"/> when the group now has the choice; <see langword="false"/> when the
+    /// <returns><see langword="true"/> when the group now has the choice (including when it already had);
+    ///     <see langword="false"/> when the
     ///     group does not exist or <paramref name="reference"/> names no profile - nothing changed then.</returns>
     public bool SetGroupLaunchProfile(string groupName, string? reference)
     {
@@ -5496,8 +5526,14 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
             return false;
         }
 
-        // Stored under the group's own spelling; every card may inherit it, so every label is refreshed
+        // Stored under the group's own spelling; nothing to save when the choice is already so
         var group = RepoGroupName.Canonicalize(name, GroupNames);
+        if (string.Equals(_settings.FindGroupLaunchProfile(group), repaired, StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        // Every card may inherit the choice, so every label is refreshed
         CommitSettingsChange(settings =>
         {
             foreach (var key in settings.GroupLaunchProfiles.Keys.Where(key => RepoGroupName.Comparer.Equals(key, group)).ToList())

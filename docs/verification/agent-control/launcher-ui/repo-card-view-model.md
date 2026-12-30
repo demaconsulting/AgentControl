@@ -1388,6 +1388,9 @@ shell that ends with the tool), over repos with no pin, so no package is read an
   profile and once with a profile that was removed meanwhile (which launches the resolved profile), then plainly,
   launches each once and then the stored default, which never changed. Covers
   `AgentControl-RepoCardViewModel-LaunchOnceWithProfile`.
+- **RepoCardViewModel_LaunchWithProfileAsync_NullReference_ThrowsArgumentNullException**: a null profile reference is
+  refused with `ArgumentNullException` and starts nothing, rather than becoming a plain launch. Covers
+  `AgentControl-RepoCardViewModel-LaunchOnceWithProfile`.
 - **RepoCardViewModel_SetLaunchProfile_ChoiceStoredAndLabelFollows**: a profile chosen in other letter case is stored,
   the label and the exact tooltip follow and change notifications are raised; an unknown profile is refused; Inherit
   clears it. Covers `AgentControl-RepoCardViewModel-RepoDefaultProfile` and `-LaunchProfile`.

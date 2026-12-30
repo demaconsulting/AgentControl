@@ -1210,8 +1210,9 @@ internal sealed partial class MainWindow : Window
     ///     (see <see cref="MainWindowViewModel.GetGroupMoveIntoTargets(IReadOnlyList{string})"/> and
     ///     <see cref="MainWindowViewModel.GetGroupMoveIntoDisabledReason(IReadOnlyList{string})"/>) and does the
     ///     move. The header is found through the flyout's placement target, whose data context is the header;
-    ///     when it is one of several selected groups every entry acts on all of them
-    ///     (<see cref="MainWindowViewModel.GetActionGroups"/>).
+    ///     when it is one of several selected groups every Move into group entry acts on all of them
+    ///     (<see cref="MainWindowViewModel.GetActionGroups"/>), while Default launch profile changes only
+    ///     this group and its tooltip says so.
     /// </remarks>
     /// <param name="sender">The header's <see cref="MenuFlyout"/>.</param>
     /// <param name="e">Event arguments (unused).</param>
@@ -1233,6 +1234,9 @@ internal sealed partial class MainWindow : Window
             LaunchProfileMenus.Fill(
                 profileMenu.Items, viewModel.GetGroupLaunchProfileChoices(header.Name), "GroupLaunchProfileChoiceItem",
                 choice => viewModel.SetGroupLaunchProfile(header.Name, choice.ProfileId));
+
+            // The item changes the clicked group only, also when it is one of several selected: say so
+            ToolTip.SetTip(profileMenu, MainWindowViewModel.GetGroupLaunchProfileTooltip(header.SelectionSize));
         }
 
         // The groups the menu acts on: all selected groups when this header is one of several, else just it

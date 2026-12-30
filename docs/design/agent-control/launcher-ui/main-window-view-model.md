@@ -1343,13 +1343,19 @@ where the header is created.
 (`LaunchProfileResolver.GetDefaultChoices`: Inherit, resolved from the group's parent, then only the launch profiles).
 `SetGroupLaunchProfile(group, reference)` refuses a group that does not exist or a reference that names no profile,
 stores the choice under the group's own spelling in `AppSettings.GroupLaunchProfiles` through `CommitSettingsChange`,
-and calls `FinishGroupEdit`, whose `RaiseGroupPropertiesChanged` refreshes every card's Launch label and tooltip. A
+and calls `FinishGroupEdit`, whose `RaiseGroupPropertiesChanged` refreshes every card's Launch label and tooltip; when
+the group already has the choice it returns `true` and neither saves nor notifies. It changes only the group whose
+menu was opened, never the other selected groups (unlike Pull all, Refresh, Switch branch and Move into group, which
+use `GetActionGroups`), and `GetGroupLaunchProfileTooltip(selectionSize)` gives the menu item the tooltip that says so
+when the group is one of several selected. A
 rename moves the entry (`AppSettings.RenameGroupLaunchProfile` in the rename's change); a deleted group's entry, and
 every reference to a profile that no longer exists, is dropped by `AppSettings.RepairGroupSettings`, which runs after
 every change. Moving a group into or out of another group (`PlaceGroups`, used by `MoveGroupInto`, Move to top level and
 `DropGroups`, and `MoveGroupIntoNewGroup`) changes what its repos inherit, so it calls every card's
 `RaiseLaunchProfileChanged` (`RaiseCardsLaunchProfileChanged`) when the hierarchy changed. A Settings save keeps the
-live `GroupLaunchProfiles` like the other organizing values (`WithOrganizingFrom`, `AdoptSettings`);
+live `GroupLaunchProfiles` like the other organizing values (`WithOrganizingFrom`, `AdoptSettings`), and `AdoptSettings`
+calls `RaiseCardsLaunchProfileChanged` so every card's Launch label and tooltip follow changed profiles or a changed
+default at once, not only when its own refresh ends;
 `WithOrganizingFrom` copies the repos before it repairs the candidate, so the settings the repos came from (and, after a
 failed save, the live defaults) are never changed. It repairs the candidate and, after the adoption, the live settings,
 so the group and repo defaults of a profile the save removed are forgotten (a global default that named it moves to the

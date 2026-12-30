@@ -325,6 +325,45 @@ public class UpdateNoticeViewModelTests
     }
 
     /// <summary>
+    ///     Test that a manual check shows a busy state while it runs - the button reads "Checking..." and
+    ///     cannot be run again - and goes back to "Check for updates" when it ends.
+    /// </summary>
+    [Fact]
+    public async Task UpdateNoticeViewModel_CheckNow_WhileRunning_ShowsBusyStateAndDisablesCommand()
+    {
+        // Arrange: a look-up that is held until released
+        var gate = new TaskCompletionSource<ReleaseLookupResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var harness = new Harness(_ => gate.Task);
+        var viewModel = harness.ViewModel;
+        var changed = new List<string?>();
+        viewModel.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        Assert.Equal("Check for updates", viewModel.CheckNowButtonText);
+        Assert.True(viewModel.CheckNowCommand.CanExecute(null));
+
+        // Act: start the check and wait until the look-up is asked
+        var running = viewModel.CheckNowCommand.ExecuteAsync();
+        await WaitUntilAsync(() => harness.Calls == 1);
+
+        // Assert: busy
+        Assert.Multiple(
+            () => Assert.True(viewModel.IsCheckingNow),
+            () => Assert.Equal("Checking...", viewModel.CheckNowButtonText),
+            () => Assert.False(viewModel.CheckNowCommand.CanExecute(null)),
+            () => Assert.Contains(nameof(UpdateNoticeViewModel.CheckNowButtonText), changed));
+
+        // Act: the answer arrives
+        gate.SetResult(Found("1.2.3"));
+        await running;
+
+        // Assert: idle again
+        Assert.Multiple(
+            () => Assert.False(viewModel.IsCheckingNow),
+            () => Assert.Equal("Check for updates", viewModel.CheckNowButtonText),
+            () => Assert.True(viewModel.CheckNowCommand.CanExecute(null)),
+            () => Assert.Equal("AgentControl is up to date (1.2.3).", viewModel.ManualCheckMessage));
+    }
+
+    /// <summary>
     ///     Test that a manual check that finds the running version reports it is up to date.
     /// </summary>
     [Fact]
