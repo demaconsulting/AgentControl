@@ -196,6 +196,8 @@ programming error for a failed save) and writes nothing.
   `-AlwaysAProfile`).
 - **PackageSourceDefinition**
   (`AgentPackageManagement` subsystem) — the source data type held in `AppSettings.Sources`.
+- **PackageVersion** (`AgentPackageManagement` subsystem) — reads and normalizes the skipped release version of the
+  release-check values (`AppSettings`'s repair of a stored value that is not a release version).
 - **.NET BCL** — `System.Text.Json`, `Environment.GetFolderPath`, `File.Move`, `Thread.Sleep` (the defaults of the
   replace and delay seams).
 - **AppLogging** (`Logging` subsystem) — the logger factory used to log a seeded repo order that could not be saved.

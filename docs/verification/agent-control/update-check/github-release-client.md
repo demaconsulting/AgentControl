@@ -33,11 +33,16 @@ N/A - standard test environment; no network access is needed.
 
 **Reads the latest release**: `GitHubReleaseClient_GetLatestReleaseAsync_ReleaseJson_ReturnsVersionAndPage`,
 `GitHubReleaseClient_GetLatestReleaseAsync_TagWithLeadingV_ParsesVersion` and
-`GitHubReleaseClient_GetLatestReleaseAsync_DefaultEndpoint_RequestsAgentControlLatestRelease`. Cover
+`GitHubReleaseClient_GetLatestReleaseAsync_DefaultEndpoint_RequestsAgentControlLatestRelease`,
+`GitHubReleaseClient_GetLatestReleaseAsync_FourPartTag_ParsesVersionWithRevision` (`v1.2.3.4`) and
+`GitHubReleaseClient_GetLatestReleaseAsync_TagWithBuildMetadata_ParsesVersionWithMetadata`. Cover
 `AgentControl-GitHubReleaseClient-ReadsLatestRelease`.
 
 **Anonymous request**: `GitHubReleaseClient_GetLatestReleaseAsync_SendsUserAgentAndGitHubJsonAcceptWithoutAuthorization`
-checks the recorded request's headers. Covers `AgentControl-GitHubReleaseClient-AnonymousRequest`.
+checks the recorded request's headers, and
+`GitHubReleaseClient_GetLatestReleaseAsync_InvalidUserAgentVersion_FallsBackToProductName` checks that a version that is
+not a valid header token is left out of the User-Agent, which then names only AgentControl. Cover
+`AgentControl-GitHubReleaseClient-AnonymousRequest`.
 
 **Prereleases ignored**: `GitHubReleaseClient_GetLatestReleaseAsync_PrereleaseVersion_ReturnsNoUsableRelease` (tags
 `1.3.0-alpha.1`, `1.3.0-beta`, `v1.3.0-rc.2`) and
@@ -67,7 +72,20 @@ settings), `GitHubReleaseClient_GetLatestReleaseAsync_AnswerOverSizeLimit_Return
 `MaxResponseBytes`), `GitHubReleaseClient_GetLatestReleaseAsync_NetworkError_ReturnsFailure`,
 `GitHubReleaseClient_GetLatestReleaseAsync_Timeout_ReturnsFailure`,
 `GitHubReleaseClient_GetLatestReleaseAsync_MalformedJson_ReturnsFailure` (not JSON, an array, no tag, a tag that is not
-a version, no page), `GitHubReleaseClient_GetLatestReleaseAsync_CallerCanceled_ThrowsOperationCanceledException` and
+a version, no page), `GitHubReleaseClient_GetLatestReleaseAsync_EmptyBody_ReturnsFailure` (an empty body),
+`GitHubReleaseClient_GetLatestReleaseAsync_IOExceptionReadingAnswer_ReturnsFailure` and
+`GitHubReleaseClient_GetLatestReleaseAsync_BodyStreamFails_ReturnsFailure` (an I/O error while the body is read or
+streamed). Cover `AgentControl-GitHubReleaseClient-FailuresAsResult`.
+
+**Throws only on cancellation or disposal**:
+`GitHubReleaseClient_GetLatestReleaseAsync_CallerCanceled_ThrowsOperationCanceledException`,
 `GitHubReleaseClient_GetLatestReleaseAsync_DisposedDuringCall_ThrowsOperationCanceledException` (the client is disposed
-while the handler waits: the call is canceled, not reported as "did not answer").
-Cover `AgentControl-GitHubReleaseClient-FailuresAsResult`.
+while the handler waits: the call is canceled, not reported as "did not answer") and
+`GitHubReleaseClient_GetLatestReleaseAsync_AfterDispose_ThrowsObjectDisposedException` (a call after `Dispose` throws
+through the task). Cover `AgentControl-GitHubReleaseClient-ThrowsOnlyOnCancellationOrDisposal`.
+
+**Constructor arguments**: `GitHubReleaseClient_Constructor_NullUserAgentVersion_ThrowsArgumentNullException`,
+`GitHubReleaseClient_Constructor_EndpointNotAbsoluteHttp_ThrowsArgumentException` (relative and non-http addresses),
+`GitHubReleaseClient_Constructor_TimeoutNotPositive_ThrowsArgumentOutOfRangeException` and
+`GitHubReleaseClient_GetLatestReleaseAsync_HttpEndpoint_RequestsThatAddress` (an http address of its own is accepted and
+asked). Cover `AgentControl-GitHubReleaseClient-ConstructorArguments`.

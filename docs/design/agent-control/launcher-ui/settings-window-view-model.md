@@ -100,7 +100,9 @@ check of every source.
   saved, or faults when they were not), an optional folder-exists
   check (so tests need no real folders), and an optional provider factory that the editor's
   **Test connection** uses (so the application can give the test the session credentials, and
-  tests can use a fake).
+  tests can use a fake), an optional `PackageCredentialContext credentials` (the facilities the server editor's "Forget
+  saved sign-in" uses) and an optional `TimeProvider timeProvider` (the clock that tells whether a stored reminder
+  is still running; the system clock when `null`).
 - *Preconditions*: `initial` and `onSave` are not null.
 - *Postconditions*: Every editable property equals its corresponding field on `initial`, and
   `Sources` lists the configured sources in order

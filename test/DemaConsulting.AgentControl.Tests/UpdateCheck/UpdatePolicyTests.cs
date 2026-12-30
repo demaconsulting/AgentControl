@@ -296,6 +296,57 @@ public class UpdatePolicyTests
     }
 
     /// <summary>
+    ///     Test that a reminder that ends exactly one month and one day from now is accepted, and one that
+    ///     ends the least bit later is ignored.
+    /// </summary>
+    [Fact]
+    public void UpdatePolicy_IsReminderActive_AtPlausibilityBoundary_AcceptsEndOnItAndRejectsJustPast()
+    {
+        // Arrange: the latest end AgentControl could have set, and the least bit later
+        var boundary = Now.AddMonths(1).AddDays(1);
+        var justPast = boundary.AddTicks(1);
+
+        // Act
+        var onBoundary = UpdatePolicy.IsReminderActive(boundary, Now);
+        var pastBoundary = UpdatePolicy.IsReminderActive(justPast, Now);
+
+        // Assert
+        Assert.True(onBoundary);
+        Assert.False(pastBoundary);
+        Assert.Equal(new DateTimeOffset(2027, 4, 16, 9, 30, 0, TimeSpan.Zero), boundary);
+    }
+
+    /// <summary>
+    ///     Test that a month's reminder set at the end of a month ends on the last day of the next month
+    ///     (and in the next year from December), and still counts as a plausible reminder.
+    /// </summary>
+    /// <param name="year">The year of the clock reading.</param>
+    /// <param name="month">The month of the clock reading.</param>
+    /// <param name="day">The day of the clock reading.</param>
+    /// <param name="expectedYear">The year the reminder ends in.</param>
+    /// <param name="expectedMonth">The month the reminder ends in.</param>
+    /// <param name="expectedDay">The day the reminder ends on.</param>
+    [Theory]
+    [InlineData(2027, 1, 31, 2027, 2, 28)]
+    [InlineData(2028, 1, 31, 2028, 2, 29)]
+    [InlineData(2027, 3, 31, 2027, 4, 30)]
+    [InlineData(2027, 12, 31, 2028, 1, 31)]
+    public void UpdatePolicy_RemindAfter_OneMonthAtEndOfMonth_EndsOnLastDayOfNextMonth(
+        int year, int month, int day, int expectedYear, int expectedMonth, int expectedDay)
+    {
+        // Arrange: a clock reading at the end of a month
+        var now = new DateTimeOffset(year, month, day, 9, 30, 0, TimeSpan.Zero);
+
+        // Act
+        var until = UpdatePolicy.RemindAfter(UpdateReminderDelay.OneMonth, now);
+        var active = UpdatePolicy.IsReminderActive(until, now);
+
+        // Assert: the calendar month is clamped to the shorter month, and the reminder runs
+        Assert.Equal(new DateTimeOffset(expectedYear, expectedMonth, expectedDay, 9, 30, 0, TimeSpan.Zero), until);
+        Assert.True(active);
+    }
+
+    /// <summary>
     ///     Parses a version for a test.
     /// </summary>
     /// <param name="text">The version text.</param>

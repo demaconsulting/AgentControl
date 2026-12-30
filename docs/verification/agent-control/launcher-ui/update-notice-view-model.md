@@ -32,24 +32,32 @@ N/A - standard test environment.
 **Background check**: `UpdateNoticeViewModel_Start_CheckDue_ChecksAfterStartupDelayAndRecordsTime`,
 `UpdateNoticeViewModel_Start_CheckedWithinADay_DoesNotCheck`, `UpdateNoticeViewModel_Start_ChecksOff_DoesNotCheck`,
 `UpdateNoticeViewModel_Start_DevelopmentBuild_DoesNotCheck` and
-`UpdateNoticeViewModel_Start_LookupHeld_ReturnsWithoutWaiting`. Cover
+`UpdateNoticeViewModel_Start_LookupHeld_ReturnsWithoutWaiting`, and, for the check being made once,
+`UpdateNoticeViewModel_Start_CalledAgain_DoesNothing` (a second `Start` makes no second look-up). Cover
 `AgentControl-UpdateNoticeViewModel-BackgroundCheck`.
+
+**Dispose**: `UpdateNoticeViewModel_Dispose_CheckInFlight_CancelsLookupAndRecordsNothing` (a held look-up sees its token
+canceled and nothing is recorded) and `UpdateNoticeViewModel_Dispose_AnswerArrivesAfterwards_RecordsAndShowsNothing` (an
+answer that arrives after disposal changes nothing). Cover `AgentControl-UpdateNoticeViewModel-DisposeStopsCheck`.
 
 **Notice shown**: `UpdateNoticeViewModel_Start_NewerRelease_ShowsNoticeWithVersion` and
 `UpdateNoticeViewModel_Start_SkippedOrReminded_ShowsNothing`. Cover `AgentControl-UpdateNoticeViewModel-ShowsNotice`.
 
-**Silent failure**: `UpdateNoticeViewModel_Start_LookupFails_ShowsNothingAndLogs` (HTTP 429). Covers
-`AgentControl-UpdateNoticeViewModel-SilentFailure`.
+**Silent failure**: `UpdateNoticeViewModel_Start_LookupFails_ShowsNothingAndLogs` (HTTP 429) and
+`UpdateNoticeViewModel_Start_LookupThrows_ShowsNothingAndLogsWarning` (a look-up that throws is a failure too, logged as
+a Warning). Cover `AgentControl-UpdateNoticeViewModel-SilentFailure`.
 
-**Choices**: `UpdateNoticeViewModel_ViewRelease_OpensReleasePageOnly` (`-ViewRelease`),
+**Choices**: `UpdateNoticeViewModel_ViewRelease_NoticeShown_OpensReleasePageOnly` (`-ViewRelease`),
 `UpdateNoticeViewModel_RemindLater_EachDelay_HidesNoticeAndStoresDate` (`-RemindLater`),
-`UpdateNoticeViewModel_SkipVersion_HidesNoticeAndStoresVersion` (`-SkipVersion`) and
-`UpdateNoticeViewModel_DontCheck_HidesNoticeAndTurnsSettingOff` (`-TurnOff`), each prefixed
+`UpdateNoticeViewModel_SkipVersion_NoticeShown_HidesNoticeAndStoresVersion` (`-SkipVersion`) and
+`UpdateNoticeViewModel_DontCheck_NoticeShown_HidesNoticeAndTurnsSettingOff` (`-TurnOff`), each prefixed
 `AgentControl-UpdateNoticeViewModel`.
 
 **Manual check**: `UpdateNoticeViewModel_CheckNow_NewerRelease_ReportsAvailableWithViewRelease`,
 `UpdateNoticeViewModel_CheckNow_SameVersion_ReportsUpToDate`,
 `UpdateNoticeViewModel_CheckNow_LookupFails_ReportsCouldNotCheck`,
+`UpdateNoticeViewModel_CheckNow_LookupThrowsWithoutMessage_ReportsUnexpectedFailure` (an exception with no message),
+`UpdateNoticeViewModel_CheckNow_NoUsableRelease_ReportsUpToDate` (only a draft or prerelease exists),
 `UpdateNoticeViewModel_CheckNow_ChecksOffSkippedAndCheckedToday_StillChecks`,
 `UpdateNoticeViewModel_CheckNow_DevelopmentBuild_ReportsNotChecked` and
 `UpdateNoticeViewModel_CheckNow_WhileRunning_ShowsBusyStateAndDisablesCommand` (a held look-up: the button text reads

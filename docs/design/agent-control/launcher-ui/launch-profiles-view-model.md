@@ -25,7 +25,7 @@ edit through `LaunchProfileRules.ToOneLine`, so a pasted line break shows as a s
 command trimmed and kept only for `Custom`).
 
 **LaunchProfilesViewModel** — `Profiles` (`ObservableCollection<LaunchProfileItemViewModel>`), `SelectedProfile`,
-`HasSelection`, `RemoveToolTip` (`RemoveToolTipText`, or `LastProfileToolTipText` - why the last profile cannot be
+`RemoveToolTip` (`RemoveToolTipText`, or `LastProfileToolTipText` - why the last profile cannot be
 removed - while only one is left), `ErrorText`/`HasError`, the commands `AddCommand`, `RemoveCommand`, `MoveUpCommand`,
 `MoveDownCommand`, `AcceptCommand`, `CancelCommand`, and the events `Accepted` (the edited profiles, on OK),
 `Completed` (once, on OK or Cancel) and `RemoveRequested`. `AvailableAgentTools` is the tool picker's fixed order

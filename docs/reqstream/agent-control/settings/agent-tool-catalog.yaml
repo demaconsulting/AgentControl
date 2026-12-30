@@ -35,20 +35,22 @@ sections:
         title: >-
           The AgentToolCatalog class shall give each built-in agent tool a short name for the Launch
           button and, for a custom command, the name of the program it runs without quotes, folder or
-          extension, or no short name when that name is unknown or longer than 10 characters.
+          extension, or no short name when that name is unknown or longer than 10 characters, and no short
+          name for a tool it does not know.
         justification: |
           A Launch button that names the tool it starts is clearer than a generic one, but a long
           program name must not widen the card's buttons.
         tests:
           - AgentToolCatalog_GetShortName_Tool_ReturnsLabelName
+          - AgentToolCatalog_GetShortName_UndefinedTool_ReturnsNull
 
       - id: AgentControl-AgentToolCatalog-ArgumentsHelp
         title: >-
           The AgentToolCatalog class shall give, for each agent tool, a help text for its arguments:
           GitHub Copilot CLI's --model, --context, --reasoning-effort and --agent flags with their values
           and an example; Claude Code's --model (with the long-context suffix), --effort and --agent
-          flags; Cursor's --model flag; and, for a custom command, that the arguments are appended to
-          the custom command.
+          flags; Cursor's --model flag; and, for a custom command or a tool it does not know, that the
+          arguments are appended to the custom command.
         justification: |
           Users rarely remember each tool's flags; showing the common ones where the arguments are
           typed avoids looking them up and typing flags another tool does not understand.
@@ -57,3 +59,4 @@ sections:
           - AgentToolCatalog_GetArgumentsHelp_ClaudeCode_ListsFlagsAndLongContextSuffix
           - AgentToolCatalog_GetArgumentsHelp_Cursor_ListsModelFlagOnly
           - AgentToolCatalog_GetArgumentsHelp_Custom_SaysArgumentsAreAppendedToCustomCommand
+          - AgentToolCatalog_GetArgumentsHelp_UndefinedTool_ReturnsCustomCommandHelp

@@ -1948,8 +1948,8 @@ sections:
           but answered from the listing the group's refresh read, taking turns with the group's other cards
           to read a package source; skip a card that is busy with another operation with a skipped badge and
           the reason, reading nothing; show an error badge with the reason when the refresh failed or git
-          did not answer in time; and report a refresh canceled before it finished as canceled, without an
-          error and without reading the package source.
+          did not answer in time; and report a refresh canceled before its upgrade check started as
+          canceled, without an error and without reading the package source.
         justification: |
           This is the card's part of a group's Refresh: each card must end in the same state as after its
           own Refresh, while the cards of the group share one reading of each source, and the outcome of
@@ -1970,7 +1970,7 @@ sections:
           the read and report a fetch that failed with the branches rather than as a failure of the read;
           and start no git for a read that was given up while it waited in the queue.
         justification: |
-          The group dialog must read many repos live without building its own git client, bounded like
+          The group dialog must read many repos live through their cards, bounded like
           every other git job, and a remote that cannot be reached must not hide the branches the repo
           already knows.
         tests:
@@ -1981,21 +1981,17 @@ sections:
 
       - id: AgentControl-RepoCardViewModel-SwitchBranchAsPartOfGroup
         title: >-
-          The RepoCardViewModel class shall, as its part of a group's Switch branch, decide on a live read in
-          the same shared-queue job as the switch: change nothing for a repo on the branch already; skip with
-          the reason on a skipped badge a repo with uncommitted changes, without the branch, or with the
-          branch on several remotes and no local branch; otherwise switch to the local branch, or to the one
-          remote branch with tracking, never forcing, merging, stashing or creating a branch from scratch;
-          then refresh the card like after its own switch, reading the package sources in the group's round;
-          show a switch git refuses on an error badge, with credentials removed from git's words, without a
-          message box; skip a card busy with another operation without git; and report a switch canceled
-          before git was asked to switch - while it waited in the queue or while its live read ran - as
-          canceled, without an error and without switching the repo.
+          The RepoCardViewModel class shall, as its part of a group's Switch branch, decide on a live read of
+          its repo's branches and working tree taken when the switch is made: change nothing for a repo on
+          the branch already; skip with the reason on a skipped badge a repo with uncommitted changes,
+          without the branch, or with the branch on several remotes and no local branch; otherwise switch to
+          the local branch, or to the one remote branch with tracking, never forcing, merging, stashing or
+          creating a branch from scratch; then refresh the card like after its own switch, reading the
+          package sources in the group's round.
         justification: |
           This is the card's part of a group's Switch branch: each repo must be judged on what is true when
           it is switched, a developer's uncommitted work must never move, and each repo's outcome must be on
-          its card while the group's summary reports the problems. Git's output can carry credentials, and a
-          user who cancels must be able to rely on the repos not yet switched staying as they were.
+          its card while the group's summary reports the problems.
         tests:
           - RepoCardViewModel_SwitchBranchAsPartOfGroup_RemoteOnlyBranch_SwitchesWithTrackingAndFollowsPin
           - RepoCardViewModel_SwitchBranchAsPartOfGroup_LocalBranch_SwitchesAndShowsNewBranch
@@ -2003,13 +1999,34 @@ sections:
           - RepoCardViewModel_SwitchBranchAsPartOfGroup_UncommittedChanges_SkipsWithReasonAndChangesNothing
           - RepoCardViewModel_SwitchBranchAsPartOfGroup_BranchMissing_SkipsWithReason
           - RepoCardViewModel_SwitchBranchAsPartOfGroup_SeveralRemotes_SkipsAsAmbiguous
+
+      - id: AgentControl-RepoCardViewModel-SwitchBranchAsPartOfGroupFailures
+        title: >-
+          The RepoCardViewModel class shall, as its part of a group's Switch branch, show a switch git
+          refuses on an error badge, with credentials removed from git's words, without a message box, and
+          skip a card busy with another operation without asking git.
+        justification: |
+          The group's summary reports the problems, so a refusal must not also interrupt the user with a
+          message box per repo; git's output can carry credentials; and a card busy with its own work must
+          not be switched under it.
+        tests:
           - RepoCardViewModel_SwitchBranchAsPartOfGroup_GitRefuses_ShowsErrorBadgeWithoutMessageBox
           - RepoCardViewModel_SwitchBranchAsPartOfGroup_GitRefusesWithCredentials_ShowsAndLogsOnlyRedactedText
           - RepoCardViewModel_SwitchBranchAsPartOfGroup_BusyCard_IsSkippedWithoutGit
+
+      - id: AgentControl-RepoCardViewModel-SwitchBranchAsPartOfGroupCancel
+        title: >-
+          The RepoCardViewModel class shall, as its part of a group's Switch branch, report a switch canceled
+          before git was asked to switch - while the card waited for its pending reads, while the job waited
+          in the queue or while its live read ran - as canceled, without an error and without switching the
+          repo.
+        justification: |
+          A user who cancels a group switch must be able to rely on the repos not yet switched staying as
+          they were.
+        tests:
           - RepoCardViewModel_SwitchBranchAsPartOfGroup_CanceledBeforeGitStarts_ReportsCanceledWithoutError
           - RepoCardViewModel_SwitchBranchAsPartOfGroup_CanceledWhileStateReadWaits_ReportsCanceledWithoutError
           - RepoCardViewModel_SwitchBranchAsPartOfGroup_CanceledDuringLiveRead_SwitchesNothingAndReportsCanceled
-
       - id: AgentControl-RepoCardViewModel-OwedUpgradeCheck
         title: >-
           The RepoCardViewModel class shall, when a background upgrade check skipped the card because it
@@ -2054,27 +2071,34 @@ sections:
       - id: AgentControl-RepoCardViewModel-LaunchProfile
         title: >-
           The RepoCardViewModel class shall launch with the launch profile resolved for the repo (its own,
-          its nearest group's or the Settings default), falling back as unset when the chosen profile no
+          else that of the nearest group - the repo's group or an enclosing one - that chose a profile, else the
+          Settings default), falling back as unset when the chosen profile no
           longer exists, and shall label the Launch action with the profile's tool
           and name the profile and where it was chosen in the Launch tooltip.
         justification: |
           The user must get, and be able to see, the profile chosen for the repo or its group.
         tests:
           - RepoCardViewModel_LaunchCommand_ResolvedProfile_LaunchesItsToolAndArguments
-          - RepoCardViewModel_RemovedProfile_FallsBackAndMenusMarkCurrent
-          - RepoCardViewModel_SetLaunchProfile_ChoiceStoredAndLabelFollows
+          - RepoCardViewModel_LaunchProfile_RemovedProfile_FallsBackAndMenusMarkCurrent
+          - RepoCardViewModel_SetLaunchProfile_ProfileChosen_ChoiceStoredAndLabelFollows
 
       - id: AgentControl-RepoCardViewModel-LaunchOnceWithProfile
         title: >-
           The RepoCardViewModel class shall launch once with another launch profile through the same
           Launch command (the resolved profile when the chosen one was removed meanwhile), leaving the
-          repo's stored default unchanged so the next plain launch uses the resolved profile again, and
-          shall list only the launch profiles as choices, the resolved profile marked.
+          repo's stored default unchanged so the next plain launch uses the resolved profile again - also
+          when the launch once was refused because the card was busy or was canceled because the needed agent
+          files could not be restored - shall refuse a missing profile reference, and shall list only the
+          launch profiles as choices, the resolved profile marked.
         justification: |
-          Trying another profile once must not change the repo's default by accident.
+          Trying another profile once must not change the repo's default by accident, nor leak into a later
+          launch when the first one did not happen.
         tests:
           - RepoCardViewModel_LaunchWithProfileAsync_OtherProfile_UsedOnceDefaultUnchanged
-          - RepoCardViewModel_RemovedProfile_FallsBackAndMenusMarkCurrent
+          - RepoCardViewModel_LaunchWithProfileAsync_CardBusy_NextPlainLaunchUsesResolvedProfile
+          - RepoCardViewModel_LaunchWithProfileAsync_RestoreFailsAndUserCancels_NextPlainLaunchUsesResolvedProfile
+          - RepoCardViewModel_LaunchWithProfileAsync_NullReference_ThrowsArgumentNullException
+          - RepoCardViewModel_LaunchProfile_RemovedProfile_FallsBackAndMenusMarkCurrent
 
       - id: AgentControl-RepoCardViewModel-RepoDefaultProfile
         title: >-
@@ -2084,5 +2108,5 @@ sections:
         justification: |
           One repo may need another profile than its group, and the user must see what Inherit gives.
         tests:
-          - RepoCardViewModel_SetLaunchProfile_ChoiceStoredAndLabelFollows
-          - RepoCardViewModel_RemovedProfile_FallsBackAndMenusMarkCurrent
+          - RepoCardViewModel_SetLaunchProfile_ProfileChosen_ChoiceStoredAndLabelFollows
+          - RepoCardViewModel_LaunchProfile_RemovedProfile_FallsBackAndMenusMarkCurrent

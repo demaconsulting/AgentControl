@@ -19,6 +19,7 @@
 // SOFTWARE.
 
 using System.Net;
+using DemaConsulting.AgentControl.AgentPackageManagement;
 using DemaConsulting.AgentControl.Tests.PackageCredentials;
 using DemaConsulting.AgentControl.UpdateCheck;
 
@@ -446,6 +447,213 @@ public class GitHubReleaseClientTests
     }
 
     /// <summary>
+    ///     Test that a release tag with a fourth numeric segment is read as that four-part version.
+    /// </summary>
+    [Fact]
+    public async Task GitHubReleaseClient_GetLatestReleaseAsync_FourPartTag_ParsesVersionWithRevision()
+    {
+        // Arrange: GitHub answers with the four-part tag 1.2.3.4
+        using var client = new GitHubReleaseClient(
+            "1.0.0", handler: FakeHttpMessageHandler.Json(FakeHttpMessageHandler.ReleaseJson("1.2.3.4")));
+
+        // Act: ask for the latest release
+        var result = await client.GetLatestReleaseAsync(TestContext.Current.CancellationToken);
+
+        // Assert: found, with the fourth segment kept
+        Assert.Equal(ReleaseLookupOutcome.Found, result.Outcome);
+        Assert.Equal("1.2.3.4", result.Release!.Version.ToString());
+        Assert.Equal(4, result.Release.Version.Revision);
+    }
+
+    /// <summary>
+    ///     Test that a release tag with build metadata is a usable release whose version keeps the
+    ///     metadata, which takes no part in the comparison.
+    /// </summary>
+    [Fact]
+    public async Task GitHubReleaseClient_GetLatestReleaseAsync_TagWithBuildMetadata_ParsesVersionWithMetadata()
+    {
+        // Arrange: GitHub answers with the tag 1.2.3+build.5
+        using var client = new GitHubReleaseClient(
+            "1.0.0", handler: FakeHttpMessageHandler.Json(FakeHttpMessageHandler.ReleaseJson("1.2.3+build.5")));
+
+        // Act: ask for the latest release
+        var result = await client.GetLatestReleaseAsync(TestContext.Current.CancellationToken);
+
+        // Assert: found, with the metadata kept and the same precedence as 1.2.3
+        Assert.Equal(ReleaseLookupOutcome.Found, result.Outcome);
+        Assert.Equal("build.5", result.Release!.Version.Metadata);
+        Assert.Equal(0, result.Release.Version.CompareTo(new PackageVersion(1, 2, 3)));
+    }
+
+    /// <summary>
+    ///     Test that an empty answer body is returned as a failure that says the answer was not readable.
+    /// </summary>
+    [Fact]
+    public async Task GitHubReleaseClient_GetLatestReleaseAsync_EmptyBody_ReturnsFailure()
+    {
+        // Arrange: GitHub answers 200 with no body
+        using var client = new GitHubReleaseClient("1.0.0", handler: FakeHttpMessageHandler.Json(string.Empty));
+
+        // Act: ask for the latest release
+        var result = await client.GetLatestReleaseAsync(TestContext.Current.CancellationToken);
+
+        // Assert: a failure, not an exception
+        Assert.Equal(ReleaseLookupOutcome.Failed, result.Outcome);
+        Assert.Null(result.Release);
+        Assert.Equal("GitHub's answer was not readable", result.Reason);
+    }
+
+    /// <summary>
+    ///     Test that an I/O error while the answer is read is returned as a failure, not thrown.
+    /// </summary>
+    [Fact]
+    public async Task GitHubReleaseClient_GetLatestReleaseAsync_IOExceptionReadingAnswer_ReturnsFailure()
+    {
+        // Arrange: the connection breaks while the answer is read
+        var logger = new ListLogger();
+        using var client = new GitHubReleaseClient(
+            "1.0.0",
+            handler: new FakeHttpMessageHandler((_, _) => throw new IOException("The connection was reset.")),
+            logger: logger);
+
+        // Act: ask for the latest release
+        var result = await client.GetLatestReleaseAsync(TestContext.Current.CancellationToken);
+
+        // Assert: a logged failure that says the answer could not be read
+        Assert.Equal(ReleaseLookupOutcome.Failed, result.Outcome);
+        Assert.Contains("could not be read", result.Reason);
+        Assert.Contains("The connection was reset.", result.Reason);
+        Assert.Contains(logger.Snapshot(), line => line.Contains("could not be read"));
+    }
+
+    /// <summary>
+    ///     Test that a body that fails with an I/O error while it is streamed is returned as a failure, not
+    ///     thrown.
+    /// </summary>
+    [Fact]
+    public async Task GitHubReleaseClient_GetLatestReleaseAsync_BodyStreamFails_ReturnsFailure()
+    {
+        // Arrange: the answer's body throws an I/O error when it is read
+        using var client = new GitHubReleaseClient(
+            "1.0.0",
+            handler: new FakeHttpMessageHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new FailingContent()
+            })));
+
+        // Act: ask for the latest release
+        var result = await client.GetLatestReleaseAsync(TestContext.Current.CancellationToken);
+
+        // Assert: a failure, not an exception
+        Assert.Equal(ReleaseLookupOutcome.Failed, result.Outcome);
+        Assert.Null(result.Release);
+        Assert.False(string.IsNullOrWhiteSpace(result.Reason));
+    }
+
+    /// <summary>
+    ///     Test that a call after the client was disposed ends in an <see cref="ObjectDisposedException"/>
+    ///     through the task, not in a failure result.
+    /// </summary>
+    [Fact]
+    public async Task GitHubReleaseClient_GetLatestReleaseAsync_AfterDispose_ThrowsObjectDisposedException()
+    {
+        // Arrange: a client that was disposed
+        var client = new GitHubReleaseClient(
+            "1.0.0", handler: FakeHttpMessageHandler.Json(FakeHttpMessageHandler.ReleaseJson("1.2.3")));
+        client.Dispose();
+
+        // Act / Assert: the call faults with the disposal
+        await Assert.ThrowsAsync<ObjectDisposedException>(
+            () => client.GetLatestReleaseAsync(TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>
+    ///     Test that a missing version argument is refused.
+    /// </summary>
+    [Fact]
+    public void GitHubReleaseClient_Constructor_NullUserAgentVersion_ThrowsArgumentNullException()
+    {
+        // Act / Assert
+        Assert.Throws<ArgumentNullException>(() => new GitHubReleaseClient(null!));
+    }
+
+    /// <summary>
+    ///     Test that an address that is relative or is not http or https is refused.
+    /// </summary>
+    /// <param name="address">The address text.</param>
+    [Theory]
+    [InlineData("/repos/demaconsulting/AgentControl/releases/latest")]
+    [InlineData("ftp://api.github.com/releases/latest")]
+    [InlineData("file:///C:/releases/latest")]
+    public void GitHubReleaseClient_Constructor_EndpointNotAbsoluteHttp_ThrowsArgumentException(string address)
+    {
+        // Arrange
+        var endpoint = new Uri(address, UriKind.RelativeOrAbsolute);
+
+        // Act / Assert
+        var exception = Assert.Throws<ArgumentException>(() => new GitHubReleaseClient("1.0.0", endpoint));
+        Assert.Equal("endpoint", exception.ParamName);
+    }
+
+    /// <summary>
+    ///     Test that a time limit that is zero or negative is refused.
+    /// </summary>
+    /// <param name="milliseconds">The time limit in milliseconds.</param>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void GitHubReleaseClient_Constructor_TimeoutNotPositive_ThrowsArgumentOutOfRangeException(int milliseconds)
+    {
+        // Arrange
+        var timeout = TimeSpan.FromMilliseconds(milliseconds);
+
+        // Act / Assert
+        Assert.Throws<ArgumentOutOfRangeException>(() => new GitHubReleaseClient("1.0.0", timeout: timeout));
+    }
+
+    /// <summary>
+    ///     Test that an http address of its own is accepted and is the one asked.
+    /// </summary>
+    [Fact]
+    public async Task GitHubReleaseClient_GetLatestReleaseAsync_HttpEndpoint_RequestsThatAddress()
+    {
+        // Arrange: a local http address in place of GitHub's
+        var endpoint = new Uri("http://localhost:8080/releases/latest");
+        var handler = FakeHttpMessageHandler.Json(FakeHttpMessageHandler.ReleaseJson("1.2.3"));
+        using var client = new GitHubReleaseClient("1.0.0", endpoint, handler);
+
+        // Act: ask for the latest release
+        await client.GetLatestReleaseAsync(TestContext.Current.CancellationToken);
+
+        // Assert: that address was asked
+        Assert.Equal(endpoint, Assert.Single(handler.Requests).RequestUri);
+    }
+
+    /// <summary>
+    ///     Test that a version that is not a valid header token is left out of the User-Agent header, which
+    ///     then names only AgentControl, and that surrounding blanks are trimmed from one that is valid.
+    /// </summary>
+    /// <param name="version">The version text given to the client.</param>
+    /// <param name="expected">The expected User-Agent header.</param>
+    [Theory]
+    [InlineData("1.0 beta", "AgentControl")]
+    [InlineData("1.0/beta", "AgentControl")]
+    [InlineData("  1.4.0  ", "AgentControl/1.4.0")]
+    public async Task GitHubReleaseClient_GetLatestReleaseAsync_InvalidUserAgentVersion_FallsBackToProductName(
+        string version, string expected)
+    {
+        // Arrange: a fake handler that records the request
+        var handler = FakeHttpMessageHandler.Json(FakeHttpMessageHandler.ReleaseJson("1.2.3"));
+        using var client = new GitHubReleaseClient(version, handler: handler);
+
+        // Act: ask for the latest release
+        await client.GetLatestReleaseAsync(TestContext.Current.CancellationToken);
+
+        // Assert: the header GitHub needs, with or without the version
+        Assert.Equal(expected, Assert.Single(handler.Requests).Headers.UserAgent.ToString());
+    }
+
+    /// <summary>
     ///     Test that disposing the client while a call waits ends the call as a cancellation, not as the
     ///     failure "GitHub did not answer".
     /// </summary>
@@ -470,5 +678,22 @@ public class GitHubReleaseClientTests
 
         // Assert: the call ends as a cancellation, never as a result that blames GitHub
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call);
+    }
+
+    /// <summary>
+    ///     HTTP content that fails with an I/O error when it is streamed.
+    /// </summary>
+    private sealed class FailingContent : HttpContent
+    {
+        /// <inheritdoc />
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) =>
+            throw new IOException("The connection was reset.");
+
+        /// <inheritdoc />
+        protected override bool TryComputeLength(out long length)
+        {
+            length = -1;
+            return false;
+        }
     }
 }

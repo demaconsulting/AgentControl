@@ -2,7 +2,7 @@
 
 ### Verification Approach
 
-The `LauncherUI` subsystem is verified by the combined unit tests of its sixteen units (`MainWindowViewModelTests.cs`
+The `LauncherUI` subsystem is verified by the combined unit tests of its nineteen units (`MainWindowViewModelTests.cs`
 and `RepoGroupingTests.cs`, `RepoCardViewModelTests.cs`, `RepoCardLaunchVerificationTests.cs` (the checks of a repo's
 agent files before launch), `RepoCardServerSourceTests.cs` and `RepoCardImageTests.cs`,
 `SelectPackageWindowViewModelTests.cs` and `SelectPackageRetryTests.cs`, `SettingsWindowViewModelTests.cs`,
@@ -15,7 +15,8 @@ source" status, the folder statuses and the "Signed only" badge of a source row,
 `GroupNameViewModelTests.cs`, `SwitchBranchViewModelTests.cs`, `CloneRepositoryViewModelTests.cs`,
 `DialogBehaviorTests.cs`, `GlobalProgressViewModelTests.cs`, `RepoRefreshQueueTests.cs`, `GroupBranchCoverageTests.cs`
 (the rules of a group's Switch branch), `GroupOperationRunnerTests.cs` (the run of the operations on many cards) and
-`GroupSwitchBranchViewModelTests.cs` (the group branch dialog), every unit having its own verification document), plus
+`GroupSwitchBranchViewModelTests.cs` (the group branch dialog), `UpdateNoticeViewModelTests.cs` (the release notice) and
+`LaunchProfilesViewModelTests.cs` (the launch profile editor), every unit having its own verification document), plus
 `AsyncRelayCommandTests.cs` for the shared asynchronous command, which together exercise the full
 recent-repos/card/select-package/settings/sign-in interaction surface without ever constructing an Avalonia `Window`
 (apart from the picture decoder and `DialogBehavior`, which need Avalonia's headless session). The windows themselves
@@ -1864,6 +1865,18 @@ out - is verified by the units (`RepoGroupHeaderViewModel`, `RepoCardViewModel`,
 (`GroupRefreshMenuItem_VersionPublishedAfterLaunch_ShowsUpgradeChip`: a version published after the launch-time check
 is offered on the card at once, and no summary opens). This covers `AgentControl-LauncherUI-RefreshAllGroup`.
 
+**LauncherUI_RefreshAllOutcomes**: Headless window flow tests of a group's Refresh in `GroupOperationWindowTests.cs`,
+over an in-memory package source and pinned folders. With three repos in the group "G" - one busy with its own refresh
+(held at its source read), one whose package cannot be listed and one that is fine - choosing the header menu's Refresh
+ends with a message box "Refreshed 1, skipped 1, failed 1." naming "busy: Busy with another operation." and "broken:
+Refresh failed:", exactly one visible skipped badge and one visible error badge, the fine repo offering the newly
+published version and the progress strip gone again
+(`MainWindow_GroupRefreshMenuItem_BusyAndFailingRepos_ShowSkippedAndErrorBadgesAndSummary`). With every repo read held,
+the strip shows "Refreshing 3 repositories..." with its Cancel button, pressing Cancel and letting the held reads go
+ends with "Refreshed 0, skipped 0, failed 0, canceled 3.", no source read, no error badge and the strip gone
+(`MainWindow_GlobalProgressCancel_WhileGroupRefreshRuns_CancelsEveryRepoAndShowsSummary`). This covers
+`AgentControl-LauncherUI-RefreshAllGroupOutcomes`.
+
 **LauncherUI_SwitchBranchGroupMenu**: Opening a group header's menu lists `GroupSwitchBranchMenuItem` right after
 `GroupRefreshMenuItem`, "Switch branch...", its tooltip names "uncommitted changes" and says nothing is "forced", and
 its command is available for a group with repos
@@ -1875,6 +1888,17 @@ was left out - is verified by the units (`RepoGroupHeaderViewModel`, `RepoCardVi
 test of Switch branch
 (`GroupSwitchBranchMenuItem_BranchOnlySomeReposHave_AsksThenSwitchesThemAndSkipsTheRest`). This covers
 `AgentControl-LauncherUI-SwitchBranchGroup`.
+
+**LauncherUI_SwitchBranchAllOutcomes**: A headless window flow test with real git over three clones in the group "G"
+(one made before `feature` existed, one that knows it, one that knows it and has an untracked file): the header menu's
+**Switch branch...** opens the group branch dialog, selecting `feature` and Switch asks "Switch 1 repository to
+'feature' and skip 2?", and confirming closes the dialog and runs the switch; a message box then says "Switched 1 to
+'feature'", names "early: No branch 'feature' in this repository." and "dirty: Uncommitted changes.", git has the one
+repo on `feature` and the others on `main`, exactly two visible skipped badges and no error badge show, and the strip is
+gone (`MainWindow_GroupSwitchBranchMenuItem_BranchOnlySomeReposHave_SwitchesThemShowsSkipBadgesAndSummary`). This covers
+`AgentControl-LauncherUI-SwitchBranchGroup` (the whole flow) and `AgentControl-LauncherUI-SwitchBranchGroupOutcomes`.
+Cancel of a group switch and a switch that git refuses are verified by the `MainWindowViewModel` and `RepoCardViewModel`
+tests.
 
 **LauncherUI_GroupSwitchBranchDialog**: Headless window tests over three canned repos (A and C with `feature`, B
 without; C with uncommitted changes). The dialog opens with the rows `main` "in all 3" and `feature` "in 2 of 3", the
@@ -1890,7 +1914,9 @@ three repos again with a fetch and lists the branch the fetch revealed
 `release`, typing "rel" in the filter box leaves only `release`, and Enter in the box closes the dialog with `release`
 without a question (`GroupSwitchBranchWindow_FilterThenEnter_ChoosesTheOnlyMatchingBranch`), and a double-click on the
 `feature` row closes it with `feature` (`GroupSwitchBranchWindow_DoubleClickOnBranch_ReturnsIt`). Escape and the Cancel
-button each return no branch (`GroupSwitchBranchWindow_Close_EscapeOrCancel_ReturnsNull`). This covers
+button each return no branch (`GroupSwitchBranchWindow_Close_EscapeOrCancel_ReturnsNull`), and closing the dialog while
+the repos are still being read cancels every read and returns no branch
+(`GroupSwitchBranchWindow_ClosedWhileLoading_CancelsEveryReadAndReturnsNull`). This covers
 `AgentControl-LauncherUI-GroupSwitchBranchDialog`; its rules are verified by the `GroupSwitchBranchViewModel` and
 `GroupBranchCoverage` units.
 

@@ -1248,6 +1248,55 @@ public sealed class MainWindowViewModelPersistenceTests : IDisposable
     }
 
     /// <summary>
+    ///     Test that saving the Settings window's settings after Reset (no skipped version) shows the
+    ///     release found earlier in the session again.
+    /// </summary>
+    [Fact]
+    public async Task MainWindowViewModel_ApplySettings_SkippedVersionReset_ShowsNoticeAgain()
+    {
+        // Arrange: a check found 1.3.0, and the user skipped that version
+        var viewModel = CreateUpdateCheckViewModel(CreateDirectory("config"));
+        viewModel.StartUpdateCheck();
+        await viewModel.UpdateNotice.BackgroundCheck;
+        viewModel.UpdateNotice.SkipVersionCommand.Execute(null);
+        Assert.False(viewModel.UpdateNotice.IsVisible);
+        Assert.Equal("1.3.0", viewModel.Settings.SkippedUpdateVersion);
+
+        // Act: the Settings window saves its settings with the choices reset
+        await viewModel.ApplySettingsAsync(new AppSettings { SkippedUpdateVersion = null, UpdateRemindAfter = null });
+        await viewModel.FlushSettingsAsync();
+
+        // Assert: the notice is shown again, and the skipped version is gone
+        Assert.True(viewModel.UpdateNotice.IsVisible);
+        Assert.Equal("AgentControl 1.3.0 is available", viewModel.UpdateNotice.Message);
+        Assert.Null(viewModel.Settings.SkippedUpdateVersion);
+    }
+
+    /// <summary>
+    ///     Test that saving the Settings window's settings after Reset (no reminder) shows the release found
+    ///     earlier in the session again.
+    /// </summary>
+    [Fact]
+    public async Task MainWindowViewModel_ApplySettings_ReminderReset_ShowsNoticeAgain()
+    {
+        // Arrange: a check found 1.3.0, and the user asked to be reminded in a week
+        var viewModel = CreateUpdateCheckViewModel(CreateDirectory("config"));
+        viewModel.StartUpdateCheck();
+        await viewModel.UpdateNotice.BackgroundCheck;
+        viewModel.UpdateNotice.RemindInWeekCommand.Execute(null);
+        Assert.False(viewModel.UpdateNotice.IsVisible);
+        Assert.NotNull(viewModel.Settings.UpdateRemindAfter);
+
+        // Act: the Settings window saves its settings with the choices reset
+        await viewModel.ApplySettingsAsync(new AppSettings { SkippedUpdateVersion = null, UpdateRemindAfter = null });
+        await viewModel.FlushSettingsAsync();
+
+        // Assert: the notice is shown again, and the reminder is gone
+        Assert.True(viewModel.UpdateNotice.IsVisible);
+        Assert.Null(viewModel.Settings.UpdateRemindAfter);
+    }
+
+    /// <summary>
     ///     Creates a view model of a release build 1.2.3 whose release check finds 1.3.0 without waiting,
     ///     saving its settings into <paramref name="configDirectory"/>.
     /// </summary>

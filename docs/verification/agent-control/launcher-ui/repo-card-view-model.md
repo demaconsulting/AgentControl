@@ -1334,18 +1334,20 @@ badge's text and no `ErrorOccurred` (`..._GitRefuses_ShowsErrorBadgeWithoutMessa
 carries a remote URL with a user, a password and a query string and an `Authorization` header gives `Failed` with a
 reason that keeps git's words but shows `[redacted]` for the secrets, and neither the reason, the status, the error
 badge's text nor any line the card logged (the refusal is logged) holds a secret
-(`..._GitRefusesWithCredentials_ShowsAndLogsOnlyRedactedText`); a card busy with its own switch
-is skipped with "Busy with another operation." and the stub logged one switch and no branch listing
-(`..._BusyCard_IsSkippedWithoutGit`); a switch given up while its job is held at the gate is `Canceled` with "Switch
-canceled.", no error badge, and the stub logged neither a branch listing nor a switch
-(`..._CanceledBeforeGitStarts_ReportsCanceledWithoutError`); a switch canceled while the card still waits for its held
-background read, before the job is queued, is `Canceled` from the operation's outcome with "The operation was
-canceled.", no error or skipped badge, and the stub logged neither a branch listing nor a switch
-(`..._CanceledWhileStateReadWaits_ReportsCanceledWithoutError`); a switch canceled while its job's live read hangs in
-the stub's branch listing (the branch exists locally, so the job would switch once the read ended) is `Canceled` with
-"Switch canceled.", no error badge, and the stub logged no switch
+(`..._GitRefusesWithCredentials_ShowsAndLogsOnlyRedactedText`); a card busy with its own switch is skipped with "Busy
+with another operation." and the stub logged one switch and no branch listing (`..._BusyCard_IsSkippedWithoutGit`); a
+switch given up while its job is held at the gate is `Canceled` with "Switch canceled.", no error badge, and the stub
+logged neither a branch listing nor a switch (`..._CanceledBeforeGitStarts_ReportsCanceledWithoutError`); a switch
+canceled while the card still waits for its held background read, before the job is queued, is `Canceled` from the
+operation's outcome with "The operation was canceled.", no error or skipped badge, and the stub logged neither a branch
+listing nor a switch (`..._CanceledWhileStateReadWaits_ReportsCanceledWithoutError`); a switch canceled while its job's
+live read hangs in the stub's branch listing (the branch exists locally, so the job would switch once the read ended) is
+`Canceled` with "Switch canceled.", no error badge, and the stub logged no switch
 (`..._CanceledDuringLiveRead_SwitchesNothingAndReportsCanceled`); each name is prefixed
-`RepoCardViewModel_SwitchBranchAsPartOfGroup`. This covers `AgentControl-RepoCardViewModel-SwitchBranchAsPartOfGroup`.
+`RepoCardViewModel_SwitchBranchAsPartOfGroup`. The decisions (switched with or without tracking, already on it, and the
+three skips) cover `AgentControl-RepoCardViewModel-SwitchBranchAsPartOfGroup`, the refusal with and without credentials
+and the busy card cover `AgentControl-RepoCardViewModel-SwitchBranchAsPartOfGroupFailures`, and the three cancellations
+cover `AgentControl-RepoCardViewModel-SwitchBranchAsPartOfGroupCancel`.
 
 **RepoCardViewModel_SwitchBranchAsPartOfGroup_OtherEndings**: The remaining ways a card's part of a group's switch can
 end, each mapped from the shared switch execution or the operation's outcome (corner cases with no requirement of their
@@ -1400,12 +1402,20 @@ shell that ends with the tool), over repos with no pin, so no package is read an
   profile and once with a profile that was removed meanwhile (which launches the resolved profile), then plainly,
   launches each once and then the stored default, which never changed. Covers
   `AgentControl-RepoCardViewModel-LaunchOnceWithProfile`.
+- **RepoCardViewModel_LaunchWithProfileAsync_CardBusy_NextPlainLaunchUsesResolvedProfile**: a card busy with its own
+  refresh (held at the background runner) refuses a launch once with Review and starts nothing; after the refresh ends,
+  the next plain launch runs the profile the repo resolves to, not Review. Covers
+  `AgentControl-RepoCardViewModel-LaunchOnceWithProfile`.
+- **RepoCardViewModel_LaunchWithProfileAsync_RestoreFailsAndUserCancels_NextPlainLaunchUsesResolvedProfile**: for a repo
+  whose agent files are missing and cannot be restored, a launch once with another profile that the user cancels starts
+  nothing; the next plain launch (answered "Launch anyway") runs the resolved profile's command, not the other one's.
+  Covers `AgentControl-RepoCardViewModel-LaunchOnceWithProfile`.
 - **RepoCardViewModel_LaunchWithProfileAsync_NullReference_ThrowsArgumentNullException**: a null profile reference is
   refused with `ArgumentNullException` and starts nothing, rather than becoming a plain launch. Covers
   `AgentControl-RepoCardViewModel-LaunchOnceWithProfile`.
-- **RepoCardViewModel_SetLaunchProfile_ChoiceStoredAndLabelFollows**: a profile chosen in other letter case is stored,
+- **RepoCardViewModel_SetLaunchProfile_ProfileChosen_ChoiceStoredAndLabelFollows**: a profile chosen is stored,
   the label and the exact tooltip follow and change notifications are raised; an unknown profile is refused; Inherit
   clears it. Covers `AgentControl-RepoCardViewModel-RepoDefaultProfile` and `-LaunchProfile`.
-- **RepoCardViewModel_RemovedProfile_FallsBackAndMenusMarkCurrent**: a repo whose chosen profile is gone launches the
-  Settings default, the drop-down marks it and the default picker marks "Inherit (now: Quick fix)". Covers
+- **RepoCardViewModel_LaunchProfile_RemovedProfile_FallsBackAndMenusMarkCurrent**: a repo whose chosen profile is gone
+  launches the Settings default, the drop-down marks it and the default picker marks "Inherit (now: Quick fix)". Covers
   `AgentControl-RepoCardViewModel-LaunchProfile`, `-LaunchOnceWithProfile` and `-RepoDefaultProfile`.

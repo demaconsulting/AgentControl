@@ -73,14 +73,15 @@ sections:
 
       - id: AgentControl-SettingsStore-NoSecretsPersisted
         title: >-
-          The SettingsStore class shall write no password, token or other secret to the
+          The SettingsStore class shall write no package-source password, token or other secret to the
           settings file, whatever the configured sources contain, and shall refuse - writing
           nothing - to save a source whose location embeds a credential such as URL user
-          information.
+          information. The free text of a launch profile is stored as typed.
         justification: |
           The settings file is plain text under the user's profile; AgentControl must not store
-          secrets there, so no credential can leak through a backup, a synced profile or a
-          support attachment.
+          package-source secrets there, so no credential can leak through a backup, a synced profile or a
+          support attachment. A launch profile's custom command and arguments are what the user typed
+          and are the user's to keep free of secrets.
         tests:
           - SettingsStore_Save_FullyPopulatedSources_JsonContainsNoSecretLikeProperties
           - SettingsStore_Save_SourceLocationWithEmbeddedCredential_ThrowsAndWritesNothing
@@ -493,8 +494,8 @@ sections:
 
       - id: AgentControl-SettingsStore-LaunchProfilesRepaired
         title: >-
-          The SettingsStore class shall load damaged launch profile values without failing: entries that
-          are not objects are skipped, members of the wrong type read as none, an agent tool may be given
+          The SettingsStore class shall load damaged launch profile values without failing: a profile list
+          that is not a list reads as none, entries that are not objects are skipped, members of the wrong type read as none, an agent tool may be given
           by number or by name, a profile with no known tool is dropped, a profile without an identifier
           gets one, and repo and group defaults that name a dropped profile or a group that does not exist
           are forgotten, a global default naming the first profile instead.
@@ -503,3 +504,4 @@ sections:
           default left behind must fall back rather than name nothing.
         tests:
           - SettingsStore_Load_DamagedLaunchProfiles_LoadsAndRepairs
+          - SettingsStore_Load_LaunchProfilesNotAList_ReadsAsEmptyAndMakesDefaultProfile

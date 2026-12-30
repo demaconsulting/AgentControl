@@ -30,6 +30,7 @@ flowchart TD
         GroupBranchCoverage
         GroupOperationRunner
         UpdateNoticeViewModel
+        LaunchProfilesViewModel
     end
     subgraph AgentPackageManagement
         PackageSource
@@ -122,9 +123,10 @@ flowchart TD
     RepoCardViewModel -->|which profile to launch with| LaunchProfileResolver
     RepoCardViewModel -->|command and short name| AgentToolCatalog
     MainWindowViewModel -->|group default launch profile| LaunchProfileResolver
-    SettingsWindowViewModel -->|default launch profile, arguments help| LaunchProfileResolver
+    SettingsWindowViewModel -->|default launch profile choices| LaunchProfileResolver
     SettingsWindowViewModel -.->|Settings view shows the editor| LaunchProfilesViewModel
     LaunchProfilesViewModel --> LaunchProfileRules
+    LaunchProfilesViewModel -->|tool names and arguments help| AgentToolCatalog
     LaunchProfileResolver --> LaunchProfileRules
     LaunchProfileResolver --> AgentToolCatalog
     MainWindowViewModel -.->|dialog windows apply| DialogBehavior

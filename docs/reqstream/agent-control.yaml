@@ -1305,6 +1305,10 @@ sections:
           - AgentControl-LauncherUI-RefreshRelistsSources
           - AgentControl-LauncherUI-SelectPackageReadsSourcesFresh
           - AgentControl-LauncherUI-PeriodicUpgradeRecheck
+        tests:
+          # The published application: a version published after the repo was launched shows as an
+          # upgrade chip after the group's Refresh
+          - windows@GroupRefreshMenuItem_VersionPublishedAfterLaunch_ShowsUpgradeChip
 
       - id: AgentControl-System-GitSourceSettings
         title: >-
@@ -1957,8 +1961,9 @@ sections:
         title: >-
           The tool shall let the user refresh every repo of a group, with its subgroups and every other
           selected group, from the group's menu, so that what each repo card shows - its branch, pin, working tree and available upgrades -
-          is current, reading each package source once for the whole group rather than once per repo, and
-          explaining the repos it could not refresh.
+          is current, reading each package source once for the whole group rather than once per repo (a
+          source is read again only after the Settings were saved or closed meanwhile), and explaining the
+          repos it could not refresh.
         tags: [system]
         justification: |
           After pulling, switching branches or publishing a package, a developer wants a whole group of
@@ -1967,6 +1972,7 @@ sections:
         children:
           - AgentControl-AgentPackageManagement-SharedSourceReads
           - AgentControl-LauncherUI-RefreshAllGroup
+          - AgentControl-LauncherUI-RefreshAllGroupOutcomes
         tests:
           - windows@GroupRefreshMenuItem_VersionPublishedAfterLaunch_ShowsUpgradeChip
 
@@ -1991,6 +1997,7 @@ sections:
           - AgentControl-GitIntegration-SwitchBranch
           - AgentControl-GitIntegration-FetchRemotes
           - AgentControl-LauncherUI-SwitchBranchGroup
+          - AgentControl-LauncherUI-SwitchBranchGroupOutcomes
           - AgentControl-LauncherUI-GroupSwitchBranchDialog
         tests:
           - windows@GroupSwitchBranchMenuItem_BranchOnlySomeReposHave_AsksThenSwitchesThemAndSkipsTheRest
@@ -2105,6 +2112,7 @@ sections:
           repo launches next time.
         children:
           - AgentControl-LauncherUI-LaunchSplitButton
+          - AgentControl-Settings-LaunchProfileResolution
         tests:
           - windows@LaunchProfileMenuButton_ChooseProfile_LaunchesOnceWithItsArgumentsAndKeepsDefault
           - MainWindow_LaunchProfileMenu_ChoiceLaunchesOnceAndKeepsDefault

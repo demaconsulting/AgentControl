@@ -82,11 +82,11 @@ covering `AgentControl-AgentToolLauncher-Validation`.
 **AgentToolLauncher_ComposeCommandLine_CommandAndArguments_AppendsArgumentsAfterSpace** and
 **AgentToolLauncher_ComposeCommandLine_BlankCommand_ThrowsArgumentException**: A theory over plain, padded and quoted
 commands and arguments (including arguments with their own quotes) and blank or missing arguments; a blank command is
-refused. Cover `AgentControl-AgentToolLauncher-ComposeCommandLine`.
+refused. Covers `AgentControl-AgentToolLauncher-ComposeCommandLine`.
 
 **AgentToolLauncher_BuildProcessStartInfo_PowerShellComposedQuotedCommand_PrefixesCallOperator**: A quoted program path
 composed with arguments is started in PowerShell with the call operator before the whole composed text. Covers
-`AgentControl-AgentToolLauncher-ComposedQuotedCommand`.
+`AgentControl-AgentToolLauncher-QuotedPathInvocation`.
 
 **AgentToolLauncher_ComposeCommandLine_ArgumentsWithLineBreak_ThrowsArgumentException**: Arguments with a Windows line
 break, a line feed followed by a command, a trailing carriage return, and a Unicode line separator, paragraph separator
@@ -97,11 +97,11 @@ or next line character followed by a command are refused. Covers `AgentControl-A
 space composed with quoted arguments gives the Command shell the raw command line `/S /C "<command>"` with no `\"`
 escaping and no argument list; on Windows a real, windowless `cmd.exe` started that way runs a batch file in a folder
 with a space, which echoes `--prompt "fix the build" --model m` exactly.
-`AgentToolLauncher_BuildProcessStartInfo_CmdQuotedPath_IsUnchanged` also asserts the raw command line. Cover
+`AgentToolLauncher_BuildProcessStartInfo_CmdQuotedPath_IsUnchanged` also asserts the raw command line. Covers
 `AgentControl-AgentToolLauncher-CmdCommandLineAsTyped`.
 
 **AgentToolLauncher_BuildProcessStartInfo_EnvironmentVariableReference_PassedUnexpanded** and
 **AgentToolLauncher_Launch_EnvironmentVariableReference_LoggedUnexpanded**: With an environment variable set in the test
 process, arguments referencing it as `$env:NAME` (PowerShell), `%NAME%` (cmd) and `$NAME` (POSIX shells) are composed
 and handed to the shell as the reference; a real, windowless shell launched with such a command logs the reference and
-never the value. Cover `AgentControl-AgentToolLauncher-EnvironmentNotExpanded`.
+never the value. Covers `AgentControl-AgentToolLauncher-EnvironmentNotExpanded`.

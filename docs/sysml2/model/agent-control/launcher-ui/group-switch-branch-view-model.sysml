@@ -1,5 +1,6 @@
 package AgentControl_GroupSwitchBranchViewModel {
     private import AgentControl_GroupBranchCoverage::*;
+    private import AgentControl_GitClient::*;
     private import SoftwareItemMetadata::*;
 
     part def GroupSwitchBranchViewModel {
@@ -16,4 +17,7 @@ package AgentControl_GroupSwitchBranchViewModel {
 
     // Aggregates the repositories' branches and decides what a switch to the chosen branch would do by the group switch rules
     dependency GroupSwitchBranchViewModel to GroupBranchCoverage;
+
+    // Holds the repositories' read results, whose branch lists are GitClient's GitBranchList and GitRemoteBranch
+    dependency GroupSwitchBranchViewModel to GitClient;
 }

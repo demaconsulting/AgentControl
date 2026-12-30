@@ -73,7 +73,8 @@ custom-command help).
 
 #### Dependencies
 
-None beyond the .NET base class library (`System.IO.Path` for the program name).
+- **AgentToolKind** (enum, same subsystem) — the tools the catalog describes, and the key of its table.
+- The .NET base class library (`System.IO.Path` for the program name).
 
 #### Callers
 

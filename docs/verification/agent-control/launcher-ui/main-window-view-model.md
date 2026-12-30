@@ -755,8 +755,12 @@ owed check. An action that checks the card itself owes nothing: the busy card's 
 the window's check has ended, reads the source exactly once, and after the refresh ends and the window's pending work
 has run (`PendingRefresh` awaited) exactly one upgrade check of the card has started - the refresh's own, counted by
 `IsCheckingUpgrade` turning on - so no owed check followed it
-(`MainWindowViewModel_Startup_BusyCardSkippedByUpgradeCheck`; it fails when the refresh leaves the check owed). These
-cover `AgentControl-MainWindowViewModel-SkippedUpgradeCheckResumed`.
+(`MainWindowViewModel_Startup_BusyCardSkippedByUpgradeCheck`; it fails when the refresh leaves the check owed). The
+resumed check never asks for a sign-in: over a NuGet server source that needs one, with a fake sign-in prompt that
+records every request, a card busy with a pull that ends is checked when the pull ends, the prompt is never asked and
+the card shows "Sign-in needed"
+(`MainWindowViewModel_Startup_CardBusyWithUpToDatePull_ResumedCheckNeverAsksForSignIn`). These cover
+`AgentControl-MainWindowViewModel-SkippedUpgradeCheckResumed`.
 
 **MainWindowViewModel_ConnectionTestProvider_UsesTheSharedCredentialFacilities**: The view model hands out a
 real `NuGetSourceProvider` for the settings window's connection test of a NuGet source,
@@ -1291,25 +1295,28 @@ that skipped a busy repo names it with its reason (`MainWindowViewModel_RefreshA
 wording limit of the summaries (at most ten problems) is verified with the `GroupOperationRunner` unit. This covers
 `AgentControl-MainWindowViewModel-RefreshAll`.
 
-**MainWindowViewModelRefreshAll_RelistsOnce**: Five repos pinned to the same package, checked once, then a newer
-version is published: Refresh reads the source exactly once more and every card offers the new version
-(`MainWindowViewModel_RefreshAll_SeveralCardsSamePackage_ReadsTheSourceOnceAndOffersNewVersion`); a source that
-answers that it needs a sign-in is read once and every one of five cards shows "Sign-in needed" with the reason
+**MainWindowViewModelRefreshAll_RelistsOnce**: Five repos pinned to the same package, checked once, then a newer version
+is published: Refresh reads the source exactly once more and every card offers the new version
+(`MainWindowViewModel_RefreshAll_SeveralCardsSamePackage_ReadsTheSourceOnceAndOffersNewVersion`); a source that answers
+that it needs a sign-in is read once and every one of five cards shows "Sign-in needed" with the reason
 (`MainWindowViewModel_RefreshAll_SourceNeedsSignIn_ReadsOnceAndEveryCardReportsIt`); with four repos pinning two
 different packages of one source whose sign-in is canceled (each read of the in-memory source standing for one sign-in
 prompt), the source is read - the user asked - once for both packages, and every one of the four cards shows "Sign-in
 needed" (`MainWindowViewModel_RefreshAll_SignInCanceledTwoPackagesOneSource_AsksOnceAndEveryCardReportsIt`); with two
-repos pinning two different packages of one source whose sign-in is canceled, the shared queue's repo reads released
-one at a time so that the first repo meets the canceled sign-in (one read) while the second is still held at its repo
-reads, the source then answering and Settings saved (`ApplySettingsAsync`) and closed (`RecheckAfterSettingsClosed`
-with `true`) before the second repo's reads run, the second repo reads the source again and offers its upgrade, and
-does not show "Sign-in needed", when its part of the refresh ends
+repos pinning two different packages of one source whose sign-in is canceled, the shared queue's repo reads released one
+at a time so that the first repo meets the canceled sign-in (one read) while the second is still held at its repo reads,
+the source then answering and Settings saved (`ApplySettingsAsync`) and closed (`RecheckAfterSettingsClosed` with
+`true`) before the second repo's reads run, the second repo reads the source again and offers its upgrade, and does not
+show "Sign-in needed", when its part of the refresh ends
 (`MainWindowViewModel_RefreshAll_SettingsSavedAfterSignInCanceled_LaterCardReadsTheSourceAgain`; it fails when the save
 does not clear the round's memo, and when the round's per-source replay records with the memo's current generation
 rather than the one the failure was found in); a periodic tick that comes while the refresh's reads are held starts no
 round, and the refresh still reads the source once
-(`MainWindowViewModel_RefreshAll_PeriodicTickWhileRunning_StartsNoRound`). This covers
-`AgentControl-MainWindowViewModel-RefreshAllRelistsOnce`.
+(`MainWindowViewModel_RefreshAll_PeriodicTickWhileRunning_StartsNoRound`); the same setup with the Settings window
+closed without saving (`RecheckAfterSettingsClosed` with `false`) also makes the later repo read the source again,
+because the user may have signed in with Test connection or pointed the source elsewhere meanwhile
+(`MainWindowViewModel_RefreshAll_SettingsClosedWithoutSaveAfterSignInCanceled_LaterCardReadsTheSourceAgain`). This
+covers `AgentControl-MainWindowViewModel-RefreshAllRelistsOnce`.
 
 **MainWindowViewModelRefreshAll_Outcomes**: A card busy with its own Refresh, held at its source read, is skipped with
 "Busy with another operation." on a skipped badge (no error badge) and its source is not read for the group, while
@@ -1390,7 +1397,11 @@ nothing: no notice and no check time (`MainWindowViewModel_UpdateNotice_NoReleas
 **MainWindowViewModel_ApplySettings_UpdateChoicesKept**: After a check recorded its time, the Settings window's settings
 (which carry no check time) with checking turned off are applied: the time is kept in memory and in the file, checking
 is off in both, and the notice is hidden (`MainWindowViewModel_ApplySettings_KeepsLastUpdateCheckRecordedMeanwhile`).
-This covers `AgentControl-MainWindowViewModel-UpdateChoicesKept`.
+Over a release the user skipped, or paused with a reminder, applying settings whose skipped version or reminder was
+cleared by Reset shows the notice for that release again and the live settings no longer hold the choice
+(`MainWindowViewModel_ApplySettings_SkippedVersionReset_ShowsNoticeAgain` and
+`MainWindowViewModel_ApplySettings_ReminderReset_ShowsNoticeAgain`). This covers
+`AgentControl-MainWindowViewModel-UpdateChoicesKept`.
 
 **MainWindowViewModelLaunchProfileTests**: The group and repo launch profile defaults are verified in
 `MainWindowViewModelLaunchProfileTests.cs` with a view model that writes the real settings file in a temporary folder.
@@ -1398,18 +1409,22 @@ This covers `AgentControl-MainWindowViewModel-UpdateChoicesKept`.
 - **MainWindowViewModel_SetGroupLaunchProfile_SavedAndFollowedByCards** and
   **MainWindowViewModel_SetGroupLaunchProfile_UnknownGroupOrProfile_Refused**: a group's choice (in other letter case)
   is stored, written to the file, followed by the card's Launch label and tooltip (with a change notification), and
-  Inherit takes it away; an unknown group or profile is refused and the group's picker lists Inherit and then only
-  the profiles. Cover `AgentControl-MainWindowViewModel-GroupDefaultProfile`.
+  Inherit takes it away; an unknown group or profile is refused (and the group's picker still lists Inherit and then
+  only the profiles). Cover `AgentControl-MainWindowViewModel-GroupDefaultProfile`.
+- **MainWindowViewModel_GetGroupLaunchProfileChoices_GroupInsideGroupWithDefault_InheritNamesTheOuterProfile**: for a
+  group inside a group that chose Review, the choices are "Inherit (now: Review)", Review and Quick fix with Inherit
+  current; after the inner group chooses Quick fix, Inherit still names Review and Quick fix is the current choice.
+  Covers `AgentControl-MainWindowViewModel-GroupDefaultProfileChoices`.
 - **MainWindowViewModel_SetGroupLaunchProfile_UnchangedChoice_NothingSaved**: choosing the profile a group already has
   (in other letter case) and Inherit for a group with no choice return `true`, write no settings and notify no card.
   Covers `AgentControl-MainWindowViewModel-GroupDefaultProfile`.
 - **MainWindowViewModel_GetGroupLaunchProfileTooltip_SelectionSize_SaysOnlyThisGroupChanges**: a theory over a
   selection of none, one and three groups: only the last tooltip says that only this group changes and that the other
-  two selected groups keep their own choice. Covers `AgentControl-MainWindowViewModel-GroupDefaultProfile`.
+  two selected groups keep their own choice. Covers `AgentControl-MainWindowViewModel-GroupDefaultProfileChoices`.
 - **MainWindowViewModel_ApplySettingsAsync_DefaultChanged_CardsAreToldAtOnce**: a Settings save that makes another
   profile the default notifies every card of the new Launch label and tooltip while the save is adopted, before the
   refresh it starts has been assigned. Covers `AgentControl-MainWindowViewModel-LaunchProfileDefaultsKept`.
-- **MainWindowViewModel_GroupRenamedOrRemoved_DefaultFollowsTheGroup** and
+- **MainWindowViewModel_RenameAndRemoveGroup_GroupWithDefault_DefaultFollowsTheGroup** and
   **MainWindowViewModel_ApplySettingsAsync_KeepsDefaultsAndForgetsRemovedProfile**: the default moves with a rename and
   goes with the group; a Settings save that keeps one profile and removes another keeps the group default and forgets
   the repo default of the removed profile, in memory and in the file. Cover

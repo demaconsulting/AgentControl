@@ -46,6 +46,10 @@ N/A - standard test environment.
 - A new source's alias must differ from every configured alias, ignoring case.
 - The theme choices are system default, light and dark in that order; the theme starts from the saved choice, the
   system default when none was saved; and the chosen theme reaches the owner's save callback with the other settings.
+- The Updates section's "Check for new versions" switch starts from the saved choice (on when none was saved) and
+  reaches the owner's save callback; the skipped version and a running reminder are described under it and "Reset"
+  clears them on save; a reminder that has already ended or ends further ahead than one can be set is not shown and is
+  cleared on save.
 
 #### Test Scenarios
 

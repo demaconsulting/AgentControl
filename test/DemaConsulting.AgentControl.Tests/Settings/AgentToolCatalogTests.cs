@@ -179,4 +179,35 @@ public class AgentToolCatalogTests
         // Assert
         Assert.Contains("appended to the custom command", help, StringComparison.Ordinal);
     }
+
+    /// <summary>
+    ///     Test that a tool value this class does not know has no short name, whatever the custom command
+    ///     says, so no label is made up for it.
+    /// </summary>
+    [Fact]
+    public void AgentToolCatalog_GetShortName_UndefinedTool_ReturnsNull()
+    {
+        // Act
+        var withoutCommand = AgentToolCatalog.GetShortName((AgentToolKind)999, null);
+        var withCommand = AgentToolCatalog.GetShortName((AgentToolKind)999, "aider --model x");
+
+        // Assert
+        Assert.Null(withoutCommand);
+        Assert.Null(withCommand);
+    }
+
+    /// <summary>
+    ///     Test that a tool value this class does not know gets the same help as the custom command: the
+    ///     arguments are appended to the custom command.
+    /// </summary>
+    [Fact]
+    public void AgentToolCatalog_GetArgumentsHelp_UndefinedTool_ReturnsCustomCommandHelp()
+    {
+        // Act
+        var help = AgentToolCatalog.GetArgumentsHelp((AgentToolKind)999);
+
+        // Assert
+        Assert.Equal(AgentToolCatalog.GetArgumentsHelp(AgentToolKind.Custom), help);
+        Assert.Contains("appended to the custom command", help, StringComparison.Ordinal);
+    }
 }

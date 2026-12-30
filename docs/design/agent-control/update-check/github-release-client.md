@@ -7,8 +7,8 @@
 `GitHubReleaseClient` finds out which AgentControl release is the latest by asking GitHub's REST API, anonymously, and
 turns every answer - including no answer - into a `ReleaseLookupResult`. It is the only place AgentControl contacts a
 server other than the package sources the user configures. Its behavior is specified by
-`AgentControl-GitHubReleaseClient-ReadsLatestRelease`, `-AnonymousRequest`, `-IgnoresPrerelease`, `-GitHubPageOnly` and
-`-FailuresAsResult`.
+`AgentControl-GitHubReleaseClient-ReadsLatestRelease`, `-AnonymousRequest`, `-IgnoresPrerelease`, `-GitHubPageOnly`,
+`-SafeTagInReason`, `-FailuresAsResult`, `-ThrowsOnlyOnCancellationOrDisposal` and `-ConstructorArguments`.
 
 #### Data Model
 
@@ -81,7 +81,11 @@ passes through `SecretRedactor.SafeMessage`, like every other error message Agen
 propagates, as an `OperationCanceledException`: the caller's own, or the one that disposing the client causes in a
 call that is still waiting (that is never reported as "did not answer"). A call on a guarded thread throws
 `BlockingCallOnGuardedThreadException` before anything is sent. A call after `Dispose` throws `ObjectDisposedException`
-through the task (the view model turns it into a failure).
+through the task (the view model turns it into a failure); these exceptions are thrown through the task, never returned
+as a result (`AgentControl-GitHubReleaseClient-ThrowsOnlyOnCancellationOrDisposal`). The constructor throws
+`ArgumentNullException` for a missing version, `ArgumentException` for an address that is not an absolute http or https
+address and `ArgumentOutOfRangeException` for a time limit that is not positive
+(`AgentControl-GitHubReleaseClient-ConstructorArguments`).
 
 #### Dependencies
 

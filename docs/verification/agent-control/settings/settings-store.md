@@ -6,11 +6,13 @@
 choices (a repo's group and card color, the collapsed sections, the group colors and the group order),
 `SettingsStoreOrganizingTests.cs`, and for the hierarchy of nested groups (`GroupParents`)
 `SettingsStoreGroupHierarchyTests.cs`, and for the user's own repo order (the stored sequence, the one-time arrangement
-of a file without it, a damaged marker), `SettingsStoreRepoOrderTests.cs`, and for tolerance of a briefly locked
-settings file `SettingsStoreLockTests.cs` (the file replace and the wait are replaced by test doubles, so no test
-depends on real timing; one test holds the real file open). Every test uses a real temporary configuration directory on
-disk, so load/save round-tripping, the no-file-yet default case, and directory-creation-on-save are exercised against
-genuine filesystem state.
+of a file without it, a damaged marker), `SettingsStoreRepoOrderTests.cs`, and for the launch profiles and their
+defaults (the round trip, the repair of damaged values, the first profile and the migration of an agent tool older
+settings stored) `SettingsStoreLaunchProfileTests.cs`, and for tolerance of a briefly locked settings file
+`SettingsStoreLockTests.cs` (the file replace and the wait are replaced by test doubles, so no test depends on real
+timing; one test holds the real file open). Every test uses a real temporary configuration directory on disk, so
+load/save round-tripping, the no-file-yet default case, and directory-creation-on-save are exercised against genuine
+filesystem state.
 
 #### Test Environment
 
@@ -354,5 +356,8 @@ repo that inherits writes no `LaunchProfileId`. Covers `AgentControl-SettingsSto
 member of the wrong type, an unknown tool number, an object as id, a Settings default and group and repo defaults naming
 the dropped profile, a group that does not exist and a number as a repo's default loads without failing: the two usable
 profiles are kept (the one without an id gets one), every repo and group reference to the dropped profile or to the
-missing group is forgotten, and the global default names the first profile. Covers
-`AgentControl-SettingsStore-LaunchProfilesRepaired`.
+missing group is forgotten, and the global default names the first profile.
+**SettingsStore_Load_LaunchProfilesNotAList_ReadsAsEmptyAndMakesDefaultProfile**: A theory over a `LaunchProfiles` value
+that is not a list - a number, text, a Boolean, `null` and an object with nested members - reads as no profiles without
+disturbing the members after it, so the load makes the one default GitHub Copilot CLI profile, which the global default
+names. Cover `AgentControl-SettingsStore-LaunchProfilesRepaired`.

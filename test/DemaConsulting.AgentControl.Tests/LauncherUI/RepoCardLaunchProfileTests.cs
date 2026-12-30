@@ -184,11 +184,44 @@ public sealed class RepoCardLaunchProfileTests : IDisposable
     }
 
     /// <summary>
+    ///     Test that a launch once with another profile that is refused because the card is busy does not
+    ///     carry over: the next plain launch uses the profile the repo resolves to.
+    /// </summary>
+    [Fact]
+    public async Task RepoCardViewModel_LaunchWithProfileAsync_CardBusy_NextPlainLaunchUsesResolvedProfile()
+    {
+        // Arrange: a repo whose default is Quick fix and a card that is busy with its own refresh, which the
+        // runner holds
+        var settings = CreateProfileSettings();
+        var recent = new RecentRepo { Path = CreateTempDirectory(), LaunchProfileId = "quick" };
+        settings.RecentRepos.Add(recent);
+        var starter = new FakeAgentToolProcessStarter();
+        var gate = new GatedBackgroundWorkRunner();
+        var card = new RepoCardViewModel(
+            recent, () => settings, new PackageVersionCache(),
+            processStarter: starter,
+            shellDetector: FakeAgentToolProcessStarter.CreateShellDetector(),
+            backgroundWork: gate);
+        var refresh = card.RefreshAsync(TestContext.Current.CancellationToken);
+        await gate.FirstCall;
+        Assert.True(card.IsBusy);
+
+        // Act: launch once with Review, which the busy card refuses; then let the refresh end and launch plainly
+        await card.LaunchWithProfileAsync("review");
+        gate.Release();
+        await refresh;
+        await card.LaunchCommand.ExecuteAsync();
+
+        // Assert: only the plain launch started a tool, with the resolved profile, not Review
+        Assert.Equal("/S /C \"copilot --model m\"", Assert.Single(starter.Started).Arguments);
+    }
+
+    /// <summary>
     ///     Test that choosing the repo's default launch profile stores it on the repo, updates the Launch
     ///     label and tooltip, and that an unknown profile is refused.
     /// </summary>
     [Fact]
-    public void RepoCardViewModel_SetLaunchProfile_ChoiceStoredAndLabelFollows()
+    public void RepoCardViewModel_SetLaunchProfile_ProfileChosen_ChoiceStoredAndLabelFollows()
     {
         // Arrange
         var settings = CreateProfileSettings();
@@ -223,7 +256,7 @@ public sealed class RepoCardLaunchProfileTests : IDisposable
     ///     card's menus list the choices with the current one marked.
     /// </summary>
     [Fact]
-    public async Task RepoCardViewModel_RemovedProfile_FallsBackAndMenusMarkCurrent()
+    public async Task RepoCardViewModel_LaunchProfile_RemovedProfile_FallsBackAndMenusMarkCurrent()
     {
         // Arrange: the repo chose a profile that is gone; the Settings default is Quick fix
         var settings = CreateProfileSettings();

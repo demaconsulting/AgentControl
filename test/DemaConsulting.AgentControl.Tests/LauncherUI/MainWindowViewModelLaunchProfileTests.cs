@@ -169,11 +169,38 @@ public sealed class MainWindowViewModelLaunchProfileTests : IDisposable
     }
 
     /// <summary>
+    ///     Test that the group's Default launch profile choices list Inherit first, naming the profile the
+    ///     group gets from the group it is inside (or from Settings), and then only the real profiles, the
+    ///     group's own choice marked current.
+    /// </summary>
+    [Fact]
+    public void MainWindowViewModel_GetGroupLaunchProfileChoices_GroupInsideGroupWithDefault_InheritNamesTheOuterProfile()
+    {
+        // Arrange: Inner inside Outer, and Outer chose Review
+        var (viewModel, _) = CreateViewModel(("alpha", "Inner"), ("beta", "Outer"));
+        Assert.True(viewModel.SetGroupLaunchProfile("Outer", "review"));
+        Assert.True(viewModel.MoveGroupInto("Inner", "Outer"));
+
+        // Act
+        var inherited = viewModel.GetGroupLaunchProfileChoices("Inner");
+        Assert.True(viewModel.SetGroupLaunchProfile("Inner", "quick"));
+        var chosen = viewModel.GetGroupLaunchProfileChoices("Inner");
+
+        // Assert: Inherit names what Inner gets from Outer; the profiles follow; the current one is marked
+        Assert.Multiple(
+            () => Assert.Equal(["Inherit (now: Review)", "Review", "Quick fix"], inherited.Select(choice => choice.Label)),
+            () => Assert.True(inherited[0].IsCurrent),
+            () => Assert.Equal(["Inherit (now: Review)", "Review", "Quick fix"], chosen.Select(choice => choice.Label)),
+            () => Assert.False(chosen[0].IsCurrent),
+            () => Assert.Equal("quick", chosen.Single(choice => choice.IsCurrent).ProfileId));
+    }
+
+    /// <summary>
     ///     Test that a group's default moves with the group when it is renamed and is forgotten when the
     ///     group is removed.
     /// </summary>
     [Fact]
-    public void MainWindowViewModel_GroupRenamedOrRemoved_DefaultFollowsTheGroup()
+    public void MainWindowViewModel_RenameAndRemoveGroup_GroupWithDefault_DefaultFollowsTheGroup()
     {
         // Arrange
         var (viewModel, _) = CreateViewModel(("alpha", "Work"));

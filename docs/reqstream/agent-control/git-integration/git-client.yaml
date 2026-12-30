@@ -233,19 +233,24 @@ sections:
       - id: AgentControl-GitClient-Fetch
         title: >-
           The GitClient class shall fetch every remote of a repo with one git fetch of all remotes, without
-          pruning (even when the user's git configuration asks for it) or forcing, under the pull time limit,
-          and return a fetch git cannot finish as a result with git's explanation, credentials removed,
-          rather than throwing.
+          pruning (even when the user's git configuration asks for it) or forcing, under the pull time limit.
         justification: |
           A fetch talks to the remotes and may wait for a sign-in, so it needs the pull's limit; it must
-          only add to what the repo knows of its remotes, and a remote that cannot be reached is a normal
-          outcome the caller reports.
+          only add to what the repo knows of its remotes.
         tests:
           - GitClient_Fetch_SlowerThanLocalLimit_RunsFetchAllNoPruneUnderPullLimit
-          - GitClient_Fetch_Fails_ReturnsRedactedResultWithoutThrowing
           - GitClient_Fetch_RealRepo_UpdatesRemoteTrackingBranchesOnly
           - GitClient_Fetch_RealRepo_PruneConfigured_DeletesNothing
-          - GitClient_BranchAndCloneCommands_OnGuardedThread_ThrowBlockingCallOnGuardedThread
+
+      - id: AgentControl-GitClient-FetchFailureReported
+        title: >-
+          The GitClient class shall return a fetch that git cannot finish as a result with git's
+          explanation, credentials removed, rather than throwing.
+        justification: |
+          A remote that cannot be reached is a normal outcome the caller reports, and a remote URL in
+          git's output may carry credentials.
+        tests:
+          - GitClient_Fetch_Fails_ReturnsRedactedResultWithoutThrowing
 
       - id: AgentControl-GitClient-SwitchNeverForces
         title: >-
@@ -345,7 +350,7 @@ sections:
 
       - id: AgentControl-GitClient-CommandsRefuseGuardedThread
         title: >-
-          The GitClient class shall refuse to list branches, switch a branch, check a clone destination
+          The GitClient class shall refuse to list branches, fetch, switch a branch, check a clone destination
           or clone on a thread that is guarded against blocking calls, before anything is read or
           started.
         justification: |

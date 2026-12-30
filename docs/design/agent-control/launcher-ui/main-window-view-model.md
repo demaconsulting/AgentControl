@@ -226,6 +226,12 @@ never disposed: a check that is still unwinding when the window closes may relea
 **_refreshProgress**: `GlobalProgressOperation?` — the strip's operation for the queue's current wave of counted reads
 ("Refreshing repositories {completed} of {total}...", no cancel action); `null` while no wave runs.
 
+**_groupOperations**: `GroupOperationRunner` — the runner of the operations on many cards, created in the constructor
+over `GlobalProgress`, the package-version cache and the two delegates `BeginSharedSourceReads` /
+`EndSharedSourceReads`; `PullAllAsync`, `RefreshAllAsync` and `SwitchBranchAllAsync` go through it (the clean's static
+`PrepareCleanAsync` and `RunCleanAsync` are the same unit's), while this view model chooses the cards and presents the
+summaries; `Dispose` stops it.
+
 **_gitTimeouts**: `GitClientTimeouts?` — the constructor's optional `gitTimeouts`, passed to every card and to the
 add's folder checks (`null`: `GitClientTimeouts.Default`); tests pass a short limit against a git that hangs.
 
@@ -1364,7 +1370,8 @@ default at once, not only when its own refresh ends;
 failed save, the live defaults) are never changed. It repairs the candidate and, after the adoption, the live settings,
 so the group and repo defaults of a profile the save removed are forgotten (a global default that named it moves to the
 first profile); the describe-changes log names repo launch profile changes
-and group launch profile changes (`AgentControl-MainWindowViewModel-GroupDefaultProfile`, `-LaunchProfileDefaultsKept`).
+and group launch profile changes (`AgentControl-MainWindowViewModel-GroupDefaultProfile`, `-GroupDefaultProfileChoices`,
+`-LaunchProfileDefaultsKept`).
 
 #### Error Handling
 

@@ -16,12 +16,12 @@ repository source, `SourceEditorViewModel.Git.cs`), `CredentialPromptViewModel`)
 `ConnectionTestResultKind`, `RepoCardStatus`, `CardColorPalette`, `ThirdPartyDependencies`, `ColorPalettePanel`,
 `BranchItemViewModel`, `BranchChoice`, `GroupBranchItemViewModel`, `GroupBranchRepo`, `CloneGroupChoice`,
 `CloneRepositoryRequest`, `CloneRepositoryOutcome`, `CloneRepositoryResult`), the shared theme resources and styles
-(`AppStyles.axaml`, included by `App.axaml`). The subsystem contains seventeen units: the six view-model units
+(`AppStyles.axaml`, included by `App.axaml`). The subsystem contains nineteen units: the six view-model units
 `MainWindowViewModel`, `RepoCardViewModel`, `SelectPackageWindowViewModel`, `SettingsWindowViewModel`,
-`SourceEditorViewModel` and `CredentialPromptViewModel`, and eleven further independently testable classes with behavior
-of their own, each with its own requirements, design, verification document and review set: `RepoImageLocator` (finds
-and decodes a repo's untrusted picture; security-relevant), `RepoGroupHeaderViewModel` (with `RepoGroupKind`; the header
-row of a repo-list section), `GroupNameViewModel` (the validating view model of the group-name prompt),
+`SourceEditorViewModel` and `CredentialPromptViewModel`, and thirteen further independently testable classes with
+behavior of their own, each with its own requirements, design, verification document and review set: `RepoImageLocator`
+(finds and decodes a repo's untrusted picture; security-relevant), `RepoGroupHeaderViewModel` (with `RepoGroupKind`; the
+header row of a repo-list section), `GroupNameViewModel` (the validating view model of the group-name prompt),
 `SwitchBranchViewModel` (the view model of the "Switch branch" dialog: the branches a repo knows, the filter and the
 choice; its rows `BranchItemViewModel` and its answer `BranchChoice` are in the same file), `GroupSwitchBranchViewModel`
 (the view model of a group's "Switch branch" dialog: the live read of every repo of the group, the branch names they
@@ -32,16 +32,19 @@ records are in the same file), `CloneRepositoryViewModel` (the view model of the
 the folder, the group and the checks on them; its group choice `CloneGroupChoice` and its answer
 `CloneRepositoryRequest` are in the same file), `DialogBehavior` (the keyboard behavior every dialog shares) and
 `GlobalProgressViewModel` (with `GlobalProgressOperation`; the progress strip under the app bar that shows bulk work -
-adding repositories, cloning a repository, and refreshing the cards at start-up and after Settings are saved - with
-Cancel for an add or a clone) and `RepoRefreshQueue` (the one queue every lazy read of a repo's state goes through - the
-cards' start-up reads, the folder checks of an add, the cards' refresh after a settings save, the working-tree checks of
-the cards shown, and the reads of Refresh, Pull and the card actions - so at most two run at once across all of them)
-and `GroupOperationRunner` (runs the operations that act on many cards at once - the clean of the selected cards and a
-group's Pull all, Refresh and Switch branch - with their progress and Cancel in the strip, their shared reading of the
-package sources and their summaries; the summary, clean-plan and problem-wording types are in the same file) and
-`UpdateNoticeViewModel` (the release notice under the progress strip - "AgentControl X.Y.Z is available" with View
-release, Remind me in, Skip this version and Don't check for updates - its background check shortly after start-up,
-and the About window's "Check for updates"; the rules and the look-up are the `UpdateCheck` subsystem's).
+adding repositories, cloning a repository, refreshing the cards at start-up and after Settings are saved, and a group's
+Pull all, Refresh and Switch branch - with Cancel for an add, a clone or a group operation) and `RepoRefreshQueue` (the
+one queue every lazy read of a repo's state goes through - the cards' start-up reads, the folder checks of an add, the
+cards' refresh after a settings save, the working-tree checks of the cards shown, and the reads of Refresh, Pull and the
+card actions - so at most two run at once across all of them) and `GroupOperationRunner` (runs the operations that act
+on many cards at once - the clean of the selected cards and a group's Pull all, Refresh and Switch branch - with their
+progress and Cancel in the strip, their shared reading of the package sources and their summaries; the summary,
+clean-plan and problem-wording types are in the same file) and `UpdateNoticeViewModel` (the release notice under the
+progress strip - "AgentControl X.Y.Z is available" with View release, Remind me in, Skip this version and Don't check
+for updates - its background check shortly after start-up, and the About window's "Check for updates"; the rules and the
+look-up are the `UpdateCheck` subsystem's) and `LaunchProfilesViewModel` (the view model of the launch profile editor
+opened from the Settings window, with its `LaunchProfilesWindow` view, a supporting type: adding, naming, editing,
+reordering and removing launch profiles on a working copy, with their validation).
 
 **Supporting types.** The remaining types are documented here, as supporting types of the subsystem, rather than as
 units: the `RelayCommand`/`ViewModelBase`/`PackageSourceItemViewModel`-style MVVM plumbing and the `.axaml` Views are
@@ -224,8 +227,8 @@ a NuGet source's editor and the "Forget saved sign-in" action of a server source
 - *Constraints*: The fingerprint is saved normalized, and only while signatures are required.
 
 **Global progress strip** (`MainWindowViewModel.GlobalProgress`, a `GlobalProgressViewModel`): the strip directly under
-the app bar that shows bulk work not tied to one card - adding repositories, cloning a repository, and refreshing the
-cards at start-up and after Settings are saved.
+the app bar that shows bulk work not tied to one card - adding repositories, cloning a repository, refreshing the
+cards at start-up and after Settings are saved, and a group's Pull all, Refresh and Switch branch.
 
 - *Type*: In-process .NET bindable properties and an `ICommand`, bound by `MainWindow.axaml` to a `Border`
   (AutomationId `GlobalProgressStrip`, exposed to UI Automation as a content element, visible only while `IsActive`),
@@ -238,11 +241,17 @@ cards at start-up and after Settings are saved.
 - *Contract*: Shows the most recently begun running bulk operation that can still be canceled or, when none can, the
   most recently begun running one: "Adding repositories..." while the folders of an add are counted, "Adding {completed}
   of {total} repositories..." as each folder has been checked, "Saving..." while the add saves (no Cancel then),
-  "Cloning {folder}..." while a clone runs (indeterminate, with Cancel) and "Refreshing repositories {completed} of
-  {total}..." while the shared refresh queue reads the cards at start-up or after a settings save (no Cancel). A single
+  "Cloning {folder}..." while a clone runs (indeterminate, with Cancel), "Pulling|Refreshing|Switching {n}
+  repositories... ({k} of {n})" while a group's Pull all, Refresh or Switch branch runs (with Cancel, named "Cancel
+  pulling repositories", "Cancel refreshing repositories" or "Cancel switching repositories") and "Refreshing
+  repositories {completed} of {total}..." while the shared refresh queue reads the cards at start-up or after a
+  settings save (no Cancel). A single
   card's Refresh, Pull or action shows on its card, not in the strip. Cancel stops the running add and every queued add
-  before anything is saved or added, with no message afterwards, or stops the running clone and removes the partly
-  cloned folder (a message names the folder only when it could not be removed); an add stays shown, with its Cancel,
+  before anything is saved or added, with no message afterwards, stops the running clone and removes the partly
+  cloned folder (a message names the folder only when it could not be removed), or gives up the repositories of a group
+  operation whose work has not started (`AgentControl-LauncherUI-PullAllGroup`,
+  `AgentControl-LauncherUI-RefreshAllGroup`, `AgentControl-LauncherUI-SwitchBranchGroup`); an add stays shown, with its
+  Cancel,
   while the cards refresh after a settings save, and the refresh is shown once the add has ended or was canceled
   (`AgentControl-LauncherUI-GlobalProgress`, `AgentControl-LauncherUI-AddCancel`,
   `AgentControl-LauncherUI-CloneProgressCancel`). `HasCancelableOperation` tells whether any running operation has a
@@ -1007,7 +1016,8 @@ closing the window gives up the repo reads that have not started (those cards ar
 source) and cancels a package-source read in progress; a git read of a repo's state that has started finishes.
 `RefreshAllCompleted` carries a `RefreshAllSummary` only when a repo was
 skipped, failed or canceled; the window shows it in a message box like Pull all's, and a refresh where every repo was
-refreshed shows nothing beyond the cards (`AgentControl-LauncherUI-RefreshAllGroup`).
+refreshed shows nothing beyond the cards (`AgentControl-LauncherUI-RefreshAllGroup`,
+`AgentControl-LauncherUI-RefreshAllGroupOutcomes`).
 
 **Switching the branch of a group.** *Switch branch...* (`GroupSwitchBranchMenuItem`, right after *Refresh* in the group
 header's menu, bound to `SwitchBranchAllCommand`, available under the same rule as Pull all; the text says how many
@@ -1035,7 +1045,8 @@ reason; a refusal by git is an error badge with git's words and no message box; 
 like after its own switch, its upgrade check taking its turn in the round, so the branch chip and the pin of the new
 branch show and the sources are read once for the whole switch. Cancel gives up the switches whose git has not started
 (reported canceled, nothing changed). `SwitchBranchAllCompleted` carries a `SwitchBranchAllSummary` only when a repo was
-skipped, failed or canceled, shown in a message box like Refresh's (`AgentControl-LauncherUI-SwitchBranchGroup`).
+skipped, failed or canceled, shown in a message box like Refresh's (`AgentControl-LauncherUI-SwitchBranchGroup`,
+`AgentControl-LauncherUI-SwitchBranchGroupOutcomes`).
 
 **Switching branches.** *Switch branch...*
 (`SwitchBranchMenuItem`, bound to `SwitchBranchCommand`) opens the modal `SwitchBranchWindow`

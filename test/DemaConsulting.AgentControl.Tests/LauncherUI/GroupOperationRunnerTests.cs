@@ -471,7 +471,6 @@ public sealed class GroupOperationRunnerTests : IDisposable
             var second = runner.RunWithProgressAsync(
                 [CreateBareCard("three")], TestProgress, WaitForCancelAsync, ex => ex.Message, () => "refused",
                 TestContext.Current.CancellationToken);
-            runner.Stop();
             strip.PropertyChanged += (_, e) =>
             {
                 if (e.PropertyName == nameof(GlobalProgressViewModel.Text))
@@ -479,6 +478,7 @@ public sealed class GroupOperationRunnerTests : IDisposable
                     textsAfterStop.Add(strip.Text);
                 }
             };
+            runner.Stop();
             return (await first).Concat(await second).ToList();
         });
 
@@ -507,8 +507,8 @@ public sealed class GroupOperationRunnerTests : IDisposable
         // Act: stop, then start an operation on the same thread
         var results = await uiThread.RunAsync(async () =>
         {
-            runner.Stop();
             strip.PropertyChanged += (_, e) => stripChanges.Add(e.PropertyName);
+            runner.Stop();
             return await runner.RunWithProgressAsync(
                 [CreateBareCard("one"), CreateBareCard("two")],
                 TestProgress,
@@ -641,6 +641,14 @@ public sealed class GroupOperationRunnerTests : IDisposable
         // Arrange
         var (runner, strip) = CreateRunner();
         var cards = new[] { CreateBareCard("one"), CreateBareCard("broken"), CreateBareCard("three") };
+        var stripTexts = new List<string>();
+        strip.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(GlobalProgressViewModel.Text))
+            {
+                stripTexts.Add(strip.Text);
+            }
+        };
 
         // Act
         var results = await runner.RunWithProgressAsync(
@@ -653,8 +661,9 @@ public sealed class GroupOperationRunnerTests : IDisposable
             () => "refused",
             TestContext.Current.CancellationToken);
 
-        // Assert
+        // Assert: the failing card counted too, so the strip reached "3 of 3"
         Assert.Equal(["done", "failed: boom", "done"], results.Select(result => result.Result));
+        Assert.Contains("Testing 3 repositories... (3 of 3)", stripTexts);
         Assert.False(strip.IsActive);
     }
 

@@ -10,6 +10,7 @@ package AgentControl_MainWindowViewModel {
     private import AgentControl_LaunchProfileResolver::*;
     private import AgentControl_LaunchProfileRules::*;
     private import AgentControl_RepoCardViewModel::*;
+    private import AgentControl_RepoGroupHeaderViewModel::*;
     private import AgentControl_RepoGroupName::*;
     private import AgentControl_RepoPinStore::*;
     private import AgentControl_SettingsStore::*;
@@ -59,6 +60,9 @@ package AgentControl_MainWindowViewModel {
     dependency MainWindowViewModel to LaunchProfileResolver;
     dependency MainWindowViewModel to LaunchProfileRules;
     dependency MainWindowViewModel to RepoCardViewModel;
+
+    // Owns one header view-model per section of the repo list and keeps it up to date
+    dependency MainWindowViewModel to RepoGroupHeaderViewModel;
     dependency MainWindowViewModel to RepoGroupName;
     dependency MainWindowViewModel to RepoPinStore;
     dependency MainWindowViewModel to SettingsStore;
@@ -66,6 +70,8 @@ package AgentControl_MainWindowViewModel {
     dependency MainWindowViewModel to PackageSourceRegistry;
     dependency MainWindowViewModel to SecretRedactingLogger;
     dependency MainWindowViewModel to BlockingCallGuard;
+
+    // SecretRedactor (in the SecretRedactingLogger unit's files), PackageCredentialContext (the PackageCredentials subsystem's session credentials) and CardColorPalette (a LauncherUI supporting type) are used through the units above and have no part of their own
 
     // Logs through the Microsoft.Extensions.Logging contract
     dependency MainWindowViewModel to OtsDependencies::LoggingAbstractions;

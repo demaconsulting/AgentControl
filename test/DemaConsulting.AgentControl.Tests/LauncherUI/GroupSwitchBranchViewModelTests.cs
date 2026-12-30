@@ -385,6 +385,121 @@ public sealed class GroupSwitchBranchViewModelTests
     }
 
     /// <summary>
+    ///     Test that every repository's read starts at once, before any of them has ended, not one after
+    ///     the other.
+    /// </summary>
+    [Fact]
+    public async Task GroupSwitchBranchViewModel_Load_ManyRepos_EveryReadStartsBeforeAnyEnds()
+    {
+        // Arrange: three repositories whose reads are held
+        var repos = new[] { FakeRepo.Held("A"), FakeRepo.Held("B"), FakeRepo.Held("C") };
+        var viewModel = new GroupSwitchBranchViewModel("Work", [.. repos.Select(repo => repo.ToRepo())]);
+
+        // Act: start the load, and look before any read is answered
+        var load = viewModel.LoadAsync(TestContext.Current.CancellationToken);
+        var startedWhileHeld = repos.Select(repo => repo.FetchRequests.Count).ToArray();
+        var loadedWhileHeld = viewModel.LoadedCount;
+        foreach (var repo in repos)
+        {
+            repo.Answer(Snapshot("main", ["main"]));
+        }
+
+        await load;
+
+        // Assert: each read was begun once, and none had ended
+        Assert.Equal([1, 1, 1], startedWhileHeld);
+        Assert.Equal(0, loadedWhileHeld);
+        Assert.Equal(3, viewModel.LoadedCount);
+    }
+
+    /// <summary>
+    ///     Test that nothing can be switched while the repositories are being read again, even though a
+    ///     branch is still selected, and that the selected branch can be switched to once the reads end.
+    /// </summary>
+    [Fact]
+    public async Task GroupSwitchBranchViewModel_Switch_WhileReadsRunning_CannotSwitchUntilAllEnd()
+    {
+        // Arrange: a repository whose first read answers at once and whose fetching read is held
+        var gate = new TaskCompletionSource<RepoBranchSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var repo = new FakeRepo("A", fetchFirst => fetchFirst
+            ? gate.Task
+            : Task.FromResult(Snapshot("main", ["main", "feature"])));
+        var viewModel = new GroupSwitchBranchViewModel("Work", [repo.ToRepo()]);
+        await viewModel.LoadAsync(TestContext.Current.CancellationToken);
+        viewModel.SelectedItem = viewModel.Items.Single(item => item.Name == "feature");
+        var canSwitchBefore = viewModel.CanSwitch;
+        var results = new List<string?>();
+        viewModel.Completed += (_, branch) => results.Add(branch);
+
+        // Act: checking Fetch first reads again; try to switch while the read is held
+        viewModel.FetchFirst = true;
+        var loadingWhileHeld = viewModel.IsLoading;
+        var canSwitchWhileHeld = viewModel.CanSwitch;
+        var commandWhileHeld = viewModel.SwitchCommand.CanExecute(null);
+        viewModel.SwitchCommand.Execute(null);
+        var completedWhileHeld = results.Count;
+        gate.SetResult(Snapshot("main", ["main", "feature"]));
+        await viewModel.LoadTask;
+
+        // Assert: nothing could be switched until the read ended
+        Assert.True(canSwitchBefore);
+        Assert.True(loadingWhileHeld);
+        Assert.False(canSwitchWhileHeld);
+        Assert.False(commandWhileHeld);
+        Assert.Equal(0, completedWhileHeld);
+        Assert.True(viewModel.CanSwitch);
+        Assert.True(viewModel.SwitchCommand.CanExecute(null));
+    }
+
+    /// <summary>
+    ///     Test that the hint says how many repositories are on the selected branch already, between the
+    ///     number it switches and the number it skips.
+    /// </summary>
+    [Fact]
+    public async Task GroupSwitchBranchViewModel_HintText_SomeReposAlreadyOnBranch_SaysAlreadyOnIt()
+    {
+        // Arrange: one repository on feature, two on main that have it, one on main that lacks it
+        var viewModel = new GroupSwitchBranchViewModel(
+            "Work",
+            [
+                FakeRepo.Answering("A", Snapshot("feature", ["feature", "main"])).ToRepo(),
+                FakeRepo.Answering("B", Snapshot("main", ["main", "feature"])).ToRepo(),
+                FakeRepo.Answering("C", Snapshot("main", ["main", "feature"])).ToRepo(),
+                FakeRepo.Answering("D", Snapshot("main", ["main"])).ToRepo()
+            ]);
+        await viewModel.LoadAsync(TestContext.Current.CancellationToken);
+
+        // Act
+        viewModel.SelectedItem = viewModel.Items.Single(item => item.Name == "feature");
+
+        // Assert
+        Assert.Equal("Switches 2 repositories, 1 already on it, skips 1.", viewModel.HintText);
+    }
+
+    /// <summary>
+    ///     Test that the hint says nothing of skips when none is skipped, though some repositories are on
+    ///     the branch already.
+    /// </summary>
+    [Fact]
+    public async Task GroupSwitchBranchViewModel_HintText_AlreadyOnBranchNothingSkipped_EndsAfterAlreadyOnIt()
+    {
+        // Arrange: one repository on feature, one on main that has it
+        var viewModel = new GroupSwitchBranchViewModel(
+            "Work",
+            [
+                FakeRepo.Answering("A", Snapshot("feature", ["feature", "main"])).ToRepo(),
+                FakeRepo.Answering("B", Snapshot("main", ["main", "feature"])).ToRepo()
+            ]);
+        await viewModel.LoadAsync(TestContext.Current.CancellationToken);
+
+        // Act
+        viewModel.SelectedItem = viewModel.Items.Single(item => item.Name == "feature");
+
+        // Assert
+        Assert.Equal("Switches 1 repository, 1 already on it.", viewModel.HintText);
+    }
+
+    /// <summary>
     ///     Builds what a read found.
     /// </summary>
     /// <param name="current">The checked-out branch.</param>

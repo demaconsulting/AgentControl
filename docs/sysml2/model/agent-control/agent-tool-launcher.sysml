@@ -8,7 +8,9 @@ package AgentControl_AgentToolLauncherSubsystem {
         doc
         /*
          * Detects the appropriate shell for the current platform and launches the configured
-         * agent tool command inside it, in a repo's working directory, with the shell kept
+         * agent tool inside it, in a repo's working directory: the command line is composed
+         * from the tool's command and the user's launch profile arguments (as typed), and run with
+         * the shell kept
          * open after the tool exits or ended together with it (the user's keep-shell-open
          * choice). The process is started through a replaceable starter (the
          * IAgentToolProcessStarter interface, a supporting type implemented by

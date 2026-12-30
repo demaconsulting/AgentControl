@@ -3241,10 +3241,7 @@ sections:
           The LauncherUI subsystem shall let the user refresh all the repos of a group, the groups inside it
           and every selected group from the group header's menu, right after Pull all, each repo the same way
           as its card's own Refresh through the shared queue at the priority of a user action, reading every
-          configured package source again once for the whole refresh, skipping with a reason on the card a
-          repo that is busy with another operation, isolating failures with an error badge, showing progress
-          with Cancel in the global strip and a summary at the end only when a repo was skipped, failed or
-          canceled.
+          configured package source again once for the whole refresh.
         justification: |
           A developer wants a whole group's cards to be current - for example to see a version published
           minutes ago - without opening every card, and without one sign-in prompt or one listing of the
@@ -3254,16 +3251,31 @@ sections:
           - AgentControl-RepoCardViewModel-RefreshAsPartOfGroup
           - AgentControl-MainWindowViewModel-RefreshAll
           - AgentControl-MainWindowViewModel-RefreshAllRelistsOnce
+          - AgentControl-GroupOperationRunner-SharedSourceReads
+          - AgentControl-RepoRefreshQueue-Priority
+        tests:
+          - MainWindow_GroupMenu_RefreshItemAfterPullAll_HasTooltipAndIsAvailable
+
+      - id: AgentControl-LauncherUI-RefreshAllGroupOutcomes
+        title: >-
+          The LauncherUI subsystem shall, while a group's Refresh runs and when it ends, skip with a reason
+          on the card a repo that is busy with another operation, show an error badge on a repo whose refresh
+          failed without stopping the others, show the progress with Cancel in the global strip, give up the
+          repos that have not started when the user cancels, and show a summary at the end only when a repo
+          was skipped, failed or canceled.
+        justification: |
+          A group of many repos is refreshed in one action; the user must see that it is working, be able to
+          stop it, and learn which repos were left out and why, without a dialog when everything went well.
+        children:
           - AgentControl-MainWindowViewModel-RefreshAllOutcomes
           - AgentControl-MainWindowViewModel-RefreshAllCancel
           - AgentControl-GroupOperationRunner-Progress
           - AgentControl-GroupOperationRunner-Cancel
           - AgentControl-GroupOperationRunner-FailureIsolation
-          - AgentControl-GroupOperationRunner-SharedSourceReads
           - AgentControl-GroupOperationRunner-Summaries
-          - AgentControl-RepoRefreshQueue-Priority
         tests:
-          - MainWindow_GroupMenu_RefreshItemAfterPullAll_HasTooltipAndIsAvailable
+          - MainWindow_GroupRefreshMenuItem_BusyAndFailingRepos_ShowSkippedAndErrorBadgesAndSummary
+          - MainWindow_GlobalProgressCancel_WhileGroupRefreshRuns_CancelsEveryRepoAndShowsSummary
 
       - id: AgentControl-LauncherUI-SwitchBranchGroup
         title: >-
@@ -3274,10 +3286,8 @@ sections:
           with uncommitted changes, without the branch, with the branch on several remotes and no local branch
           or busy with another operation skipped with the reason on its card, the others switched to their local branch or
           the one remote branch with tracking, never forcing, merging, stashing or creating a branch from
-          scratch - a refused switch shown on an error badge without a message box, each switched card
-          following its new branch and pin with the package sources read once for the whole switch, progress
-          with Cancel in the global strip and a summary at the end only when a repo was skipped, failed or
-          canceled.
+          scratch, each switched card following its new branch and pin with the package sources read once for
+          the whole switch.
         justification: |
           A developer moving a set of related repos onto a release or feature branch wants one action rather
           than one dialog per repo, without ever risking uncommitted work, and needs to see which repos stayed
@@ -3286,20 +3296,37 @@ sections:
           - AgentControl-RepoGroupHeaderViewModel-SwitchBranchAllRequest
           - AgentControl-RepoCardViewModel-ReadBranchesForGroup
           - AgentControl-RepoCardViewModel-SwitchBranchAsPartOfGroup
+          - AgentControl-RepoCardViewModel-SwitchBranchAsPartOfGroupFailures
+          - AgentControl-RepoCardViewModel-SwitchBranchAsPartOfGroupCancel
           - AgentControl-MainWindowViewModel-SwitchBranchAllDialog
           - AgentControl-MainWindowViewModel-SwitchBranchAll
-          - AgentControl-MainWindowViewModel-SwitchBranchAllOutcomes
-          - AgentControl-MainWindowViewModel-SwitchBranchAllCancel
           - AgentControl-MainWindowViewModel-SwitchBranchAllRelistsOnce
-          - AgentControl-GroupOperationRunner-Progress
-          - AgentControl-GroupOperationRunner-Cancel
-          - AgentControl-GroupOperationRunner-FailureIsolation
           - AgentControl-GroupOperationRunner-SharedSourceReads
-          - AgentControl-GroupOperationRunner-Summaries
           - AgentControl-GroupBranchCoverage-SwitchDecision
           - AgentControl-RepoRefreshQueue-MaintenanceJobs
         tests:
           - MainWindow_GroupMenu_SwitchBranchItemAfterRefresh_HasTooltipAndIsAvailable
+          - MainWindow_GroupSwitchBranchMenuItem_BranchOnlySomeReposHave_SwitchesThemShowsSkipBadgesAndSummary
+
+      - id: AgentControl-LauncherUI-SwitchBranchGroupOutcomes
+        title: >-
+          The LauncherUI subsystem shall, while a group's Switch branch runs and when it ends, show a
+          switch that git refused on an error badge without a message box, show the progress with Cancel in
+          the global strip, give up the switches whose git has not started when the user cancels, and show a
+          summary at the end only when a repo was skipped, failed or canceled.
+        justification: |
+          A group switch touches many repos in one action; the user must see that it is working, be able to
+          stop it before git has started a switch, and learn which repos were left where they were and why,
+          without a dialog when every repo ended on the branch.
+        children:
+          - AgentControl-MainWindowViewModel-SwitchBranchAllOutcomes
+          - AgentControl-MainWindowViewModel-SwitchBranchAllCancel
+          - AgentControl-GroupOperationRunner-Progress
+          - AgentControl-GroupOperationRunner-Cancel
+          - AgentControl-GroupOperationRunner-FailureIsolation
+          - AgentControl-GroupOperationRunner-Summaries
+        tests:
+          - MainWindow_GroupSwitchBranchMenuItem_BranchOnlySomeReposHave_SwitchesThemShowsSkipBadgesAndSummary
 
       - id: AgentControl-LauncherUI-GroupSwitchBranchDialog
         title: >-
@@ -3325,9 +3352,11 @@ sections:
           - AgentControl-GroupSwitchBranchViewModel-ConfirmPartial
           - AgentControl-GroupSwitchBranchViewModel-NothingToSwitch
           - AgentControl-GroupSwitchBranchViewModel-CancelCompletesWithNone
+          - AgentControl-GroupSwitchBranchViewModel-NoSwitchWhileLoading
           - AgentControl-GroupBranchCoverage-MergesLocalAndRemote
           - AgentControl-GroupBranchCoverage-CoverageTiers
           - AgentControl-GroupBranchCoverage-Confirmation
+          - AgentControl-GroupBranchCoverage-ArgumentValidation
         tests:
           - GroupSwitchBranchWindow_Opened_ListsBranchesWithCoverageAndFocusesFilterBox
           - GroupSwitchBranchWindow_BranchInSomeReposSwitchClicked_AsksThenReturnsTheBranch
@@ -3335,6 +3364,7 @@ sections:
           - GroupSwitchBranchWindow_FilterThenEnter_ChoosesTheOnlyMatchingBranch
           - GroupSwitchBranchWindow_DoubleClickOnBranch_ReturnsIt
           - GroupSwitchBranchWindow_Close_EscapeOrCancel_ReturnsNull
+          - GroupSwitchBranchWindow_ClosedWhileLoading_CancelsEveryReadAndReturnsNull
 
       - id: AgentControl-LauncherUI-UpdateNotice
         title: >-
@@ -3349,6 +3379,7 @@ sections:
         children:
           - AgentControl-UpdateNoticeViewModel-BackgroundCheck
           - AgentControl-UpdateNoticeViewModel-ShowsNotice
+          - AgentControl-UpdateNoticeViewModel-DisposeStopsCheck
           - AgentControl-UpdateNoticeViewModel-SilentFailure
           - AgentControl-UpdateNoticeViewModel-ViewRelease
           - AgentControl-UpdateNoticeViewModel-RemindLater
@@ -3441,6 +3472,7 @@ sections:
           - AgentControl-RepoCardViewModel-LaunchProfile
           - AgentControl-RepoCardViewModel-RepoDefaultProfile
           - AgentControl-MainWindowViewModel-GroupDefaultProfile
+          - AgentControl-MainWindowViewModel-GroupDefaultProfileChoices
           - AgentControl-MainWindowViewModel-LaunchProfileDefaultsKept
         tests:
           - MainWindow_CardDefaultLaunchProfileMenu_SetsRepoDefault

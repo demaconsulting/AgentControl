@@ -154,8 +154,9 @@ lock, because the tasks complete asynchronously.
   the global progress strip (`Refreshing repositories {n} of {total}...`) and disposes the queue when the window
   closes.
 - **RepoCardViewModel** (`LauncherUI`) - queues its cheap facts and working-tree checks (`RefreshRepoStateAsync`),
-  promotes them when shown (`PrioritizeRepoState`) and gives up its waiting reads when it is retired. A card created
-  on its own (in tests) creates a private queue.
+  promotes them when shown (`PrioritizeRepoState`) and gives up its waiting reads when it is retired; it also runs the
+  per-repo git jobs of Clean, Pull all and Switch branch through the queue (`RunJobThroughQueueAsync`, see below). A
+  card created on its own (in tests) creates a private queue.
 
 Which work goes through the queue, and at which priority:
 
@@ -172,3 +173,8 @@ Which work goes through the queue, and at which priority:
   at `UserAction`.
 - *An action that needs current state* (Launch, Pull, Upgrade, Select Package): the card's waiting reads promoted to
   `UserAction`, or `CheapFacts` at `UserAction` for a card never read.
+- *The per-repo git jobs of the group operations and Clean* (never joined and not counted in the wave, so two requests
+  are two jobs; each waits its turn in the same two slots and gives up while waiting when its requester cancels):
+  `PullFastForward` at `Visible` (a group's Pull all), `CleanPreview` and `Clean` at `UserAction` (the dry run and
+  the removal of Clean), `Fetch` and `BranchListing` at `UserAction` (the "Fetch first" option and the live branch
+  read of a group's Switch branch dialog) and `SwitchBranch` at `Visible` (a repo's part of a group's Switch branch).

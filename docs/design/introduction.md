@@ -147,7 +147,8 @@ GitHub REST API's latest AgentControl release), supported by Settings, Logging, 
       release-notes viewing
     - **RepoConfig/** - per-repo pin file persistence (package, version and the content identity of the files; no
       package source and no Git commit)
-    - **AgentToolLauncher/** - shell detection and agent-tool process launching
+    - **AgentToolLauncher/** - shell detection, composing the agent tool's command line from its command and the user's
+      arguments, and agent-tool process launching
     - **GitIntegration/** - git status/pull/branch queries, fetching, switching branches and cloning a repository, the
       repository-root check, the user's Git credential helper
       (saved package-feed sign-ins) and hardened git against remote repositories (the Git package source)

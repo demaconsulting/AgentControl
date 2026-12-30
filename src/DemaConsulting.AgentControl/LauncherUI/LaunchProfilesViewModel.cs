@@ -337,16 +337,10 @@ internal sealed class LaunchProfilesViewModel : ViewModelBase
         {
             if (SetField(ref _selectedProfile, value))
             {
-                OnPropertyChanged(nameof(HasSelection));
                 RaiseCommandStates();
             }
         }
     }
-
-    /// <summary>
-    ///     Gets a value indicating whether a profile is selected, so the fields are enabled.
-    /// </summary>
-    public bool HasSelection => _selectedProfile is not null;
 
     /// <summary>
     ///     Gets the first problem that keeps OK unavailable, or <see langword="null"/> when there is none.
@@ -579,7 +573,7 @@ internal sealed class LaunchProfilesViewModel : ViewModelBase
                 LaunchProfileNameProblem.Empty => "Every launch profile needs a name.",
                 LaunchProfileNameProblem.TooLong =>
                     $"The name '{item.DisplayName}' is longer than {LaunchProfileRules.MaxNameLength} characters.",
-                LaunchProfileNameProblem.Duplicate => $"Two launch profiles are named '{item.DisplayName}'.",
+                LaunchProfileNameProblem.Duplicate => $"More than one launch profile is named '{item.DisplayName}'.",
                 _ => item.IsCustomTool && string.IsNullOrWhiteSpace(item.CustomCommand)
                     ? $"The launch profile '{item.DisplayName}' runs a custom command: enter the command."
                     : null

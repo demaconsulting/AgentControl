@@ -24,6 +24,7 @@ using DemaConsulting.AgentControl.Settings;
 using DemaConsulting.AgentControl.Tests.PackageCredentials;
 using DemaConsulting.AgentControl.UpdateCheck;
 using DemaConsulting.AgentControl.Utilities;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 
 namespace DemaConsulting.AgentControl.Tests.LauncherUI;
@@ -220,7 +221,7 @@ public class UpdateNoticeViewModelTests
     ///     Test that View release opens the release page and changes nothing else.
     /// </summary>
     [Fact]
-    public async Task UpdateNoticeViewModel_ViewRelease_OpensReleasePageOnly()
+    public async Task UpdateNoticeViewModel_ViewRelease_NoticeShown_OpensReleasePageOnly()
     {
         // Arrange: the notice is shown
         var harness = new Harness(_ => Task.FromResult(Found("1.3.0")));
@@ -271,7 +272,7 @@ public class UpdateNoticeViewModelTests
     ///     Test that Skip this version hides the notice and stores the version.
     /// </summary>
     [Fact]
-    public async Task UpdateNoticeViewModel_SkipVersion_HidesNoticeAndStoresVersion()
+    public async Task UpdateNoticeViewModel_SkipVersion_NoticeShown_HidesNoticeAndStoresVersion()
     {
         // Arrange: the notice is shown
         var harness = new Harness(_ => Task.FromResult(Found("1.3.0")));
@@ -289,7 +290,7 @@ public class UpdateNoticeViewModelTests
     ///     Test that Don't check for updates hides the notice and turns the setting off.
     /// </summary>
     [Fact]
-    public async Task UpdateNoticeViewModel_DontCheck_HidesNoticeAndTurnsSettingOff()
+    public async Task UpdateNoticeViewModel_DontCheck_NoticeShown_HidesNoticeAndTurnsSettingOff()
     {
         // Arrange: the notice is shown
         var harness = new Harness(_ => Task.FromResult(Found("1.3.0")));
@@ -480,6 +481,147 @@ public class UpdateNoticeViewModelTests
     }
 
     /// <summary>
+    ///     Test that a look-up that throws is treated as a failed check: nothing is shown, the attempt still
+    ///     counts as the day's check, and the exception is logged as a warning.
+    /// </summary>
+    [Fact]
+    public async Task UpdateNoticeViewModel_Start_LookupThrows_ShowsNothingAndLogsWarning()
+    {
+        // Arrange: a look-up that throws instead of returning a result
+        var logger = new LevelLogger();
+        var harness = new Harness(
+            _ => throw new InvalidOperationException("the look-up broke"), logger: logger);
+
+        // Act: run the background check
+        await harness.RunBackgroundCheckAsync();
+
+        // Assert: nothing shown, the attempt recorded, the exception logged as a warning
+        Assert.False(harness.ViewModel.IsVisible);
+        Assert.NotNull(harness.Settings.LastUpdateCheck);
+        Assert.Contains(
+            logger.Entries,
+            entry => entry.Level == LogLevel.Warning && entry.Text.Contains("the look-up broke", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    ///     Test that disposing the view model cancels the look-up that is in flight and then records and
+    ///     shows nothing.
+    /// </summary>
+    [Fact]
+    public async Task UpdateNoticeViewModel_Dispose_CheckInFlight_CancelsLookupAndRecordsNothing()
+    {
+        // Arrange: a look-up that waits until its token is canceled
+        CancellationToken lookupToken = default;
+        var harness = new Harness(async token =>
+        {
+            lookupToken = token;
+            await Task.Delay(Timeout.Infinite, token);
+            return Found("1.3.0");
+        });
+        harness.ViewModel.Start();
+        harness.Time.Advance(UpdateNoticeViewModel.DefaultStartupDelay);
+        await WaitUntilAsync(() => harness.Calls == 1);
+
+        // Act: dispose while the look-up runs, and wait for the check to end
+        harness.ViewModel.Dispose();
+        await harness.ViewModel.BackgroundCheck;
+
+        // Assert: the look-up was canceled; nothing was recorded or shown
+        Assert.True(lookupToken.IsCancellationRequested);
+        Assert.Null(harness.Settings.LastUpdateCheck);
+        Assert.Equal(0, harness.Commits);
+        Assert.False(harness.ViewModel.IsVisible);
+        Assert.Null(harness.ViewModel.Message);
+    }
+
+    /// <summary>
+    ///     Test that an answer that arrives after the view model was disposed (from a look-up that ignores
+    ///     its token) is dropped: nothing is recorded or shown.
+    /// </summary>
+    [Fact]
+    public async Task UpdateNoticeViewModel_Dispose_AnswerArrivesAfterwards_RecordsAndShowsNothing()
+    {
+        // Arrange: a look-up held until released, that never looks at its token
+        var gate = new TaskCompletionSource<ReleaseLookupResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var harness = new Harness(_ => gate.Task);
+        harness.ViewModel.Start();
+        harness.Time.Advance(UpdateNoticeViewModel.DefaultStartupDelay);
+        await WaitUntilAsync(() => harness.Calls == 1);
+
+        // Act: dispose, then let the answer arrive
+        harness.ViewModel.Dispose();
+        gate.SetResult(Found("1.3.0"));
+        await harness.ViewModel.BackgroundCheck;
+
+        // Assert: nothing recorded or shown
+        Assert.Null(harness.Settings.LastUpdateCheck);
+        Assert.Equal(0, harness.Commits);
+        Assert.False(harness.ViewModel.IsVisible);
+    }
+
+    /// <summary>
+    ///     Test that a manual check whose latest release is a draft or a prerelease (no usable release)
+    ///     reports the running version as up to date and offers no release page.
+    /// </summary>
+    [Fact]
+    public async Task UpdateNoticeViewModel_CheckNow_NoUsableRelease_ReportsUpToDate()
+    {
+        // Arrange: GitHub's latest release is a prerelease
+        var harness = new Harness(_ => Task.FromResult(ReleaseLookupResult.NoUsable("the latest release is a prerelease")));
+
+        // Act: check now
+        await harness.ViewModel.CheckNowCommand.ExecuteAsync();
+
+        // Assert: up to date, nothing to view
+        Assert.Equal("AgentControl is up to date (1.2.3).", harness.ViewModel.ManualCheckMessage);
+        Assert.False(harness.ViewModel.ManualReleaseAvailable);
+        Assert.False(harness.ViewModel.IsCheckingNow);
+    }
+
+    /// <summary>
+    ///     Test that a manual check whose look-up throws an exception without a message reports a generic
+    ///     failure, and logs the exception as a warning, instead of failing.
+    /// </summary>
+    [Fact]
+    public async Task UpdateNoticeViewModel_CheckNow_LookupThrowsWithoutMessage_ReportsUnexpectedFailure()
+    {
+        // Arrange: a look-up that throws an exception whose message is null
+        var logger = new LevelLogger();
+        var harness = new Harness(_ => throw new NullMessageException(), logger: logger);
+
+        // Act: check now
+        await harness.ViewModel.CheckNowCommand.ExecuteAsync();
+
+        // Assert: a generic failure is reported and a warning logged
+        Assert.Equal(
+            "Could not check for updates: the check failed unexpectedly.", harness.ViewModel.ManualCheckMessage);
+        Assert.False(harness.ViewModel.ManualReleaseAvailable);
+        Assert.Contains(logger.Entries, entry => entry.Level == LogLevel.Warning);
+    }
+
+    /// <summary>
+    ///     Test that calling Start again does nothing: it starts no second background check.
+    /// </summary>
+    [Fact]
+    public async Task UpdateNoticeViewModel_Start_CalledAgain_DoesNothing()
+    {
+        // Arrange: the background check is started
+        var harness = new Harness(_ => Task.FromResult(Found("1.3.0")));
+        harness.ViewModel.Start();
+        var firstCheck = harness.ViewModel.BackgroundCheck;
+
+        // Act: start again, and let the delay pass
+        harness.ViewModel.Start();
+        var secondCheck = harness.ViewModel.BackgroundCheck;
+        harness.Time.Advance(UpdateNoticeViewModel.DefaultStartupDelay);
+        await firstCheck;
+
+        // Assert: the same check runs, and asks once
+        Assert.Same(firstCheck, secondCheck);
+        Assert.Equal(1, harness.Calls);
+    }
+
+    /// <summary>
     ///     Builds a found release of a version, with <see cref="ReleasePage"/>.
     /// </summary>
     /// <param name="version">The version text.</param>
@@ -506,6 +648,41 @@ public class UpdateNoticeViewModelTests
     }
 
     /// <summary>
+    ///     An exception whose message is <see langword="null"/>.
+    /// </summary>
+    public sealed class NullMessageException : Exception
+    {
+        /// <inheritdoc />
+        public override string Message => null!;
+    }
+
+    /// <summary>
+    ///     A logger that records the level and text of every message, with each exception's text.
+    /// </summary>
+    private sealed class LevelLogger : ILogger
+    {
+        /// <summary>Gets the messages received.</summary>
+        public List<(LogLevel Level, string Text)> Entries { get; } = [];
+
+        /// <inheritdoc />
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        /// <inheritdoc />
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        /// <inheritdoc />
+        public void Log<TState>(
+            LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            lock (Entries)
+            {
+                Entries.Add((logLevel, formatter(state, exception) + (exception is null ? string.Empty : " " + exception)));
+            }
+        }
+    }
+
+    /// <summary>
     ///     The view model under test with its fakes: settings in memory, a fake clock, a counting look-up,
     ///     a recording browser opener and a list logger.
     /// </summary>
@@ -516,7 +693,11 @@ public class UpdateNoticeViewModelTests
         /// </summary>
         /// <param name="lookup">The fake look-up.</param>
         /// <param name="runningVersion">The running version; a release build by default.</param>
-        public Harness(Func<CancellationToken, Task<ReleaseLookupResult>> lookup, string runningVersion = "1.2.3+abc")
+        /// <param name="logger">The logger the view model receives; <see cref="Logger"/> by default.</param>
+        public Harness(
+            Func<CancellationToken, Task<ReleaseLookupResult>> lookup,
+            string runningVersion = "1.2.3+abc",
+            ILogger? logger = null)
         {
             ViewModel = new UpdateNoticeViewModel(
                 runningVersion,
@@ -537,7 +718,7 @@ public class UpdateNoticeViewModelTests
                     return Task.CompletedTask;
                 },
                 Time,
-                logger: Logger);
+                logger: logger ?? Logger);
         }
 
         /// <summary>Backing field for <see cref="Calls"/>.</summary>

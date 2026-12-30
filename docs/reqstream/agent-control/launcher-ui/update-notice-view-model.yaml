@@ -22,6 +22,18 @@ sections:
           - UpdateNoticeViewModel_Start_ChecksOff_DoesNotCheck
           - UpdateNoticeViewModel_Start_DevelopmentBuild_DoesNotCheck
           - UpdateNoticeViewModel_Start_LookupHeld_ReturnsWithoutWaiting
+          - UpdateNoticeViewModel_Start_CalledAgain_DoesNothing
+
+      - id: AgentControl-UpdateNoticeViewModel-DisposeStopsCheck
+        title: >-
+          The UpdateNoticeViewModel class shall, when disposed while a check runs, cancel the look-up and
+          record or show nothing for it, also when the answer arrives afterwards.
+        justification: |
+          A window that is closing must not leave a network call running, nor write the settings or change
+          a notice nobody can see.
+        tests:
+          - UpdateNoticeViewModel_Dispose_CheckInFlight_CancelsLookupAndRecordsNothing
+          - UpdateNoticeViewModel_Dispose_AnswerArrivesAfterwards_RecordsAndShowsNothing
 
       - id: AgentControl-UpdateNoticeViewModel-ShowsNotice
         title: >-
@@ -35,13 +47,14 @@ sections:
 
       - id: AgentControl-UpdateNoticeViewModel-SilentFailure
         title: >-
-          The UpdateNoticeViewModel class shall show nothing when the background check fails, and log the
-          reason.
+          The UpdateNoticeViewModel class shall show nothing when the background check fails - the look-up
+          reporting a failure or throwing - and log the reason.
         justification: |
           Being offline or rate limited is normal and must not bother the user; the log keeps the reason
           for support.
         tests:
           - UpdateNoticeViewModel_Start_LookupFails_ShowsNothingAndLogs
+          - UpdateNoticeViewModel_Start_LookupThrows_ShowsNothingAndLogsWarning
 
       - id: AgentControl-UpdateNoticeViewModel-ViewRelease
         title: >-
@@ -51,7 +64,7 @@ sections:
           AgentControl downloads and installs nothing; the user reads the release notes and installs the
           release themselves.
         tests:
-          - UpdateNoticeViewModel_ViewRelease_OpensReleasePageOnly
+          - UpdateNoticeViewModel_ViewRelease_NoticeShown_OpensReleasePageOnly
 
       - id: AgentControl-UpdateNoticeViewModel-RemindLater
         title: >-
@@ -69,7 +82,7 @@ sections:
         justification: |
           A user who does not want a release must not be asked about it again.
         tests:
-          - UpdateNoticeViewModel_SkipVersion_HidesNoticeAndStoresVersion
+          - UpdateNoticeViewModel_SkipVersion_NoticeShown_HidesNoticeAndStoresVersion
 
       - id: AgentControl-UpdateNoticeViewModel-TurnOff
         title: >-
@@ -79,7 +92,7 @@ sections:
           A user or an organization that does not want AgentControl to contact GitHub can stop it from the
           notice itself.
         tests:
-          - UpdateNoticeViewModel_DontCheck_HidesNoticeAndTurnsSettingOff
+          - UpdateNoticeViewModel_DontCheck_NoticeShown_HidesNoticeAndTurnsSettingOff
 
       - id: AgentControl-UpdateNoticeViewModel-CheckNow
         title: >-
@@ -96,6 +109,8 @@ sections:
           - UpdateNoticeViewModel_CheckNow_NewerRelease_ReportsAvailableWithViewRelease
           - UpdateNoticeViewModel_CheckNow_SameVersion_ReportsUpToDate
           - UpdateNoticeViewModel_CheckNow_LookupFails_ReportsCouldNotCheck
+          - UpdateNoticeViewModel_CheckNow_LookupThrowsWithoutMessage_ReportsUnexpectedFailure
+          - UpdateNoticeViewModel_CheckNow_NoUsableRelease_ReportsUpToDate
           - UpdateNoticeViewModel_CheckNow_ChecksOffSkippedAndCheckedToday_StillChecks
           - UpdateNoticeViewModel_CheckNow_DevelopmentBuild_ReportsNotChecked
           - UpdateNoticeViewModel_CheckNow_WhileRunning_ShowsBusyStateAndDisablesCommand

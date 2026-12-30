@@ -5,8 +5,9 @@
 ### Overview
 
 The `AgentToolLauncher` subsystem spans `ShellDetector.cs` (chooses the terminal/shell to
-launch through), `AgentToolLauncher.cs` (builds the process-start info to run the agent
-tool inside that shell, for a shell that stays open after the tool or ends with it) and
+launch through), `AgentToolLauncher.cs` (composes the command line from the tool's command and the user's arguments, and
+builds the process-start info to run it
+inside that shell, for a shell that stays open after the tool or ends with it) and
 `AgentToolProcessStarter.cs` (starts the process); the `ShellKind.cs` enum (and its companion
 `DetectedShell` record) and the `IAgentToolProcessStarter.cs` interface (which
 `AgentToolProcessStarter` implements, and which lets the launch flow be tested without starting
@@ -36,6 +37,18 @@ CLI tool in a repo's working directory. The subsystem contains three units: `She
   (`AgentControl-ShellDetector-DetectPosix`).
 - *Constraints*: Always returns a `DetectedShell`; never returns no result, since a shell of
   some kind is always available to fall back to.
+
+**AgentToolLauncher.ComposeCommandLine**: Composes the command line the shell runs from the agent tool's command and
+the user's arguments.
+
+- *Type*: In-process .NET static method.
+- *Role*: Provider.
+- *Contract*: Returns the trimmed command when the arguments are blank; otherwise the trimmed command, one space and
+  the trimmed arguments, never quoted or escaped (`AgentControl-AgentToolLauncher-ComposeCommandLine`). The result is
+  the `command` of `BuildProcessStartInfo`, so a quoted program path in it is run as the shell requires
+  (`AgentControl-AgentToolLauncher-QuotedPathInvocation`).
+- *Constraints*: Rejects a blank command, and arguments with a line break
+  (`AgentControl-AgentToolLauncher-ArgumentsOneLine`).
 
 **AgentToolLauncher.BuildProcessStartInfo**: Builds process-start information for the
 configured agent tool inside a detected shell.
@@ -86,8 +99,10 @@ Linux is deferred.
 
 `RepoCardViewModel`'s `LaunchCommand` is the sole caller: it first verifies the repo's agent
 files against the pinned package (via the `RepoSync` and `AgentPackageManagement` subsystems),
-then calls `ShellDetector.Detect` followed by `AgentToolLauncher.BuildProcessStartInfo`, and
-hands the resulting `ProcessStartInfo` to an `IAgentToolProcessStarter`. The application uses
+then `LaunchAgentToolAsync` resolves the launch profile and composes the profile's command and arguments with
+`AgentToolLauncher.ComposeCommandLine`, and on a worker thread calls `ShellDetector.Detect` followed by
+`AgentToolLauncher.BuildProcessStartInfo` and hands the resulting `ProcessStartInfo` to an `IAgentToolProcessStarter`.
+The application uses
 `AgentToolProcessStarter`, which starts the process through the .NET BCL `Process` class; the
 card receives both the starter and the `ShellDetector` through optional constructor parameters
 (default: the real ones), so tests substitute a recording starter and a deterministic detector

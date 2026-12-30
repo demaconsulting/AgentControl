@@ -1489,6 +1489,87 @@ public sealed class MainWindowViewModelRecheckTests : IDisposable
     }
 
     /// <summary>
+    ///     Test that closing the Settings window without saving, while a group's Refresh runs, also makes the
+    ///     refresh forget a sign-in the user canceled on a source before: a later repo of another package of
+    ///     that source reads the source again and shows what it offers, rather than being given the old
+    ///     "Sign-in needed".
+    /// </summary>
+    /// <remarks>
+    ///     The user canceled the sign-in for the first repo, then signed in with Test connection and closed
+    ///     Settings without saving. The second repo is held at its repo reads until the close has run.
+    /// </remarks>
+    [Fact]
+    public async Task MainWindowViewModel_RefreshAll_SettingsClosedWithoutSaveAfterSignInCanceled_LaterCardReadsTheSourceAgain()
+    {
+        // Arrange: two repos pinning different packages of one source whose sign-in is canceled; the
+        // shared queue's repo reads are released one at a time once the view model has been created
+        var clock = new FakeTimeProvider();
+        var feed = new FakePackageSourceProvider(
+            "Feed", ("alpha-agents", "1.0.0"), ("alpha-agents", "1.1.0"), ("beta-agents", "1.0.0"), ("beta-agents", "1.1.0"))
+        {
+            ListVersionsException = new PackageSourceAccessException(
+                PackageSourceFailureKind.SignInCanceled,
+                "Sign-in to source 'Feed' was canceled.",
+                signInNeededMessage: "Source 'Feed' needs a sign-in.")
+        };
+        var runner = new SteppedBackgroundWorkRunner();
+        runner.ReleaseAll();
+        using var queue = new RepoRefreshQueue(runner);
+        var (viewModel, _) = CreateGroupedViewModelWithQueue(clock, [feed], queue, ("G", "alpha-agents"), ("G", "beta-agents"));
+        runner.Hold();
+        var callsBefore = runner.Calls;
+        var readsBefore = feed.ListVersionsCalls;
+
+        // Each card's outcome when its part of the refresh ends (it stops being busy)
+        var outcomes = new System.Collections.Concurrent.ConcurrentDictionary<RepoCardViewModel, (bool NeedsSignIn, bool UpgradeAvailable)>();
+        foreach (var card in viewModel.RepoCards)
+        {
+            card.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(RepoCardViewModel.IsBusy) && !card.IsBusy)
+                {
+                    outcomes.TryAdd(card, (card.SourceNeedsSignIn, card.IsUpgradeAvailable));
+                }
+            };
+        }
+
+        // Start the refresh and let the repo reads run one at a time until one card has all of its own:
+        // that card takes its turn, meets the canceled sign-in and ends; the other stays held at its reads
+        var refresh = viewModel.RefreshAllAsync(["G"], TestContext.Current.CancellationToken);
+        var reads = viewModel.RepoCards.ToDictionary(card => card, card => (card.CheapRefreshTask, card.GitStatusRefreshTask));
+        var released = 0;
+        while (!reads.Values.Any(read => read.CheapRefreshTask.IsCompleted && read.GitStatusRefreshTask.IsCompleted))
+        {
+            await runner.WaitForCallsAsync(callsBefore + released + 1).WaitAsync(TestContext.Current.CancellationToken);
+            runner.ReleaseNext();
+            released++;
+            await WaitUntilAsync(() =>
+                reads.Values.Sum(read => (read.CheapRefreshTask.IsCompleted ? 1 : 0) + (read.GitStatusRefreshTask.IsCompleted ? 1 : 0))
+                >= released);
+        }
+
+        var first = reads.Single(read => read.Value.CheapRefreshTask.IsCompleted && read.Value.GitStatusRefreshTask.IsCompleted).Key;
+        var second = viewModel.RepoCards.Single(card => !ReferenceEquals(card, first));
+        await WaitUntilAsync(() => outcomes.ContainsKey(first));
+        var readsOfTheFirst = feed.ListVersionsCalls - readsBefore;
+
+        // Act: the user signs in with Test connection and closes Settings without saving, while the second
+        // card is still held; then the held reads run
+        feed.ListVersionsException = null;
+        var settingsClosed = viewModel.RecheckAfterSettingsClosed(settingsSaved: false);
+        runner.ReleaseAll();
+        await refresh;
+        await settingsClosed;
+
+        // Assert: the first card met the canceled sign-in with one read; the second read the source again
+        // and shows its upgrade, not "Sign-in needed"
+        Assert.Equal(1, readsOfTheFirst);
+        Assert.True(outcomes[first].NeedsSignIn);
+        Assert.False(outcomes[second].NeedsSignIn);
+        Assert.True(outcomes[second].UpgradeAvailable);
+    }
+
+    /// <summary>
     ///     Test that no periodic round starts while a group's Refresh runs, so the listings the refresh reads
     ///     are not dropped and read again half-way.
     /// </summary>

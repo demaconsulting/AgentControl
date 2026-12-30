@@ -74,5 +74,5 @@ with a space and a flag, composed with a quoted argument, is detected, built and
 open; the started shell's command line is `/S /K` followed by the composed text in one pair of outer quotes, with the
 user's quotes unchanged and no argument list. Together with the scenarios above it covers
 `AgentControl-AgentToolLauncherSubsystem-CommandArguments` (children:
-`AgentControl-AgentToolLauncher-ComposeCommandLine`, `-ComposedQuotedCommand`, `-ArgumentsOneLine`,
+`AgentControl-AgentToolLauncher-ComposeCommandLine`, `-QuotedPathInvocation`, `-ArgumentsOneLine`,
 `-CmdCommandLineAsTyped`, `-EnvironmentNotExpanded`, verified by the unit tests).

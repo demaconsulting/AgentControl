@@ -28,9 +28,9 @@ package AgentControl_SettingsSubsystem {
          * types of this subsystem rather than as units of their own.
          */
 
-        // Note - test/DemaConsulting.AgentControl.Tests/Settings/SettingsSubsystemTests.cs: the unit tests of SettingsStore, RepoGroupName and RepoGroupHierarchy are in the same folder
+        // Note - test/DemaConsulting.AgentControl.Tests/Settings/SettingsSubsystemTests.cs: the unit tests of SettingsStore, RepoGroupName, RepoGroupHierarchy, AgentToolCatalog, LaunchProfileRules and LaunchProfileResolver are in the same folder
         metadata info : SoftwareInfo {
-            testFiles = ("test/DemaConsulting.AgentControl.Tests/Settings/SettingsSubsystemTests.cs");
+            testFiles = ("test/DemaConsulting.AgentControl.Tests/Settings/SettingsSubsystemTests.cs", "test/DemaConsulting.AgentControl.Tests/Settings/LaunchProfileTestData.cs");
             designFiles = ("docs/design/agent-control/settings.md");
             verificationFiles = ("docs/verification/agent-control/settings.md");
             requirementFiles = ("docs/reqstream/agent-control/settings.yaml");

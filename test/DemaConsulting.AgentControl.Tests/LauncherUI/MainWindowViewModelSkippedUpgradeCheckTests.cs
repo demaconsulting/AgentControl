@@ -20,10 +20,13 @@
 
 using DemaConsulting.AgentControl.AgentPackageManagement;
 using DemaConsulting.AgentControl.LauncherUI;
+using DemaConsulting.AgentControl.PackageCredentials;
 using DemaConsulting.AgentControl.RepoConfig;
 using DemaConsulting.AgentControl.Settings;
 using DemaConsulting.AgentControl.Tests.AgentPackageManagement;
 using DemaConsulting.AgentControl.Tests.AgentToolLauncher;
+using DemaConsulting.AgentControl.Tests.PackageCredentials;
+using DemaConsulting.NuGet.Caching;
 
 namespace DemaConsulting.AgentControl.Tests.LauncherUI;
 
@@ -157,6 +160,58 @@ public sealed class MainWindowViewModelSkippedUpgradeCheckTests : IDisposable
         Assert.Equal("1.1.0", card.LatestAvailableVersion);
     }
 
+    /// <summary>
+    ///     Test that the check a card owes once its action has ended never opens the sign-in dialog: against
+    ///     a NuGet server that needs a sign-in, the resumed check ends with the card's "Sign-in needed" and
+    ///     the user is not asked.
+    /// </summary>
+    [Fact]
+    public async Task MainWindowViewModel_Startup_CardBusyWithUpToDatePull_ResumedCheckNeverAsksForSignIn()
+    {
+        // Arrange: a feed that needs a sign-in, a prompt that would answer it, and one pinned clone whose
+        // start-up read is held, so the window's upgrade check waits for it
+        await using var feed = await MockNuGetFeed.StartAsync();
+        feed.AddPackage("contoso-agents", "1.0.0");
+        feed.AddPackage("contoso-agents", "1.1.0");
+        feed.RequiredUser = "svc-agents";
+        feed.RequiredPassword = "resumed-check-pw-3319";
+        var prompt = new FakeCredentialPrompt();
+        prompt.EnqueueAnswer(new NuGetCredential("svc-agents", "resumed-check-pw-3319"));
+        using var fixture = GitRepositoryFixture.CreateOrSkip();
+        var repo = CreatePinnedClone(fixture);
+        var source = new PackageSourceDefinition
+        {
+            Alias = "Feed",
+            Type = PackageSourceType.NuGet,
+            Location = feed.IndexUrl,
+            PackageIds = ["contoso-agents"],
+            AllowInsecureHttp = true
+        };
+        var (viewModel, card, gate) = CreateViewModelWithHeldReads(
+            repo,
+            new FakeAgentToolProcessStarter(),
+            source,
+            new PackageCredentialContext(new SessionCredentialStore(), prompt));
+        var check = viewModel.BeginUpgradeRefresh();
+        await gate.FirstCall;
+
+        // Act: Pull all starts, the check skips the busy card, then the pull ends and the card is checked
+        var pull = viewModel.PullAllAsync([GroupName], TestContext.Current.CancellationToken);
+        var busyWhenCheckEnded = await LetCheckReachBusyCardAsync(card, gate, check);
+        var unauthorizedBeforeResume = feed.UnauthorizedCount;
+        await pull;
+        await viewModel.PendingRefresh;
+
+        // Assert: the resumed check reached the server and was refused, the card says a sign-in is needed,
+        // and the user was never asked
+        Assert.True(busyWhenCheckEnded);
+        Assert.Equal(0, unauthorizedBeforeResume);
+        Assert.True(feed.UnauthorizedCount > 0);
+        Assert.True(card.SourceNeedsSignIn);
+        Assert.False(card.IsUpgradeAvailable);
+        Assert.Equal(0, prompt.AskCount);
+    }
+
     /// <inheritdoc />
     public void Dispose()
     {
@@ -255,9 +310,14 @@ public sealed class MainWindowViewModelSkippedUpgradeCheckTests : IDisposable
     /// </summary>
     /// <param name="repo">The repo's folder.</param>
     /// <param name="starter">Records the launches instead of starting a process.</param>
+    /// <param name="source">The only package source, or <see langword="null"/> for the in-memory feed.</param>
+    /// <param name="credentials">The credential facilities, or <see langword="null"/> for the default.</param>
     /// <returns>The view model, the repo's card and the gate.</returns>
     private (MainWindowViewModel ViewModel, RepoCardViewModel Card, GatedBackgroundWorkRunner Gate) CreateViewModelWithHeldReads(
-        string repo, FakeAgentToolProcessStarter starter)
+        string repo,
+        FakeAgentToolProcessStarter starter,
+        PackageSourceDefinition? source = null,
+        PackageCredentialContext? credentials = null)
     {
         var feed = new FakePackageSourceProvider("Feed", ("contoso-agents", "1.0.0"), ("contoso-agents", "1.1.0"));
         var gate = new GatedBackgroundWorkRunner();
@@ -265,14 +325,15 @@ public sealed class MainWindowViewModelSkippedUpgradeCheckTests : IDisposable
         {
             HasUserRepoOrder = true,
             LaunchProfiles = LaunchProfileTestData.CustomCommand("my-agent"),
-            Sources = [new PackageSourceDefinition { Alias = feed.Alias, Type = PackageSourceType.Zip, Location = "unused" }],
+            Sources = [source ?? new PackageSourceDefinition { Alias = feed.Alias, Type = PackageSourceType.Zip, Location = "unused" }],
             RecentRepos = [new RecentRepo { Path = repo, GroupName = GroupName }]
         };
         settings.RepairGroupSettings();
         var viewModel = new MainWindowViewModel(
             settings,
             configDirectory: CreateTempDirectory(),
-            registryFactory: _ => new PackageSourceRegistry(settings.Sources, _ => feed),
+            registryFactory: source is null ? _ => new PackageSourceRegistry(settings.Sources, _ => feed) : null,
+            credentials: credentials,
             processStarter: starter,
             shellDetector: FakeAgentToolProcessStarter.CreateShellDetector(),
             backgroundWork: gate);

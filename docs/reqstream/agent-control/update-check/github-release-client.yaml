@@ -19,6 +19,8 @@ sections:
           - GitHubReleaseClient_GetLatestReleaseAsync_ReleaseJson_ReturnsVersionAndPage
           - GitHubReleaseClient_GetLatestReleaseAsync_TagWithLeadingV_ParsesVersion
           - GitHubReleaseClient_GetLatestReleaseAsync_DefaultEndpoint_RequestsAgentControlLatestRelease
+          - GitHubReleaseClient_GetLatestReleaseAsync_FourPartTag_ParsesVersionWithRevision
+          - GitHubReleaseClient_GetLatestReleaseAsync_TagWithBuildMetadata_ParsesVersionWithMetadata
 
       - id: AgentControl-GitHubReleaseClient-AnonymousRequest
         title: >-
@@ -29,6 +31,7 @@ sections:
           no account.
         tests:
           - GitHubReleaseClient_GetLatestReleaseAsync_SendsUserAgentAndGitHubJsonAcceptWithoutAuthorization
+          - GitHubReleaseClient_GetLatestReleaseAsync_InvalidUserAgentVersion_FallsBackToProductName
 
       - id: AgentControl-GitHubReleaseClient-IgnoresPrerelease
         title: >-
@@ -71,7 +74,7 @@ sections:
           The GitHubReleaseClient class shall return a failure with a reason, instead of throwing, when the
           request cannot be sent, GitHub answers with an error status or with a redirect (which it shall not
           follow), no answer comes within its time limit, the answer is larger than its size limit, or the
-          answer is not a usable release, and shall throw only when its caller cancels or the client is disposed while the call waits.
+          answer is empty or is not a usable release, or the answer cannot be read.
         justification: |
           A background check must never fail its caller; the reason is what the About window shows and
           the log records. Not following a redirect keeps the check from contacting any host but GitHub's
@@ -84,5 +87,35 @@ sections:
           - GitHubReleaseClient_GetLatestReleaseAsync_NetworkError_ReturnsFailure
           - GitHubReleaseClient_GetLatestReleaseAsync_Timeout_ReturnsFailure
           - GitHubReleaseClient_GetLatestReleaseAsync_MalformedJson_ReturnsFailure
+          - GitHubReleaseClient_GetLatestReleaseAsync_EmptyBody_ReturnsFailure
+          - GitHubReleaseClient_GetLatestReleaseAsync_IOExceptionReadingAnswer_ReturnsFailure
+          - GitHubReleaseClient_GetLatestReleaseAsync_BodyStreamFails_ReturnsFailure
+
+      - id: AgentControl-GitHubReleaseClient-ThrowsOnlyOnCancellationOrDisposal
+        title: >-
+          The GitHubReleaseClient class shall throw, through the task, only when its caller cancels the
+          call, when the client is disposed while the call waits (a cancellation, not a failure of GitHub
+          to answer), or when it is called after it was disposed.
+        justification: |
+          The caller must be able to tell its own cancellation, or the end of the window, from GitHub not
+          answering, and a call on a client that no longer exists is a programming error, not a network
+          failure.
+        tests:
           - GitHubReleaseClient_GetLatestReleaseAsync_CallerCanceled_ThrowsOperationCanceledException
           - GitHubReleaseClient_GetLatestReleaseAsync_DisposedDuringCall_ThrowsOperationCanceledException
+          - GitHubReleaseClient_GetLatestReleaseAsync_AfterDispose_ThrowsObjectDisposedException
+
+      - id: AgentControl-GitHubReleaseClient-ConstructorArguments
+        title: >-
+          The GitHubReleaseClient class shall refuse a missing version, an address that is not an absolute
+          http or https address and a time limit that is not positive, and shall ask the address it was given
+          when that is an http or https address.
+        justification: |
+          A wrong argument is a programming error to report when the client is made, not a failure to find
+          out later as a failed check; the address and the time limit are the tests' way to reach a stand-in
+          for GitHub without any network.
+        tests:
+          - GitHubReleaseClient_Constructor_NullUserAgentVersion_ThrowsArgumentNullException
+          - GitHubReleaseClient_Constructor_EndpointNotAbsoluteHttp_ThrowsArgumentException
+          - GitHubReleaseClient_Constructor_TimeoutNotPositive_ThrowsArgumentOutOfRangeException
+          - GitHubReleaseClient_GetLatestReleaseAsync_HttpEndpoint_RequestsThatAddress

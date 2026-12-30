@@ -7,10 +7,10 @@
 `UpdateNoticeViewModel` backs the release notice under the main window's app bar and the About window's "Check for
 updates". It runs the background check shortly after start-up, shows "AgentControl X.Y.Z is available" for a release the
 policy announces, carries out the user's choices about it, and answers a check the user asks for in About. Its behavior
-is specified by `AgentControl-UpdateNoticeViewModel-BackgroundCheck`, `-ShowsNotice`, `-SilentFailure`, `-ViewRelease`,
-`-RemindLater`, `-SkipVersion`, `-TurnOff`, `-CheckNow` and `-SettingsChanged`; with `MainWindowViewModel` it provides
-`AgentControl-LauncherUI-UpdateNotice`, `AgentControl-LauncherUI-AboutUpdateCheck` and (with the Settings window)
-`AgentControl-LauncherUI-UpdateCheckSetting`.
+is specified by `AgentControl-UpdateNoticeViewModel-BackgroundCheck`, `-DisposeStopsCheck`, `-ShowsNotice`,
+`-SilentFailure`, `-ViewRelease`, `-RemindLater`, `-SkipVersion`, `-TurnOff`, `-CheckNow` and `-SettingsChanged`; with
+`MainWindowViewModel` it provides `AgentControl-LauncherUI-UpdateNotice`, `AgentControl-LauncherUI-AboutUpdateCheck` and
+(with the Settings window) `AgentControl-LauncherUI-UpdateCheckSetting`.
 
 #### Data Model
 
@@ -77,7 +77,8 @@ which hides the notice.
 failure. It ignores the switch, the skipped version, the reminder and the last check time and stores nothing
 (`-CheckNow`).
 
-**Dispose()**: Cancels the background check and a running manual check; nothing is recorded or shown afterwards.
+**Dispose()**: Cancels the background check and a running manual check; nothing is recorded or shown afterwards
+(`AgentControl-UpdateNoticeViewModel-DisposeStopsCheck`).
 
 #### Error Handling
 
@@ -94,6 +95,7 @@ negative start-up delay.
 - `PackageVersion` (`AgentPackageManagement`): the running version it holds and compares releases with.
 - `AppSettings` (`Settings`): `CheckForUpdates`, `LastUpdateCheck`, `SkippedUpdateVersion`, `UpdateRemindAfter`.
 - `AsyncRelayCommand`, `RelayCommand`, `ViewModelBase` (supporting types of `LauncherUI`).
+- `AppLogging` (`Logging`): the logger factory it takes its logger from when none is injected.
 - `Microsoft.Extensions.Logging.Abstractions` (runtime OTS).
 
 #### Callers

@@ -77,14 +77,17 @@ time only.
 
 #### Error Handling
 
-Only the constructor's argument validation throws. A failed read is a note, a failed fetch is a note with the branches
-still listed, and a canceled or superseded load shows nothing. Choosing nothing, or a branch with nothing to switch,
-does nothing.
+The constructor throws `ArgumentNullException` for a null argument, and so do `Confirm(item)` (a null row) and the row's
+constructor (`GroupBranchItemViewModel`, a null row or preview); nothing else throws. A failed read is a note, a failed
+fetch is a note with the branches still listed, and a canceled or superseded load shows nothing. Choosing nothing, or a
+branch with nothing to switch, does nothing.
 
 #### Dependencies
 
 - **GroupBranchCoverage**, **RepoBranchSnapshot**, **GroupRepoBranches**, **GroupBranchRow**, **GroupSwitchPreview**
   (`LauncherUI`) - the aggregation, the previews and the wording.
+- **GitBranchList**, **GitRemoteBranch** (`GitIntegration`) - the branches of a read's `RepoBranchSnapshot`, which the
+  aggregation and the tests work on.
 - **SecretRedactor** (`PackageCredentials` subsystem) - removes credentials from a read failure's text.
 - **ViewModelBase**, **RelayCommand** (`LauncherUI`) - change notification and commands.
 

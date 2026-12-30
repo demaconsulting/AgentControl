@@ -1,10 +1,13 @@
 ---
 # Software Unit Requirements for the AgentToolLauncher Class
 #
-# AgentToolLauncher builds the process-start information needed to run the configured agent
-# tool command inside a detected shell, shaping the shell's arguments so the resulting
-# terminal window either stays open after the tool exits (the default) or ends together with
-# it, and validating its inputs.
+# AgentToolLauncher composes the command line to run (the tool's command followed by the user's
+# launch profile arguments, as typed, never quoted or escaped, one line only), builds the
+# process-start information needed to run it inside a detected shell, shaping the shell's
+# arguments so the resulting terminal window either stays open after the tool exits (the default)
+# or ends together with it (the Command shell receiving its command line raw, and PowerShell
+# running a quoted program path with the call operator), starts the process, passes and logs the command line
+# as typed without expanding an environment variable, and validates its inputs.
 
 sections:
   - title: AgentToolLauncher Unit Requirements
@@ -51,13 +54,15 @@ sections:
 
       - id: AgentControl-AgentToolLauncher-QuotedPathInvocation
         title: >-
-          The AgentToolLauncher class shall execute, rather than echo, a custom agent tool
-          command that begins with a quoted executable path when the shell is PowerShell Core
+          The AgentToolLauncher class shall execute, rather than echo, an agent tool command line
+          (a custom command, or a tool's command composed with the user's arguments) that begins with a
+          quoted executable path when the shell is PowerShell Core
           or Windows PowerShell, and shall leave the command unchanged for the Command shell,
           POSIX shells, and PowerShell commands that already run as written.
         justification: |
           PowerShell treats a leading quoted string as an expression and merely prints it, so
-          a custom command such as a quoted path containing spaces would never start the tool
+          a custom command such as a quoted path containing spaces would never start the tool,
+          with or without arguments added after it,
           unless the command is adapted for PowerShell. The command must be adapted only where
           PowerShell needs it, so commands that already work are not altered; how the command is
           adapted is described in the unit's design.
@@ -69,6 +74,7 @@ sections:
           - AgentToolLauncher_BuildProcessStartInfo_PowerShellLeadingWhitespaceBeforeQuote_PrefixesCallOperator
           - AgentToolLauncher_BuildProcessStartInfo_PowerShellCommandAlreadyHasOperator_IsNotDoublePrefixed
           - AgentToolLauncher_BuildProcessStartInfo_PowerShellUnquotedCommand_IsUnchanged
+          - AgentToolLauncher_BuildProcessStartInfo_PowerShellComposedQuotedCommand_PrefixesCallOperator
           - AgentToolLauncher_BuildProcessStartInfo_CmdQuotedPath_IsUnchanged
           - AgentToolLauncher_BuildProcessStartInfo_PosixQuotedPath_IsUnchanged
 
@@ -88,7 +94,7 @@ sections:
       - id: AgentControl-AgentToolLauncher-ComposeCommandLine
         title: >-
           The AgentToolLauncher class shall compose the command line run in the shell from the tool's
-          trimmed command, one space and the trimmed arguments unchanged, leave the command alone when
+          command followed by the user's arguments as typed, leave the command alone when
           there are no arguments, and refuse a blank command.
         justification: |
           User-authored arguments are treated like the custom command: passed to the shell as typed,
@@ -96,16 +102,6 @@ sections:
         tests:
           - AgentToolLauncher_ComposeCommandLine_CommandAndArguments_AppendsArgumentsAfterSpace
           - AgentToolLauncher_ComposeCommandLine_BlankCommand_ThrowsArgumentException
-
-      - id: AgentControl-AgentToolLauncher-ComposedQuotedCommand
-        title: >-
-          The AgentToolLauncher class shall start a composed command line that begins with a quoted
-          program path in PowerShell with the call operator, so the program runs with its arguments.
-        justification: |
-          PowerShell would only print a leading quoted string; adding arguments must not change that the
-          quoted program is run.
-        tests:
-          - AgentToolLauncher_BuildProcessStartInfo_PowerShellComposedQuotedCommand_PrefixesCallOperator
 
       - id: AgentControl-AgentToolLauncher-ArgumentsOneLine
         title: >-

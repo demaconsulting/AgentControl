@@ -29,7 +29,8 @@ sections:
         justification: |
           Diagnostic logging must be initialized before the Avalonia app builder runs so that
           even startup-time failures are captured on disk; the parsed startup options (config
-          directory, git/agent-tool overrides) must reach App.OnFrameworkInitializationCompleted
+          directory, git/agent-tool overrides and the release check's address and version
+          overrides) must reach App.OnFrameworkInitializationCompleted
           so it can load settings from the correct (possibly overridden) configuration
           directory before showing the main window.
         children:

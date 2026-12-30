@@ -363,7 +363,9 @@ internal sealed class SettingsWindowViewModel : ViewModelBase, IDisposable
 
     /// <summary>
     ///     Gets or sets the default launch profile: the one used where no repo or group chose one. Saved
-    ///     with the other settings; a <see langword="null"/> value saves the first profile.
+    ///     with the other settings; a <see langword="null"/> value saves no default (the stored default is
+    ///     <see langword="null"/>), and <see cref="AppSettings.RepairGroupSettings"/> later makes the first
+    ///     profile the default.
     /// </summary>
     public LaunchProfileChoice? SelectedDefaultLaunchProfile
     {

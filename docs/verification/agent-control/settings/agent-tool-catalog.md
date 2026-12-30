@@ -38,7 +38,8 @@ shown as its number. Covers `AgentControl-AgentToolCatalog-DisplayNames`.
 **AgentToolCatalog_GetShortName_Tool_ReturnsLabelName**: A theory over the built-in tools and custom commands: a plain
 program, a quoted Windows path with spaces, a Windows path with an extension, a quoted and a plain POSIX path (on every
 platform), a program followed by a tab, an empty or blank quoted program, an unterminated quote, a name over 10
-characters, a blank and a missing command.
+characters, a blank and a missing command; `AgentToolCatalog_GetShortName_UndefinedTool_ReturnsNull` checks that a tool
+value the catalog does not know has no short name, whatever the custom command says.
 Covers `AgentControl-AgentToolCatalog-ShortName`.
 
 **AgentToolCatalog_GetArgumentsHelp_CopilotCli_ListsFlagsAndExample**,
@@ -46,4 +47,6 @@ Covers `AgentControl-AgentToolCatalog-ShortName`.
 **AgentToolCatalog_GetArgumentsHelp_Cursor_ListsModelFlagOnly** and
 **AgentToolCatalog_GetArgumentsHelp_Custom_SaysArgumentsAreAppendedToCustomCommand**: The help of each tool contains
 its flags with their values (and, for GitHub Copilot CLI, the example), Cursor's contains no other tool's flags, and
-the custom command's says the arguments are appended to it. Cover `AgentControl-AgentToolCatalog-ArgumentsHelp`.
+the custom command's says the arguments are appended to it; a tool value the catalog does not know
+(`AgentToolCatalog_GetArgumentsHelp_UndefinedTool_ReturnsCustomCommandHelp`) gets the custom command's help. Cover
+`AgentControl-AgentToolCatalog-ArgumentsHelp`.

@@ -4,7 +4,8 @@
 # PURPOSE:
 # - Define requirements for the AgentControl AgentToolLauncher subsystem
 # - AgentToolLauncher spans ShellDetector.cs (chooses the terminal/shell to launch through),
-#   AgentToolLauncher.cs (builds the process-start info to run the agent tool inside that
+#   AgentToolLauncher.cs (composes the command line from the tool's command and the user's
+#   arguments, and builds the process-start info to run it inside that
 #   shell, for a shell that stays open after the tool or ends with it) and
 #   AgentToolProcessStarter.cs (starts the process; the IAgentToolProcessStarter interface it
 #   implements is a supporting type of this subsystem, so the launch flow can be tested
@@ -72,7 +73,7 @@ sections:
           expanded only by the shell, so the logged command line holds the reference.
         children:
           - AgentControl-AgentToolLauncher-ComposeCommandLine
-          - AgentControl-AgentToolLauncher-ComposedQuotedCommand
+          - AgentControl-AgentToolLauncher-QuotedPathInvocation
           - AgentControl-AgentToolLauncher-ArgumentsOneLine
           - AgentControl-AgentToolLauncher-CmdCommandLineAsTyped
           - AgentControl-AgentToolLauncher-EnvironmentNotExpanded

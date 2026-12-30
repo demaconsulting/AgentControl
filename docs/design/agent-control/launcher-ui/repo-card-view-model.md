@@ -1094,7 +1094,8 @@ the queue's and the caller's (`RunWithLinkedCancellation`), so closing the dialo
 given up while it waits starts no git. The card is not held busy and nothing is cached: every call reads git again.
 
 **SwitchBranchAsPartOfGroupAsync** (internal, `branchName`, `PackageSourceReadRound`, `CancellationToken`): The card's
-part of a group's Switch branch (`AgentControl-RepoCardViewModel-SwitchBranchAsPartOfGroup`); returns
+part of a group's Switch branch (`AgentControl-RepoCardViewModel-SwitchBranchAsPartOfGroup`,
+`-SwitchBranchAsPartOfGroupFailures` and `-SwitchBranchAsPartOfGroupCancel`); returns
 `SwitchBranchAllCardResult(Kind, Reason)` with `Switched`, `AlreadyOn`, `Skipped`, `Failed` or `Canceled`, and never
 throws for a failure. A busy card is skipped through `SkipBecauseBusy` (the runner's `NotStarted`) and starts no git.
 Otherwise it is an operation of the card ("Switching to {branch}...", cancelable, `NoFurtherStateCheck`) through

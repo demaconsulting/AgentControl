@@ -127,9 +127,9 @@ public sealed class MainWindowViewModelSwitchBranchAllTests : IDisposable
 
     /// <summary>
     ///     Test that in a group of mixed repos the safe ones are switched - to a local branch or with
-    ///     tracking from the remote - a repo on the branch is left as it is, and a repo without the branch
-    ///     or with uncommitted changes is skipped with the reason on its skipped badge, changing nothing;
-    ///     the summary is raised once and names them.
+    ///     tracking from the remote - a repo on the branch is left as it is, and a repo without the branch,
+    ///     with the branch on several remotes but no local branch, or with uncommitted changes is skipped
+    ///     with the reason on its skipped badge, changing nothing; the summary is raised once and names them.
     /// </summary>
     [Fact]
     public async Task MainWindowViewModel_SwitchBranchAll_MixedRepos_SwitchesSafeOnesAndSkipsOthersWithReasons()
@@ -143,11 +143,15 @@ public sealed class MainWindowViewModelSwitchBranchAllTests : IDisposable
         var local = Clone(fixture, "local");
         var onIt = Clone(fixture, "on-it");
         var dirty = Clone(fixture, "dirty");
+        var forked = Clone(fixture, "forked");
         fixture.Git(local, "branch", "feature", "origin/feature");
         fixture.Git(onIt, "switch", "-q", "feature");
+        fixture.Git(forked, "remote", "add", "fork", fixture.RemotePath);
+        fixture.Git(forked, "fetch", "-q", "fork");
         await File.WriteAllTextAsync(Path.Combine(dirty, "scratch.txt"), "scratch", TestContext.Current.CancellationToken);
         var viewModel = await CreateViewModelAsync(
-            parents: null, gate: null, feed: null, (early, "G"), (remote, "G"), (local, "G"), (onIt, "G"), (dirty, "G"));
+            parents: null, gate: null, feed: null,
+            (early, "G"), (remote, "G"), (local, "G"), (onIt, "G"), (dirty, "G"), (forked, "G"));
         var summaries = new List<SwitchBranchAllSummary>();
         viewModel.SwitchBranchAllCompleted += (_, summary) => summaries.Add(summary);
 
@@ -155,10 +159,11 @@ public sealed class MainWindowViewModelSwitchBranchAllTests : IDisposable
         var summary = await viewModel.SwitchBranchAllAsync(["G"], "feature", TestContext.Current.CancellationToken);
 
         // Assert: the counts and the summary
-        Assert.Equal((2, 1, 2, 0, 0), (summary.Switched, summary.AlreadyOn, summary.Skipped, summary.Failed, summary.Canceled));
+        Assert.Equal((2, 1, 3, 0, 0), (summary.Switched, summary.AlreadyOn, summary.Skipped, summary.Failed, summary.Canceled));
         Assert.Same(summary, Assert.Single(summaries));
         Assert.Contains("early: No branch 'feature' in this repository.", summary.ToText(), StringComparison.Ordinal);
         Assert.Contains("dirty: Uncommitted changes.", summary.ToText(), StringComparison.Ordinal);
+        Assert.Contains("forked: 'feature' is on several remotes", summary.ToText(), StringComparison.Ordinal);
 
         // Assert: the repos that were safe to switch are on the branch, the others are where they were
         Assert.Equal("feature", Head(fixture, remote));
@@ -166,17 +171,19 @@ public sealed class MainWindowViewModelSwitchBranchAllTests : IDisposable
         Assert.Equal("feature", Head(fixture, onIt));
         Assert.Equal("main", Head(fixture, early));
         Assert.Equal("main", Head(fixture, dirty));
+        Assert.Equal("main", Head(fixture, forked));
         Assert.True(File.Exists(Path.Combine(dirty, "scratch.txt")));
 
         // Assert: each card shows its own outcome, a skip never as an error
         Assert.Equal("No branch 'feature' in this repository.", Card(viewModel, "early").SkipReason);
         Assert.Equal("Uncommitted changes.", Card(viewModel, "dirty").SkipReason);
+        Assert.Contains("several remotes", Card(viewModel, "forked").SkipReason, StringComparison.Ordinal);
         Assert.Equal("Already on 'feature'.", Card(viewModel, "on-it").StatusMessage);
         Assert.All(viewModel.RepoCards, card =>
         {
             Assert.False(card.ShowErrorBadge);
             Assert.False(card.ShowBusyBadge);
-            Assert.Equal(card.RepoName is "early" or "dirty", card.ShowSkippedBadge);
+            Assert.Equal(card.RepoName is "early" or "dirty" or "forked", card.ShowSkippedBadge);
         });
     }
 
