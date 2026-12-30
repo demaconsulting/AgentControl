@@ -328,10 +328,10 @@ inspects a folder on the UI thread: `InspectFolder` on a guarded thread is refus
 `AgentControl-MainWindowViewModel-AddReposInBackground`), and every add of the test suite starts on a guarded thread
 (`MainWindowViewModelAddExtensions`).
 
-**MainWindowViewModel_CloseAsync_ClosesOnceAndWritesWithoutBlocking**: Two threads call `CloseAsync` at the same moment
-(released together by a barrier): both get the very same task, the settings are written exactly once by the close's
-write and the task completes; a later `CloseAsync` or `Dispose` returns that same task too
-(`MainWindowViewModel_CloseAsync_ConcurrentCallers_RunTheCloseOnceAndShareOneTask`). Closing on a guarded thread makes
+**MainWindowViewModel_CloseAsync_ClosesOnceAndWritesWithoutBlocking**: `CloseAsync` is called twice and `Dispose` once,
+one inside the other on the UI thread: both calls get the very same task, the settings are written exactly once by the
+close's write and the task completes; a later `CloseAsync` returns that same task too
+(`MainWindowViewModel_CloseAsync_ReentrantCallers_RunTheCloseOnceAndShareOneTask`). Closing on a guarded thread makes
 no blocking call and the change is in the file once the close has ended
 (`MainWindowViewModel_Dispose_OnGuardedThread_WritesPendingChangeWithoutBlockingCall`), and a clone that never ends does
 not keep the close waiting beyond its bound

@@ -145,7 +145,7 @@ sections:
           blocking keeps the guarantees (the settings written, the clone's partial folder removed) without a
           frozen window, and two close requests must never run the cleanup twice.
         tests:
-          - MainWindowViewModel_CloseAsync_ConcurrentCallers_RunTheCloseOnceAndShareOneTask
+          - MainWindowViewModel_CloseAsync_ReentrantCallers_RunTheCloseOnceAndShareOneTask
           - MainWindowViewModel_Dispose_OnGuardedThread_WritesPendingChangeWithoutBlockingCall
           - MainWindowViewModel_CloneRepositoryAsync_DisposeWhileCloneNeverEnds_ReturnsWithinTheBound
       - id: AgentControl-MainWindowViewModel-AddReposProgress
