@@ -590,6 +590,13 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     private Task? _closeTask;
 
     /// <summary>
+    ///     The synchronization context that was current when this view model was created - the UI
+    ///     thread's, for the application's view model - or <see langword="null"/> when there was none
+    ///     (a view model built outside a UI); the close must start on it (see <see cref="CloseAsync"/>).
+    /// </summary>
+    private readonly SynchronizationContext? _uiContext = SynchronizationContext.Current;
+
+    /// <summary>
     ///     Cancels the background upgrade check started by the most recent
     ///     <see cref="BeginUpgradeRefresh()"/>, or <see langword="null"/> before the first one.
     /// </summary>
@@ -3817,18 +3824,33 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     ///     returns (so a view model is disposed from then on); only the waiting is asynchronous: for the
     ///     clones' own cleanup (stopping git and removing the partial folders need no UI thread, so it
     ///     cannot deadlock) at most <see cref="CloneStopTimeout"/>, and for the settings' write at most
-    ///     <see cref="SettingsFlushTimeout"/>, the two waits running side by side. Calling it again - from
-    ///     any thread, even at the same moment - or <see cref="Dispose"/> after it, returns the same task
+    ///     <see cref="SettingsFlushTimeout"/>, the two waits running side by side. Calling it again, or
+    ///     <see cref="Dispose"/> after it, returns the same task
     ///     and runs nothing twice: the first caller starts the close, every other caller awaits that task.
     ///     The waits never resume on the caller's synchronization context, so the one caller that must wait
     ///     on the UI thread (an operating-system shutdown; see the main window) cannot deadlock. It never
     ///     faults.
+    ///     The synchronous part changes state the UI owns (the settings, the lists, the cards), so the
+    ///     call that starts the close must be made on the UI thread: that is, with the synchronization
+    ///     context that was current when the view model was created (a view model created with none, as in
+    ///     a test without a UI, has no UI thread to enforce). The shared task is for re-entrant callers on
+    ///     the UI thread (the window's closing handler and an operating-system shutdown, for example); a
+    ///     call made after the close has started returns that task from any thread.
     /// </remarks>
     /// <returns>A task that completes when the close's waits have ended; never faults.</returns>
+    /// <exception cref="InvalidOperationException">Thrown when the close has not started and this call is
+    ///     not on the UI thread; nothing was changed.</exception>
     public Task CloseAsync()
     {
+        // The close mutates UI-owned state: refuse to start it anywhere but on the UI thread. Checked
+        // before the gate, so a refused call leaves the view model open.
+        if (Volatile.Read(ref _closeTask) is null && _uiContext is not null && !ReferenceEquals(SynchronizationContext.Current, _uiContext))
+        {
+            throw new InvalidOperationException("The main window's view model must be closed on the UI thread.");
+        }
+
         // One atomic gate: the first caller publishes the shared task and runs the close; every other
-        // caller, however concurrent, gets that same task. (A plain "??=" would let two callers both see
+        // caller, however re-entrant, gets that same task. (A plain "??=" would let two callers both see
         // null and both run the cleanup.)
         var shared = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var existing = Interlocked.CompareExchange(ref _closeTask, shared.Task, null);

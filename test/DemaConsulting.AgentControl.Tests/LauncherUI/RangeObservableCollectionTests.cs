@@ -219,6 +219,169 @@ public class RangeObservableCollectionTests
     }
 
     /// <summary>
+    ///     Test that a list is brought to exactly the wanted list, for the shapes that matter: an
+    ///     unwanted item in the middle (the wanted item after it must stay), several runs of unwanted
+    ///     items, removals at the start and at the end, a mix of removals, insertions and a reorder, a
+    ///     pure reorder, and an empty list becoming full and the reverse.
+    /// </summary>
+    /// <param name="start">The starting list, as names.</param>
+    /// <param name="wanted">The wanted list, as names.</param>
+    [Theory]
+    [InlineData("a,x,b", "a,b")]
+    [InlineData("a,x,y,b", "a,b")]
+    [InlineData("a,x,b,y,c,z,w,d", "a,b,c,d")]
+    [InlineData("x,y,a,b", "a,b")]
+    [InlineData("a,b,x,y", "a,b")]
+    [InlineData("x,a,y,b,z", "a,b")]
+    [InlineData("x,a,b,c", "a,b,c")]
+    [InlineData("a,b,c,x", "a,b,c")]
+    [InlineData("a,x,b,c,y,d,e", "e,n,b,m,a,d")]
+    [InlineData("a,b,c,d", "d,c,b,a")]
+    [InlineData("a,b,c,d", "b,a,d,c")]
+    [InlineData("", "a,b,c")]
+    [InlineData("a,b,c", "")]
+    [InlineData("a,b,c", "x,y")]
+    [InlineData("", "")]
+    [InlineData("a,b,c", "a,b,c")]
+    public void MainWindowViewModel_SyncCollection_Shapes_EndsExactlyAsWantedWithConsistentNotifications(string start, string wanted)
+    {
+        // Arrange
+        var items = new Dictionary<string, Item>();
+        Item Get(string name)
+        {
+            if (!items.TryGetValue(name, out var item))
+            {
+                item = new Item(name);
+                items[name] = item;
+            }
+
+            return item;
+        }
+
+        List<Item> Parse(string names) => names.Length == 0 ? [] : [.. names.Split(',').Select(Get)];
+        var startItems = Parse(start);
+        var wantedItems = Parse(wanted);
+        var collection = new RangeObservableCollection<Item>();
+        foreach (var item in startItems)
+        {
+            collection.Add(item);
+        }
+
+        var replay = new List<Item>(startItems);
+        collection.CollectionChanged += (_, e) => Replay(replay, e);
+
+        // Act
+        MainWindowViewModel.SyncCollection(collection, wantedItems);
+
+        // Assert
+        Assert.Equal(wantedItems, collection);
+        Assert.Equal(wantedItems, replay);
+    }
+
+    /// <summary>
+    ///     Test that two thousand random starting and wanted lists (up to thirty items, subsets in any
+    ///     order, a fixed seed) all end exactly as wanted, that replaying the notifications onto a copy
+    ///     of the starting list gives the same result, and that the notifications stay few: one removal
+    ///     per run of unwanted items, at most one move per item that stays and one insertion per run of
+    ///     new items.
+    /// </summary>
+    [Fact]
+    public void MainWindowViewModel_SyncCollection_RandomListsAndOrders_NotificationsReplayToTheSameList()
+    {
+        // Arrange
+        var random = new Random(20261230);
+        var pool = Enumerable.Range(0, 40).Select(index => new Item("item" + index)).ToList();
+
+        for (var round = 0; round < 2000; round++)
+        {
+            var start = pool.Where(_ => random.Next(3) != 0).OrderBy(_ => random.Next()).Take(random.Next(31)).ToList();
+            var wanted = pool.Where(_ => random.Next(3) != 0).OrderBy(_ => random.Next()).Take(random.Next(31)).ToList();
+            var collection = new RangeObservableCollection<Item>();
+            foreach (var item in start)
+            {
+                collection.Add(item);
+            }
+
+            var replay = new List<Item>(start);
+            var actions = new List<NotifyCollectionChangedAction>();
+            collection.CollectionChanged += (_, e) =>
+            {
+                actions.Add(e.Action);
+                Replay(replay, e);
+            };
+
+            // Act
+            MainWindowViewModel.SyncCollection(collection, wanted);
+
+            // Assert
+            var expected = $"[{string.Join(",", wanted.Select(item => item.Name))}]";
+            Assert.True(wanted.SequenceEqual(collection), $"Round {round}: expected {expected} but got [{string.Join(",", collection.Select(item => item.Name))}]");
+            Assert.True(wanted.SequenceEqual(replay), $"Round {round}: the notifications replay to [{string.Join(",", replay.Select(item => item.Name))}], expected {expected}");
+
+            var kept = start.Count(wanted.Contains);
+            var removedRuns = CountRuns(start, item => !wanted.Contains(item));
+            var addedRuns = CountRuns(wanted, item => !start.Contains(item));
+            Assert.True(actions.Count(action => action == NotifyCollectionChangedAction.Remove) <= removedRuns, $"Round {round}: too many removals");
+            Assert.True(actions.Count(action => action == NotifyCollectionChangedAction.Move) <= kept, $"Round {round}: too many moves");
+            Assert.True(actions.Count(action => action == NotifyCollectionChangedAction.Add) <= addedRuns, $"Round {round}: too many insertions");
+            Assert.DoesNotContain(NotifyCollectionChangedAction.Reset, actions);
+        }
+    }
+
+    /// <summary>
+    ///     Applies one change notification to <paramref name="list"/>, as a bound view would.
+    /// </summary>
+    /// <param name="list">The copy the notifications are replayed onto.</param>
+    /// <param name="change">The notification.</param>
+    private static void Replay(List<Item> list, NotifyCollectionChangedEventArgs change)
+    {
+        switch (change.Action)
+        {
+            case NotifyCollectionChangedAction.Add:
+                list.InsertRange(change.NewStartingIndex, change.NewItems!.Cast<Item>());
+                break;
+            case NotifyCollectionChangedAction.Remove:
+                var removed = change.OldItems!.Cast<Item>().ToList();
+                Assert.Equal(removed, list.GetRange(change.OldStartingIndex, removed.Count));
+                list.RemoveRange(change.OldStartingIndex, removed.Count);
+                break;
+            case NotifyCollectionChangedAction.Move:
+                var moved = list[change.OldStartingIndex];
+                list.RemoveAt(change.OldStartingIndex);
+                list.Insert(change.NewStartingIndex, moved);
+                break;
+            default:
+                Assert.Fail($"Unexpected notification {change.Action}");
+                break;
+        }
+    }
+
+    /// <summary>
+    ///     Counts the runs of consecutive items of <paramref name="items"/> that satisfy
+    ///     <paramref name="predicate"/>.
+    /// </summary>
+    /// <param name="items">The items.</param>
+    /// <param name="predicate">The test for a run's items.</param>
+    /// <returns>The number of runs.</returns>
+    private static int CountRuns(List<Item> items, Func<Item, bool> predicate)
+    {
+        var runs = 0;
+        var inRun = false;
+        foreach (var item in items)
+        {
+            var matches = predicate(item);
+            if (matches && !inRun)
+            {
+                runs++;
+            }
+
+            inRun = matches;
+        }
+
+        return runs;
+    }
+
+    /// <summary>
     ///     A reference-compared element for the list tests.
     /// </summary>
     private sealed class Item

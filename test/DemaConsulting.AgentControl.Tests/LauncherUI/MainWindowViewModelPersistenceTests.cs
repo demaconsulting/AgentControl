@@ -896,38 +896,75 @@ public sealed class MainWindowViewModelPersistenceTests : IDisposable
     });
 
     /// <summary>
-    ///     Test that two close requests at the same moment run the close once: both get the same task, the
-    ///     settings are written once (by the close's write), and both complete.
+    ///     Test that close requests made one inside the other on the UI thread (the window's closing
+    ///     handler and a shutdown, or a dispose) run the close once: all get the same task, the settings
+    ///     are written once (by the close's write), and all complete.
     /// </summary>
     [Fact]
-    public async Task MainWindowViewModel_CloseAsync_ConcurrentCallers_RunTheCloseOnceAndShareOneTask()
+    public async Task MainWindowViewModel_CloseAsync_ReentrantCallers_RunTheCloseOnceAndShareOneTask()
     {
-        // Arrange: a view model and a barrier that releases both callers together
+        // Arrange: a view model
         var fixture = CreateFixture("alpha");
-        using var barrier = new Barrier(2);
         var savesBefore = fixture.Saving.Saves;
 
-        // Act: two threads close at the same moment (StartNew, so the task each caller got is kept, not
-        // unwrapped)
-        Task<Task> Close() => Task.Factory.StartNew(
-            () =>
-            {
-                barrier.SignalAndWait(TestContext.Current.CancellationToken);
-                return fixture.ViewModel.CloseAsync();
-            },
-            TestContext.Current.CancellationToken,
-            TaskCreationOptions.LongRunning,
-            TaskScheduler.Default);
-        var callers = await Task.WhenAll(Close(), Close());
-        await Task.WhenAll(callers);
+        // Act: close, close again (as the closing handler and a shutdown may, one inside the other), and
+        // dispose, all on the calling (UI) thread
+        var first = fixture.ViewModel.CloseAsync();
+        var second = fixture.ViewModel.CloseAsync();
         fixture.ViewModel.Dispose();
+        await Task.WhenAll(first, second);
 
         // Assert: one shared task, and the close's write happened once
-        Assert.Same(callers[0], callers[1]);
-        Assert.Same(callers[0], fixture.ViewModel.CloseAsync());
+        Assert.Same(first, second);
+        Assert.Same(first, fixture.ViewModel.CloseAsync());
         Assert.True(await fixture.ViewModel.CloseSettingsWrite!);
         Assert.Equal(savesBefore + 1, fixture.Saving.Saves);
     }
+
+    /// <summary>
+    ///     Test that a view model made on the UI thread refuses to start its close on another thread -
+    ///     it would change UI-owned state there - and is left open: the close then runs as usual on the
+    ///     UI thread, and a request made from another thread after that just gets the shared task.
+    /// </summary>
+    [Fact]
+    public void MainWindowViewModel_CloseAsync_OffTheUiThread_ThrowsAndLeavesTheViewModelOpen() => HeadlessTestApp.RunAsync(async () =>
+    {
+        // Arrange: a view model made on the UI thread
+        var configDirectory = CreateDirectory("config");
+        var viewModel = new MainWindowViewModel(new AppSettings(), configDirectory: configDirectory);
+
+        // Act: a background thread tries to close it
+        Exception? refused = null;
+        try
+        {
+            await Task.Factory.StartNew(
+                () => viewModel.CloseAsync(),
+                CancellationToken.None,
+                TaskCreationOptions.LongRunning,
+                TaskScheduler.Default);
+        }
+        catch (InvalidOperationException ex)
+        {
+            refused = ex;
+        }
+
+        // Assert: refused, and the close did not start
+        Assert.IsType<InvalidOperationException>(refused);
+        Assert.Null(viewModel.CloseSettingsWrite);
+
+        // Act: the close on the UI thread, then a background request after it
+        var closing = viewModel.CloseAsync();
+        var later = await Task.Factory.StartNew(
+            () => viewModel.CloseAsync(),
+            CancellationToken.None,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default);
+        await closing;
+
+        // Assert: it got the shared task
+        Assert.Same(closing, later);
+        Assert.NotNull(viewModel.CloseSettingsWrite);
+    });
 
     /// <summary>
     ///     Test that a Settings save whose write is still running when the window closes adopts nothing

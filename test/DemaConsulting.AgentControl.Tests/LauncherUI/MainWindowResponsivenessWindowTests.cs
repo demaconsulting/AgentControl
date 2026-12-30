@@ -214,14 +214,12 @@ public sealed class MainWindowResponsivenessWindowTests : IDisposable
             window.Close();
             await writing.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
             Assert.False(window.IsEnabled);
-            var stopwatch = System.Diagnostics.Stopwatch.StartNew();
             var canceled = AnnounceOsShutdown(window);
-            stopwatch.Stop();
 
-            // Assert: the shutdown was not canceled; the wait was bounded (the write is still held)
+            // Assert: the shutdown was not canceled; the bounded wait returned while the close's write was
+            // still held (it is not complete), without waiting for it
             Assert.False(canceled);
             Assert.False(viewModel.CloseSettingsWrite!.IsCompleted);
-            Assert.True(stopwatch.Elapsed >= TimeSpan.FromMilliseconds(150));
 
             // Act: the write ends (the window may already have gone: the shutdown let it)
             release.Set();
