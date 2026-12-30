@@ -403,7 +403,7 @@ public sealed class RepoGroupSortTests : IDisposable
         foreach (var viewModel in _viewModels)
         {
             Task.Run(viewModel.WhenRepoStateSettledAsync).GetAwaiter().GetResult();
-            viewModel.Dispose();
+            viewModel.CloseAsync().GetAwaiter().GetResult();
         }
 
         foreach (var path in _tempPaths.Where(Directory.Exists))

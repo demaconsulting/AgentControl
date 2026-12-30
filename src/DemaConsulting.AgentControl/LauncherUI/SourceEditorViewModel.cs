@@ -238,11 +238,12 @@ internal sealed partial class SourceEditorViewModel : ViewModelBase
     ///     folder; ignored when <paramref name="existing"/> is supplied (its location decides) and
     ///     for a zip source.</param>
     /// <param name="providerFactory">Creates the provider the connection test uses;
-    ///     <see langword="null"/> creates the default: a <see cref="GitSourceProvider"/> for a Git
-    ///     source (interactive, because the user started the test, and refusing a Git that is too
-    ///     old) and a <see cref="NuGetSourceProvider"/> without credential facilities for any
-    ///     other. Supplied so the application can give it the session credentials and the
-    ///     configured git executable and so tests can use a fake.</param>
+    ///     <see langword="null"/> uses <see cref="PackageSourceProviderFactory.Default"/>: a
+    ///     <see cref="GitSourceProvider"/> for a Git source (interactive, because the user started the
+    ///     test, and refusing a Git that is too old) and a <see cref="NuGetSourceProvider"/> without
+    ///     credential facilities for any other. Supplied (from the shared factory the window builds) so
+    ///     the application can give it the session credentials and the configured git executable and
+    ///     so tests can use a fake.</param>
     /// <param name="credentials">The credential facilities, used by "Forget saved sign-in";
     ///     <see langword="null"/> when there are none (the action is then unavailable).</param>
     /// <param name="signatureVerificationSupported">Whether the platform can verify package
@@ -269,7 +270,7 @@ internal sealed partial class SourceEditorViewModel : ViewModelBase
         _timeProvider = timeProvider ?? TimeProvider.System;
         _existing = existing?.Clone();
         _aliasExists = aliasExists;
-        _providerFactory = providerFactory ?? CreateDefaultProvider;
+        _providerFactory = providerFactory ?? PackageSourceProviderFactory.Default.CreateConnectionTestProvider;
         _credentials = credentials;
         _signaturesSupported = signatureVerificationSupported ?? SignatureVerificationSupport.IsSupported;
         Type = existing?.Type ?? type;
@@ -1041,20 +1042,6 @@ internal sealed partial class SourceEditorViewModel : ViewModelBase
     /// <returns>The compiled expression.</returns>
     [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9._-]*$", RegexOptions.CultureInvariant)]
     private static partial Regex PackageIdPattern();
-
-    /// <summary>
-    ///     Creates the provider a connection test uses when the owner supplied none: a Git source
-    ///     gets a Git provider that may show Git's sign-in (the user started the test) and refuses
-    ///     a Git that is too old; a NuGet source gets a NuGet provider without credential
-    ///     facilities.
-    /// </summary>
-    /// <param name="definition">The source as currently edited.</param>
-    /// <returns>The provider.</returns>
-    private static IPackageSourceProvider CreateDefaultProvider(PackageSourceDefinition definition) =>
-        definition.Type == PackageSourceType.Git
-            ? new GitSourceProvider(
-                definition, GitSourceOptions.Default with { Interactive = true, EnforceMinimumGitVersion = true })
-            : new NuGetSourceProvider(definition);
 
     /// <summary>
     ///     Builds the source definition the dialog describes: a copy of the edited source (so

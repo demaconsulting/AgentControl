@@ -217,6 +217,7 @@ whose arguments are an array loads with the GitHub Copilot CLI profile, and the 
 scenario is tested by `Settings_LaunchProfileMigration_LegacyAgentToolBecomesOneProfileOnce`, covering
 `AgentControl-Settings-LaunchProfileMigration` (children: `AgentControl-SettingsStore-LaunchProfileMigration`,
 `AgentControl-LaunchProfileRules-ToolProfile`, each verified by its unit tests).
+
 **Settings_LaunchProfiles_DefaultsSurviveSessionsResolveInOrderAndFallBackWhenRemoved**: One session saves four
 profiles (a custom-command profile without a command and a profile without a name among them), a Settings default, a
 group default on the outer of two nested groups and one for a group that does not exist, two repo defaults of profiles

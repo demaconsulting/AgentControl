@@ -73,7 +73,7 @@ internal static class AgentToolCatalog
             ],
             "--model claude-opus-5.5 --context long_context --reasoning-effort high --agent orchestrator"),
         [AgentToolKind.Cursor] = new ToolFacts(
-            "cursor",
+            "cursor-agent",
             "Cursor",
             "Cursor",
             ["--model <id>"],
@@ -131,7 +131,8 @@ internal static class AgentToolCatalog
     /// </summary>
     /// <remarks>
     ///     A custom command is described by the program it runs: its first token, without any quotes,
-    ///     folder or extension.
+    ///     folder or extension. The first token ends at the first space or tab; an empty quoted program
+    ///     (<c>"" foo</c>) has no name.
     /// </remarks>
     /// <param name="tool">The tool.</param>
     /// <param name="customCommand">The custom command, used only when <paramref name="tool"/> is
@@ -152,16 +153,22 @@ internal static class AgentToolCatalog
             return null;
         }
 
-        // The first token: up to the closing quote of a quoted path, else up to the first space
+        // The first token: up to the closing quote of a quoted path, else up to the first white space
         string firstToken;
         if (command[0] == '"')
         {
             var closingQuote = command.IndexOf('"', 1);
+            if (closingQuote == 1)
+            {
+                // An empty quoted program ("" foo) names nothing; what follows is an argument
+                return null;
+            }
+
             firstToken = closingQuote > 1 ? command[1..closingQuote] : command[1..];
         }
         else
         {
-            var space = command.IndexOf(' ', StringComparison.Ordinal);
+            var space = command.AsSpan().IndexOfAny(" \t\r\n");
             firstToken = space > 0 ? command[..space] : command;
         }
 

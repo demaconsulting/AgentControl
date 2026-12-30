@@ -131,11 +131,98 @@ public sealed class GroupBranchCoverageTests
         Assert.Equal("in 2 of 12", feature.CoverageText);
         Assert.Equal("Not in: r3, r4, r5, r6, r7, r8, r9, r10, r11, r12", feature.MissingText);
         Assert.Equal(string.Empty, main.MissingText);
-        Assert.Equal(
-            "all on it",
-            GroupBranchCoverage.Aggregate([Read("a", Snapshot("main", ["main"], []))]).Single().OnBranchText);
-        Assert.Equal("Not in: n1, n2, n3, n4, n5, n6, n7, n8, n9, n10 and 2 more",
-            new GroupBranchRow("x", 13, 0, ["y"], [.. Enumerable.Range(1, 12).Select(i => $"n{i}")]).MissingText);
+    }
+
+    /// <summary>
+    ///     Test that a branch the only repository read is on says all repositories are on it.
+    /// </summary>
+    [Fact]
+    public void GroupBranchCoverage_Aggregate_OnlyRepoOnTheBranch_SaysAllOnIt()
+    {
+        // Arrange
+        var repos = new[] { Read("a", Snapshot("main", ["main"], [])) };
+
+        // Act
+        var rows = GroupBranchCoverage.Aggregate(repos);
+
+        // Assert
+        Assert.Equal("all on it", Assert.Single(rows).OnBranchText);
+    }
+
+    /// <summary>
+    ///     Test that a row names at most ten of the repositories without its branch and counts the rest.
+    /// </summary>
+    [Fact]
+    public void GroupBranchRow_MissingText_MoreThanTenReposWithout_NamesTenAndCountsTheRest()
+    {
+        // Arrange: a branch twelve of thirteen repositories lack
+        var row = new GroupBranchRow("x", 13, 0, ["y"], [.. Enumerable.Range(1, 12).Select(i => $"n{i}")]);
+
+        // Act
+        var text = row.MissingText;
+
+        // Assert
+        Assert.Equal("Not in: n1, n2, n3, n4, n5, n6, n7, n8, n9, n10 and 2 more", text);
+    }
+
+    /// <summary>
+    ///     Test that a list of names has no "and n more" up to ten names, and counts the rest beyond
+    ///     them.
+    /// </summary>
+    /// <param name="count">How many names.</param>
+    /// <param name="expected">The expected text.</param>
+    [Theory]
+    [InlineData(0, "")]
+    [InlineData(1, "n1")]
+    [InlineData(10, "n1, n2, n3, n4, n5, n6, n7, n8, n9, n10")]
+    [InlineData(11, "n1, n2, n3, n4, n5, n6, n7, n8, n9, n10 and 1 more")]
+    public void GroupBranchCoverage_ListNames_AroundTheTenNameLimit_AddsAndMoreOnlyBeyondTen(int count, string expected)
+    {
+        // Arrange
+        var names = Enumerable.Range(1, count).Select(i => $"n{i}").ToList();
+
+        // Act
+        var text = GroupBranchCoverage.ListNames(names);
+
+        // Assert
+        Assert.Equal(expected, text);
+    }
+
+    /// <summary>
+    ///     Test that the methods refuse a missing argument.
+    /// </summary>
+    [Fact]
+    public void GroupBranchCoverage_PublicMethods_NullArgument_ThrowArgumentNullException()
+    {
+        // Arrange
+        var snapshot = Snapshot("main", ["main"], []);
+        var repos = new[] { Read("a", snapshot) };
+
+        // Act / Assert
+        Assert.Throws<ArgumentNullException>(() => GroupBranchCoverage.Aggregate(null!));
+        Assert.Throws<ArgumentNullException>(() => GroupBranchCoverage.PlanSwitch(null!, "main"));
+        Assert.Throws<ArgumentNullException>(() => GroupBranchCoverage.Preview(null!, "main"));
+        Assert.Throws<ArgumentNullException>(() => GroupBranchCoverage.ListNames(null!));
+        Assert.Throws<ArgumentNullException>(() => GroupBranchCoverage.PlanSwitch(snapshot, null!));
+        Assert.Throws<ArgumentNullException>(() => GroupBranchCoverage.Preview(repos, null!));
+    }
+
+    /// <summary>
+    ///     Test that a blank branch name is refused when planning or previewing a switch.
+    /// </summary>
+    /// <param name="branchName">The blank branch name.</param>
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void GroupBranchCoverage_PlanSwitchAndPreview_BlankBranchName_ThrowArgumentException(string branchName)
+    {
+        // Arrange
+        var snapshot = Snapshot("main", ["main"], []);
+        var repos = new[] { Read("a", snapshot) };
+
+        // Act / Assert
+        Assert.Throws<ArgumentException>(() => GroupBranchCoverage.PlanSwitch(snapshot, branchName));
+        Assert.Throws<ArgumentException>(() => GroupBranchCoverage.Preview(repos, branchName));
     }
 
     /// <summary>

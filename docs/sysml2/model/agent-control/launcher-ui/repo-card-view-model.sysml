@@ -5,6 +5,22 @@ package AgentControl_RepoCardViewModel {
     private import AgentControl_LaunchProfileResolver::*;
     private import AgentControl_LaunchProfileRules::*;
     private import AgentControl_AgentToolCatalog::*;
+    private import AgentControl_RepoGroupName::*;
+    private import AgentControl_RepoImageLocator::*;
+    private import AgentControl_RepoPinStore::*;
+    private import AgentControl_PackageContentIdentity::*;
+    private import AgentControl_PackageSourceRegistry::*;
+    private import AgentControl_PackageVersionCache::*;
+    private import AgentControl_PackageContentExtractor::*;
+    private import AgentControl_PackageZipExtractor::*;
+    private import AgentControl_GitIgnoreEnsurer::*;
+    private import AgentControl_PathHelpers::*;
+    private import AgentControl_GitClient::*;
+    private import AgentControl_CommittedAgentFilesCache::*;
+    private import AgentControl_BlockingCallGuard::*;
+    private import AgentControl_ShellDetector::*;
+    private import AgentControl_AgentToolLauncher::*;
+    private import AgentControl_AgentToolProcessStarter::*;
     private import SoftwareItemMetadata::*;
 
     part def RepoCardViewModel {
@@ -12,7 +28,7 @@ package AgentControl_RepoCardViewModel {
 
         metadata info : SoftwareInfo {
             sourceFiles = ("src/DemaConsulting.AgentControl/LauncherUI/RepoCardViewModel.cs", "src/DemaConsulting.AgentControl/LauncherUI/RepoCardStatus.cs", "src/DemaConsulting.AgentControl/LauncherUI/CardColorPalette.cs", "src/DemaConsulting.AgentControl/LauncherUI/CommittedFilesConversionRequest.cs", "src/DemaConsulting.AgentControl/LauncherUI/AgentFilesChoiceRequest.cs");
-            testFiles = ("test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardViewModelTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardServerSourceTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardSignatureTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardImageTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardColorTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardContentIdentityTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardGitSourceTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardGitAwarenessTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardPortablePinTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardCommittedFilesTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardLaunchVerificationTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardSwitchBranchTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardBadgeTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardCleanTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardPullFastForwardTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardOwedUpgradeCheckTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardLaunchProfileTests.cs");
+            testFiles = ("test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardViewModelTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardServerSourceTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardSignatureTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardImageTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardColorTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardContentIdentityTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardGitSourceTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardGitAwarenessTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardPortablePinTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardCommittedFilesTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardLaunchVerificationTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardSwitchBranchTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardBadgeTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardCleanTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardPullFastForwardTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardOwedUpgradeCheckTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardLaunchProfileTests.cs", "test/DemaConsulting.AgentControl.Tests/LauncherUI/RepoCardBackgroundWorkTests.cs");
             designFiles = ("docs/design/agent-control/launcher-ui/repo-card-view-model.md");
             verificationFiles = ("docs/verification/agent-control/launcher-ui/repo-card-view-model.md");
             requirementFiles = ("docs/reqstream/agent-control/launcher-ui/repo-card-view-model.yaml");
@@ -36,6 +52,38 @@ package AgentControl_RepoCardViewModel {
 
     // Gets the command and the Launch button's short name of the tool the profile runs
     dependency RepoCardViewModel to AgentToolCatalog;
+
+    // Cleans up, validates and compares the names of the groups a repo is moved into
+    dependency RepoCardViewModel to RepoGroupName;
+
+    // Finds and decodes the repo's picture (through the shared limiter of loads) and reads and writes the pin of the repo
+    dependency RepoCardViewModel to RepoImageLocator;
+    dependency RepoCardViewModel to RepoPinStore;
+
+    // Compares the identity of the files a source delivered, or of the files installed, with the pin's recorded identity
+    dependency RepoCardViewModel to PackageContentIdentity;
+
+    // Discovers, acquires and checks packages across the configured sources, built by the factory in the same unit and kept in the version cache
+    dependency RepoCardViewModel to PackageSourceRegistry;
+    dependency RepoCardViewModel to PackageVersionCache;
+
+    // Applies a package to the repo, ensures the .gitignore covers the managed folders and combines paths safely
+    dependency RepoCardViewModel to PackageContentExtractor;
+    dependency RepoCardViewModel to PackageZipExtractor;
+    dependency RepoCardViewModel to GitIgnoreEnsurer;
+    dependency RepoCardViewModel to PathHelpers;
+
+    // Reads the git state of the repo off the UI thread and converts committed agent folders out of git
+    dependency RepoCardViewModel to GitClient;
+    dependency RepoCardViewModel to CommittedAgentFilesCache;
+
+    // Detects the shell and starts the agent tool of a launch
+    dependency RepoCardViewModel to ShellDetector;
+    dependency RepoCardViewModel to AgentToolLauncher;
+    dependency RepoCardViewModel to AgentToolProcessStarter;
+
+    // Asked indirectly through the units above so a test refuses their blocking work on the UI thread
+    dependency RepoCardViewModel to BlockingCallGuard;
 
     // Holds the decoded repo picture as an Avalonia bitmap
     dependency RepoCardViewModel to OtsDependencies::Avalonia;

@@ -36,7 +36,7 @@ public class AgentToolCatalogTests
     /// <param name="expected">The expected command.</param>
     [Theory]
     [InlineData("CopilotCli", "copilot")]
-    [InlineData("Cursor", "cursor")]
+    [InlineData("Cursor", "cursor-agent")]
     [InlineData("ClaudeCode", "claude")]
     public void AgentToolCatalog_GetCommand_BuiltInTool_ReturnsWellKnownCommand(string tool, string expected)
     {
@@ -95,6 +95,12 @@ public class AgentToolCatalogTests
     [InlineData("Custom", "\"/opt/my tools/agent.sh\" --fast", "agent")]
     [InlineData("Custom", "/usr/local/bin/agent", "agent")]
     [InlineData("Custom", "long-program-name --fast", null)]
+    [InlineData("Custom", "aider\t--model x", "aider")]
+    [InlineData("Custom", "\"\" foo", null)]
+    [InlineData("Custom", "\"\"", null)]
+    [InlineData("Custom", "\"   \" foo", null)]
+    [InlineData("Custom", "\"agent --fast", null)]
+    [InlineData("Custom", "\"agent", "agent")]
     [InlineData("Custom", "   ", null)]
     [InlineData("Custom", null, null)]
     public void AgentToolCatalog_GetShortName_Tool_ReturnsLabelName(string tool, string? customCommand, string? expected)
@@ -171,6 +177,37 @@ public class AgentToolCatalogTests
         var help = AgentToolCatalog.GetArgumentsHelp(AgentToolKind.Custom);
 
         // Assert
+        Assert.Contains("appended to the custom command", help, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Test that a tool value this class does not know has no short name, whatever the custom command
+    ///     says, so no label is made up for it.
+    /// </summary>
+    [Fact]
+    public void AgentToolCatalog_GetShortName_UndefinedTool_ReturnsNull()
+    {
+        // Act
+        var withoutCommand = AgentToolCatalog.GetShortName((AgentToolKind)999, null);
+        var withCommand = AgentToolCatalog.GetShortName((AgentToolKind)999, "aider --model x");
+
+        // Assert
+        Assert.Null(withoutCommand);
+        Assert.Null(withCommand);
+    }
+
+    /// <summary>
+    ///     Test that a tool value this class does not know gets the same help as the custom command: the
+    ///     arguments are appended to the custom command.
+    /// </summary>
+    [Fact]
+    public void AgentToolCatalog_GetArgumentsHelp_UndefinedTool_ReturnsCustomCommandHelp()
+    {
+        // Act
+        var help = AgentToolCatalog.GetArgumentsHelp((AgentToolKind)999);
+
+        // Assert
+        Assert.Equal(AgentToolCatalog.GetArgumentsHelp(AgentToolKind.Custom), help);
         Assert.Contains("appended to the custom command", help, StringComparison.Ordinal);
     }
 }

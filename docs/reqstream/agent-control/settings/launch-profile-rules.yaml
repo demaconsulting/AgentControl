@@ -11,8 +11,8 @@ sections:
     requirements:
       - id: AgentControl-LaunchProfileRules-ArgumentsSingleLine
         title: >-
-          The LaunchProfileRules class shall turn every line break and other control character of
-          typed arguments into a space, trim the ends, leave the rest as typed, and read blank
+          The LaunchProfileRules class shall turn every line break (including the Unicode line and
+          paragraph separators) and other control character of typed arguments into a space, trim the ends, leave the rest as typed, and read blank
           arguments as none.
         justification: |
           The arguments are appended to one line of shell script text; a line break would end that
@@ -22,8 +22,8 @@ sections:
 
       - id: AgentControl-LaunchProfileRules-ArgumentsTypedOneLine
         title: >-
-          The LaunchProfileRules class shall turn every line break and other control character of
-          arguments being typed into a space without trimming them, so an arguments box never holds
+          The LaunchProfileRules class shall turn every line break (including the Unicode line and
+          paragraph separators) and other control character of arguments being typed into a space without trimming them, so an arguments box never holds
           more than one line.
         justification: |
           The launch profile editor shows a pasted line break as a space at once, rather than keeping

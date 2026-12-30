@@ -14,13 +14,23 @@ sections:
       - id: AgentControl-GroupSwitchBranchViewModel-LoadsEveryRepo
         title: >-
           The GroupSwitchBranchViewModel class shall read every repository of the group when loaded, all
-          started at once and without a fetch unless asked, show that it is loading with how many of them
-          have been read, and allow no switch until every read has ended.
+          started at once and without a fetch unless asked, and show that it is loading with how many of
+          them have been read.
         justification: |
           The dialog shows what is true now, never a cached answer; reading a large group takes a moment, so
           the user sees the progress.
         tests:
           - GroupSwitchBranchViewModel_Load_ReadsEveryRepoAndReportsProgress
+          - GroupSwitchBranchViewModel_Load_ManyRepos_EveryReadStartsBeforeAnyEnds
+
+      - id: AgentControl-GroupSwitchBranchViewModel-NoSwitchWhileLoading
+        title: >-
+          The GroupSwitchBranchViewModel class shall allow no switch until every read has ended, even when a
+          branch is selected.
+        justification: |
+          A switch chosen on a half-read list could leave out repositories that were still being read.
+        tests:
+          - GroupSwitchBranchViewModel_Switch_WhileReadsRunning_CannotSwitchUntilAllEnd
 
       - id: AgentControl-GroupSwitchBranchViewModel-ReadFailureShown
         title: >-
@@ -54,6 +64,8 @@ sections:
           uncommitted work.
         tests:
           - GroupSwitchBranchViewModel_Load_DirtyRepos_AreNamedAsSkipped
+          - GroupSwitchBranchViewModel_HintText_SomeReposAlreadyOnBranch_SaysAlreadyOnIt
+          - GroupSwitchBranchViewModel_HintText_AlreadyOnBranchNothingSkipped_EndsAfterAlreadyOnIt
 
       - id: AgentControl-GroupSwitchBranchViewModel-Filter
         title: >-

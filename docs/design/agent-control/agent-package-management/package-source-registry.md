@@ -16,8 +16,9 @@ that names a different one (`AgentControl-System-SourcePinIntegrity`). It satisf
 `AgentControl-PackageSourceRegistry-NullDefinitionRejected`,
 `AgentControl-PackageSourceRegistry-PlainHttpServerSourceRefused`,
 `AgentControl-PackageSourceRegistry-DefinitionsAreASnapshot`,
-`AgentControl-PackageSourceRegistry-NoCrossSourceFallback` and
-`AgentControl-PackageSourceRegistry-ReadsOffCallerThread`.
+`AgentControl-PackageSourceRegistry-NoCrossSourceFallback`,
+`AgentControl-PackageSourceRegistry-ReadsOffCallerThread` and
+`AgentControl-PackageSourceRegistry-PromptOnlyForUserStartedWork`.
 
 #### Data Model
 
@@ -39,6 +40,17 @@ missing `Alias`, with a message that names it and says how to fix it.
 **BackgroundPackageSourceProvider** (supporting type, `BackgroundPackageSourceProvider.cs`): an
 `IPackageSourceProvider` decorator that `Create` wraps around every built-in provider. It holds the decorated
 provider (`Inner`) and nothing else, and is safe to call from any thread.
+
+**PackageSourceProviderFactory** (supporting type, `PackageSourceProviderFactory.cs`): the one place that turns the
+ingredients of a provider - the git executable (a function, so a changed setting takes effect), the cache root of Git
+sources, the base folder of the NuGet caches and the optional `PackageCredentialContext` - into registries and
+providers; the signature policy of a NuGet source travels in its definition, so every provider built here applies it the
+same way, and lets git prompt for a Git source only for work the user started
+(`AgentControl-PackageSourceRegistry-PromptOnlyForUserStartedWork`). The callers - the cards' registries, the connection
+test of the settings window and the source editor's default - all use it so that which git runs, where the caches are
+and when a sign-in may open are the same for every caller; that consistency is a design decision, not a product
+requirement. Immutable and thread-safe; `PackageSourceProviderFactory.Default` (`git` from the path, the per-user
+caches, no credential facilities) serves isolated uses such as the source editor on its own.
 
 An instance is a genuine snapshot of the definitions it was built from: changing a definition, or
 the list it was built from, afterwards does not change which source an alias resolves to; callers
@@ -77,8 +89,20 @@ then run on the pool, which has no synchronization context), and the zip provide
   disposed and the failure is thrown.
 - *Postconditions*: The answers, exceptions and cancellation are those of the decorated provider; a token that is
   already canceled cancels the call before the provider is reached. `Alias` is the decorated provider's.
-- The source editor's connection test does not use the registry: it creates its providers itself (it needs the Git
-  provider's tag preview) and runs their calls on a worker of its own (see *SourceEditorViewModel*).
+- The source editor's connection test does not use the registry: it creates its providers through the factory's
+  `CreateConnectionTestProvider` (it needs the Git provider's tag preview, so they are not wrapped) and runs their calls
+  on a worker of its own (see *SourceEditorViewModel*).
+
+**PackageSourceProviderFactory**: `CreateRegistry(definitions, allowPrompt)` is `Create` over the factory's ingredients:
+the NuGet base folder, the credentials - with the sign-in prompt removed (`WithoutPrompt`) when `allowPrompt` is
+`false`, so work the user did not start shares the session credentials but never opens a dialog - and
+`GitSourceOptions` with the factory's git executable and cache root, interactive only when `allowPrompt` is `true`, and
+always enforcing the minimum git version. `CreateConnectionTestProvider(definition)` builds the unwrapped provider the
+settings window's **Test connection** lists versions through: a `GitSourceProvider` that is interactive (the user
+started the test) and enforces the minimum git version, or, for any other source, a `NuGetSourceProvider` with the
+factory's cache base folder and credentials. It throws what the providers' constructors throw for a definition they
+refuse. `RepoCardViewModel.CreateSourceRegistry`, `MainWindowViewModel.CreateConnectionTestProvider` and the source
+editor's default all go through it, so the three can never differ in how a provider is built.
 
 **Resolve**: Returns the provider that serves exactly the named source
 (`AgentControl-PackageSourceRegistry-ResolveAlias`).
@@ -119,7 +143,7 @@ duplicate alias, or a missing entry). Callers turn these into user-visible messa
 - **PackageSourceDefinition** / **PackageSourceType** (subsystem data types) — the configuration
   it is built from.
 - **PackageCredentialContext** (`PackageCredentials` subsystem) — handed to NuGet server providers by
-  `Create`.
+  `Create` and the factory.
 - **ZipFolderSourceProvider**, **NuGetSourceProvider**, **GitSourceProvider** — constructed by `Create` and wrapped
   in the `BackgroundPackageSourceProvider` decorator;
   **GitSourceOptions** (same subsystem) — the optional Git settings `Create` hands to every Git provider.
@@ -127,7 +151,7 @@ duplicate alias, or a missing entry). Callers turn these into user-visible messa
 #### Callers
 
 - **PackageVersionCache** — resolves an alias to a provider on a cache miss.
-- **RepoCardViewModel** — builds a registry from the current settings for every source
-  operation, and resolves the pin's alias; it calls the providers from the UI thread, which the decorator keeps
-  free.
+- **RepoCardViewModel** — builds a registry from the current settings for every source operation (through the factory),
+  and resolves the pin's alias; it calls the providers from the UI thread, which the decorator keeps free.
+- **MainWindowViewModel**, **SourceEditorViewModel** — build the connection-test provider through the factory.
 - **SelectPackageWindowViewModel** — receives a registry for the dialog's source.

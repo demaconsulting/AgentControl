@@ -103,42 +103,43 @@ in the application.
 
 ### Design
 
-`AppSettings` is a plain, mutable data-transfer object (the configured package sources, git executable override,
-launch profiles and the default launch profile, shell preference, the keep-shell-open choice, and the `RecentRepo`
-list) serialized as JSON by `SettingsStore` under `%APPDATA%\AgentControl\` or a config-directory override. The package
+`AppSettings` is a plain, mutable data-transfer object (the configured package sources, git executable override, launch
+profiles and the default launch profile, shell preference, the keep-shell-open choice, and the `RecentRepo` list)
+serialized as JSON by `SettingsStore` under `%APPDATA%\AgentControl\` or a config-directory override. The package
 sources are a list of `PackageSourceDefinition` (see the `AgentPackageManagement` subsystem); the model has no member
-that can hold a password, token or other secret, so none can be written to the settings file
-(`AgentControl-SettingsStore-NoSecretsPersisted`). The older single package-folder path (`PackageSourcePath`) is still
-read so existing configurations keep working: `GetEffectiveSources` treats it as a `Default` zip source when the list is
-empty, `MigrateLegacySource` (called by `SettingsStore.Load`) materializes that source and clears the path, and a
-persisted copy (`CreatePersistedCopy`) is what `Save` serializes so the legacy field is never written back and the
-caller's instance is left unchanged. `RecentRepo` records one tracked repo's path, cached pin display fields
-(`PinnedPackageName`/`PinnedPackageVersion` — copies for quick display; the repo's own `.agentcontrol.json` via
-`RepoConfig` remains authoritative), `PinnedSource` (not a copy of anything in the pin: the alias of the configured
-package source that last supplied this repo's agent files on this machine, a per-user cache that the pin file never
-carries and that is cleared when the source is no longer configured; the property keeps its historical name so existing
-settings files stay readable), favorite status, the last-launch timestamp (it records when the repo was last launched;
-it no longer orders the main window's list, but it is what the one-time seed of the repo order uses), and the user's own
-organizing choices: an optional `GroupName` (at most one group per repo) and an optional `CardColor` (a palette color's
-name; absent means the automatic color). These and `AppSettings.CollapsedGroups` (the names of the collapsed list
-sections, including the built-in *Favorites* and *Ungrouped*) are per-user view state that exists only in the settings
-file and is never written to a repository. A group has no record of its own: it exists while a repo names it or, when it
-takes part in the group hierarchy (see *Group hierarchy* below), until it is deleted, so there is no list of groups that
-could disagree with the repos beyond that one map. `AppSettings.GetGroupNames` is the one place that says which groups
-exist. `RepoGroupName` (the subsystem's unit for these rules) holds the rules for group names: control characters and
-runs of white space fold into one space and the ends are trimmed, the longest name is 40 characters, *Favorites* and
-*Ungrouped* are reserved (so the collapsed state of the built-in sections can be stored beside the groups'), names are
-compared by ordinal comparison ignoring letter case, and `DistinctNames`/`Canonicalize` give a group one spelling (the
-first). Typed names are validated (`Validate`); stored names are repaired (`Sanitize`: cut to the limit, reserved or
-blank means no group). Reading is tolerant like the theme: `RecentRepo` declares a private JSON converter that reads a
-string for `GroupName`/`CardColor` and anything else (a number, boolean, null, object or array) as `null`, and
-`AppSettings` declares one that reads `CollapsedGroups` as the string entries of an array and anything else as an empty
-list; `AppSettings.NormalizeNulls` (called by `Load`) then sanitizes every group name, gives look-alike groups the first
-spelling, cleans the collapsed list, and repairs every repo's `CardColor` with `RecentRepo.NormalizeCardColor` - an
-unknown or blank name becomes `null` (the automatic color) and a known name in any letter case, or with surrounding
-white space, gets its canonical spelling from `RecentRepo.CardColorNames`, the one list of valid card colors that the
-`LauncherUI` palette is built from - so none of these values can keep the application from starting, and an unknown
-color is neither kept nor written back (`AgentControl-SettingsStore-RepoOrganization`,
+that holds a package-source credential, so none can be written to the settings file
+(`AgentControl-SettingsStore-NoSecretsPersisted`). The free text of a launch profile - its custom command and its
+arguments - is stored (and logged) as typed, so it is the user's to keep free of secrets. The older single
+package-folder path (`PackageSourcePath`) is still read so existing configurations keep working: `GetEffectiveSources`
+treats it as a `Default` zip source when the list is empty, `MigrateLegacySource` (called by `SettingsStore.Load`)
+materializes that source and clears the path, and a persisted copy (`CreatePersistedCopy`) is what `Save` serializes so
+the legacy field is never written back and the caller's instance is left unchanged. `RecentRepo` records one tracked
+repo's path, cached pin display fields (`PinnedPackageName`/`PinnedPackageVersion` — copies for quick display; the
+repo's own `.agentcontrol.json` via `RepoConfig` remains authoritative), `PinnedSource` (not a copy of anything in the
+pin: the alias of the configured package source that last supplied this repo's agent files on this machine, a per-user
+cache that the pin file never carries and that is cleared when the source is no longer configured; the property keeps
+its historical name so existing settings files stay readable), favorite status, the last-launch timestamp (it records
+when the repo was last launched; it no longer orders the main window's list, but it is what the one-time seed of the
+repo order uses), and the user's own organizing choices: an optional `GroupName` (at most one group per repo) and an
+optional `CardColor` (a palette color's name; absent means the automatic color). These and `AppSettings.CollapsedGroups`
+(the names of the collapsed list sections, including the built-in *Favorites* and *Ungrouped*) are per-user view state
+that exists only in the settings file and is never written to a repository. A group has no record of its own: it exists
+while a repo names it or, when it takes part in the group hierarchy (see *Group hierarchy* below), until it is deleted,
+so there is no list of groups that could disagree with the repos beyond that one map. `AppSettings.GetGroupNames` is the
+one place that says which groups exist. `RepoGroupName` (the subsystem's unit for these rules) holds the rules for group
+names: control characters and runs of white space fold into one space and the ends are trimmed, the longest name is 40
+characters, *Favorites* and *Ungrouped* are reserved (so the collapsed state of the built-in sections can be stored
+beside the groups'), names are compared by ordinal comparison ignoring letter case, and `DistinctNames`/`Canonicalize`
+give a group one spelling (the first). Typed names are validated (`Validate`); stored names are repaired (`Sanitize`:
+cut to the limit, reserved or blank means no group). Reading is tolerant like the theme: `RecentRepo` declares a private
+JSON converter that reads a string for `GroupName`/`CardColor` and anything else (a number, boolean, null, object or
+array) as `null`, and `AppSettings` declares one that reads `CollapsedGroups` as the string entries of an array and
+anything else as an empty list; `AppSettings.NormalizeNulls` (called by `Load`) then sanitizes every group name, gives
+look-alike groups the first spelling, cleans the collapsed list, and repairs every repo's `CardColor` with
+`RecentRepo.NormalizeCardColor` - an unknown or blank name becomes `null` (the automatic color) and a known name in any
+letter case, or with surrounding white space, gets its canonical spelling from `RecentRepo.CardColorNames`, the one list
+of valid card colors that the `LauncherUI` palette is built from - so none of these values can keep the application from
+starting, and an unknown color is neither kept nor written back (`AgentControl-SettingsStore-RepoOrganization`,
 `AgentControl-SettingsStore-UnknownCardColorIsAutomatic`, `AgentControl-Settings-RepoOrganization`). `GroupName` and
 `CardColor` are omitted from the file when `null`.
 

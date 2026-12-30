@@ -84,10 +84,13 @@ The result is a `ConnectionTestResultKind` (`None`, `Succeeded`, `Failed`, `Canc
 explanation.
 
 **_providerFactory**: `Func<PackageSourceDefinition, IPackageSourceProvider>` — creates the provider the
-test uses; by default (`CreateDefaultProvider`) an interactive `GitSourceProvider` that enforces the minimum git
+test uses; by default `PackageSourceProviderFactory.Default.CreateConnectionTestProvider` (see the
+`PackageSourceRegistry` design): an interactive `GitSourceProvider` that enforces the minimum git
 version for a Git source and a plain `NuGetSourceProvider` without credential facilities for any other source. The
-owner supplies one so that the test signs in through the application's session credentials and uses the
-configured git executable, and tests can use a fake.
+owner supplies the factory method of one built over the application's ingredients
+(`MainWindowViewModel.CreateConnectionTestProvider`) so that the test signs in through the application's session
+credentials and uses the
+configured git executable, and tests can use a fake; no provider is built by hand here any more.
 
 **ShowSignatureOptions**: `bool` — `true` for a NuGet source (folder or server); a zip package carries no
 signature, so a zip source has no such section and always saves `RequireSignedPackages` as off.
@@ -234,26 +237,24 @@ and the case-sensitivity note of the tag pattern and the sign-in note (`-GitTagP
 
 **TestGitConnectionAsync** (private, used by `TestConnectionAsync` for a Git source): Clears the previous result and
 preview, builds the definition from the dialog and creates the provider through the factory; by default
-(`CreateDefaultProvider`) a Git source gets a `GitSourceProvider` that is interactive (git may show its own sign-in,
-because the user started the test) and enforces the minimum git version, while the owner (`MainWindowViewModel`)
-supplies one with the configured git executable. It then asks the provider for a tag preview - `IGitTagPreview` when
-the provider offers it (no clone: tags are listed with `git ls-remote`), otherwise a preview made from its version
-list - and shows it: when at least one tag matches, the preview list and summary and *Connection OK* with the number
-of versions and the newest; when none matches, *No matching tags* with the tag names the repository does have (a few,
-safe names only) and a hint to check the prefix and the capitalization, or, when the repository has no tags at all,
-that it has none yet and how to create one (`AgentControl-SourceEditorViewModel-GitTestConnection`, `-GitTestRuns`,
-`-GitTestDefaultProvider`, `-GitTagPreview`, `-GitTagPreviewNoMatch`, `-GitTagPreviewNoTags`).
-As for a NuGet source, the provider is created and the preview obtained inside `Task.Run` (the static
-`GetTagPreviewAsync`, given the package name read on the UI thread), so listing the tags never starts git on the UI
-thread (`AgentControl-SourceEditorViewModel-TestConnectionOffUiThread`).
-The outcome of a failure is chosen from `PackageSourceAccessException.Kind` - *Sign-in needed*, *Repository not
-found*, *Timed out*, otherwise *Repository unreachable* - with the provider's message; a `GitRemoteException` of kind
-`GitTooOld` is *Git is too old* with its message (the minimum supported Git version is required); any other
-`InvalidOperationException`
-is *Connection failed*; and a cancelled test is the neutral *Test canceled*
-(`AgentControl-SourceEditorViewModel-GitTestFailureReasons`, `-GitTestGitTooOld`, `-GitTestOtherFailure`,
-`-GitTestCancel`, `-GitTestCancelAndStale`). A result of a test whose inputs
-changed (address, tag pattern, folder, package name) is not shown, and any change clears a showing result and the
+(`PackageSourceProviderFactory.Default`) a Git source gets a `GitSourceProvider` that is interactive (git may show its
+own sign-in, because the user started the test) and enforces the minimum git version, while the owner
+(`MainWindowViewModel`) supplies one with the configured git executable. It then asks the provider for a tag preview -
+`IGitTagPreview` when the provider offers it (no clone: tags are listed with `git ls-remote`), otherwise a preview made
+from its version list - and shows it: when at least one tag matches, the preview list and summary and *Connection OK*
+with the number of versions and the newest; when none matches, *No matching tags* with the tag names the repository does
+have (a few, safe names only) and a hint to check the prefix and the capitalization, or, when the repository has no tags
+at all, that it has none yet and how to create one (`AgentControl-SourceEditorViewModel-GitTestConnection`,
+`-GitTestRuns`, `-GitTestDefaultProvider`, `-GitTagPreview`, `-GitTagPreviewNoMatch`, `-GitTagPreviewNoTags`). As for a
+NuGet source, the provider is created and the preview obtained inside `Task.Run` (the static `GetTagPreviewAsync`, given
+the package name read on the UI thread), so listing the tags never starts git on the UI thread
+(`AgentControl-SourceEditorViewModel-TestConnectionOffUiThread`). The outcome of a failure is chosen from
+`PackageSourceAccessException.Kind` - *Sign-in needed*, *Repository not found*, *Timed out*, otherwise *Repository
+unreachable* - with the provider's message; a `GitRemoteException` of kind `GitTooOld` is *Git is too old* with its
+message (the minimum supported Git version is required); any other `InvalidOperationException` is *Connection failed*;
+and a cancelled test is the neutral *Test canceled* (`AgentControl-SourceEditorViewModel-GitTestFailureReasons`,
+`-GitTestGitTooOld`, `-GitTestOtherFailure`, `-GitTestCancel`, `-GitTestCancelAndStale`). A result of a test whose
+inputs changed (address, tag pattern, folder, package name) is not shown, and any change clears a showing result and the
 preview, so a stale "Connection OK" or tag list never sits beside an edited pattern (`-GitTagPreviewCleared`).
 
 **Save** (private, bound to `SaveCommand`): Raises `Saved` with the definition when `CanSave`.

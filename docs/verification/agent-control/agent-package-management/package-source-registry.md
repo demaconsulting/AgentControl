@@ -121,3 +121,19 @@ identity cannot be read is disposed and its failure thrown. This scenario is tes
 `BackgroundPackageSourceProvider_Canceled_PropagatesCancellation` and
 `BackgroundPackageSourceProvider_AcquireAsync_IdentityFails_DisposesReaderAndThrows`, covering
 `AgentControl-PackageSourceRegistry-ReadsOffCallerThread`.
+
+**PackageSourceRegistry_PromptOnlyForUserStartedWork_GitExecutablePromptAndKindsFollowTheFactory**: Tested by
+`PackageSourceProviderFactoryTests.cs` (in the `RealProcess` collection, with a stub git that records each call and the
+environment it ran in). A factory over the stub's path gives a connection-test provider for a Git source that is a
+`GitSourceProvider` whose listing ran the version query and then `ls-remote` through the stub, with git allowed to
+prompt; for a NuGet folder source a `NuGetSourceProvider` of the source's alias; the default factory builds a Git and a
+NuGet provider without any ingredient; and a registry built by the factory runs the stub for a Git source's listing
+with git allowed to prompt only when `allowPrompt` is `true` (`GCM_INTERACTIVE` is `never` otherwise). The callers'
+use of the factory - the connection test of the main view model against the startup override's git, the source editor's
+default - is verified in their own units (`MainWindowViewModel_CreateConnectionTestProvider_*`). This scenario is tested
+by `PackageSourceProviderFactory_CreateConnectionTestProvider_GitSource_RunsTheGitOfTheFactoryInteractively`,
+`PackageSourceProviderFactory_CreateConnectionTestProvider_NuGetSource_ReturnsNuGetProvider`,
+`PackageSourceProviderFactory_Default_BuildsGitAndNuGetProviders` and
+`PackageSourceProviderFactory_CreateRegistry_GitSource_PromptsOnlyForWorkTheUserStarted`; the first three are
+defensive tests of the factory's construction (not linked to a requirement) and the last covers
+`AgentControl-PackageSourceRegistry-PromptOnlyForUserStartedWork`.

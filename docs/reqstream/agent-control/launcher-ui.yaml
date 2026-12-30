@@ -112,6 +112,7 @@ sections:
           - AgentControl-RepoCardViewModel-RepoPictureFailureIsolated
           - AgentControl-RepoCardViewModel-RepoPictureNotDecodedAgain
           - AgentControl-RepoCardViewModel-RepoPictureReleased
+          - AgentControl-RepoCardViewModel-ImageLoadingBounded
           - AgentControl-RepoImageLocator-FindsPicture
           - AgentControl-RepoImageLocator-LogoFallback
           - AgentControl-RepoImageLocator-CaseInsensitiveNames
@@ -1150,24 +1151,74 @@ sections:
         title: >-
           The LauncherUI subsystem shall keep the window usable - its UI thread free, the filter,
           collapsing, and the removal of repos and groups working - while the folders of an add are
-          being checked, and shall add them only once every folder was checked.
+          being checked and while the items of a drop or of the folder picker are turned into paths,
+          and shall add them only once every folder was checked, updating the repo lists with a
+          number of notifications that does not grow with the number of repos added.
         justification: |
           Checking a folder reads the disk and runs git; done for many folders on the window's own
-          thread it froze the window for a long time after a large drop. Adding the repos together
-          when all are known keeps the list from jumping while the user works in it.
+          thread it froze the window for a long time after a large drop, and so did turning two
+          hundred dropped items into paths and updating the list control once per repo. Adding the repos
+          together when all are known keeps the list from jumping while the user works in it.
         children:
           - AgentControl-MainWindowViewModel-AddReposInBackground
+          - AgentControl-MainWindowViewModel-AddReposPathsInBackground
+          - AgentControl-MainWindowViewModel-AddReposBoundedListChanges
         tests:
           - MainWindow_DropFolders_WhileChecked_WindowStaysResponsiveAndShowsProgress
           - MainWindow_DropFolders_FilterAndCollapseWhileChecked_TakeEffectAtOnceAndApplyToTheNewCards
+          - MainWindow_DropTwoHundredFolders_ConversionHeldWhileTheUiKeepsPumping
+
+      - id: AgentControl-LauncherUI-ResponsiveClose
+        title: >-
+          The LauncherUI subsystem shall keep the main window responsive while the user closes it: the first
+          attempt to close shall be held back, the window disabled and the UI thread free, until the clones'
+          cleanup and the write of the settings have ended or their time limits ran out, and the window
+          shall then close for real; a further attempt to close meanwhile shall change nothing. When the
+          operating system is shutting down, which cannot be deferred, the window shall wait for the same
+          cleanup and write for a bounded time before it goes, and shall never prevent the shutdown.
+        justification: |
+          Closing waited on the UI thread for the settings file and for a clone's cleanup, up to several
+          seconds on a slow or busy disk, which froze the window and looked like a crash; the settings
+          must still be written and the partly cloned folder removed before the process ends, also when
+          the process ends because the operating system is shutting down.
+        children:
+          - AgentControl-MainWindowViewModel-CloseAsync
+        tests:
+          - MainWindow_Close_WhileTheSettingsWriteIsHeld_KeepsTheUiPumpingUntilItEnds
+          - MainWindow_OsShutdown_WhileTheSettingsWriteIsHeld_WaitsForTheWriteAndDoesNotCancel
+          - MainWindow_OsShutdown_WhenTheCloseNeverFinishes_GivesUpAfterTheLimit
+
+      - id: AgentControl-LauncherUI-HandlerFailuresContained
+        title: >-
+          The LauncherUI subsystem shall log - with secrets removed - and, where the window can, report to the
+          user a failure in any user action, shall not report an action the user canceled as a failure, and
+          shall never let a failure in a user action close the application.
+        justification: |
+          An asynchronous event handler has nobody to catch what it throws: an unexpected failure in a dialog
+          flow would end the application or vanish. The single exception boundary every window's handlers run
+          through, which also starts the work on the calling thread like an asynchronous handler would, is
+          described in the design document and verified once.
+        tests:
+          - UiTaskRunner_RunAsync_WorkSucceeds_LogsAndShowsNothing
+          - UiTaskRunner_RunAsync_WorkCanceled_IsIgnored
+          - UiTaskRunner_RunAsync_WorkFails_LogsAndShowsTheFailure
+          - UiTaskRunner_RunAsync_WorkThrowsSynchronously_IsHandled
+          - UiTaskRunner_RunAsync_FailureMessageHoldsASecret_IsRedacted
+          - UiTaskRunner_RunAsync_ShowingTheFailureFails_IsLoggedAndSwallowed
+          - UiTaskRunner_RunAsync_NoMessageCallback_OnlyLogs
+          - UiTaskRunner_Run_StartsTheWorkBeforeReturningAndNeverThrows
+          - UiTaskRunner_Run_NullArguments_ThrowsToTheCaller
+          - UiTaskRunner_RunAsync_NullArguments_Throw
 
       - id: AgentControl-LauncherUI-GlobalProgress
         title: >-
-          The LauncherUI subsystem shall show, directly under the app bar and only while repos are
-          being added or the repo cards are read at start-up or refreshed after the settings were
-          saved, a thin progress
+          The LauncherUI subsystem shall show, directly under the app bar and only while work that is
+          not tied to one repo card runs - repos are being added or cloned, the repo cards are read at
+          start-up or refreshed after the settings were saved, or a group's Pull all, Refresh or Switch
+          branch runs - a thin progress
           bar - without an amount until the amount of work is known, then with it - and a short
-          status text (for example "Adding 7 of 20 repositories..."), named for screen readers and
+          status text (for example "Adding 7 of 20 repositories..."), with a Cancel button for the work
+          that can be canceled (see the requirements of those operations), named for screen readers and
           legible in the light and the dark theme, and shall take no space when no such work runs.
         justification: |
           Work that is not tied to one repo card needs a place of its own to show that the
@@ -1265,6 +1316,7 @@ sections:
           must never be shown as having uncommitted changes before git has said so.
         children:
           - AgentControl-RepoCardViewModel-GitStatusInBackground
+          - AgentControl-RepoCardViewModel-BlockingWorkOffUiThread
         tests:
           - MainWindow_CardShown_ChecksGitStatusInBackground
 
@@ -2343,6 +2395,7 @@ sections:
         children:
           - AgentControl-RepoCardViewModel-BackgroundChecksNeverPrompt
           - AgentControl-RepoCardViewModel-AccessDeniedShown
+          - AgentControl-PackageSourceRegistry-PromptOnlyForUserStartedWork
         tests:
           - RepoCardViewModel_RefreshUpgradeStatusAsync_BackgroundCheckNeedsSignIn_DoesNotPromptAndExplains
           - RepoCardViewModel_RefreshUpgradeStatusAsync_UserRequestedCheck_PromptsOnceThenBackgroundChecksReuseCredential
@@ -3196,10 +3249,7 @@ sections:
           The LauncherUI subsystem shall let the user refresh all the repos of a group, the groups inside it
           and every selected group from the group header's menu, right after Pull all, each repo the same way
           as its card's own Refresh through the shared queue at the priority of a user action, reading every
-          configured package source again once for the whole refresh, skipping with a reason on the card a
-          repo that is busy with another operation, isolating failures with an error badge, showing progress
-          with Cancel in the global strip and a summary at the end only when a repo was skipped, failed or
-          canceled.
+          configured package source again once for the whole refresh.
         justification: |
           A developer wants a whole group's cards to be current - for example to see a version published
           minutes ago - without opening every card, and without one sign-in prompt or one listing of the
@@ -3209,16 +3259,31 @@ sections:
           - AgentControl-RepoCardViewModel-RefreshAsPartOfGroup
           - AgentControl-MainWindowViewModel-RefreshAll
           - AgentControl-MainWindowViewModel-RefreshAllRelistsOnce
+          - AgentControl-GroupOperationRunner-SharedSourceReads
+          - AgentControl-RepoRefreshQueue-Priority
+        tests:
+          - MainWindow_GroupMenu_RefreshItemAfterPullAll_HasTooltipAndIsAvailable
+
+      - id: AgentControl-LauncherUI-RefreshAllGroupOutcomes
+        title: >-
+          The LauncherUI subsystem shall, while a group's Refresh runs and when it ends, skip with a reason
+          on the card a repo that is busy with another operation, show an error badge on a repo whose refresh
+          failed without stopping the others, show the progress with Cancel in the global strip, give up the
+          repos that have not started when the user cancels, and show a summary at the end only when a repo
+          was skipped, failed or canceled.
+        justification: |
+          A group of many repos is refreshed in one action; the user must see that it is working, be able to
+          stop it, and learn which repos were left out and why, without a dialog when everything went well.
+        children:
           - AgentControl-MainWindowViewModel-RefreshAllOutcomes
           - AgentControl-MainWindowViewModel-RefreshAllCancel
           - AgentControl-GroupOperationRunner-Progress
           - AgentControl-GroupOperationRunner-Cancel
           - AgentControl-GroupOperationRunner-FailureIsolation
-          - AgentControl-GroupOperationRunner-SharedSourceReads
           - AgentControl-GroupOperationRunner-Summaries
-          - AgentControl-RepoRefreshQueue-Priority
         tests:
-          - MainWindow_GroupMenu_RefreshItemAfterPullAll_HasTooltipAndIsAvailable
+          - MainWindow_GroupRefreshMenuItem_BusyAndFailingRepos_ShowSkippedAndErrorBadgesAndSummary
+          - MainWindow_GlobalProgressCancel_WhileGroupRefreshRuns_CancelsEveryRepoAndShowsSummary
 
       - id: AgentControl-LauncherUI-SwitchBranchGroup
         title: >-
@@ -3229,10 +3294,8 @@ sections:
           with uncommitted changes, without the branch, with the branch on several remotes and no local branch
           or busy with another operation skipped with the reason on its card, the others switched to their local branch or
           the one remote branch with tracking, never forcing, merging, stashing or creating a branch from
-          scratch - a refused switch shown on an error badge without a message box, each switched card
-          following its new branch and pin with the package sources read once for the whole switch, progress
-          with Cancel in the global strip and a summary at the end only when a repo was skipped, failed or
-          canceled.
+          scratch, each switched card following its new branch and pin with the package sources read once for
+          the whole switch.
         justification: |
           A developer moving a set of related repos onto a release or feature branch wants one action rather
           than one dialog per repo, without ever risking uncommitted work, and needs to see which repos stayed
@@ -3241,20 +3304,37 @@ sections:
           - AgentControl-RepoGroupHeaderViewModel-SwitchBranchAllRequest
           - AgentControl-RepoCardViewModel-ReadBranchesForGroup
           - AgentControl-RepoCardViewModel-SwitchBranchAsPartOfGroup
+          - AgentControl-RepoCardViewModel-SwitchBranchAsPartOfGroupFailures
+          - AgentControl-RepoCardViewModel-SwitchBranchAsPartOfGroupCancel
           - AgentControl-MainWindowViewModel-SwitchBranchAllDialog
           - AgentControl-MainWindowViewModel-SwitchBranchAll
-          - AgentControl-MainWindowViewModel-SwitchBranchAllOutcomes
-          - AgentControl-MainWindowViewModel-SwitchBranchAllCancel
           - AgentControl-MainWindowViewModel-SwitchBranchAllRelistsOnce
-          - AgentControl-GroupOperationRunner-Progress
-          - AgentControl-GroupOperationRunner-Cancel
-          - AgentControl-GroupOperationRunner-FailureIsolation
           - AgentControl-GroupOperationRunner-SharedSourceReads
-          - AgentControl-GroupOperationRunner-Summaries
           - AgentControl-GroupBranchCoverage-SwitchDecision
           - AgentControl-RepoRefreshQueue-MaintenanceJobs
         tests:
           - MainWindow_GroupMenu_SwitchBranchItemAfterRefresh_HasTooltipAndIsAvailable
+          - MainWindow_GroupSwitchBranchMenuItem_BranchOnlySomeReposHave_SwitchesThemShowsSkipBadgesAndSummary
+
+      - id: AgentControl-LauncherUI-SwitchBranchGroupOutcomes
+        title: >-
+          The LauncherUI subsystem shall, while a group's Switch branch runs and when it ends, show a
+          switch that git refused on an error badge without a message box, show the progress with Cancel in
+          the global strip, give up the switches whose git has not started when the user cancels, and show a
+          summary at the end only when a repo was skipped, failed or canceled.
+        justification: |
+          A group switch touches many repos in one action; the user must see that it is working, be able to
+          stop it before git has started a switch, and learn which repos were left where they were and why,
+          without a dialog when every repo ended on the branch.
+        children:
+          - AgentControl-MainWindowViewModel-SwitchBranchAllOutcomes
+          - AgentControl-MainWindowViewModel-SwitchBranchAllCancel
+          - AgentControl-GroupOperationRunner-Progress
+          - AgentControl-GroupOperationRunner-Cancel
+          - AgentControl-GroupOperationRunner-FailureIsolation
+          - AgentControl-GroupOperationRunner-Summaries
+        tests:
+          - MainWindow_GroupSwitchBranchMenuItem_BranchOnlySomeReposHave_SwitchesThemShowsSkipBadgesAndSummary
 
       - id: AgentControl-LauncherUI-GroupSwitchBranchDialog
         title: >-
@@ -3280,9 +3360,11 @@ sections:
           - AgentControl-GroupSwitchBranchViewModel-ConfirmPartial
           - AgentControl-GroupSwitchBranchViewModel-NothingToSwitch
           - AgentControl-GroupSwitchBranchViewModel-CancelCompletesWithNone
+          - AgentControl-GroupSwitchBranchViewModel-NoSwitchWhileLoading
           - AgentControl-GroupBranchCoverage-MergesLocalAndRemote
           - AgentControl-GroupBranchCoverage-CoverageTiers
           - AgentControl-GroupBranchCoverage-Confirmation
+          - AgentControl-GroupBranchCoverage-ArgumentValidation
         tests:
           - GroupSwitchBranchWindow_Opened_ListsBranchesWithCoverageAndFocusesFilterBox
           - GroupSwitchBranchWindow_BranchInSomeReposSwitchClicked_AsksThenReturnsTheBranch
@@ -3290,6 +3372,7 @@ sections:
           - GroupSwitchBranchWindow_FilterThenEnter_ChoosesTheOnlyMatchingBranch
           - GroupSwitchBranchWindow_DoubleClickOnBranch_ReturnsIt
           - GroupSwitchBranchWindow_Close_EscapeOrCancel_ReturnsNull
+          - GroupSwitchBranchWindow_ClosedWhileLoading_CancelsEveryReadAndReturnsNull
 
       - id: AgentControl-LauncherUI-UpdateNotice
         title: >-
@@ -3304,6 +3387,7 @@ sections:
         children:
           - AgentControl-UpdateNoticeViewModel-BackgroundCheck
           - AgentControl-UpdateNoticeViewModel-ShowsNotice
+          - AgentControl-UpdateNoticeViewModel-DisposeStopsCheck
           - AgentControl-UpdateNoticeViewModel-SilentFailure
           - AgentControl-UpdateNoticeViewModel-ViewRelease
           - AgentControl-UpdateNoticeViewModel-RemindLater
@@ -3396,6 +3480,7 @@ sections:
           - AgentControl-RepoCardViewModel-LaunchProfile
           - AgentControl-RepoCardViewModel-RepoDefaultProfile
           - AgentControl-MainWindowViewModel-GroupDefaultProfile
+          - AgentControl-MainWindowViewModel-GroupDefaultProfileChoices
           - AgentControl-MainWindowViewModel-LaunchProfileDefaultsKept
         tests:
           - MainWindow_CardDefaultLaunchProfileMenu_SetsRepoDefault

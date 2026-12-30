@@ -2,6 +2,7 @@ package AgentControl_SettingsStore {
     private import AgentControl_BlockingCallGuard::*;
     private import AgentControl_RepoGroupHierarchy::*;
     private import AgentControl_LaunchProfileRules::*;
+    private import AgentControl_PackageVersion::*;
     private import SoftwareItemMetadata::*;
 
     part def SettingsStore {
@@ -24,6 +25,9 @@ package AgentControl_SettingsStore {
 
     // Repairs the agent tool arguments, the launch profiles and the references to them on load (through AppSettings)
     dependency SettingsStore to LaunchProfileRules;
+
+    // Reads and normalizes the skipped release version of the release-check values (through AppSettings)
+    dependency SettingsStore to PackageVersion;
 
     // Logs through the Microsoft.Extensions.Logging contract
     dependency SettingsStore to OtsDependencies::LoggingAbstractions;

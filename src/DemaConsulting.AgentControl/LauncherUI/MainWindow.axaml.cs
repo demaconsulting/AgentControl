@@ -93,6 +93,18 @@ internal sealed partial class MainWindow : Window
     internal IReadOnlyList<Window> OpenChildWindows => _openChildWindows;
 
     /// <summary>
+    ///     Whether the view model's close has finished, so the next attempt to close lets the window go
+    ///     (see <see cref="MainWindow_Closing"/>).
+    /// </summary>
+    private bool _closeApproved;
+
+    /// <summary>
+    ///     Whether the window is waiting for the view model's close, so a further attempt to close is
+    ///     ignored.
+    /// </summary>
+    private bool _isClosing;
+
+    /// <summary>
     ///     Logs window lifecycle events (child windows opened/closed, this window closing) so an
     ///     operator can diagnose orphaned-window or shutdown-timing issues from the log file
     ///     rather than only from live observation.
@@ -230,14 +242,91 @@ internal sealed partial class MainWindow : Window
     }
 
     /// <summary>
+    ///     How long an operating-system shutdown waits, at most, for the view model's close (see
+    ///     <see cref="WaitForCloseAtShutdown"/>); a little more than the close's own limits
+    ///     (<see cref="MainWindowViewModel.SettingsFlushTimeout"/> and
+    ///     <see cref="MainWindowViewModel.CloneStopTimeout"/>, which run side by side), so those end first and
+    ///     log what is left.
+    /// </summary>
+    internal TimeSpan ShutdownCloseLimit { get; set; } = TimeSpan.FromSeconds(6);
+
+    /// <summary>
+    ///     Finishes the view model's close when the operating system is shutting down or the user's session
+    ///     is ending, which cannot be deferred: the window is not allowed to stay open.
+    /// </summary>
+    /// <remarks>
+    ///     This is the one place the application blocks the UI thread to wait. Everywhere else the close is
+    ///     awaited (see <see cref="MainWindow_Closing"/>) so the window keeps running; here the process ends
+    ///     as soon as the window lets go, so the settings and the clones' cleanup would be lost if the close
+    ///     were only started. The wait is bounded by <see cref="ShutdownCloseLimit"/> and cannot deadlock:
+    ///     the close's waits never resume on the UI thread (see <see cref="MainWindowViewModel.CloseAsync"/>).
+    ///     When the limit runs out the window goes anyway, and the view model has logged what was not done.
+    /// </remarks>
+    /// <param name="viewModel">The view model to close.</param>
+    private void WaitForCloseAtShutdown(MainWindowViewModel viewModel)
+    {
+        _logger.LogInformation("The operating system is shutting down; finishing the close of the main window first");
+        try
+        {
+            if (!viewModel.CloseAsync().Wait(ShutdownCloseLimit))
+            {
+                _logger.LogWarning(
+                    "The close was not finished {Seconds} seconds after the shutdown began; the window closes anyway",
+                    ShutdownCloseLimit.TotalSeconds);
+            }
+        }
+        catch (Exception ex)
+        {
+            // CloseAsync never faults; a failure here must still not keep the system from shutting down
+            _logger.LogWarning(ex, "Waiting for the close at shutdown failed");
+        }
+    }
+
+    /// <summary>
     ///     Closes every still-open tracked child window (see <see cref="_openChildWindows"/>)
     ///     when this window closes, so a <see cref="ReleaseNotesViewer"/>
-    ///     never outlives the main window.
+    ///     never outlives the main window, and holds the close back until the view model has finished
+    ///     its own close, without freezing the window.
     /// </summary>
+    /// <remarks>
+    ///     The view model's close waits for the clones' cleanup and for the settings to be written, which
+    ///     can take seconds on a slow disk. Waiting for that on the UI thread would freeze the window, so
+    ///     the first attempt to close is canceled, the window is disabled, the view model's
+    ///     <see cref="MainWindowViewModel.CloseAsync"/> is awaited (the UI keeps pumping), and the window
+    ///     then closes for real. A further attempt while that runs is ignored, except an operating-system
+    ///     shutdown, which is never canceled: it waits for the close on the spot, for a bounded time (see
+    ///     <see cref="WaitForCloseAtShutdown"/>), whether or not a user close is already awaiting the same
+    ///     shared close task.
+    /// </remarks>
     /// <param name="sender">This window.</param>
-    /// <param name="e">Closing event arguments (unused).</param>
+    /// <param name="e">Closing event arguments; canceled for the first attempt.</param>
     private void MainWindow_Closing(object? sender, WindowClosingEventArgs e)
     {
+        if (_closeApproved)
+        {
+            return;
+        }
+
+        // An operating-system shutdown cannot be deferred or canceled, even while a user close is still
+        // awaiting the view model's close: it waits (bounded) on the same shared close task, then lets the
+        // window go
+        if (e.CloseReason == WindowCloseReason.OSShutdown && _isClosing)
+        {
+            if (DataContext is MainWindowViewModel closingViewModel)
+            {
+                WaitForCloseAtShutdown(closingViewModel);
+            }
+
+            _closeApproved = true;
+            return;
+        }
+
+        if (_isClosing)
+        {
+            e.Cancel = true;
+            return;
+        }
+
         if (_logger.IsEnabled(LogLevel.Information))
         {
             _logger.LogInformation(
@@ -251,6 +340,36 @@ internal sealed partial class MainWindow : Window
         {
             window.Close();
         }
+
+        if (DataContext is not MainWindowViewModel viewModel)
+        {
+            return;
+        }
+
+        if (e.CloseReason == WindowCloseReason.OSShutdown)
+        {
+            WaitForCloseAtShutdown(viewModel);
+            return;
+        }
+
+        // Hold the close back while the view model's cleanup and settings write finish off the UI thread
+        e.Cancel = true;
+        _isClosing = true;
+        IsEnabled = false;
+        RunUi(
+            "Closing the window",
+            async () =>
+            {
+                try
+                {
+                    await viewModel.CloseAsync();
+                }
+                finally
+                {
+                    _closeApproved = true;
+                    Close();
+                }
+            });
     }
 
     /// <summary>
@@ -364,11 +483,11 @@ internal sealed partial class MainWindow : Window
     /// </summary>
     /// <param name="sender">The view model.</param>
     /// <param name="name">The group.</param>
-    private async void OnGroupRenameRequested(object? sender, string name)
+    private void OnGroupRenameRequested(object? sender, string name)
     {
         if (sender is MainWindowViewModel viewModel)
         {
-            await ShowRenameGroupPrompt(viewModel, name);
+            RunUi("Renaming the group", () => ShowRenameGroupPrompt(viewModel, name));
         }
     }
 
@@ -377,11 +496,11 @@ internal sealed partial class MainWindow : Window
     /// </summary>
     /// <param name="sender">The view model.</param>
     /// <param name="name">The group.</param>
-    private async void OnGroupRemoveRequested(object? sender, string name)
+    private void OnGroupRemoveRequested(object? sender, string name)
     {
         if (sender is MainWindowViewModel viewModel)
         {
-            await ConfirmAndRemoveGroup(viewModel, name);
+            RunUi("Deleting the group", () => ConfirmAndRemoveGroup(viewModel, name));
         }
     }
 
@@ -390,11 +509,11 @@ internal sealed partial class MainWindow : Window
     /// </summary>
     /// <param name="sender">The view model.</param>
     /// <param name="name">The group.</param>
-    private async void OnGroupRemoveWithContentsRequested(object? sender, string name)
+    private void OnGroupRemoveWithContentsRequested(object? sender, string name)
     {
         if (sender is MainWindowViewModel viewModel)
         {
-            await ConfirmAndRemoveGroupWithContents(viewModel, name);
+            RunUi("Deleting the group with its contents", () => ConfirmAndRemoveGroupWithContents(viewModel, name));
         }
     }
 
@@ -403,11 +522,11 @@ internal sealed partial class MainWindow : Window
     /// </summary>
     /// <param name="sender">The view model.</param>
     /// <param name="name">The group.</param>
-    private async void OnGroupAddRepoRequested(object? sender, string name)
+    private void OnGroupAddRepoRequested(object? sender, string name)
     {
         if (sender is MainWindowViewModel viewModel)
         {
-            await ShowNoticeAsync(await AddRepoAsync(viewModel, name));
+            RunUi("Adding repositories to the group", async () => await ShowNoticeAsync(await AddRepoAsync(viewModel, name)));
         }
     }
 
@@ -416,11 +535,11 @@ internal sealed partial class MainWindow : Window
     /// </summary>
     /// <param name="sender">The view model.</param>
     /// <param name="name">The parent group.</param>
-    private async void OnGroupNewSubgroupRequested(object? sender, string name)
+    private void OnGroupNewSubgroupRequested(object? sender, string name)
     {
         if (sender is MainWindowViewModel viewModel)
         {
-            await ShowNewSubgroupPrompt(viewModel, name);
+            RunUi("Creating the subgroup", () => ShowNewSubgroupPrompt(viewModel, name));
         }
     }
 
@@ -429,8 +548,18 @@ internal sealed partial class MainWindow : Window
     /// </summary>
     /// <param name="sender">The view model (unused).</param>
     /// <param name="request">The failed save.</param>
-    private async void OnAddSaveFailed(object? sender, SettingsSaveRetryRequest request) =>
-        await AskAddSaveRetryAsync(request);
+    private void OnAddSaveFailed(object? sender, SettingsSaveRetryRequest request) =>
+        RunUi("Asking about the add that could not be saved", () => AskAddSaveRetryAsync(request));
+
+    /// <summary>
+    ///     Runs the asynchronous work of an event handler through the one exception boundary of the
+    ///     windows (<see cref="UiTaskRunner"/>): a failure is logged and shown in a message box instead
+    ///     of being unhandled on the UI thread, and a cancellation ends quietly.
+    /// </summary>
+    /// <param name="operation">What the work does, in words that finish "... failed".</param>
+    /// <param name="work">The work; it is started at once, on the calling thread.</param>
+    private void RunUi(string operation, Func<Task> work) =>
+        UiTaskRunner.Run(work, _logger, operation, message => _ = new MessageBoxWindow(message).ShowDialog(this));
 
     /// <summary>
     ///     Attaches this window's error/release-notes handlers to newly-added repo cards.
@@ -495,37 +624,47 @@ internal sealed partial class MainWindow : Window
         // removed: a removed card must not keep this window alive (or be kept alive by it)
         void OnFavoriteChanged(object? sender, EventArgs e) => RestoreStarFocus(card);
         void OnErrorOccurred(object? sender, string message) => new MessageBoxWindow(message).ShowDialog(this);
-        async void OnReleaseNotesReady(object? sender, string releaseNotes) =>
-            await ShowReleaseNotesAsync(card, releaseNotes);
-        async void OnRemoveRequested(object? sender, EventArgs e) => await ConfirmAndRemoveCard(card);
-        async void OnSelectPackageRequested(object? sender, EventArgs e) => await ShowSelectPackageDialog(card);
-        async void OnSwitchBranchRequested(object? sender, EventArgs e) => await ShowSwitchBranchDialog(card);
-        async void OnCleanRequested(object? sender, EventArgs e) => await ConfirmAndCleanCards(card);
-        async void OnNewGroupRequested(object? sender, EventArgs e) => await ShowNewGroupPrompt(card);
-        async void OnTemplateOfferRequested(object? sender, string templateContent)
+        void OnReleaseNotesReady(object? sender, string releaseNotes) =>
+            RunUi("Showing the release notes", () => ShowReleaseNotesAsync(card, releaseNotes));
+        void OnRemoveRequested(object? sender, EventArgs e) =>
+            RunUi("Removing the repo", () => ConfirmAndRemoveCard(card));
+        void OnSelectPackageRequested(object? sender, EventArgs e) =>
+            RunUi("Showing the package selection", () => ShowSelectPackageDialog(card));
+        void OnSwitchBranchRequested(object? sender, EventArgs e) =>
+            RunUi("Showing the branch dialog", () => ShowSwitchBranchDialog(card));
+        void OnCleanRequested(object? sender, EventArgs e) =>
+            RunUi("Cleaning the repo", () => ConfirmAndCleanCards(card));
+        void OnNewGroupRequested(object? sender, EventArgs e) =>
+            RunUi("Creating the group", () => ShowNewGroupPrompt(card));
+        void OnTemplateOfferRequested(object? sender, string templateContent)
         {
             // Remember the question until it is answered, so the release notes that follow it can wait
-            // (the handler runs up to its first await before returning, so this is in place in time)
+            // (this runs before the handler returns, so it is in place in time)
             var answered = new TaskCompletionSource();
             _agentsMdPrompts[card] = answered.Task;
-            try
-            {
-                await ShowAgentsMdTemplateOfferDialog(card, templateContent);
-            }
-            finally
-            {
-                answered.SetResult();
-            }
+            RunUi(
+                "Offering the AGENTS.md template",
+                async () =>
+                {
+                    try
+                    {
+                        await ShowAgentsMdTemplateOfferDialog(card, templateContent);
+                    }
+                    finally
+                    {
+                        answered.SetResult();
+                    }
+                });
         }
 
-        async void OnContentChangeConfirmationRequested(object? sender, ContentChangeConfirmationRequest request) =>
-            await ConfirmContentChangeAsync(card, request);
+        void OnContentChangeConfirmationRequested(object? sender, ContentChangeConfirmationRequest request) =>
+            RunUi("Confirming the package content change", () => ConfirmContentChangeAsync(card, request));
 
-        async void OnCommittedFilesConversionRequested(object? sender, CommittedFilesConversionRequest request) =>
-            await ConfirmCommittedFilesConversionAsync(request);
+        void OnCommittedFilesConversionRequested(object? sender, CommittedFilesConversionRequest request) =>
+            RunUi("Confirming the conversion of the committed agent files", () => ConfirmCommittedFilesConversionAsync(request));
 
-        async void OnAgentFilesChoiceRequested(object? sender, AgentFilesChoiceRequest request) =>
-            await ConfirmAgentFilesChoiceAsync(request);
+        void OnAgentFilesChoiceRequested(object? sender, AgentFilesChoiceRequest request) =>
+            RunUi("Asking about the agent files", () => ConfirmAgentFilesChoiceAsync(request));
 
         // Runs after the view model has regrouped the list (its handler was attached when the card was created)
         card.FavoriteChanged += OnFavoriteChanged;
@@ -752,11 +891,11 @@ internal sealed partial class MainWindow : Window
     /// </summary>
     /// <param name="sender">The view model.</param>
     /// <param name="name">The group.</param>
-    private async void OnGroupSwitchBranchRequested(object? sender, string name)
+    private void OnGroupSwitchBranchRequested(object? sender, string name)
     {
         if (sender is MainWindowViewModel viewModel)
         {
-            await ShowGroupSwitchBranchDialog(viewModel, name);
+            RunUi("Switching the branch of the group", () => ShowGroupSwitchBranchDialog(viewModel, name));
         }
     }
 
@@ -877,8 +1016,8 @@ internal sealed partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            // This runs from an async void handler: an escaping exception would be unhandled on the
-            // UI thread, so a failure to show the dialog is logged and counts as No
+            // The event handler's exception boundary would only log this: a failure to show the dialog is
+            // handled here so the question is still answered, and it is logged and counts as No
             _logger.LogError(ex, "Could not show the committed-agent-files conversion question");
         }
         finally
@@ -912,8 +1051,8 @@ internal sealed partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            // This runs from an async void handler: an escaping exception would be unhandled on the
-            // UI thread, so a failure to show the dialog is logged and counts as the safe side
+            // The event handler's exception boundary would only log this: a failure to show the dialog is
+            // handled here so the question is still answered, and it is logged and counts as the safe side
             _logger.LogError(ex, "Could not show the agent files question");
         }
         finally
@@ -1210,8 +1349,9 @@ internal sealed partial class MainWindow : Window
     ///     (see <see cref="MainWindowViewModel.GetGroupMoveIntoTargets(IReadOnlyList{string})"/> and
     ///     <see cref="MainWindowViewModel.GetGroupMoveIntoDisabledReason(IReadOnlyList{string})"/>) and does the
     ///     move. The header is found through the flyout's placement target, whose data context is the header;
-    ///     when it is one of several selected groups every entry acts on all of them
-    ///     (<see cref="MainWindowViewModel.GetActionGroups"/>).
+    ///     when it is one of several selected groups every Move into group entry acts on all of them
+    ///     (<see cref="MainWindowViewModel.GetActionGroups"/>), while Default launch profile changes only
+    ///     this group and its tooltip says so.
     /// </remarks>
     /// <param name="sender">The header's <see cref="MenuFlyout"/>.</param>
     /// <param name="e">Event arguments (unused).</param>
@@ -1233,6 +1373,9 @@ internal sealed partial class MainWindow : Window
             LaunchProfileMenus.Fill(
                 profileMenu.Items, viewModel.GetGroupLaunchProfileChoices(header.Name), "GroupLaunchProfileChoiceItem",
                 choice => viewModel.SetGroupLaunchProfile(header.Name, choice.ProfileId));
+
+            // The item changes the clicked group only, also when it is one of several selected: say so
+            ToolTip.SetTip(profileMenu, MainWindowViewModel.GetGroupLaunchProfileTooltip(header.SelectionSize));
         }
 
         // The groups the menu acts on: all selected groups when this header is one of several, else just it
@@ -1295,11 +1438,11 @@ internal sealed partial class MainWindow : Window
                 ? $"Create a new group in the place of {groups[0]}, the first of the groups, and put {subject} inside it"
                 : $"Create a new group in the place of {header.Name} and put {header.Name} inside it");
         var window = TopLevel.GetTopLevel(flyout.Target) as MainWindow;
-        newGroup.Click += async (_, _) =>
+        newGroup.Click += (_, _) =>
         {
             if (window is not null)
             {
-                await window.ShowMoveIntoNewGroupPrompt(viewModel, groups);
+                window.RunUi("Moving into a new group", () => window.ShowMoveIntoNewGroupPrompt(viewModel, groups));
             }
         };
         submenu.Items.Add(newGroup);
@@ -1414,11 +1557,11 @@ internal sealed partial class MainWindow : Window
 
         list.SelectionChanged += RepoList_SelectionChanged;
         list.AddHandler(PointerPressedEvent, RepoList_HeaderSelectPress, RoutingStrategies.Tunnel);
-        list.DeleteRequested += async (_, _) =>
+        list.DeleteRequested += (_, _) =>
         {
             if (DataContext is MainWindowViewModel { SelectedCards.Count: > 0 } viewModel)
             {
-                await ConfirmAndRemoveCards(viewModel, [.. viewModel.SelectedCards]);
+                RunUi("Removing the selected repos", () => ConfirmAndRemoveCards(viewModel, [.. viewModel.SelectedCards]));
             }
         };
     }
@@ -2601,8 +2744,12 @@ internal sealed partial class MainWindow : Window
         }
 
         e.Handled = true;
-        var paths = GetDroppedPaths(e);
-        if ((e.DragEffects & DragDropEffects.Copy) == DragDropEffects.None || paths.Count == 0)
+
+        // Only what must be read inside the event is read here: the dropped items themselves (the data
+        // of a drop is only guaranteed while the event is handled). Turning them into paths - linear in
+        // their number - happens in the background add.
+        var items = GetDroppedItems(e);
+        if ((e.DragEffects & DragDropEffects.Copy) == DragDropEffects.None || items.Count == 0)
         {
             e.DragEffects = DragDropEffects.None;
             return;
@@ -2610,7 +2757,7 @@ internal sealed partial class MainWindow : Window
 
         var groupName = overList ? GetExternalDropGroup(e.GetPosition(this)).GroupName : null;
         e.DragEffects = DragDropEffects.Copy;
-        Dispatcher.UIThread.Post(() => _ = AddDroppedFoldersAsync(viewModel, paths, groupName));
+        Dispatcher.UIThread.Post(() => RunUi("Adding the dropped folders", () => AddDroppedFoldersAsync(viewModel, items, groupName)));
     }
 
     /// <summary>
@@ -2618,38 +2765,26 @@ internal sealed partial class MainWindow : Window
     ///     in one message, what was not added and why (nothing after a cancel).
     /// </summary>
     /// <param name="viewModel">The window's view model.</param>
-    /// <param name="paths">The dropped paths.</param>
+    /// <param name="items">The dropped items; their paths are read in the background.</param>
     /// <param name="groupName">The group they were dropped on, or <see langword="null"/>.</param>
     /// <returns>A task that completes when the add has ended and its message (if any) was closed.</returns>
-    private async Task AddDroppedFoldersAsync(MainWindowViewModel viewModel, IReadOnlyList<string> paths, string? groupName)
+    private async Task AddDroppedFoldersAsync(
+        MainWindowViewModel viewModel, IReadOnlyList<IStorageItem> items, string? groupName)
     {
-        try
+        var extract = StoragePathExtractor;
+        var result = await viewModel.EnqueueAddReposFromAsync(() => extract(items), groupName);
+        if (!result.Canceled)
         {
-            var result = await viewModel.EnqueueAddReposAsync(paths, groupName);
-            if (!result.Canceled)
-            {
-                await ShowNoticeAsync(MainWindowViewModel.DescribeAddOutcomes(result.Outcomes, groupName));
-            }
-        }
-        catch (Exception ex)
-        {
-            // Nobody awaits this posted task: an unexpected failure is logged rather than lost
-            _logger.LogError(ex, "Adding the dropped folders failed");
+            await ShowNoticeAsync(MainWindowViewModel.DescribeAddOutcomes(result.Outcomes, groupName));
         }
     }
 
     /// <summary>
-    ///     Gets the local paths of the files and folders a drag carries.
+    ///     Gets the storage items (files and folders) a drag carries, without converting them to paths.
     /// </summary>
     /// <param name="e">The drag event.</param>
-    /// <returns>The paths, in the order the drag lists them; items without a local path are left
-    ///     out.</returns>
-    private static List<string> GetDroppedPaths(DragEventArgs e) =>
-    [
-        .. (e.DataTransfer.TryGetFiles() ?? [])
-            .Select(item => item.TryGetLocalPath() ?? (item.Path is { IsAbsoluteUri: true, IsFile: true } uri ? uri.LocalPath : null))
-            .OfType<string>()
-    ];
+    /// <returns>The items, in the order the drag lists them.</returns>
+    private static List<IStorageItem> GetDroppedItems(DragEventArgs e) => [.. e.DataTransfer.TryGetFiles() ?? []];
 
     /// <summary>
     ///     Shows or hides the outline over the list area that says dropped folders would be added
@@ -3266,14 +3401,14 @@ internal sealed partial class MainWindow : Window
     /// </summary>
     /// <param name="sender">The clicked "Add Repo" button.</param>
     /// <param name="e">Routed event arguments (unused).</param>
-    private async void AddRepoButton_Click(object? sender, RoutedEventArgs e)
+    private void AddRepoButton_Click(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not MainWindowViewModel viewModel)
         {
             return;
         }
 
-        await ShowNoticeAsync(await AddRepoAsync(viewModel, groupName: null));
+        RunUi("Adding the repository", async () => await ShowNoticeAsync(await AddRepoAsync(viewModel, groupName: null)));
     }
 
     /// <summary>
@@ -3301,20 +3436,25 @@ internal sealed partial class MainWindow : Window
     /// </summary>
     /// <param name="sender">The clicked "Clone" button.</param>
     /// <param name="e">Routed event arguments (unused).</param>
-    private async void CloneRepoButton_Click(object? sender, RoutedEventArgs e)
+    private void CloneRepoButton_Click(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not MainWindowViewModel viewModel)
         {
             return;
         }
 
-        var notice = await CloneRepositoryAsync(viewModel);
+        RunUi(
+            "Cloning the repository",
+            async () =>
+            {
+                var notice = await CloneRepositoryAsync(viewModel);
 
-        // A clone can end after the window was closed (it is then canceled, and nobody is left to tell)
-        if (IsVisible)
-        {
-            await ShowNoticeAsync(notice);
-        }
+                // A clone can end after the window was closed (it is then canceled, and nobody is left to tell)
+                if (IsVisible)
+                {
+                    await ShowNoticeAsync(notice);
+                }
+            });
     }
 
     /// <summary>
@@ -3375,14 +3515,32 @@ internal sealed partial class MainWindow : Window
     ///     picker or the add was cancelled, or the failure was already reported).</returns>
     internal async Task<string?> AddRepoAsync(MainWindowViewModel viewModel, string? groupName)
     {
-        var paths = await (RepoFolderPicker ?? BrowseForRepoPathsAsync)();
-        if (paths.Count == 0)
+        // Added in the background, after any add still running; a cancel tells nothing
+        Task<AddReposBatchResult> add;
+        if (RepoFolderPicker is { } picker)
         {
-            return null;
+            var paths = await picker();
+            if (paths.Count == 0)
+            {
+                return null;
+            }
+
+            add = viewModel.EnqueueAddReposAsync(paths, groupName);
+        }
+        else
+        {
+            // The picker's items are converted to paths in the background add, not here
+            var folders = await BrowseForRepoFoldersAsync();
+            if (folders.Count == 0)
+            {
+                return null;
+            }
+
+            var extract = StoragePathExtractor;
+            add = viewModel.EnqueueAddReposFromAsync(() => extract(folders), groupName);
         }
 
-        // Added in the background, after any add still running; a cancel tells nothing
-        var result = await viewModel.EnqueueAddReposAsync(paths, groupName);
+        var result = await add;
         return result.Canceled ? null : MainWindowViewModel.DescribeAddOutcomes(result.Outcomes, groupName);
     }
 
@@ -3409,8 +3567,8 @@ internal sealed partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            // This runs from an async void handler: an escaping exception would be unhandled on the
-            // UI thread, so a failure to show the dialog is logged and counts as Discard
+            // The event handler's exception boundary would only log this: a failure to show the dialog is
+            // handled here so the add is still answered, and it is logged and counts as Discard
             _logger.LogError(ex, "Could not show the question about the add that could not be saved");
         }
         finally
@@ -3421,12 +3579,15 @@ internal sealed partial class MainWindow : Window
 
     /// <summary>
     ///     Shows the native folder-browse dialog, allowing several folders, and returns the chosen
-    ///     folders' local paths.
+    ///     folders.
     /// </summary>
-    /// <returns>The selected folders' local paths (folders without a local path are left out), or
-    ///     an empty list if the user canceled the dialog (honoring the OK/Cancel result rather than
-    ///     assuming a folder was always chosen).</returns>
-    private async Task<IReadOnlyList<string>> BrowseForRepoPathsAsync()
+    /// <remarks>
+    ///     The folders are returned as they are: turning them into local paths is linear in their number,
+    ///     so it is left to the background add (see <see cref="StoragePathExtractor"/>).
+    /// </remarks>
+    /// <returns>The selected folders, or an empty list if the user canceled the dialog (honoring the
+    ///     OK/Cancel result rather than assuming a folder was always chosen).</returns>
+    private async Task<IReadOnlyList<IStorageItem>> BrowseForRepoFoldersAsync()
     {
         var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
@@ -3434,8 +3595,28 @@ internal sealed partial class MainWindow : Window
             AllowMultiple = true
         });
 
-        return [.. folders.Select(folder => folder.TryGetLocalPath()).OfType<string>()];
+        return [.. folders];
     }
+
+    /// <summary>
+    ///     Gets or sets how the storage items of a drop or of the folder picker are turned into local
+    ///     paths; the default reads each item's local path (or, failing that, its file URI). It runs in
+    ///     the background add, never on the UI thread. A seam so tests can hold the conversion at a gate
+    ///     and prove the window stays responsive while it runs.
+    /// </summary>
+    internal Func<IReadOnlyList<IStorageItem>, IReadOnlyList<string>> StoragePathExtractor { get; set; } = GetLocalPaths;
+
+    /// <summary>
+    ///     Turns storage items into local paths.
+    /// </summary>
+    /// <param name="items">The items, in the order they were given.</param>
+    /// <returns>The paths, in the same order; items without a local path are left out.</returns>
+    private static List<string> GetLocalPaths(IReadOnlyList<IStorageItem> items) =>
+    [
+        .. items
+            .Select(item => item.TryGetLocalPath() ?? (item.Path is { IsAbsoluteUri: true, IsFile: true } uri ? uri.LocalPath : null))
+            .OfType<string>()
+    ];
 
     /// <summary>
     ///     Opens the modal <see cref="SettingsWindow"/>, applying any saved changes back to the
@@ -3451,28 +3632,33 @@ internal sealed partial class MainWindow : Window
     /// </remarks>
     /// <param name="sender">The clicked "Settings" button.</param>
     /// <param name="e">Routed event arguments (unused).</param>
-    private async void OpenSettingsButton_Click(object? sender, RoutedEventArgs e)
+    private void OpenSettingsButton_Click(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not MainWindowViewModel viewModel)
         {
             return;
         }
 
-        var settingsViewModel = new SettingsWindowViewModel(
-            viewModel.Settings,
-            viewModel.ApplySettingsAsync,
-            providerFactory: viewModel.CreateConnectionTestProvider,
-            credentials: viewModel.Credentials);
+        RunUi(
+            "Showing the settings",
+            async () =>
+            {
+                var settingsViewModel = new SettingsWindowViewModel(
+                    viewModel.Settings,
+                    viewModel.ApplySettingsAsync,
+                    providerFactory: viewModel.CreateConnectionTestProvider,
+                    credentials: viewModel.Credentials);
 
-        // Saved is raised only when the settings were applied successfully
-        var settingsSaved = false;
-        settingsViewModel.Saved += (_, _) => settingsSaved = true;
-        var settingsWindow = new SettingsWindow(settingsViewModel);
-        await settingsWindow.ShowDialog(this);
+                // Saved is raised only when the settings were applied successfully
+                var settingsSaved = false;
+                settingsViewModel.Saved += (_, _) => settingsSaved = true;
+                var settingsWindow = new SettingsWindow(settingsViewModel);
+                await settingsWindow.ShowDialog(this);
 
-        // A Test connection may have signed in, or the network may be back: check the cards that
-        // show a problem again in the background (nothing more after a save, which checked them all)
-        _ = viewModel.RecheckAfterSettingsClosed(settingsSaved);
+                // A Test connection may have signed in, or the network may be back: check the cards that
+                // show a problem again in the background (nothing more after a save, which checked them all)
+                _ = viewModel.RecheckAfterSettingsClosed(settingsSaved);
+            });
     }
 
     /// <summary>
@@ -3482,11 +3668,14 @@ internal sealed partial class MainWindow : Window
     /// </summary>
     /// <param name="sender">The clicked "About" button.</param>
     /// <param name="e">Routed event arguments (unused).</param>
-    private async void OpenAboutButton_Click(object? sender, RoutedEventArgs e)
-    {
-        var about = DataContext is MainWindowViewModel viewModel
-            ? new AboutWindow(viewModel.UpdateNotice)
-            : new AboutWindow();
-        await about.ShowDialog(this);
-    }
+    private void OpenAboutButton_Click(object? sender, RoutedEventArgs e) =>
+        RunUi(
+            "Showing the About window",
+            async () =>
+            {
+                var about = DataContext is MainWindowViewModel viewModel
+                    ? new AboutWindow(viewModel.UpdateNotice)
+                    : new AboutWindow();
+                await about.ShowDialog(this);
+            });
 }

@@ -159,6 +159,7 @@ reviews:
       - "src/**/LauncherUI/CloneRepositoryWindow.axaml.cs"
       - "src/**/LauncherUI/ThirdPartyDependencies.cs"
       - "src/**/LauncherUI/BackgroundWorkRunner.cs"
+      - "src/**/LauncherUI/UiTaskRunner.cs"
       - "src/**/LauncherUI/LaunchProfilesWindow.axaml"
       - "src/**/LauncherUI/LaunchProfilesWindow.axaml.cs"
       - "src/**/LauncherUI/LaunchProfileMenus.cs"
@@ -189,7 +190,10 @@ reviews:
       - "test/**/LauncherUI/UsabilityWindowTests.cs"
       - "test/**/LauncherUI/ThirdPartyDependenciesTests.cs"
       - "test/**/LauncherUI/GatedBackgroundWorkRunner.cs"
+      - "test/**/LauncherUI/UiTaskRunnerTests.cs"
       - "test/**/LauncherUI/LaunchProfileWindowTests.cs"
+      - "test/**/LauncherUI/GroupOperationWindowTests.cs"
+      - "test/**/LauncherUI/MainWindowResponsivenessWindowTests.cs"
 
   - id: AgentControl-LauncherUI-MainWindowViewModel
     title: Review of Agent Control MainWindowViewModel unit implementation
@@ -203,7 +207,11 @@ reviews:
       - "docs/design/agent-control/launcher-ui/main-window-view-model.md"
       - "docs/verification/agent-control/launcher-ui/main-window-view-model.md"
       - "src/**/LauncherUI/MainWindowViewModel.cs"
+      - "src/**/LauncherUI/RangeObservableCollection.cs"
       - "test/**/LauncherUI/MainWindowViewModelTests.cs"
+      - "test/**/LauncherUI/MainWindowViewModelAddExtensions.cs"
+      - "test/**/LauncherUI/MainWindowResponsivenessTests.cs"
+      - "test/**/LauncherUI/RangeObservableCollectionTests.cs"
       - "test/**/LauncherUI/MainWindowViewModelPersistenceTests.cs"
       - "test/**/LauncherUI/MainWindowViewModelCloneTests.cs"
       - "test/**/LauncherUI/MainWindowViewModelRecheckTests.cs"
@@ -400,7 +408,9 @@ reviews:
       - "docs/design/agent-control/launcher-ui/repo-image-locator.md"
       - "docs/verification/agent-control/launcher-ui/repo-image-locator.md"
       - "src/**/LauncherUI/RepoImageLocator.cs"
+      - "src/**/LauncherUI/RepoImageLoadLimiter.cs"
       - "test/**/LauncherUI/RepoImageLocatorTests.cs"
+      - "test/**/LauncherUI/RepoImageLoadLimiterTests.cs"
       - "test/**/LauncherUI/TestPng.cs"
 
   - id: AgentControl-LauncherUI-RepoCardViewModel
@@ -430,6 +440,7 @@ reviews:
       - "test/**/LauncherUI/RepoCardCommittedFilesTests.cs"
       - "test/**/LauncherUI/RepoCardColorTests.cs"
       - "test/**/LauncherUI/RepoCardImageTests.cs"
+      - "test/**/LauncherUI/RepoCardBackgroundWorkTests.cs"
       - "test/**/LauncherUI/TestPng.cs"
       - "test/**/LauncherUI/RepoCardServerSourceTests.cs"
       - "test/**/LauncherUI/RepoCardSignatureTests.cs"
@@ -649,8 +660,10 @@ reviews:
       - "docs/design/agent-control/agent-package-management/package-source-registry.md"
       - "docs/verification/agent-control/agent-package-management/package-source-registry.md"
       - "src/**/AgentPackageManagement/PackageSourceRegistry.cs"
+      - "src/**/AgentPackageManagement/PackageSourceProviderFactory.cs"
       - "src/**/AgentPackageManagement/BackgroundPackageSourceProvider.cs"
       - "test/**/AgentPackageManagement/PackageSourceRegistryTests.cs"
+      - "test/**/AgentPackageManagement/PackageSourceProviderFactoryTests.cs"
       - "test/**/AgentPackageManagement/BackgroundPackageSourceProviderTests.cs"
       - "test/**/AgentPackageManagement/FakePackageSourceProvider.cs"
 

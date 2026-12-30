@@ -68,6 +68,8 @@ they are read through `LaunchProfileRules.RepairReference` and `RepoGroupName.Sa
 
 #### Dependencies
 
+- **AppSettings**, **RecentRepo**, **LaunchProfile** (data types, same subsystem) — the settings, the repo and the
+  profiles it resolves against and describes; `LaunchProfile` is also what `GetLaunchSpec` reads.
 - **LaunchProfileRules** (same subsystem) — reading references.
 - **AgentToolCatalog** (same subsystem) — labels and descriptions.
 - **RepoGroupName** (same subsystem) — sanitizing and comparing group names.

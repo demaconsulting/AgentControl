@@ -98,7 +98,8 @@
                 </StackPanel>
                 <!-- Check for updates: asks GitHub for the latest release now, whatever the Settings
                      checkbox and the notice's choices, and shows the answer below the button; "View
-                     release" opens the page of a newer release in the browser. Shown only when the
+                     release" opens the page of a newer release in the browser. While a check runs the
+                     button is disabled and reads "Checking...". Shown only when the
                      window was given the release notice's view model (see the AboutWindow constructor). -->
                 <StackPanel Name="AboutUpdatesPanel"
                             x:DataType="vm:UpdateNoticeViewModel"
@@ -109,10 +110,11 @@
                                 AutomationProperties.AutomationId="AboutCheckForUpdatesButton"
                                 AutomationProperties.Name="Check for updates"
                                 Command="{Binding CheckNowCommand}"
+                                IsEnabled="{Binding !IsCheckingNow}"
                                 ToolTip.Tip="Ask GitHub whether a newer AgentControl release is published">
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <materialIcons:MaterialIcon Kind="Update" Width="16" Height="16" />
-                                <TextBlock Text="Check for updates" />
+                                <TextBlock Text="{Binding CheckNowButtonText}" />
                             </StackPanel>
                         </Button>
                         <Button Name="AboutViewReleaseButton"

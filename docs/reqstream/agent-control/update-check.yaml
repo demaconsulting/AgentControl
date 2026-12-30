@@ -42,6 +42,7 @@ sections:
           AgentControl-UpdateCheck-LatestRelease).
         children:
           - AgentControl-GitHubReleaseClient-FailuresAsResult
+          - AgentControl-GitHubReleaseClient-ThrowsOnlyOnCancellationOrDisposal
           - AgentControl-GitHubReleaseClient-SafeTagInReason
         tests:
           - UpdateCheckSubsystem_Failures_EachKind_ReportedWithoutException

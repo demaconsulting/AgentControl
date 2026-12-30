@@ -18,7 +18,7 @@ N/A - standard test environment (no window, no files and no processes are involv
 #### Acceptance Criteria
 
 - Every repository is read once per load, all started at once, without a fetch by default; the progress counts each
-  read as it ends and no switch is possible until all have ended.
+  read as it ends (`-LoadsEveryRepo`) and no switch is possible until all have ended (`-NoSwitchWhileLoading`).
 - A repository whose read fails is named with its reason (credentials removed) and the others are listed.
 - The rows list the branches in every repository first, each with its coverage and the number on it, and a partial row's
   tooltip names the repositories that lack it.
@@ -36,8 +36,16 @@ N/A - standard test environment (no window, no files and no processes are involv
 **GroupSwitchBranchViewModel_LoadsEveryRepo**: With two repositories held, the load shows "Reading branches... (0 of 2)"
 and cannot switch; answering the first shows "(1 of 2)"; answering the second ends the load with two read, no progress
 text, the rows `main` and `feature`, the title "Switch branch - Work" and the scope "2 repositories in Work, subgroups
-included", and neither read asked for a fetch (`GroupSwitchBranchViewModel_Load_ReadsEveryRepoAndReportsProgress`). This
-covers `AgentControl-GroupSwitchBranchViewModel-LoadsEveryRepo`.
+included", and neither read asked for a fetch (`GroupSwitchBranchViewModel_Load_ReadsEveryRepoAndReportsProgress`); with
+many repositories whose reads are held, every read has started before any has ended
+(`GroupSwitchBranchViewModel_Load_ManyRepos_EveryReadStartsBeforeAnyEnds`). This covers
+`AgentControl-GroupSwitchBranchViewModel-LoadsEveryRepo`.
+
+**GroupSwitchBranchViewModel_NoSwitchWhileLoading**: While the reads of a load that is started again (Fetch first) are
+still running, `CanSwitch` is `false` and `SwitchCommand` cannot run although a branch is still selected; once the reads
+end, the selected branch can be switched to
+(`GroupSwitchBranchViewModel_Switch_WhileReadsRunning_CannotSwitchUntilAllEnd`). This covers
+`AgentControl-GroupSwitchBranchViewModel-NoSwitchWhileLoading`.
 
 **GroupSwitchBranchViewModel_ReadFailureShown**: One repository answers and one fails with a message holding a URL with
 a password: the answered repository's `main` is listed "in all 1", both count as read, and the notes start with "Could
@@ -53,7 +61,10 @@ it), with the accessible texts "main, in all 3, 2 on it" and "hotfix, in 1 of 3"
 **GroupSwitchBranchViewModel_UncommittedListed**: With one clean and two dirty repositories that all have `feature`, the
 notes say "2 repositories have uncommitted changes and are skipped unless already on the chosen branch: Dirty1,
 Dirty2.", the hint is the constant hint until `feature` is selected and then "Switches 1 repository, skips 2."
-(`GroupSwitchBranchViewModel_Load_DirtyRepos_AreNamedAsSkipped`). This covers
+(`GroupSwitchBranchViewModel_Load_DirtyRepos_AreNamedAsSkipped`); the hint also says how many repositories are on the
+selected branch already, between the switched and the skipped count, and ends after "already on it" when nothing is
+skipped (`GroupSwitchBranchViewModel_HintText_SomeReposAlreadyOnBranch_SaysAlreadyOnIt` and
+`GroupSwitchBranchViewModel_HintText_AlreadyOnBranchNothingSkipped_EndsAfterAlreadyOnIt`). This covers
 `AgentControl-GroupSwitchBranchViewModel-UncommittedListed`.
 
 **GroupSwitchBranchViewModel_Filter**: "LOG" lists `feature/Login` and `feature/logout` and selects neither; "rel"

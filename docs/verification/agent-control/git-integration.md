@@ -257,5 +257,6 @@ edit is there and the file of the remote's new commit is not; a switch to `origi
 then pointed at a folder that does not exist gets, without an exception, a fetch result that has not succeeded and
 carries git's explanation, and its `HEAD` is unchanged
 (`GitIntegrationSubsystem_Fetch_OnRealRepositoryWithMissingOrigin_ReturnsFailureWithGitText`). This covers
-`AgentControl-GitIntegration-FetchRemotes` (children `AgentControl-GitClient-Fetch` and
+`AgentControl-GitIntegration-FetchRemotes` (children `AgentControl-GitClient-Fetch`,
+`AgentControl-GitClient-FetchFailureReported` and
 `AgentControl-GitClient-EnvironmentPolicy`).

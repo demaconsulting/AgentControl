@@ -1,4 +1,5 @@
 package AgentControl_ShellDetector {
+    private import AgentControl_BlockingCallGuard::*;
     private import SoftwareItemMetadata::*;
 
     part def ShellDetector {
@@ -12,4 +13,7 @@ package AgentControl_ShellDetector {
             requirementFiles = ("docs/reqstream/agent-control/agent-tool-launcher/shell-detector.yaml");
         }
     }
+
+    // Asks before probing the shell, so a test refuses the detection on the UI thread
+    dependency ShellDetector to BlockingCallGuard;
 }

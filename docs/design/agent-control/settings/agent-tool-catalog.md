@@ -28,7 +28,8 @@ would widen the card's buttons, so the label falls back to a plain "Launch".
 
 - `CopilotCli`: command `copilot`, friendly name GitHub Copilot CLI, short name Copilot; flags `--model <id>`,
   `--context default|long_context`, `--reasoning-effort none|minimal|low|medium|high|xhigh|max` and `--agent <name>`.
-- `Cursor`: command `cursor`, friendly name Cursor, short name Cursor; flag `--model <id>`.
+- `Cursor`: command `cursor-agent` (the Cursor agent CLI; `cursor` starts the editor), friendly name Cursor, short name
+  Cursor; flag `--model <id>`.
 - `ClaudeCode`: command `claude`, friendly name Claude Code, short name Claude; flags `--model <alias or id>` (long
   context with a `[1m]` suffix, for example `opus[1m]`), `--effort low|medium|high|xhigh|max` and `--agent <name>`.
 - `Custom`: the custom command, friendly name Custom command, the short name taken from the custom command; no flags.
@@ -52,9 +53,10 @@ enum's own name so a tool added later is still shown.
 
 - *Parameters*: `AgentToolKind tool`; `string? customCommand`.
 - *Algorithm*: a built-in tool returns its fixed short name. For `Custom` the first token of the trimmed command is
-  taken - up to the closing quote of a quoted path, otherwise up to the first space - and reduced to the file name
-  without folder or extension. The folder ends at the last `\` or `/` and the extension at the last `.`, on every
-  platform, rather than through the `Path` methods, which split only at the running platform's separators.
+  taken - up to the closing quote of a quoted path, otherwise up to the first space or tab; an empty quoted program
+  (`"" foo`) gives no name - and reduced to the file name without folder or extension. The folder ends at the last `\`
+  or `/` and the extension at the last `.`, on every platform, rather than through the `Path` methods, which split only
+  at the running platform's separators.
 - *Returns*: `string?` — `null` when the command is blank, the name is blank, or it is longer than
   `MaxShortNameLength` (`AgentControl-AgentToolCatalog-ShortName`).
 
@@ -71,7 +73,8 @@ custom-command help).
 
 #### Dependencies
 
-None beyond the .NET base class library (`System.IO.Path` for the program name).
+- **AgentToolKind** (enum, same subsystem) — the tools the catalog describes, and the key of its table.
+- The .NET base class library (`System.IO.Path` for the program name).
 
 #### Callers
 

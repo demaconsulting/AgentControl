@@ -49,19 +49,24 @@ the test machine.
 
 #### Error Handling
 
-`Detect` never throws — every branch has a guaranteed final fallback (`cmd.exe` on Windows,
+`Detect` never throws on a thread that may block - every branch has a guaranteed final fallback (`cmd.exe` on Windows,
 `/bin/sh` on POSIX), so shell detection always produces an answer. The default `PATH`-scanning
 implementation silently skips malformed `PATH` entries (e.g. containing invalid path
-characters) rather than treating them as a detection failure.
+characters) rather than treating them as a detection failure. The one refusal is the guard: on a thread
+the tests guarded (the UI thread) it throws `BlockingCallOnGuardedThreadException` before probing anything
+(a test-only guard, evidence for `Quality-UiThreadRegressionGuard`, not a product requirement).
 
 #### Dependencies
 
 - **ShellKind**, **DetectedShell** (subsystem-level types, folded into
   `docs/design/agent-control/agent-tool-launcher.md`) — the detection result type.
+- **BlockingCallGuard** (`Utilities`) — asked before the probes, a regression guard for UI-thread work.
 - **.NET BCL** — `Environment.GetEnvironmentVariable`, `File.Exists`, `OperatingSystem.IsWindows`.
 
 #### Callers
 
-- **RepoCardViewModel.Launch** — constructs a `ShellDetector` and calls `Detect`, passing the
-  current `AppSettings.ShellPreference`, immediately before building the process start info for
-  a launch.
+- **RepoCardViewModel.LaunchAgentToolAsync** (called from `LaunchAsync`) — holds the `ShellDetector` the card was
+  given (a new one by default) and calls `Detect`, passing the `AppSettings.ShellPreference` read on the UI thread,
+  immediately before building the process start info and starting the process. The call is made inside the card's
+  `_backgroundWork.RunAsync` job, so it runs on a thread-pool worker and never on the UI thread (the guard refuses it
+  anywhere the tests guard); the detection's PATH and file-system probes therefore never freeze the window.

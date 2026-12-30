@@ -438,6 +438,47 @@ public sealed class RepoGroupsAndColorsTests
     }
 
     /// <summary>
+    ///     Closing the application right after a change - without waiting for the settings file to show it -
+    ///     still writes the change: the close waits for the settings write without freezing the window and the
+    ///     process ends only afterwards, so the section collapsed just before the close is still collapsed
+    ///     after a restart.
+    /// </summary>
+    [Fact]
+    public void MainWindow_CloseRightAfterCollapsingASection_WritesTheChangeBeforeTheProcessEnds()
+    {
+        if (!System.OperatingSystem.IsWindows())
+        {
+            Assert.Skip("FlaUI end-to-end tests require Windows UI Automation.");
+            return;
+        }
+
+        // Arrange: one repo in the group "Work", another in no group
+        using var context = new AgentControlTestContext(customizeSettings: SeedWorkGroupAndUngroupedRepo);
+        var mainWindow = context.Launch();
+        mainWindow.SetForeground();
+        var work = Find(
+            mainWindow,
+            "GroupHeaderToggleButton",
+            header => header.Name.StartsWith("Work", StringComparison.Ordinal));
+        Assert.Equal("Work, 1 repo, expanded", work.Name);
+
+        // Act: collapse the section, wait only for the window to show it, and close at once
+        work.AsButton().Invoke();
+        Assert.True(Retry.WhileFalse(
+            () => RepoNames(mainWindow).SequenceEqual(["elsewhere"]),
+            TimeSpan.FromSeconds(10),
+            TimeSpan.FromMilliseconds(200)).Result);
+        context.CloseApplication();
+        var restarted = context.Launch();
+        restarted.SetForeground();
+
+        // Assert: the change was written by the close, so the section is still collapsed
+        Assert.Contains("Work, 1 repo, collapsed", HeaderNames(restarted));
+        Assert.Equal(["elsewhere"], RepoNames(restarted));
+        Assert.Equal(["Work"], CollapsedGroupsInSettings(context));
+    }
+
+    /// <summary>
     ///     The card color palette offers every color, each by its name, and Automatic; choosing a swatch
     ///     recolors the card's tile and choosing Automatic clears the stored choice again, with the status
     ///     accent unchanged and nothing written into the repository.

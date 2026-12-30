@@ -33,8 +33,10 @@ namespace DemaConsulting.AgentControl.Settings;
 ///     <c>%APPDATA%\AgentControl\</c> (or a config-dir override). All members are mutable with
 ///     public getters/setters so <see cref="System.Text.Json.JsonSerializer"/> can round-trip the
 ///     type without custom converters. Not thread-safe; the Phase 2 UI is expected to own a single
-///     in-memory instance per application session. By design nothing here - and nothing in
-///     <see cref="PackageSourceDefinition"/> - can hold a password, token or other secret.
+///     in-memory instance per application session. By design nothing in the package sources
+///     (<see cref="PackageSourceDefinition"/>) can hold a password, token or other secret. The free text of
+///     a launch profile (its custom command and its arguments) is stored as typed and is the user's to keep
+///     free of secrets.
 /// </remarks>
 internal sealed class AppSettings
 {

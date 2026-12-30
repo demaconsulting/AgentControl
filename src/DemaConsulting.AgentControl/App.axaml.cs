@@ -47,12 +47,14 @@ namespace DemaConsulting.AgentControl;
 internal sealed class App : Application
 {
     /// <summary>
-    ///     Gets or sets the parsed startup options used to locate the configuration directory
-    ///     and (as a first-run fallback) the git/agent-tool test overrides.
+    ///     Gets or sets the parsed startup options used to locate the configuration directory,
+    ///     (as a first-run fallback) the git/agent-tool test overrides, and the release check's test
+    ///     overrides (<c>--update-check-url</c> and <c>--update-check-version</c>).
     /// </summary>
     /// <remarks>
     ///     <see langword="null"/> means "use all defaults" - the real <c>%APPDATA%\AgentControl\</c>
-    ///     configuration directory and no test-only command overrides.
+    ///     configuration directory, no test-only command overrides and GitHub's real latest-release
+    ///     address with the running build's own version.
     /// </remarks>
     public static StartupOptions? Options { get; set; }
 

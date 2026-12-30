@@ -260,6 +260,48 @@ public sealed class GroupSwitchBranchWindowTests
     });
 
     /// <summary>
+    ///     Test that closing the dialog while the repositories are still being read cancels every read and
+    ///     returns no branch.
+    /// </summary>
+    [Fact]
+    public void GroupSwitchBranchWindow_ClosedWhileLoading_CancelsEveryReadAndReturnsNull() => HeadlessTestApp.RunAsync(async () =>
+    {
+        // Arrange: two repositories whose reads wait until their token is canceled
+        var tokens = new System.Collections.Concurrent.ConcurrentBag<CancellationToken>();
+        GroupBranchRepo Repo(string name) => new(name, async (_, token) =>
+        {
+            tokens.Add(token);
+            await Task.Delay(Timeout.Infinite, token);
+            return new RepoBranchSnapshot(new GitBranchList("main", null, ["main"], []), true, null);
+        });
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            var viewModel = new GroupSwitchBranchViewModel("Work", [Repo("A"), Repo("B")]);
+            var dialog = new GroupSwitchBranchWindow(viewModel);
+            var result = dialog.ShowDialog<string?>(owner);
+            HeadlessTestApp.RunJobsUntil(() => tokens.Count == 2, "The reads did not start.");
+            var loadingWhenClosed = viewModel.IsLoading;
+            var canceledBeforeClose = tokens.Count(token => token.IsCancellationRequested);
+
+            // Act: close the dialog while both reads wait
+            dialog.Close();
+            Dispatcher.UIThread.RunJobs();
+
+            // Assert: the reads were running, none was canceled before, then every one was; no branch
+            Assert.True(loadingWhenClosed);
+            Assert.Equal(0, canceledBeforeClose);
+            Assert.All(tokens, token => Assert.True(token.IsCancellationRequested));
+            Assert.Null(await result);
+        }
+        finally
+        {
+            owner.Close();
+        }
+    });
+
+    /// <summary>
     ///     Creates three repositories: A on main with feature, B on main without it, C on main with
     ///     feature and uncommitted changes; a read with a fetch also reveals <c>pushed-later</c> in A.
     /// </summary>

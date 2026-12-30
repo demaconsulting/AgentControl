@@ -72,7 +72,8 @@ internal sealed partial class SourceEditorWindow : Window
         ArgumentNullException.ThrowIfNull(viewModel);
         DataContext = viewModel;
         viewModel.Saved += (_, definition) => Close(definition);
-        viewModel.ForgetConfirmationRequested += async (_, question) => await ConfirmAndForgetAsync(viewModel, question);
+        viewModel.ForgetConfirmationRequested += (_, question) =>
+            UiTaskRunner.Run(() => ConfirmAndForgetAsync(viewModel, question), "Confirming forgetting the saved sign-in");
 
         // A connection test still running when the dialog closes (including a sign-in dialog it
         // opened) is abandoned rather than left running unseen
@@ -144,13 +145,23 @@ internal sealed partial class SourceEditorWindow : Window
     /// </summary>
     /// <param name="sender">The clicked "Browse..." button.</param>
     /// <param name="e">Routed event arguments (unused).</param>
-    private async void BrowseButton_Click(object? sender, RoutedEventArgs e)
+    private void BrowseButton_Click(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not SourceEditorViewModel viewModel)
         {
             return;
         }
 
+        UiTaskRunner.Run(() => BrowseForLocationAsync(viewModel), "Browsing for the source folder");
+    }
+
+    /// <summary>
+    ///     Asks the user for a folder and applies it to <see cref="SourceEditorViewModel.Location"/>.
+    /// </summary>
+    /// <param name="viewModel">The editor view model.</param>
+    /// <returns>A task that completes when the picker has closed and the folder was applied.</returns>
+    private async Task BrowseForLocationAsync(SourceEditorViewModel viewModel)
+    {
         var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
             Title = GetBrowseTitle(viewModel),

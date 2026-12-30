@@ -32,9 +32,9 @@ sections:
 
       - id: AgentControl-LaunchProfilesViewModel-Validation
         title: >-
-          The LaunchProfilesViewModel class shall show the first problem of any profile - a missing or
-          repeated name, or a custom-command profile without a command - and make OK unavailable until
-          there is none.
+          The LaunchProfilesViewModel class shall show the first problem of any profile - a missing,
+          too long or repeated name, or a custom-command profile without a command - and make OK
+          unavailable until there is none.
         justification: |
           A profile that cannot be named or launched must not be saved.
         tests:

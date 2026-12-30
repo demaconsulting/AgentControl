@@ -68,8 +68,13 @@ corresponding `LauncherUI` and `Settings` requirements say is verified one level
   subsystem. That a linked worktree (whose `.git` is a file) counts as a repository root is verified with the real git
   in the `GitIntegration` subsystem tests.
 - Responsive repo-list work (`AgentControl-System-ResponsiveRepoListWork`): end to end, several repositories chosen in
-  the folder picker are added and the progress strip is gone afterwards (`AddRepoTests.cs`). That the window stays
-  usable while the folders are checked, the strip's text and Cancel, the queue, the Retry/Discard question, the
+  the folder picker are added and the progress strip is gone afterwards (`AddRepoTests.cs`), and closing the real
+  application right after a change - a section collapsed, without waiting for the settings file to show it - ends the
+  process only after the close has written the change, so a restart against the same settings shows the section still
+  collapsed (`MainWindow_CloseRightAfterCollapsingASection_WritesTheChangeBeforeTheProcessEnds` in
+  `RepoGroupsAndColorsTests.cs`, driven through the window's own close). That the window stays usable while the
+  folders are checked, the strip's text and Cancel, the queue, the Retry/Discard question, the held close with a slow
+  settings write, the operating-system shutdown, the
   background refresh after Settings are saved and the background working-tree check need the background reads held at
   a gate and a save that fails on demand, which the published application cannot be made to do; they are verified in
   the headless window tests and unit tests of the `LauncherUI` subsystem, and concurrent git queries in the
@@ -1203,14 +1208,36 @@ a manual check on a machine with a private https repository.
   `windows@RepoCard_PrivateGitRepositoryNeedingSignIn_RefreshMayPromptAndThenSignsIn` and
   `windows@SettingsWindow_TestConnectionToPrivateGitRepository_MaySignInAndListsTheTags`.
 
+**AgentControl_CleanRepo_CardMenuAsksFirstThenRemovesUntrackedAndIgnoredFilesOnly**: In the published application with
+the real git, a clone has an uncommitted change to a tracked file, an untracked file and an ignored folder. The card
+menu's Clean... shows a confirmation that says it cannot be undone and lists the untracked file and the ignored folder;
+No removes nothing; Clean... again and Yes remove the untracked file and the ignored folder, the tracked file keeps its
+uncommitted change and the card shows no error badge. This scenario is tested by
+`windows@CleanMenuItem_ConfirmationThenRemovesUntrackedAndIgnoredFilesOnly`, covering `AgentControl-System-CleanRepo`.
+The dry run's details (nested repositories, a repo whose dry run failed) and the clean of several selected cards are
+verified at the `GitIntegration` and `LauncherUI` subsystem and unit levels.
+
+**AgentControl_PullAllGroup_PullsTheRepoThatIsBehindAndSkipsTheOneWithUncommittedChanges**: In the published application
+with the real git, two clones of a local bare repository are in the group "Work", the remote then receives a commit, and
+the second clone has an untracked file. The group header's menu > Pull all ends with a summary that says "Pulled 1",
+"skipped 1" and "Uncommitted changes."; the first clone has the pushed commit, the second keeps its untracked file and
+does not have the commit, and exactly one card shows a skipped badge named "Skipped: Uncommitted changes." and none an
+error badge. This scenario is tested by `windows@GroupPullAllMenuItem_PullsBehindRepoAndSkipsDirtyRepoWithReasonBadge`,
+covering `AgentControl-System-PullAllGroup` and, for the skipped badge named with its reason,
+`AgentControl-System-RepoCardStatusBadges`. The other skip reasons, Cancel and the busy and failed badges (with the
+fixed card height) are verified at the `LauncherUI` subsystem and unit levels.
+
 **AgentControl_RefreshAllGroup_VersionPublishedAfterLaunchIsOffered**: In the published application, a repo in the group
-"Work" is pinned to version 1.0.0 of a package from a local zip folder, the only version there at launch; once the
-cards were read, version 1.1.0 is published to the folder, and the group header's menu > Refresh is chosen. The card's
-upgrade chip then shows "1.1.0" - the listing cached at launch (kept for five minutes) was not reused - the card shows
-no error badge, and no summary dialog opens because every repo was refreshed. This scenario is tested by
+"Work" is pinned to version 1.0.0 of a package from a local zip folder, the only version there at launch; once the cards
+were read, version 1.1.0 is published to the folder, and the group header's menu > Refresh is chosen. The card's upgrade
+chip then shows "1.1.0" - the listing cached at launch (kept for five minutes) was not reused - the card shows no error
+badge, and no summary dialog opens because every repo was refreshed. This scenario is tested by
 `windows@GroupRefreshMenuItem_VersionPublishedAfterLaunch_ShowsUpgradeChip`, covering
-`AgentControl-System-RefreshAllGroup`. That each source is read once for the whole group, the skipped, failed and
-canceled repos and the summary are verified at the `LauncherUI` subsystem and unit levels.
+`AgentControl-System-RefreshAllGroup` and `AgentControl-System-FreshPackageListings` (a version published while the
+application is open is offered after a refresh; the listing's expiry, the periodic re-check and the fresh read of Select
+Package are verified at the `AgentPackageManagement` and `LauncherUI` levels). That each source is read once for the
+whole group, the skipped, failed and canceled repos and the summary are verified at the `LauncherUI` subsystem and unit
+levels.
 
 **AgentControl_SwitchBranchGroup_SwitchesTheReposThatHaveTheBranch**: In the published application with the real git,
 four clones of a local bare repository are in the group "Work"; the third is cloned before a branch `feature` is pushed,
@@ -1262,4 +1289,8 @@ choice. This is tested by
 migration happens once and the stored agent tool values are not written again is verified by the `Settings` subsystem
 test `Settings_LaunchProfileMigration_LegacyAgentToolBecomesOneProfileOnce`. Both cover
 `AgentControl-System-LaunchProfileMigration`. The resolution order (repo, nearest group, Settings default) and the
-repair of removed profiles are verified at the `Settings` subsystem and unit levels.
+repair of removed profiles are verified at the `Settings` subsystem and unit levels. **Known gap:** no FlaUI test edits,
+reorders or removes profiles in the published application, or sets the Settings-level default and then removes that
+profile; those behaviors, and `AgentControl-System-AtLeastOneLaunchProfile`, are evidenced only by the headless window
+tests above and by the `LauncherUI` and `Settings` unit tests, which drive the same view models and windows with a
+recording process starter.

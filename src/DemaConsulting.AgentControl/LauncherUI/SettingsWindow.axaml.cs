@@ -65,9 +65,11 @@ internal sealed partial class SettingsWindow : Window
         ArgumentNullException.ThrowIfNull(viewModel);
         DataContext = viewModel;
         viewModel.Saved += (_, _) => Close();
-        viewModel.EditorRequested += async (_, editor) => await ShowEditorAsync(editor);
-        viewModel.RemoveRequested += async (_, source) => await ConfirmAndRemoveAsync(viewModel, source);
-        viewModel.LaunchProfilesEditorRequested += async (_, editor) => await new LaunchProfilesWindow(editor).ShowDialog(this);
+        viewModel.EditorRequested += (_, editor) => UiTaskRunner.Run(() => ShowEditorAsync(editor), "Showing the source editor");
+        viewModel.RemoveRequested += (_, source) =>
+            UiTaskRunner.Run(() => ConfirmAndRemoveAsync(viewModel, source), "Confirming the removal of the source");
+        viewModel.LaunchProfilesEditorRequested += (_, editor) =>
+            UiTaskRunner.Run(() => new LaunchProfilesWindow(editor).ShowDialog(this), "Showing the launch profile editor");
         Closed += (_, _) => viewModel.Dispose();
     }
 

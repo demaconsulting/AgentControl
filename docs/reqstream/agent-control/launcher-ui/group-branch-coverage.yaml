@@ -35,6 +35,9 @@ sections:
           - GroupBranchCoverage_Aggregate_SameCoverageMixedLetterCase_OrdersIgnoringCase
           - GroupBranchCoverage_Aggregate_CountsReposOnTheBranchAndNamesReposWithout
           - GroupBranchCoverage_Aggregate_UnreadableRepo_IsLeftOutOfTheCount
+          - GroupBranchCoverage_Aggregate_OnlyRepoOnTheBranch_SaysAllOnIt
+          - GroupBranchRow_MissingText_MoreThanTenReposWithout_NamesTenAndCountsTheRest
+          - GroupBranchCoverage_ListNames_AroundTheTenNameLimit_AddsAndMoreOnlyBeyondTen
 
       - id: AgentControl-GroupBranchCoverage-SwitchDecision
         title: >-
@@ -69,3 +72,14 @@ sections:
           - GroupBranchCoverage_Preview_BranchInSomeRepos_CountsAndAsksToSkipTheRest
           - GroupBranchCoverage_Preview_BranchInEveryRepo_AsksNothing
           - GroupBranchCoverage_Preview_EveryRepoLackingBranchIsDirty_StillAsks
+
+      - id: AgentControl-GroupBranchCoverage-ArgumentValidation
+        title: >-
+          The GroupBranchCoverage class shall refuse a missing argument with an ArgumentNullException and a
+          blank branch name, when planning or previewing a switch, with an ArgumentException.
+        justification: |
+          A caller's programming error must fail clearly rather than give a wrong decision about which
+          repositories to switch.
+        tests:
+          - GroupBranchCoverage_PublicMethods_NullArgument_ThrowArgumentNullException
+          - GroupBranchCoverage_PlanSwitchAndPreview_BlankBranchName_ThrowArgumentException

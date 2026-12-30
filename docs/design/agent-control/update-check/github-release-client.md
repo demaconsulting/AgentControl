@@ -7,8 +7,8 @@
 `GitHubReleaseClient` finds out which AgentControl release is the latest by asking GitHub's REST API, anonymously, and
 turns every answer - including no answer - into a `ReleaseLookupResult`. It is the only place AgentControl contacts a
 server other than the package sources the user configures. Its behavior is specified by
-`AgentControl-GitHubReleaseClient-ReadsLatestRelease`, `-AnonymousRequest`, `-IgnoresPrerelease`, `-GitHubPageOnly` and
-`-FailuresAsResult`.
+`AgentControl-GitHubReleaseClient-ReadsLatestRelease`, `-AnonymousRequest`, `-IgnoresPrerelease`, `-GitHubPageOnly`,
+`-SafeTagInReason`, `-FailuresAsResult`, `-ThrowsOnlyOnCancellationOrDisposal` and `-ConstructorArguments`.
 
 #### Data Model
 
@@ -18,13 +18,23 @@ GitHub's latest-release resource, which already leaves out drafts and prerelease
 **DefaultTimeout** (`TimeSpan`, static): 15 seconds. **MaxResponseBytes** (`int`, constant): 1 MiB; a release's JSON is
 a few kilobytes.
 
-**_client** (`HttpClient`): owns its handler; `Timeout` and `MaxResponseContentBufferSize` are set from the values
-above. The default handler (`CreateDefaultHandler`) is a `SocketsHttpHandler` with the system proxy
-(`HttpClient.DefaultProxy`), the user's Windows credentials offered only to a proxy that asks for them
+**_client** (`HttpClient`): owns its handler; `MaxResponseContentBufferSize` is set from the value above and its own
+`Timeout` is infinite, because the time limit is applied per look-up by the class itself (**_timeout**, and the nested
+`LookUpCancellation` below). The default handler (`CreateDefaultHandler`) is a `SocketsHttpHandler` with the system
+proxy (`HttpClient.DefaultProxy`), the user's Windows credentials offered only to a proxy that asks for them
 (`DefaultProxyCredentials`), cookies off, redirects not followed (`AllowAutoRedirect = false`, so no host but the one
 asked is contacted) and automatic decompression. **_endpoint** (`Uri`): the address asked. **_userAgent**
 (`ProductInfoHeaderValue`): `AgentControl/<version>`, or `AgentControl` when the version is not a valid header token.
-**_logger** (`ILogger`).
+**_logger** (`ILogger`). **_activeCalls**: the look-ups that wait, so `Dispose` can end them.
+
+**LookUpCancellation** (nested, private): the cancellation of one look-up. It owns the token the request is sent with
+and is canceled only through `End(cause)`, which records the cause - the caller, the time limit or the disposal - with
+one compare-and-exchange *before* it cancels, so the first cause wins and whoever observes the cancellation also
+observes which cause came first. The caller's token and the time limit are watched by registrations that call `End`;
+`Dispose` calls `End` for every active look-up. `GetLatestReleaseAsync` decides from that recorded cause - never from
+whether the client happens to be disposed by now - whether a cancellation is thrown (caller, disposal) or reported as
+"GitHub did not answer" (time limit), so a disposal that races after a time-out cannot turn the time-out into a
+cancellation.
 
 Supporting value types (in `ReleaseLookupResult.cs`):
 
@@ -38,7 +48,8 @@ Supporting value types (in `ReleaseLookupResult.cs`):
 
 **GitHubReleaseClient(userAgentVersion, endpoint, handler, timeout, logger)**: Validates that the endpoint is an
 absolute http or https address and that the time limit is positive, then builds the client. Tests inject a fake handler
-and a short time limit; the composition root (`App`) passes the address override of `StartupOptions`.
+and a short time limit; the composition root (`App`) passes the address override of `StartupOptions`. These arguments
+are test seams, not product behavior, so they have no requirement; their tests are defensive tests of the constructor.
 
 **GetLatestReleaseAsync(cancellationToken)**:
 
@@ -67,20 +78,27 @@ and a short time limit; the composition root (`App`) passes the address override
 6. Otherwise `Found` with the version and page (`AgentControl-GitHubReleaseClient-ReadsLatestRelease`).
 7. The outcome is logged at information level.
 
-**Dispose()**: Disposes the `HttpClient` and its handler.
+**Dispose()**: Records that the client is disposed, ends every look-up that waits with the cause "disposed" (unless one
+already ended another way), then disposes the `HttpClient` and its handler.
 
 #### Error Handling
 
 Every failure is returned, never thrown (`AgentControl-GitHubReleaseClient-FailuresAsResult`): an
-`OperationCanceledException` the caller did not ask for is the client's own time limit ("GitHub did not answer within 15
-seconds"); `HttpRequestException` (offline, DNS, TLS, refused connection, an answer over the size limit) reads "GitHub
-could not be reached (...)"; `JsonException` reads "GitHub's answer was not readable"; `IOException` while reading the
-body reads "GitHub's answer could not be read (...)". The exception message in a reason passes through
-`SecretRedactor.SafeMessage`, like every other error message AgentControl shows. Only the caller's own cancellation
-propagates, as an
-`OperationCanceledException`, and a call on a guarded thread throws `BlockingCallOnGuardedThreadException` before
-anything is sent. A call after `Dispose` throws `ObjectDisposedException` through the task (the view model turns it into
-a failure).
+`OperationCanceledException` that neither the caller nor `Dispose` caused - or whose first cause was the time limit,
+even when `Dispose` followed - is the client's own time limit ("GitHub did not answer within 15 seconds");
+`HttpRequestException` (offline, DNS, TLS, refused connection, an answer over the size limit) reads "GitHub could not be
+reached (...)"; `JsonException` reads "GitHub's answer was not readable"; `IOException` while reading the body reads
+"GitHub's answer could not be read (...)". The exception message in a reason passes through
+`SecretRedactor.SafeMessage`, like every other error message AgentControl shows. Only a cancellation propagates, as an
+`OperationCanceledException`: the caller's own, or the one that disposing the client causes in a call that is still
+waiting (that is never reported as "did not answer"). A call on a thread the tests guard throws
+`BlockingCallOnGuardedThreadException` before anything is sent; that refusal is a test-only guard (it cannot happen in
+the application, which never guards a thread) and is not part of the contract the requirement states. A call after
+`Dispose` throws `ObjectDisposedException` through the task (the view model turns it into a failure); these exceptions
+are thrown through the task, never returned as a result
+(`AgentControl-GitHubReleaseClient-ThrowsOnlyOnCancellationOrDisposal`). The constructor throws `ArgumentNullException`
+for a missing version, `ArgumentException` for an address that is not an absolute http or https address and
+`ArgumentOutOfRangeException` for a time limit that is not positive.
 
 #### Dependencies
 

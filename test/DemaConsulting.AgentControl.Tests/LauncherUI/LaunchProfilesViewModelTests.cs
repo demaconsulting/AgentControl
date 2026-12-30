@@ -112,7 +112,8 @@ public class LaunchProfilesViewModelTests
     }
 
     /// <summary>
-    ///     Test the validation: an empty or repeated name, or a custom profile without a command, shows a
+    ///     Test the validation: an empty, too long or repeated name, or a custom profile without a command,
+    ///     shows a
     ///     problem and makes OK unavailable; fixing it makes OK available again. No name is reserved.
     /// </summary>
     [Fact]
@@ -131,8 +132,12 @@ public class LaunchProfilesViewModelTests
         review.Name = "Default";
         Assert.Null(editor.ErrorText);
 
+        review.Name = new string('x', LaunchProfileRules.MaxNameLength + 1);
+        Assert.Contains("is longer than", editor.ErrorText, StringComparison.Ordinal);
+        Assert.False(editor.AcceptCommand.CanExecute(null));
+
         review.Name = "QUICK FIX";
-        Assert.Contains("Two launch profiles", editor.ErrorText, StringComparison.Ordinal);
+        Assert.Contains("More than one launch profile", editor.ErrorText, StringComparison.Ordinal);
 
         review.Name = "Review";
         review.AgentTool = AgentToolKind.Custom;

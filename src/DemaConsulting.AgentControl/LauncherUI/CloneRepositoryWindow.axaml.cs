@@ -82,13 +82,23 @@ internal sealed partial class CloneRepositoryWindow : Window
     /// </summary>
     /// <param name="sender">The Browse button.</param>
     /// <param name="e">The event arguments (unused).</param>
-    private async void CloneBrowseButton_Click(object? sender, RoutedEventArgs e)
+    private void CloneBrowseButton_Click(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not CloneRepositoryViewModel viewModel)
         {
             return;
         }
 
+        UiTaskRunner.Run(() => BrowseForParentFolderAsync(viewModel), "Browsing for the clone folder");
+    }
+
+    /// <summary>
+    ///     Asks the user for the parent folder and puts it in the view model.
+    /// </summary>
+    /// <param name="viewModel">The dialog's view model.</param>
+    /// <returns>A task that completes when the picker has closed and the folder was applied.</returns>
+    private async Task BrowseForParentFolderAsync(CloneRepositoryViewModel viewModel)
+    {
         var folder = await (FolderPicker ?? BrowseForFolderAsync)();
         if (folder is not null)
         {

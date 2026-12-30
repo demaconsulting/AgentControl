@@ -10,7 +10,8 @@ the group's repositories found into answers: one row per branch name with how fa
 decision of what the switch does with one repository, and the preview of a switch to one branch with the question the
 user is asked when part of the group would be left behind. It is pure - no git, no I/O, no user interface - and
 stateless. Its behavior is specified by the unit requirements `AgentControl-GroupBranchCoverage-MergesLocalAndRemote`,
-`-CoverageTiers`, `-SwitchDecision` and `-Confirmation` (each prefixed `AgentControl-GroupBranchCoverage`), and it
+`-CoverageTiers`, `-SwitchDecision`, `-Confirmation` and `-ArgumentValidation` (each prefixed
+`AgentControl-GroupBranchCoverage`), and it
 contributes to `AgentControl-LauncherUI-SwitchBranchGroup` and `AgentControl-LauncherUI-GroupSwitchBranchDialog`.
 
 #### Data Model
@@ -73,7 +74,7 @@ and `1 repository` / `7 repositories`.
 #### Error Handling
 
 Only argument validation throws: `ArgumentNullException` for a null list or snapshot, `ArgumentException` for a blank
-branch name. Everything else is an answer.
+branch name. Everything else is an answer (`AgentControl-GroupBranchCoverage-ArgumentValidation`).
 
 #### Dependencies
 

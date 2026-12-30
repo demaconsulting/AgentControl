@@ -383,10 +383,11 @@ public class SettingsStoreLaunchProfileTests
     }
 
     /// <summary>
-    ///     Test that damaged launch profile values load without failing: a profile list that is not a list,
-    ///     entries that are not objects, members of the wrong type and a tool given by name or by an unknown
-    ///     number; and that references to profiles that were dropped, and group defaults of groups that do not
-    ///     exist, are forgotten, the global default then naming the first profile.
+    ///     Test that damaged launch profile values load without failing: profile list entries that are not
+    ///     objects (a number, text, a nested list and null), members of the wrong type and a tool given by
+    ///     name or by an unknown number; and that references to profiles that were dropped, and group
+    ///     defaults of groups that do not exist, are forgotten, the global default then naming the first
+    ///     profile.
     /// </summary>
     [Fact]
     public void SettingsStore_Load_DamagedLaunchProfiles_LoadsAndRepairs()
@@ -428,6 +429,45 @@ public class SettingsStoreLaunchProfileTests
                 () => Assert.Null(loaded.FindGroupLaunchProfile("Gone")),
                 () => Assert.Null(loaded.FindGroupLaunchProfile("Other")),
                 () => Assert.All(loaded.RecentRepos, repo => Assert.Null(repo.LaunchProfileId)));
+        }
+        finally
+        {
+            Directory.Delete(configDir, recursive: true);
+        }
+    }
+
+    /// <summary>
+    ///     Test that a profile list that is not a list (a number, text, a Boolean, null or an object, whole
+    ///     with its nested members) reads as empty without disturbing the members after it, so the load
+    ///     then makes the one default GitHub Copilot CLI profile, the global default naming it.
+    /// </summary>
+    /// <param name="listJson">The value of the <c>LaunchProfiles</c> member.</param>
+    [Theory]
+    [InlineData("5")]
+    [InlineData("\"text\"")]
+    [InlineData("true")]
+    [InlineData("null")]
+    [InlineData("{ \"Id\": \"a\", \"Nested\": { \"x\": [ 1, 2 ] } }")]
+    public void SettingsStore_Load_LaunchProfilesNotAList_ReadsAsEmptyAndMakesDefaultProfile(string listJson)
+    {
+        // Arrange
+        var configDir = CreateTempDirectory();
+        try
+        {
+            File.WriteAllText(
+                Path.Combine(configDir, "settings.json"),
+                "{ \"LaunchProfiles\": " + listJson + ", \"KeepShellOpen\": false }");
+
+            // Act
+            var loaded = SettingsStore.Load(configDir);
+
+            // Assert
+            var profile = Assert.Single(loaded.LaunchProfiles);
+            Assert.Multiple(
+                () => Assert.False(loaded.KeepShellOpen),
+                () => Assert.Equal("GitHub Copilot CLI", profile.Name),
+                () => Assert.Equal(AgentToolKind.CopilotCli, profile.AgentTool),
+                () => Assert.Equal(profile.Id, loaded.DefaultLaunchProfileId));
         }
         finally
         {

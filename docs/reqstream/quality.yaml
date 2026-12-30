@@ -181,3 +181,5 @@ sections:
           - AgentControl-AgentPackageManagement-HashRefusedOnGuardedThread
         tests:
           - HeadlessTestApp_UiThread_GitCallIsRefusedAndRecorded
+          - ShellDetector_Detect_OnGuardedThread_IsRefused
+          - RepoImageLocator_FindAndDecode_OnGuardedThread_AreRefused

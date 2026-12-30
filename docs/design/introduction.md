@@ -95,8 +95,13 @@ pool; `PathEllipsisText`, `ColorPalettePanel` (the shared content of the card an
 `LaunchProfileMenus` (fills the card's Launch drop-down and the card's and group header's Default launch profile menus),
 `ThemePreferenceDisplayNameConverter`, `GroupIndentConverter` (turns a nesting depth into the indentation of a header or
 card), `RepoListBox` (the repo list control that keeps a multi-selection while a selected card is pressed to start a
-drag) and `BackgroundWorkRunner` (the seam that runs file-system and git reads off the UI thread) are documented
-supporting types of `LauncherUI`, not units.
+drag) and `BackgroundWorkRunner` (the seam that runs file-system and git reads off the UI thread; the only way a repo
+card starts blocking work) are documented supporting types of `LauncherUI`, not units; so are `UiTaskRunner` (the one
+exception boundary of the windows' asynchronous event handlers), `RangeObservableCollection` (a collection whose range
+changes raise one notification, behind the repo lists) and `RepoImageLoadLimiter` (the shared bound on the repo
+pictures looked up at once, documented with `RepoImageLocator`); `PackageSourceProviderFactory` (in
+`AgentPackageManagement`) builds the package source providers and registries from one place and is a supporting type of
+the `PackageSourceRegistry` unit.
 
 ![Software Structure](SoftwareStructureView.svg)
 
@@ -142,7 +147,8 @@ GitHub REST API's latest AgentControl release), supported by Settings, Logging, 
       release-notes viewing
     - **RepoConfig/** - per-repo pin file persistence (package, version and the content identity of the files; no
       package source and no Git commit)
-    - **AgentToolLauncher/** - shell detection and agent-tool process launching
+    - **AgentToolLauncher/** - shell detection, composing the agent tool's command line from its command and the user's
+      arguments, and agent-tool process launching
     - **GitIntegration/** - git status/pull/branch queries, fetching, switching branches and cloning a repository, the
       repository-root check, the user's Git credential helper
       (saved package-feed sign-ins) and hardened git against remote repositories (the Git package source)

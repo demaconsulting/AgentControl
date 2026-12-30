@@ -427,7 +427,8 @@ in, and then by its own repo payments-api](images/nested-groups.png)
   selected group and puts all of them inside it. A selected group that is inside another selected group stays inside it
   and moves with it. Dragging one of the selected headers moves all of them to where you drop it. **Pull all**,
   **Refresh** and **Switch branch...** also act on all the selected groups, each repo once. Every other item of the menu
-  (color, default launch profile, rename, sort, delete, new subgroup) acts on the group whose menu you opened only. The
+  (color, default launch profile, rename, sort, delete, new subgroup) acts on the group whose menu you opened only; the
+  tooltip of **Default launch profile** says so when several groups are selected. The
   move is one change, saved once.
 - **Move up and Move down** move a group one place among the groups of its own level. They are disabled at the ends
   of the level, and while the filter has text.
@@ -1548,13 +1549,14 @@ Click **Launch** on a repo card (the button names the agent tool of the repo's l
 Copilot**, or just **Launch** when the tool has a long or unknown name) to start your configured agentic CLI tool in
 that repo's working directory, with the repo's **launch profile** (its tool and arguments; see *Launch Profiles*). The
 Launch button's tooltip names the profile and where it was chosen, for example "with the launch profile Review (from the
-group Client A)". Launch is a **split button**: the small arrow next to it opens a list of all your launch profiles, the
-repo's own checked; choosing one launches **once** with it and changes no default.
-Agent-package state does **not block** a launch — an agentic CLI tool remains useful whether or not any agent files are
-present, and may even help you migrate away from agent files you've committed to the repo. The one thing that can stop a
-launch is your own **Cancel** when agent files that were needed could not be installed (see below). If the card is still
-being read when you click **Launch** (its busy badge spins), the launch waits for that read, without holding up the
-window, so the check below sees the repo as it is now (see *The Main Window*).
+group Client A)". Launch is a **split button**: the small arrow next to it opens a list of all your launch profiles,
+with a check mark on the one this repo launches with (which may come from the repo, from a group it is in, or from
+Settings); choosing one launches **once** with it and changes no default. Agent-package state does **not block** a
+launch — an agentic CLI tool remains useful whether or not any agent files are present, and may even help you migrate
+away from agent files you've committed to the repo. The one thing that can stop a launch is your own **Cancel** when
+agent files that were needed could not be installed (see below). If the card is still being read when you click
+**Launch** (its busy badge spins), the launch waits for that read, without holding up the window, so the check below
+sees the repo as it is now (see *The Main Window*).
 
 Before starting the tool, Launch checks that the agent files in the repo are those of the package the repo is pinned
 to. The check looks at the **files themselves** in the four managed agent folders (`.github/agents`,
@@ -1627,7 +1629,8 @@ says why), the arrows change the order (the order of the menus), and on the righ
 
 - **Name** - unique ignoring letter case, up to 40 characters; **+** names a new profile "New profile",
   "New profile (2)"...
-- **Agent tool** - **GitHub Copilot CLI**, **Cursor**, **Claude Code**, or a **Custom command** line that you supply
+- **Agent tool** - **GitHub Copilot CLI** (`copilot`), **Cursor** (its agent CLI, `cursor-agent`, not the `cursor`
+  editor command), **Claude Code** (`claude`), or a **Custom command** line that you supply
   yourself (a custom-command profile needs one). In a custom command line, quote the executable path if it contains
   spaces, for example `"C:\Program Files\My Tool\tool.exe" --flag`. Double quotes work in every shell; single quotes
   (`'C:\Program Files\My Tool\tool.exe' --flag`) work in PowerShell and POSIX shells but not in `cmd`, which only
@@ -1639,16 +1642,16 @@ says why), the arrows change the order (the order of the menus), and on the righ
   `--model claude-opus-5.5 --reasoning-effort high`. Point at the box to see the chosen tool's common flags with an
   example (the help follows the tool when you change it): GitHub Copilot CLI's `--model <id>`,
   `--context default|long_context`, `--reasoning-effort none|minimal|low|medium|high|xhigh|max` and `--agent <name>`;
-  Claude Code's `--model <alias or id>` (add `[1m]` for the long context, for example `opus[1m]`), `--effort
-  low|medium|high|xhigh|max` and `--agent <name>`; Cursor's `--model <id>`; for a custom command, the arguments are
-  appended to it. The arguments are **yours, like a custom command line**: AgentControl adds them after a space and
-  passes them to the shell **as typed**, without quoting or checking them, so the shell's own rules apply (PowerShell
-  treats `$`, backticks and `;` specially; `cmd` treats `&`, `|`, `^` and `%` specially). They are kept on one line: a
-  line break you paste shows as a space at once. The arguments are saved as plain text in `settings.json` and written
-  to the log as typed, so **do not type a secret** (a token, a password) here: keep it in an environment variable and
-  reference it - `$env:NAME` in PowerShell, `%NAME%` in `cmd`, `$NAME` in a POSIX shell. AgentControl never expands
-  the reference itself; only the shell puts in the value, after AgentControl has logged the text, so the log and the
-  settings show `$env:NAME`, not the secret.
+  Claude Code's `--model <alias or id>` (add `[1m]` for the long context, for example `opus[1m]`),
+  `--effort low|medium|high|xhigh|max` and `--agent <name>`; Cursor's `--model <id>`; for a custom command, the
+  arguments are appended to it. The arguments are **yours, like a custom command line**: AgentControl adds them after a
+  space and passes them to the shell **as typed** (only blanks at the very start and end are dropped), without quoting
+  or checking them, so the shell's own rules apply (PowerShell treats `$`, backticks and `;` specially; `cmd` treats
+  `&`, `|`, `^` and `%` specially). They are kept on one line: a line break you paste shows as a space at once. The
+  arguments are saved as plain text in `settings.json` and written to the log as typed, so **do not type a secret** (a
+  token, a password) here: keep it in an environment variable and reference it - `$env:NAME` in PowerShell, `%NAME%` in
+  `cmd`, `$NAME` in a POSIX shell. AgentControl never expands the reference itself; only the shell puts in the value,
+  after AgentControl has logged the text, so the log and the settings show `$env:NAME`, not the secret.
 
 While a profile breaks a rule the problem is shown and **OK** is unavailable. **OK** keeps the changes and **Save** in
 Settings stores them; **Cancel** or **Esc** changes nothing. Removing the profile chosen as the Settings **Launch
@@ -1966,7 +1969,8 @@ the Version row with the Check for updates button, copyright, license and the li
 button](images/about.png)
 
 Under the **Version** row, **Check for updates** asks GitHub now whether a newer AgentControl release is published and
-shows the answer below the button: "AgentControl is up to date (1.2.3).", "AgentControl 1.3.0 is available." with a
+shows the answer below the button (the button is disabled and reads "Checking..." until the answer arrives):
+"AgentControl is up to date (1.2.3).", "AgentControl 1.3.0 is available." with a
 **View release** button that opens the release page in your browser, or "Could not check for updates:" with the reason
 (for example when you are offline). It always asks - even when the check is turned off in Settings, you skipped a
 version, set a reminder or the daily check already ran - and it changes none of those choices. A development build

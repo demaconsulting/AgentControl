@@ -46,7 +46,10 @@ Cover `AgentControl-UpdatePolicy-CheckDueOncePerDay`.
 `UpdatePolicy_ShouldNotify_BeforeReminderDate_ReturnsFalse`, `UpdatePolicy_ShouldNotify_ReminderDatePassed_ReturnsTrue`,
 `UpdatePolicy_ShouldNotify_ReminderImplausiblyFarAway_IsIgnored` and
 `UpdatePolicy_IsReminderActive_OnlyFutureAndPlausibleReminderRuns` (none, an hour ago, now, an hour, 30 days and a year
-ahead). Cover `AgentControl-UpdatePolicy-Reminder`.
+ahead), `UpdatePolicy_IsReminderActive_AtPlausibilityBoundary_AcceptsEndOnItAndRejectsJustPast` (a reminder ending
+exactly one month and a day from now runs, one a tick later is ignored) and
+`UpdatePolicy_RemindAfter_OneMonthAtEndOfMonth_EndsOnLastDayOfNextMonth` (a month from January 31, also in a leap
+year, from March 31 and from December 31). Cover `AgentControl-UpdatePolicy-Reminder`.
 
 **Error paths and malformed values**: `UpdatePolicy_ShouldNotify_MalformedSkippedVersion_IsIgnored` (an empty, a
 white-space, a non-version and a two-part skipped version each leave latest 1.3.0 announced to a running 1.2.3),

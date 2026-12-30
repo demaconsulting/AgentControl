@@ -552,14 +552,15 @@ public sealed class RepoCardSwitchBranchTests : IDisposable
     }
 
     /// <summary>
-    ///     Test that queued reads of the card that are still held when the switch has been made end with
-    ///     the card showing the new branch: a read that was only queued behind the switch never puts the
-    ///     old branch back.
+    ///     Test that reads of the card that were queued behind the switch's refresh end with the card
+    ///     showing the new branch: the switch's git runs first (outside the held reads), its refresh and a
+    ///     background read queued beside it are then held together and released, and every read sees the
+    ///     branch after the switch, so none can put the old one back.
     /// </summary>
     [Fact]
     public async Task RepoCardViewModel_SwitchBranchAsync_OverlappingQueuedReads_EndsWithTheNewBranch()
     {
-        // Arrange: a clone whose state was read; from now on the card's reads are held at a gate
+        // Arrange: a clone whose state was read; from now on the card's background work is held at a gate
         using var fixture = GitRepositoryFixture.CreateOrSkip();
         var clonePath = CloneWithFeatureBranch(fixture);
         var gate = new GatedBackgroundWorkRunner();
@@ -571,9 +572,12 @@ public sealed class RepoCardSwitchBranchTests : IDisposable
         Assert.Equal("main", card.CurrentBranch);
         gate.Close();
 
-        // Act: the switch is made (git runs outside the gate) and its refresh is held; a background read is
-        // queued beside it
+        // Act: the switch's own git job is held first, and let through alone (the gate closes again in the
+        // same step), so git's switch has ended before any read starts; the refresh that follows it is held
+        // at the gate, and a background read is queued beside it
         var switching = card.SwitchBranchAsync(new BranchChoice("feature", "origin/feature", true), TestContext.Current.CancellationToken);
+        await gate.FirstCall;
+        gate.ReleaseHeldAndClose();
         await gate.FirstCall;
         var background = card.RefreshRepoStateAsync(
             RepoRefreshPriority.Background, cheapFacts: true, workingTree: true, cancellationToken: TestContext.Current.CancellationToken);
@@ -587,6 +591,44 @@ public sealed class RepoCardSwitchBranchTests : IDisposable
         Assert.Equal("Switched to branch 'feature'.", card.StatusMessage);
         Assert.False(card.LastActionFailed);
         Assert.False(card.IsBusy);
+    }
+
+    /// <summary>
+    ///     Test that a background read that read the repo before the switch was made, and whose answer lands
+    ///     only after the switch's own refresh was applied, is dropped: the older answer never puts the old
+    ///     branch back, whatever the order in which the answers arrive.
+    /// </summary>
+    [Fact]
+    public async Task RepoCardViewModel_SwitchBranchAsync_ReadOfTheOldBranchLandsLate_IsDropped()
+    {
+        // Arrange: a clone whose state was read; then the switch's git job is held, and a background read
+        // that has read "main" has its answer held
+        using var fixture = GitRepositoryFixture.CreateOrSkip();
+        var clonePath = CloneWithFeatureBranch(fixture);
+        var runner = new StaleReadRunner();
+        var card = CreateCard(clonePath, new AppSettings(), backgroundWork: runner);
+        await card.RefreshAsync(TestContext.Current.CancellationToken);
+        Assert.Equal("main", card.CurrentBranch);
+        runner.Arm();
+        var switching = card.SwitchBranchAsync(new BranchChoice("feature", "origin/feature", true), TestContext.Current.CancellationToken);
+        await runner.SwitchJobHeld;
+        var stale = card.RefreshRepoStateAsync(
+            RepoRefreshPriority.Background, cheapFacts: true, workingTree: false, cancellationToken: TestContext.Current.CancellationToken);
+        await runner.StaleReadExecuted;
+
+        // Act: the switch is made and its refresh applied while the older answer is still held
+        runner.ReleaseSwitchJob();
+        await switching;
+        var branchBeforeTheOlderAnswer = card.CurrentBranch;
+        runner.ReleaseStaleAnswer();
+        await stale;
+
+        // Assert: the card showed the new branch before the older answer arrived and still does
+        Assert.Equal("feature", branchBeforeTheOlderAnswer);
+        Assert.Equal("feature", card.CurrentBranch);
+        Assert.Equal("2.0.0", card.PinnedPackageVersion);
+        Assert.Equal("Switched to branch 'feature'.", card.StatusMessage);
+        Assert.False(card.LastActionFailed);
     }
 
     /// <summary>
@@ -1466,6 +1508,94 @@ public sealed class RepoCardSwitchBranchTests : IDisposable
         public void Dispose()
         {
             // Nothing to release
+        }
+    }
+
+    /// <summary>
+    ///     A background work runner that lets everything through until it is armed; then it holds the
+    ///     first piece of work (the switch's git job) before it runs, lets the second (a background read)
+    ///     run at once but holds its answer, and lets everything after that through.
+    /// </summary>
+    /// <remarks>
+    ///     Lets a test arrange, with no timing assumption, a read that read the repo before a switch was
+    ///     made and whose answer lands only after the switch's own refresh was applied.
+    /// </remarks>
+    private sealed class StaleReadRunner : IBackgroundWorkRunner
+    {
+        /// <summary>
+        ///     Completes when the first armed piece of work reached the runner.
+        /// </summary>
+        private readonly TaskCompletionSource _switchJobHeld = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        /// <summary>
+        ///     Opens the first armed piece of work.
+        /// </summary>
+        private readonly TaskCompletionSource _switchJobGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        /// <summary>
+        ///     Completes when the second armed piece of work has run, before its answer is handed back.
+        /// </summary>
+        private readonly TaskCompletionSource _staleReadExecuted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        /// <summary>
+        ///     Opens the answer of the second armed piece of work.
+        /// </summary>
+        private readonly TaskCompletionSource _staleAnswerGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        /// <summary>
+        ///     How many pieces of work arrived since <see cref="Arm"/>.
+        /// </summary>
+        private int _armedCalls;
+
+        /// <summary>
+        ///     Whether <see cref="Arm"/> was called.
+        /// </summary>
+        private bool _armed;
+
+        /// <summary>
+        ///     Gets a task that completes when the first armed piece of work is held.
+        /// </summary>
+        public Task SwitchJobHeld => _switchJobHeld.Task;
+
+        /// <summary>
+        ///     Gets a task that completes when the second armed piece of work has run.
+        /// </summary>
+        public Task StaleReadExecuted => _staleReadExecuted.Task;
+
+        /// <summary>
+        ///     Starts holding work: the next two pieces are the held ones.
+        /// </summary>
+        public void Arm() => Volatile.Write(ref _armed, true);
+
+        /// <summary>
+        ///     Lets the first armed piece of work run.
+        /// </summary>
+        public void ReleaseSwitchJob() => _switchJobGate.TrySetResult();
+
+        /// <summary>
+        ///     Hands back the answer of the second armed piece of work.
+        /// </summary>
+        public void ReleaseStaleAnswer() => _staleAnswerGate.TrySetResult();
+
+        /// <inheritdoc />
+        public async Task<T> RunAsync<T>(Func<T> work, CancellationToken cancellationToken)
+        {
+            ArgumentNullException.ThrowIfNull(work);
+            var number = Volatile.Read(ref _armed) ? Interlocked.Increment(ref _armedCalls) : 0;
+            switch (number)
+            {
+                case 1:
+                    _switchJobHeld.TrySetResult();
+                    await _switchJobGate.Task.ConfigureAwait(false);
+                    return await Task.Run(work, CancellationToken.None).ConfigureAwait(false);
+                case 2:
+                    var answer = await Task.Run(work, CancellationToken.None).ConfigureAwait(false);
+                    _staleReadExecuted.TrySetResult();
+                    await _staleAnswerGate.Task.ConfigureAwait(false);
+                    return answer;
+                default:
+                    return await Task.Run(work, CancellationToken.None).ConfigureAwait(false);
+            }
         }
     }
 }

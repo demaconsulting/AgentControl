@@ -172,8 +172,9 @@ them.
 - *Contract*: runs `git fetch --all --no-prune` (pruning off whatever the user's git configuration says, no `--force`)
   under the pull limit and returns the command result with both streams redacted; a fetch git reports as failed (a
   remote that cannot be reached, a sign-in that is needed) is a result with git's explanation, not an exception
-  (`AgentControl-GitIntegration-FetchRemotes`, `AgentControl-GitClient-Fetch`). A fetch that outlives the pull limit
-  throws `GitCommandTimeoutException`, a canceled one `OperationCanceledException`, and a git that cannot be started
+  (`AgentControl-GitIntegration-FetchRemotes`, `AgentControl-GitClient-Fetch`,
+  `AgentControl-GitClient-FetchFailureReported`). A fetch that outlives the pull limit throws
+  `GitCommandTimeoutException`, a canceled one `OperationCanceledException`, and a git that cannot be started
   `InvalidOperationException`, as for every command (see *GitClient time limits and cancellation*).
 - *Constraints*: only remote-tracking refs (and tags) change, and none is deleted: the working tree, the index and every
   local branch are left alone; a canceled or timed-out fetch is killed like any command.

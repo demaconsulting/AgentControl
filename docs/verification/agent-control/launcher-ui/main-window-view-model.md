@@ -33,8 +33,12 @@ with recent repos starts background git reads through the shared refresh queue, 
 `GitStub` or the system git executable. The temporary repo folders that tests add are made the top folder of a Git
 repository as far as the add is concerned by a `.git` folder whose `HEAD` names a branch (`ref: refs/heads/main`), so
 the real `GitClient.IsRepositoryRoot` accepts them and the branch is read without starting git; the tests of the Git
-check create folders without `.git`, with a `.git` file, and subfolders. No Avalonia `Window` is constructed; only the
-view-model class itself is under test. The group operations (Pull all, Refresh, Switch branch) run through the view
+check create folders without `.git`, with a `.git` file, and subfolders. No Avalonia `Window` is constructed by the
+tests of this unit; only the view-model class itself is under test (the headless `UiThread` application only supplies
+the UI dispatcher the view model posts to). Behavior that needs the window - the held close, the operating-system
+shutdown and a drop from the file manager - is verified at the `LauncherUI` subsystem level in
+`MainWindowResponsivenessWindowTests.cs` (see the subsystem verification document), and the unit requirements it
+supports are verified here directly. The group operations (Pull all, Refresh, Switch branch) run through the view
 model's real `GroupOperationRunner`, a documented dependency, so these tests verify them end to end at this unit's
 interface; the runner's own mechanics (the progress text, the cancellation, the shared source-read scope, the clean plan
 and the wording of the summaries) are verified with its own unit tests.
@@ -155,7 +159,9 @@ background, at launch). This scenario is tested by
 `MainWindowViewModel_Constructor_DoesNotInvokeWorkingTreeDirtyCheckSubprocess`, covering
 `AgentControl-MainWindowViewModel-PopulateRecentRepos`.
 
-**MainWindowViewModel_AddRepo_ValidatesExistenceDuplicationAndGitRoot**: `AddRepo` is called with a
+**MainWindowViewModel_AddRepo_ValidatesExistenceDuplicationAndGitRoot**: A folder is added through the background add
+(the test helper `AddRepoAsync`, which starts the add on a thread the blocking-call guard guards and fails the test when
+the start makes a blocking call; there is no synchronous add) with a
 valid new existing path (inserted and persisted), a nonexistent path (rejected, returns
 false), an already-tracked path (rejected, returns false), and a folder without a `.git` folder or file and a
 subfolder of a repository (rejected as not a Git repository). A listed folder added again with a trailing directory
@@ -172,7 +178,7 @@ case. This scenario is tested by
 `MainWindowViewModel_AddRepo_SubfolderOfARepository_IsRefused`, covering
 `AgentControl-MainWindowViewModel-AddRepo`.
 
-**MainWindowViewModel_AddRepoToGroup_AddsOrMovesRepoIntoTheGroup**: `AddRepoToGroup` (tested in
+**MainWindowViewModel_AddRepoToGroup_AddsOrMovesRepoIntoTheGroup**: An add with a group (tested in
 `RepoGroupingTests.cs`) puts a new repo in the requested group - spelled as the existing group when only the letter case
 differs - saves once and lists it in that group's section; moves the existing entry into the group when the repo is
 already listed (still two cards, not three); returns `Missing` for a folder that does not exist; refuses a subfolder
@@ -218,8 +224,8 @@ These cover `AgentControl-MainWindowViewModel-AddRepos`.
 **MainWindowViewModel_AddReposInBackground_ReturnsAtOnceAndAddsWhenAllAreChecked**: With the folder checks held at the
 gate, a background add of two repos has not completed, no card is added and the global progress is active with Cancel;
 once released both are added in request order and the progress is cleared
-(`MainWindowViewModel_AddReposAsync_WhileFoldersAreChecked_ReturnsAndAddsNothingYet`). A repo added another way while
-the background add checks it is reported `AlreadyListed` and listed once
+(`MainWindowViewModel_AddReposAsync_WhileFoldersAreChecked_ReturnsAndAddsNothingYet`). A repo listed while
+the background add checks it (an entry added to the settings meanwhile) is reported `AlreadyListed` and listed once
 (`MainWindowViewModel_AddReposAsync_RepoListedMeanwhile_IsAlreadyListed`). A listed ungrouped repo (with a pin) and a
 new folder are added to the group `Work`, and while their checks are held the listed repo and the group `Work` are
 removed; once released both are `Added` into `Work`, which exists again and is expanded, with exactly one more save,
@@ -285,12 +291,53 @@ shown, and Discard is answered: the flush writes the favorite and the color, wit
 **MainWindowViewModel_AddReposSummary_NothingOneMessageOrOneSummary**: `DescribeAddOutcomes` returns nothing when every
 folder was added (`MainWindowViewModel_DescribeAddOutcomes_AllAdded_ReturnsNull`); for one folder it gives the
 single-add message naming the folder and the reason - already in the list, moved into the group, does not exist, not
-the top folder of a Git repository, could not be saved with the problem - and nothing for an added folder or a failed
-move (`MainWindowViewModel_DescribeAddOutcomes_Single_KeepsTheSingleAddMessages`); for several it gives one summary
+the top folder of a Git repository, could not be saved with the problem - and nothing for an added folder
+(`MainWindowViewModel_DescribeAddOutcomes_Single_KeepsTheSingleAddMessages`); for several it gives one summary
 that starts with how many were added, has one line per kind of outcome naming the folders by their last segment, at
 most five per line followed by how many more, and ends with the save problem
 (`MainWindowViewModel_DescribeAddOutcomes_SeveralMixed_OneSummaryByOutcomeWithAtMostFiveNames`). These cover
 `AgentControl-MainWindowViewModel-AddReposSummary`.
+
+**MainWindowViewModel_AddReposBoundedListChanges_OneNotificationPerRun**: Adding two hundred repository folders through
+the background add (on the headless UI thread, with a git that cannot be started so no process is spawned) adds all of
+them in request order to `RepoCards`, `DisplayedRepoCards` and `DisplayedItems` with exactly one `Add` notification of
+two hundred items for `RepoCards` and at most two notifications for each displayed list
+(`MainWindowViewModel_EnqueueAddRepos_TwoHundredRepos_UpdatesTheListsWithAHandfulOfChanges`). Brought to a new state
+with `SyncCollection`, two hundred new items appended to a list are one notification at the right index
+(`MainWindowViewModel_SyncCollection_TwoHundredItemsAppended_RaisesOneNotification`), a list that is already right
+raises nothing (`MainWindowViewModel_SyncCollection_AlreadyUpToDate_RaisesNothing`), runs removed, one move and runs
+inserted cost one notification per run
+(`MainWindowViewModel_SyncCollection_RunsRemovedMovedAndInserted_OneNotificationPerRun`), and, for three hundred random
+starting lists and wanted orders (fixed seed), the list always ends exactly as wanted
+(`MainWindowViewModel_SyncCollection_RandomListsAndOrders_EndsExactlyAsWanted`). The `RangeObservableCollection` raises
+one `Add` or `Remove` notification, with the count changed, for a run of items, nothing for an empty run, and refuses a
+run outside the collection (`RangeObservableCollection_InsertRange_RaisesOneAddNotificationForTheWholeRun`,
+`RangeObservableCollection_RemoveRange_RaisesOneRemoveNotificationForTheWholeRun` and
+`RangeObservableCollection_EmptyRunsAndBadPositions_DoNothingOrThrow`). These cover
+`AgentControl-MainWindowViewModel-AddReposBoundedListChanges`.
+
+**MainWindowViewModel_AddReposPathsInBackground_PathsFunctionRunsOffTheCaller**: `EnqueueAddReposFromAsync` is given a
+function that produces the paths, held at a gate: the function is called on a worker thread the tests do not guard (not
+the UI thread that called), the caller has its task back and it is not complete, and no card is added; once released the
+folder is added (`MainWindowViewModel_EnqueueAddReposFrom_PathsFunctionHeld_CallerIsNotHeldAndNothingAddedYet`, which
+covers `AgentControl-MainWindowViewModel-AddReposPathsInBackground`). The window-level proof for a drop of two hundred
+folders is `MainWindow_DropTwoHundredFolders_ConversionHeldWhileTheUiKeepsPumping` (subsystem level, see
+the subsystem verification). Reading a folder for an add is a guard point, which is test-only evidence that no add code
+inspects a folder on the UI thread: `InspectFolder` on a guarded thread is refused and recorded
+(`MainWindowViewModel_InspectFolder_OnGuardedThread_IsRefused`, covering
+`AgentControl-MainWindowViewModel-AddReposInBackground`), and every add of the test suite starts on a guarded thread
+(`MainWindowViewModelAddExtensions`).
+
+**MainWindowViewModel_CloseAsync_ClosesOnceAndWritesWithoutBlocking**: `CloseAsync` is called twice and `Dispose` once,
+one inside the other on the UI thread: both calls get the very same task, the settings are written exactly once by the
+close's write and the task completes; a later `CloseAsync` returns that same task too
+(`MainWindowViewModel_CloseAsync_ReentrantCallers_RunTheCloseOnceAndShareOneTask`). Closing on a guarded thread makes
+no blocking call and the change is in the file once the close has ended
+(`MainWindowViewModel_Dispose_OnGuardedThread_WritesPendingChangeWithoutBlockingCall`), and a clone that never ends does
+not keep the close waiting beyond its bound
+(`MainWindowViewModel_CloneRepositoryAsync_DisposeWhileCloneNeverEnds_ReturnsWithinTheBound`). These cover
+`AgentControl-MainWindowViewModel-CloseAsync`; the held close of the window and the operating-system shutdown are
+verified at the subsystem level (`AgentControl-LauncherUI-ResponsiveClose`).
 
 **MainWindowViewModel_RemoveRepo_RemovesAndPersistsOnlyOnExplicitCall**: `RemoveRepo` is
 called directly, removing the card from both collections and persisting the update; a card's
@@ -716,8 +763,12 @@ owed check. An action that checks the card itself owes nothing: the busy card's 
 the window's check has ended, reads the source exactly once, and after the refresh ends and the window's pending work
 has run (`PendingRefresh` awaited) exactly one upgrade check of the card has started - the refresh's own, counted by
 `IsCheckingUpgrade` turning on - so no owed check followed it
-(`MainWindowViewModel_Startup_BusyCardSkippedByUpgradeCheck`; it fails when the refresh leaves the check owed). These
-cover `AgentControl-MainWindowViewModel-SkippedUpgradeCheckResumed`.
+(`MainWindowViewModel_Startup_BusyCardSkippedByUpgradeCheck`; it fails when the refresh leaves the check owed). The
+resumed check never asks for a sign-in: over a NuGet server source that needs one, with a fake sign-in prompt that
+records every request, a card busy with a pull that ends is checked when the pull ends, the prompt is never asked and
+the card shows "Sign-in needed"
+(`MainWindowViewModel_Startup_CardBusyWithUpToDatePull_ResumedCheckNeverAsksForSignIn`). These cover
+`AgentControl-MainWindowViewModel-SkippedUpgradeCheckResumed`.
 
 **MainWindowViewModel_ConnectionTestProvider_UsesTheSharedCredentialFacilities**: The view model hands out a
 real `NuGetSourceProvider` for the settings window's connection test of a NuGet source,
@@ -941,8 +992,9 @@ raises no second notice, nor does the successful write after it. This scenario i
 `MainWindowViewModel_CollapseSaveFails_SectionCollapsedAndReported`, covering
 `AgentControl-MainWindowViewModel-SaveFailureReported`.
 
-**MainWindowViewModel_FailedSave_RefusesAddsAndSettings**: With writing failing, adding a repo throws to the caller and
-adds nothing, and the same repo can be added once writing works (`MainWindowViewModel_AddRepoSaveFails_NothingAdded`);
+**MainWindowViewModel_FailedSave_RefusesAddsAndSettings**: With writing failing, a background add of a repo reports it
+as not saved and adds nothing, and the same repo can be added once writing works
+(`MainWindowViewModel_AddRepoSaveFails_NothingAdded`);
 a multi-folder add reports every folder as not saved and adds nothing
 (`MainWindowViewModel_AddRepos_SaveFails_NothingAddedAndEveryFolderReportedNotSaved`); and applying the Settings
 window's values throws through its task with the reason, adopts nothing (the same settings instance stays live, the
@@ -960,16 +1012,16 @@ flush (`MainWindowViewModel_ApplySettingsAsync_ChangeDuringSave_KeptAndWrittenAf
 `AgentControl-MainWindowViewModel-ApplySettingsSaveInBackground`.
 
 **MainWindowViewModel_Dispose_WritesWhatIsNotWrittenYet**: On a clock that never fires by itself, a favorite is marked
-and nothing has been written; the view model is disposed inside a `BlockingCallGuard` scope: no blocking call is
-recorded on the closing thread, and the settings file holds the favorite. This scenario is tested by
-`MainWindowViewModel_Dispose_OnGuardedThread_WritesPendingChangeWithoutBlockingCall`, covering
+and nothing has been written; the view model is closed (`CloseAsync`) inside a `BlockingCallGuard` scope: no blocking
+call is recorded on the closing thread, and once the close has ended the settings file holds the favorite. This scenario
+is tested by `MainWindowViewModel_Dispose_OnGuardedThread_WritesPendingChangeWithoutBlockingCall`, covering
 `AgentControl-MainWindowViewModel-SettingsFlushedOnClose`.
 
-**MainWindowViewModel_Dispose_WhileAddSaving_WritesAddAndChange**: On the headless UI thread (so, as in the
-application, the add's own completion cannot run while the close blocks that thread), writes are held at a gate; an
-add is started and its save is held; a favorite is marked meanwhile (deferred while the add saves); the gate is opened
-and the view model disposed in the same UI-thread turn: the settings file holds both repos, the added one included,
-and the favorite. This scenario is tested by
+**MainWindowViewModel_Dispose_WhileAddSaving_WritesAddAndChange**: On the headless UI thread (which the close does not
+block, so the add's own completion can run while the close waits), writes are held at a gate; an add is started and its
+save is held; a favorite is marked meanwhile (deferred while the add saves); the gate is opened and the view model
+closed (`CloseAsync`) in the same UI-thread turn: once the close has ended the settings file holds both repos, the added
+one included, and the favorite. This scenario is tested by
 `MainWindowViewModel_Dispose_WhileAddSavingAfterAnotherChange_WritesAddAndChange`, covering
 `AgentControl-MainWindowViewModel-SettingsFlushedOnClose`.
 
@@ -1145,13 +1197,12 @@ real git, `MainWindowViewModel_CloneRepositoryAsync_Cancel_RemovesPartialFolderA
 `AgentControl-MainWindowViewModel-CloneLeftoverFolderReported`.
 
 **MainWindowViewModel_CloneStopsWhenWindowCloses_WaitsBoundedForTheCleanup**: With a git whose clone creates its working
-folder and then hangs, disposing the view model returns only after git was stopped and the working folder removed (the
-parent folder is empty and the stub did not run to its end the moment `Dispose` returns); the clone's result is
-`Canceled`, no card was added, and a clone requested after the close does nothing. With the background work held at a
-gate that never opens and a bound of 200 milliseconds, `Dispose` waits for about that bound (at least 150
-milliseconds, well under the default five seconds) and returns while the clone has not completed; once the gate opens
-the clone ends `Canceled`. This scenario is tested by
-`MainWindowViewModel_CloneRepositoryAsync_Dispose_CancelsRunningClone` and
+folder and then hangs, closing the view model (`CloseAsync`) completes only after git was stopped and the working folder
+removed (the parent folder is empty and the stub did not run to its end the moment the close completed); the clone's
+result is `Canceled`, no card was added, and a clone requested after the close does nothing. With the background work
+held at a gate that never opens and a bound of 200 milliseconds, the close completes after about that bound (at least
+150 milliseconds, well under the default five seconds) while the clone has not completed; once the gate opens the clone
+ends `Canceled`. This scenario is tested by `MainWindowViewModel_CloneRepositoryAsync_Dispose_CancelsRunningClone` and
 `MainWindowViewModel_CloneRepositoryAsync_DisposeWhileCloneNeverEnds_ReturnsWithinTheBound`, covering
 `AgentControl-MainWindowViewModel-CloneStopsWhenWindowCloses`.
 
@@ -1252,25 +1303,28 @@ that skipped a busy repo names it with its reason (`MainWindowViewModel_RefreshA
 wording limit of the summaries (at most ten problems) is verified with the `GroupOperationRunner` unit. This covers
 `AgentControl-MainWindowViewModel-RefreshAll`.
 
-**MainWindowViewModelRefreshAll_RelistsOnce**: Five repos pinned to the same package, checked once, then a newer
-version is published: Refresh reads the source exactly once more and every card offers the new version
-(`MainWindowViewModel_RefreshAll_SeveralCardsSamePackage_ReadsTheSourceOnceAndOffersNewVersion`); a source that
-answers that it needs a sign-in is read once and every one of five cards shows "Sign-in needed" with the reason
+**MainWindowViewModelRefreshAll_RelistsOnce**: Five repos pinned to the same package, checked once, then a newer version
+is published: Refresh reads the source exactly once more and every card offers the new version
+(`MainWindowViewModel_RefreshAll_SeveralCardsSamePackage_ReadsTheSourceOnceAndOffersNewVersion`); a source that answers
+that it needs a sign-in is read once and every one of five cards shows "Sign-in needed" with the reason
 (`MainWindowViewModel_RefreshAll_SourceNeedsSignIn_ReadsOnceAndEveryCardReportsIt`); with four repos pinning two
 different packages of one source whose sign-in is canceled (each read of the in-memory source standing for one sign-in
 prompt), the source is read - the user asked - once for both packages, and every one of the four cards shows "Sign-in
 needed" (`MainWindowViewModel_RefreshAll_SignInCanceledTwoPackagesOneSource_AsksOnceAndEveryCardReportsIt`); with two
-repos pinning two different packages of one source whose sign-in is canceled, the shared queue's repo reads released
-one at a time so that the first repo meets the canceled sign-in (one read) while the second is still held at its repo
-reads, the source then answering and Settings saved (`ApplySettingsAsync`) and closed (`RecheckAfterSettingsClosed`
-with `true`) before the second repo's reads run, the second repo reads the source again and offers its upgrade, and
-does not show "Sign-in needed", when its part of the refresh ends
+repos pinning two different packages of one source whose sign-in is canceled, the shared queue's repo reads released one
+at a time so that the first repo meets the canceled sign-in (one read) while the second is still held at its repo reads,
+the source then answering and Settings saved (`ApplySettingsAsync`) and closed (`RecheckAfterSettingsClosed` with
+`true`) before the second repo's reads run, the second repo reads the source again and offers its upgrade, and does not
+show "Sign-in needed", when its part of the refresh ends
 (`MainWindowViewModel_RefreshAll_SettingsSavedAfterSignInCanceled_LaterCardReadsTheSourceAgain`; it fails when the save
 does not clear the round's memo, and when the round's per-source replay records with the memo's current generation
 rather than the one the failure was found in); a periodic tick that comes while the refresh's reads are held starts no
 round, and the refresh still reads the source once
-(`MainWindowViewModel_RefreshAll_PeriodicTickWhileRunning_StartsNoRound`). This covers
-`AgentControl-MainWindowViewModel-RefreshAllRelistsOnce`.
+(`MainWindowViewModel_RefreshAll_PeriodicTickWhileRunning_StartsNoRound`); the same setup with the Settings window
+closed without saving (`RecheckAfterSettingsClosed` with `false`) also makes the later repo read the source again,
+because the user may have signed in with Test connection or pointed the source elsewhere meanwhile
+(`MainWindowViewModel_RefreshAll_SettingsClosedWithoutSaveAfterSignInCanceled_LaterCardReadsTheSourceAgain`). This
+covers `AgentControl-MainWindowViewModel-RefreshAllRelistsOnce`.
 
 **MainWindowViewModelRefreshAll_Outcomes**: A card busy with its own Refresh, held at its source read, is skipped with
 "Busy with another operation." on a skipped badge (no error badge) and its source is not read for the group, while
@@ -1351,7 +1405,11 @@ nothing: no notice and no check time (`MainWindowViewModel_UpdateNotice_NoReleas
 **MainWindowViewModel_ApplySettings_UpdateChoicesKept**: After a check recorded its time, the Settings window's settings
 (which carry no check time) with checking turned off are applied: the time is kept in memory and in the file, checking
 is off in both, and the notice is hidden (`MainWindowViewModel_ApplySettings_KeepsLastUpdateCheckRecordedMeanwhile`).
-This covers `AgentControl-MainWindowViewModel-UpdateChoicesKept`.
+Over a release the user skipped, or paused with a reminder, applying settings whose skipped version or reminder was
+cleared by Reset shows the notice for that release again and the live settings no longer hold the choice
+(`MainWindowViewModel_ApplySettings_SkippedVersionReset_ShowsNoticeAgain` and
+`MainWindowViewModel_ApplySettings_ReminderReset_ShowsNoticeAgain`). This covers
+`AgentControl-MainWindowViewModel-UpdateChoicesKept`.
 
 **MainWindowViewModelLaunchProfileTests**: The group and repo launch profile defaults are verified in
 `MainWindowViewModelLaunchProfileTests.cs` with a view model that writes the real settings file in a temporary folder.
@@ -1359,9 +1417,22 @@ This covers `AgentControl-MainWindowViewModel-UpdateChoicesKept`.
 - **MainWindowViewModel_SetGroupLaunchProfile_SavedAndFollowedByCards** and
   **MainWindowViewModel_SetGroupLaunchProfile_UnknownGroupOrProfile_Refused**: a group's choice (in other letter case)
   is stored, written to the file, followed by the card's Launch label and tooltip (with a change notification), and
-  Inherit takes it away; an unknown group or profile is refused and the group's picker lists Inherit and then only
-  the profiles. Cover `AgentControl-MainWindowViewModel-GroupDefaultProfile`.
-- **MainWindowViewModel_GroupRenamedOrRemoved_DefaultFollowsTheGroup** and
+  Inherit takes it away; an unknown group or profile is refused (and the group's picker still lists Inherit and then
+  only the profiles). Cover `AgentControl-MainWindowViewModel-GroupDefaultProfile`.
+- **MainWindowViewModel_GetGroupLaunchProfileChoices_GroupInsideGroupWithDefault_InheritNamesTheOuterProfile**: for a
+  group inside a group that chose Review, the choices are "Inherit (now: Review)", Review and Quick fix with Inherit
+  current; after the inner group chooses Quick fix, Inherit still names Review and Quick fix is the current choice.
+  Covers `AgentControl-MainWindowViewModel-GroupDefaultProfileChoices`.
+- **MainWindowViewModel_SetGroupLaunchProfile_UnchangedChoice_NothingSaved**: choosing the profile a group already has
+  (in other letter case) and Inherit for a group with no choice return `true`, write no settings and notify no card.
+  Covers `AgentControl-MainWindowViewModel-GroupDefaultProfile`.
+- **MainWindowViewModel_GetGroupLaunchProfileTooltip_SelectionSize_SaysOnlyThisGroupChanges**: a theory over a
+  selection of none, one and three groups: only the last tooltip says that only this group changes and that the other
+  two selected groups keep their own choice. Covers `AgentControl-MainWindowViewModel-GroupDefaultProfileChoices`.
+- **MainWindowViewModel_ApplySettingsAsync_DefaultChanged_CardsAreToldAtOnce**: a Settings save that makes another
+  profile the default notifies every card of the new Launch label and tooltip while the save is adopted, before the
+  refresh it starts has been assigned. Covers `AgentControl-MainWindowViewModel-LaunchProfileDefaultsKept`.
+- **MainWindowViewModel_RenameAndRemoveGroup_GroupWithDefault_DefaultFollowsTheGroup** and
   **MainWindowViewModel_ApplySettingsAsync_KeepsDefaultsAndForgetsRemovedProfile**: the default moves with a rename and
   goes with the group; a Settings save that keeps one profile and removes another keeps the group default and forgets
   the repo default of the removed profile, in memory and in the file. Cover

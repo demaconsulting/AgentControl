@@ -87,8 +87,14 @@ public sealed class LaunchProfileTests
         Assert.NotNull(invocation);
         Assert.True(context.WaitForLaunchedShellToExit(TimeSpan.FromSeconds(15)));
 
-        // ... and the launch once stored no default for the repo
-        var settingsText = SharedFile.ReadAllText(Path.Combine(context.ConfigDirectory, "settings.json"));
+        // ... and the launch once stored no default for the repo: the launch time is written in the background a
+        // moment after the launch, so wait until the file holds it, and check the file only after that write
+        var settingsPath = Path.Combine(context.ConfigDirectory, "settings.json");
+        Assert.True(Retry.WhileFalse(
+            () => SharedFile.ReadAllText(settingsPath).Contains("\"LastLaunchedUtc\"", StringComparison.Ordinal),
+            TimeSpan.FromSeconds(10),
+            TimeSpan.FromMilliseconds(200)).Result);
+        var settingsText = SharedFile.ReadAllText(settingsPath);
         Assert.DoesNotContain("\"LaunchProfileId\"", settingsText, StringComparison.Ordinal);
     }
 

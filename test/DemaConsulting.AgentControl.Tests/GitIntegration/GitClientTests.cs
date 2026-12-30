@@ -736,6 +736,35 @@ public class GitClientTests
     }
 
     /// <summary>
+    ///     Test that GetCurrentBranch falls back to the subprocess call, instead of letting a path
+    ///     exception escape, when the <c>.git</c> file holds a malformed <c>gitdir:</c> indirection
+    ///     (an embedded NUL character, which makes the path APIs throw).
+    /// </summary>
+    [Fact]
+    public void GitClient_GetCurrentBranch_MalformedGitdirIndirection_FallsBackToSubprocess()
+    {
+        // Arrange: a relative "gitdir:" whose path contains a NUL character
+        var stub = GitStub.Create(abbrevRefOutput: "fallback-branch");
+        var repoDir = CreateTempDirectory();
+        try
+        {
+            File.WriteAllText(Path.Combine(repoDir, ".git"), "gitdir: bad\0path\n");
+            var client = new GitClient(stub.Path, _logger);
+
+            // Act
+            var branch = client.GetCurrentBranch(repoDir, TestContext.Current.CancellationToken);
+
+            // Assert: no ArgumentException escaped; the stub's canned answer was used
+            Assert.Equal("fallback-branch", branch);
+        }
+        finally
+        {
+            stub.Delete();
+            Directory.Delete(repoDir, recursive: true);
+        }
+    }
+
+    /// <summary>
     ///     Test that GetCurrentBranch throws when both the fast path is unavailable and the
     ///     fallback subprocess call fails.
     /// </summary>

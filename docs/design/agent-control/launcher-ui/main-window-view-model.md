@@ -36,14 +36,14 @@ background, so a change the user makes is applied at once and the window never w
 
 #### Data Model
 
-**RepoCards**: `ObservableCollection<RepoCardViewModel>` — The recent-repos list in the user's own order (the order of
-`AppSettings.RecentRepos`; a repo added by `AddRepo` is appended at the end), backing this view model's underlying
-state (settings persistence, additions/removals). Only `MoveCard`, `DropCard` (and the add paths, at the end) change
-this order: it is **not** re-ordered when a repo is launched, refreshed, synced or marked as a favorite
+**RepoCards**: `RangeObservableCollection<RepoCardViewModel>` — The recent-repos list in the user's own order (the order
+of `AppSettings.RecentRepos`; a repo added by `EnqueueAddReposAsync` is appended at the end), backing this view model's
+underlying state (settings persistence, additions/removals). Only `MoveCard`, `DropCard` (and the add paths, at the end)
+change this order: it is **not** re-ordered when a repo is launched, refreshed, synced or marked as a favorite
 (`AgentControl-MainWindowViewModel-StableOrder`). `DisplayedItems` and `DisplayedRepoCards` are derived from it
 (favorites first, then this order).
 
-**DisplayedItems**: `ObservableCollection<object>` — What the main window's list binds to: the visible repo cards
+**DisplayedItems**: `RangeObservableCollection<object>` — What the main window's list binds to: the visible repo cards
 interleaved with the `RepoGroupHeaderViewModel` of each section. While no repo is in a group the list is flat (no
 headers; favorites first, then the user's order from `RepoCards`,
 `AgentControl-MainWindowViewModel-FlatListWithoutGroups`, `-SortOrder`). Once at least one repo is in a group
@@ -71,8 +71,14 @@ disabled and the remembered collapsed names are left alone (`AgentControl-MainWi
 `-GroupFilter`, `-GroupFilterCounts`, `-GroupFilterOmitsEmpty`, `-GroupFilterToggleDisabled`,
 `-GroupFilterKeepsCollapsedState`).
 
-**DisplayedRepoCards**: `ObservableCollection<RepoCardViewModel>` — The filtered/sorted cards of
-`DisplayedItems` (those inside a collapsed section are not included), in the same order.
+**DisplayedRepoCards**: `RangeObservableCollection<RepoCardViewModel>` — The filtered/sorted cards of `DisplayedItems`
+(those inside a collapsed section are not included), in the same order. The three lists are
+`RangeObservableCollection<T>`s (a supporting type of `LauncherUI`: an `ObservableCollection<T>` that can insert or
+remove a run of items with one `Add` or `Remove` notification, never a reset) and are brought to their new state by
+`SyncCollection`, which removes runs of unwanted items, moves only the items whose order changed and inserts runs of new
+items, each run with one notification and without searching the list once per item, so adding two hundred repos costs
+the list control a handful of updates and the bound list keeps its selection, focus and scroll position
+(`AgentControl-MainWindowViewModel-AddReposBoundedListChanges`).
 
 **SelectedCards**: `IReadOnlyList<RepoCardViewModel>` and **SelectedCount**: `int` - The cards the user selected in the
 list (Ctrl+click, Shift+click, Ctrl+A), always in the order the list shows them (`DisplayedRepoCards`: favorites, the
@@ -134,11 +140,10 @@ means the end of the section (a drop on its header). `RepoDropTarget.ForHeader(h
 `GetSectionOf`.
 
 **AddRepoResult**: `enum` — what became of a folder that was asked to be added: `Added` (a new entry, in the requested
-group if one was given), `MovedExisting` (already listed, moved into the requested group), `MoveFailed` (that move
-could not be saved; already reported through `SettingsSaveFailed`), `AlreadyListed` (already listed and no group was
-requested), `Missing` (the folder does not exist), `NotAGitRepository` (not the top folder of a Git repository, or a
-file rather than a folder) and `SaveFailed` (the batch could not be saved; used only by the multi-folder adds, which do
-not throw). **AddRepoOutcome**: `record` (`Path`, `Result`, `Problem`) — one folder of a multi-folder add, with, for
+group if one was given), `MovedExisting` (already listed, moved into the requested group), `AlreadyListed` (already
+listed and no group was requested), `Missing` (the folder does not exist), `NotAGitRepository` (not the top folder of a
+Git repository, or a file rather than a folder) and `SaveFailed` (the batch could not be saved; the adds do not
+throw). **AddRepoOutcome**: `record` (`Path`, `Result`, `Problem`) — one folder of an add, with, for
 `SaveFailed`, the reason the save failed, safe to show (secrets redacted by `SecretRedactor.SafeMessage`).
 
 **RepoFolderKind**: `enum` (`Missing`, `NotAFolder`, `NotAGitRepositoryRoot`, `GitRoot`) — what a folder of an add
@@ -186,7 +191,8 @@ wraps around `saveSettings`, on the writing thread; read with `Volatile`), or th
 model was created while nothing was written yet: what the settings file is known to hold, against which the close logs
 what it could not write.
 
-**SettingsFlushTimeout**: `TimeSpan` (internal, five seconds) — the longest `Dispose` waits in all, for the confirmed
+**SettingsFlushTimeout**: `TimeSpan` (internal, five seconds) — the longest the close waits in all (without blocking a
+thread, see *Close*), for the confirmed
 writes still running and the close's own write after them. A write normally takes milliseconds and `SettingsStore.Save`
 gives a held file up after about a second, so the budget covers a running confirmed write and the close's write, each
 on a held file; a write still running after it means the disk itself is not answering, which a longer wait would not
@@ -194,6 +200,11 @@ cure.
 
 **CloseSettingsWrite**: `Task<bool>?` (internal) — the close's write of the settings (see *Close*), `null` before the
 close; completes, never faulting, with whether everything was written. A test seam for a close that did not wait for it.
+**_closeTask**: `Task?` — the one task every caller of `CloseAsync` (or `Dispose`) gets: the first caller publishes a
+`TaskCompletionSource` task with `Interlocked.CompareExchange(ref _closeTask, ..., null)`, which is the atomic gate that
+makes closing happen once however many callers arrive at the same moment (a plain `??=` would let two callers both see
+`null` and both run the cleanup); only the caller that won the exchange runs the synchronous part and starts the waits,
+and the shared task completes when those waits end (`AgentControl-MainWindowViewModel-CloseAsync`).
 
 **_backgroundWork**: `IBackgroundWorkRunner` — constructor seam for how blocking reads run off the UI thread
 (`ThreadPoolBackgroundWorkRunner.Instance` by default, the runner of the refresh queue; tests hold the reads at a
@@ -203,6 +214,10 @@ gate).
 created here over `_backgroundWork` (two reads at a time) unless the constructor's optional `refreshQueue` supplied
 one, and handed to every card; `Dispose` shuts down a queue created here. Its `ProgressChanged` is handled by
 `OnRefreshQueueProgressChanged`.
+
+**_imageLimiter**: `RepoImageLoadLimiter` — the one limiter of how many card pictures are looked up and decoded at once
+(two, as for the queue's reads), created here and handed to every card, so adding many repos queues the pictures
+instead of starting a thread-pool job per card (`AgentControl-RepoCardViewModel-ImageLoadingBounded`).
 
 **_upgradeCheckSlots**: `SemaphoreSlim` of `MaxConcurrentUpgradeChecks` (four) — the one limit every background
 upgrade check shares (`CheckUpgradesAsync` for start-up, Settings, added repos and the re-check after Settings, and
@@ -214,6 +229,12 @@ never disposed: a check that is still unwinding when the window closes may relea
 **_refreshProgress**: `GlobalProgressOperation?` — the strip's operation for the queue's current wave of counted reads
 ("Refreshing repositories {completed} of {total}...", no cancel action); `null` while no wave runs.
 
+**_groupOperations**: `GroupOperationRunner` — the runner of the operations on many cards, created in the constructor
+over `GlobalProgress`, the package-version cache and the two delegates `BeginSharedSourceReads` /
+`EndSharedSourceReads`; `PullAllAsync`, `RefreshAllAsync` and `SwitchBranchAllAsync` go through it (the clean's static
+`PrepareCleanAsync` and `RunCleanAsync` are the same unit's), while this view model chooses the cards and presents the
+summaries; `Dispose` stops it.
+
 **_gitTimeouts**: `GitClientTimeouts?` — the constructor's optional `gitTimeouts`, passed to every card and to the
 add's folder checks (`null`: `GitClientTimeouts.Default`); tests pass a short limit against a git that hangs.
 
@@ -224,14 +245,14 @@ session disposes its progress operation and its cancellation.
 
 **_cloneActive**, **_cloneCancellations**, **_cloneWork**: `bool`, `List<CancellationTokenSource>` and `List<Task>` (UI
 thread only) — whether a clone, including the add of its folder, is running, which refuses a second clone; the
-cancellations of the clones that run, which the strip's Cancel signals one by one and `Dispose` signals all; and the
-background tasks of those clones, which `Dispose` waits for. **CanCloneRepository** (`bool`) and
+cancellations of the clones that run, which the strip's Cancel signals one by one and the close signals all; and the
+background tasks of those clones, which the close waits for. **CanCloneRepository** (`bool`) and
 **CloneRepositoryToolTip** (`string`): whether a clone may start now - the view model is not disposed, no clone runs
 and `GlobalProgress.HasCancelableOperation` is `false` - and the Clone button's tooltip (*Clone a repository*, or *Wait
 for the running clone or other operation to finish, or cancel it, before cloning again*); both raise `PropertyChanged`
 when `_cloneActive` changes and when `GlobalProgress` reports a change of `HasCancelableOperation`.
 **CloneCancelDescription**: the strip's cancel naming of a clone. **CloneStopTimeout** (internal static `TimeSpan`, five
-seconds) and **_cloneStopTimeout**: how long `Dispose` waits for the clones' background work, lowered by the
+seconds) and **_cloneStopTimeout**: how long the close waits for the clones' background work, lowered by the
 constructor's optional `cloneStopTimeout`.
 **CloneRepositoryOutcome** (`enum`: `Added`, `ClonedNotAdded`, `Failed`, `Canceled`, `Refused`) and
 **CloneRepositoryResult** (`record`: `Outcome`, `Notice`) — how a clone ended and what to tell the user.
@@ -280,8 +301,7 @@ the changes made in the window (favorite, group, card color, group color, group 
 removal of a group, removal of a repo, launch stamp) could not be written in the background: once per failure streak,
 saying that the changes stay in effect and are saved with the next change and when AgentControl closes; never after
 the window closed. The window shows it in a message box it does not wait for
-(`AgentControl-MainWindowViewModel-SaveFailureReported`). It is also raised, with its own message, when a synchronous
-`AddRepoToGroup` could not save the move of a listed repo.
+(`AgentControl-MainWindowViewModel-SaveFailureReported`).
 
 **_packageVersionCache**: `PackageVersionCache` — The package-version cache passed to every
 `RepoCardViewModel`, per architecture.md's repo-fact caching strategy; created with the view model's `TimeProvider`, so
@@ -378,15 +398,21 @@ confirmed save when that save fails, so a change made before a discarded add is 
 `_saveDeferred` only serves the open window (it keeps a confirmed save with no other change at one write); the close
 never reads it, because it always writes the intended state last.
 
-*Close*: `Dispose` writes every change made in the window, after any write still running, with one bounded wait
-(`SettingsFlushTimeout`). It first takes the decision of every confirmed save still running (`TryDecide`): what becomes
-of a confirmed save's change is decided exactly once, by the save's own completion when its write ends while the
-window is open, otherwise by the close. A save the close decided adopts nothing when its write ends afterwards: the
-closed view model's settings, cards and list are not changed and no refresh or upgrade check is started; its change
-is on disk exactly when its write succeeded. The close then takes a snapshot of the live settings on the UI thread -
-every change made in the window, those deferred while a confirmed save ran included, and no change of a confirmed save
-that was not adopted - and starts its own write on a worker thread (`WriteSettingsAtCloseAsync`, exposed as
-`CloseSettingsWrite`):
+*Close*: `CloseAsync` (which `Dispose` only starts, without waiting for it) writes every change made in the window,
+after any write still running, with one bounded wait (`SettingsFlushTimeout`) that does not block a thread. Everything
+that cancels work and takes snapshots happens synchronously before `CloseAsync` returns (so the view model is disposed
+from then on); only the waiting is asynchronous (`WaitForCloseAsync`, built on `CompletesWithinAsync`, a bounded wait
+over `Task.WhenAny`, with every `await` using `ConfigureAwait(false)` so that the one caller that must wait on the UI
+thread - an operating-system shutdown, see `MainWindow` - cannot deadlock), and it never faults. The main window's
+`Closing` handler cancels the first attempt to close, disables the window, awaits `CloseAsync` (the UI thread keeps
+pumping, so the window stays responsive) and then closes for real (`AgentControl-MainWindowViewModel-CloseAsync`). It
+first takes the decision of every confirmed save still running (`TryDecide`): what becomes of a confirmed save's change
+is decided exactly once, by the save's own completion when its write ends while the window is open, otherwise by the
+close. A save the close decided adopts nothing when its write ends afterwards: the closed view model's settings, cards
+and list are not changed and no refresh or upgrade check is started; its change is on disk exactly when its write
+succeeded. The close then takes a snapshot of the live settings on the UI thread - every change made in the window,
+those deferred while a confirmed save ran included, and no change of a confirmed save that was not adopted - and starts
+its own write on a worker thread (`WriteSettingsAtCloseAsync`, exposed as `CloseSettingsWrite`):
 
 - It first awaits the write of every confirmed save the close decided, oldest first. Each one whose write succeeded has
   its change applied to the snapshot (`ApplyTo`); each one whose write failed is left out - nobody is left to offer
@@ -405,23 +431,25 @@ that was not adopted - and starts its own write on a worker thread (`WriteSettin
   (repos added and removed, the changed fields of each repo, the repo order, the collapsed sections, the group colors
   and order, the Settings window's values). The writer is disposed when the close's write has ended.
 
-The closing UI thread only waits for that write, at most `SettingsFlushTimeout`: the one wait for the disk left on the
-UI thread, after the window has closed; the writes never need the UI thread, so it cannot deadlock. When the time runs
-out the close returns anyway, so the process can exit (the write runs on a thread-pool thread, which does not keep the
+The close only waits for that write, at most `SettingsFlushTimeout`, and the wait does not block the UI thread: the main
+window stays open, disabled and responsive until it ends (the writes never need the UI thread, so it cannot deadlock).
+When the time runs
+out the close completes anyway, so the process can exit (the write runs on a thread-pool thread, which does not keep the
 process alive). The close's write stays queued behind the write that is still running and still happens if the process
 lives long enough (an information entry then says so), so nothing is written out of order; the close logs at once the
 confirmed saves still running and everything not on disk yet - which is lost if the process ends first - because
 nobody can be told any more (`-SettingsFlushedOnClose`). Nothing is handed to the writer after the close
-(`ScheduleSettingsSave` ignores a change, and a confirmed save or a synchronous add throws `ObjectDisposedException`),
+(`ScheduleSettingsSave` ignores a change, and a confirmed save throws `ObjectDisposedException`),
 so the close's write is the last one. The constructor's `settingsFlushTimeout` lets a test shorten the budget, so a
 write still running after it is tested without waiting.
 
-*Clones at close*: before the settings are written, `Dispose` cancels the clones that run and waits for their
+*Clones at close*: when the view model closes, it cancels the clones that run and its wait covers their
 background tasks (`_cloneWork`), at most `CloneStopTimeout` (five seconds, lowered by the constructor's
 `cloneStopTimeout`), so git is stopped and the partly cloned folder removed before the process can end. The awaited task
-is the worker's own - killing git and removing the folder need no UI thread - so the wait cannot deadlock. When the
-time runs out a warning is logged and the close goes on; the cleanup finishes if the process lives long enough, which
-bounds the whole close by `CloneStopTimeout` plus `SettingsFlushTimeout`
+is the worker's own - killing git and removing the folder need no UI thread - so the wait cannot deadlock. The clone
+wait and the settings wait run side by side, so the close is bounded by the longer of `CloneStopTimeout` and
+`SettingsFlushTimeout`. When the time runs out a warning is logged and the close goes on; the cleanup finishes if the
+process lives long enough
 (`AgentControl-MainWindowViewModel-CloneStopsWhenWindowCloses`).
 
 *Test seam*: `FlushSettingsAsync()` (internal) flushes the writer and completes when the writes accepted so far have
@@ -474,7 +502,7 @@ seam for code that must act on settled cards.
   makes a check in flight irrelevant, so a check started earlier would be thrown away), at most four at a time across
   every background check (`_upgradeCheckSlots`), so a slow or unreachable source
   holds up only the cards' own checks, never the window, and a check still running for earlier settings (including a
-  periodic round) is cancelled. The window calls it once it is shown; `AddRepo` checks the new card's upgrade status the
+  periodic round) is cancelled. The window calls it once it is shown; an added repo's upgrade status is checked the
   same way, and `ApplySettingsAsync` starts a new round against the new sources
   (`AgentControl-MainWindowViewModel-BackgroundUpgradeCheck`); closing the Settings window without saving re-checks
   only the cards that show a problem (`RecheckAfterSettingsClosed`, below).
@@ -553,14 +581,15 @@ call does nothing. Called by the main window, on the UI thread, once the view mo
   has actually finished (its `finally` clears it, and only if it still holds that round's own source), so a tick that
   arrives after the superseding check completed, while the cancelled round's provider call is still in flight, finds the
   round still registered and starts nothing - two rounds never overlap on the shared cache and card state.
-- *`Dispose`* (`IDisposable`; the main window calls it when it closes): disposes the timer, cancels the running round,
-  disposes `UpdateNotice` (the release check then asks, records and shows nothing more), stops the group operations'
-  runner, cancels the background upgrade check and card refresh tracked by `_refreshCancellation` (launch, settings
-  change, added repo: it is cancelled, disposed and cleared the way `StartUpgradeRefresh` replaces it), so neither keeps
-  waiting for a slow source or updates cards after the window closed, cancels the adds that have not saved yet
+- *`Dispose` and `CloseAsync`* (`IDisposable`; the main window awaits `CloseAsync` in its `Closing` handler, and
+  `Dispose` starts the same close without waiting): disposes the timer, cancels the running round, disposes
+  `UpdateNotice` (the release check then asks, records and shows nothing more), stops the group operations' runner,
+  cancels the background upgrade check and card refresh tracked by `_refreshCancellation` (launch, settings change,
+  added repo: it is cancelled, disposed and cleared the way `StartUpgradeRefresh` replaces it), so neither keeps waiting
+  for a slow source or updates cards after the window closed, cancels the adds that have not saved yet
   (`CancelAddRepos`), shuts down a refresh queue it created (its waiting reads are canceled and a running git is
   stopped) and ends the strip's refresh line, and refuses further starts (a repo added afterwards starts no check, an
-  add requested afterwards returns a canceled result); calling it twice is harmless.
+  add requested afterwards returns a canceled result); calling either twice is harmless, and `Dispose` never blocks.
 
 **RecheckAfterSettingsClosed**: Checks again, in the background, the cards that show a package source problem or a
 failed upgrade check, once the Settings window has closed
@@ -609,32 +638,29 @@ failed upgrade check, once the Settings window has closed
   source behind a problem has no listing to serve, and the listings of sources that answered are within their five
   minutes, as for any background check (the chip's Refresh relists every source).
 
-**AddRepo**: Adds a repository to the recent-repos list.
+**Adding a repository** has no synchronous form: a folder is added only through `EnqueueAddReposAsync` (the add the
+window, the clone and the tests use), so nothing that runs on the UI thread can wait for the file system, git or the
+settings file. A single folder is an add of one path; adding it to a group is an add with a group name.
 
-- *Parameters*: `string repoPath`.
-- *Returns*: `bool` — `true` if added.
-- *Preconditions*: None beyond a non-null/non-whitespace path.
-- *Postconditions*: On success, a new card is appended at the end of `RepoCards` (and its entry at the end of
-  `AppSettings.RecentRepos`), so it is at the bottom of its section (`-NewRepoAtEnd`), settings are persisted, and
-  `DisplayedRepoCards` is recomputed (`AgentControl-MainWindowViewModel-AddRepo`). It is a one-folder batch of the
-  shared add steps (`AddRepoCore`): the folder is read inline, its entry is saved with a confirmed write of the settings
-  writer (`ApplyAddCommitNow`, which waits for the write - made on a worker thread - only because this synchronous add,
-  which no window code calls, must return its result), and only then is the card created; if the save fails the
-  exception reaches the caller and the list, the cards and the settings are exactly as they were. The new card's
-  working tree is not checked here: that runs in the background when its card is first shown.
+- *Postconditions of an add of one new folder*: a new card is appended at the end of `RepoCards` (and its entry at the
+  end of `AppSettings.RecentRepos`), so it is at the bottom of its section (`-NewRepoAtEnd`), settings are persisted,
+  and `DisplayedRepoCards` is recomputed (`AgentControl-MainWindowViewModel-AddRepo`). The entry is saved with a
+  confirmed write of the settings writer, and only then is the card created; if the save fails the add reports
+  `SaveFailed` and the list, the cards and the settings are exactly as they were. The new card's working tree is not
+  checked: that runs in the background when its card is first shown. The add is refused (`Missing`, `AlreadyListed`,
+  `NotAGitRepository`) without persisting when the path does not exist on disk, is already present (`IsSameRepoPath`:
+  the same folder ignoring letter case and a trailing directory separator), or is not the top folder of a Git
+  repository. The add loads an existing pin with the folder's cheap facts (`RepoCardViewModel.ReadCheapFacts`),
+  tolerating a repo that has never been synced (no pin) and a pin file that cannot be read (no pin).
 
-Returns `false` without persisting when `repoPath` does not exist on disk, is already
-present (`IsSameRepoPath`: the same folder ignoring letter case and a trailing directory separator), or is not the top
-folder of a Git repository.
-Loads an existing pin with the folder's cheap facts (`RepoCardViewModel.ReadCheapFacts`), tolerating a repo that has
-never been synced (no pin) and a pin file that cannot be read (no pin).
-
-**Add steps** (private, shared by every add path - `AddRepo`, `AddRepoToGroup`, `AddRepos` and `AddReposAsync`):
+**Add steps** (private, shared by every add path - `EnqueueAddReposAsync` and `EnqueueAddReposFromAsync`, and so the
+clone):
 
 1. **PlanAddBatch** (UI thread, no file-system access): drops blank paths, keeps the first of the paths that name the
    same folder (`NormalizeRepoPath`, ignoring case), notes for each whether it is listed now (a card or a saved entry)
    and resolves the git executable.
-2. **InspectFolder** (internal, static, any thread): reads one folder - a path that is not a folder is `Missing`, or
+2. **InspectFolder** (internal, static, any thread but a guarded one - it asks `BlockingCallGuard`): reads one folder -
+   a path that is not a folder is `Missing`, or
    `NotAFolder` when it is a file (a dropped file); a folder for which `GitClient.IsRepositoryRoot` is `false` is
    `NotAGitRepositoryRoot`; otherwise `GitRoot`, and only for a Git root that was not listed it also reads
    `RepoCardViewModel.ReadCheapFacts(path, git, cache: null, cancellationToken)` (pin, branch, `HEAD`, committed agent
@@ -649,21 +675,18 @@ never been synced (no pin) and a pin file that cannot be read (no pin).
    (`AgentControl-MainWindowViewModel-AddGitReposOnly`); otherwise `Added`, with a new `RecentRepo` (path in its
    `NormalizeRepoPath` form, the group, the pin from the facts). It returns the outcomes and the steps (new entries
    and moves) in request order.
-4. **ApplyAddCommitAsync** (UI thread; `ApplyAddCommitNow` for the synchronous adds): a batch with no step saves
-   nothing. Otherwise `CreateAddCandidate` applies `ApplyAddSteps` to a snapshot of the live settings - a
-   deterministic change that, in request order, appends each new entry and, for a moved repo, sets the group on its
-   entry and moves the entry to the bottom of its section (`MoveToSectionEnd`: after the section's last other entry,
-   or the end of the list; marks `HasUserRepoOrder` when the order changed), and removes the target group from the
-   collapsed sections when anything joined it (so a target group collapsed while the add ran is opened) - and the
-   candidate is written with one confirmed save (`SaveConfirmedAsync`, see *Background saving*), on a worker thread. A
-   failed save throws `InvalidOperationException` with nothing changed. Only after the save, `AdoptAddCommit` applies
-   the same steps to the live settings as they are then (so a change made while the add was saved is kept), and the
-   new cards are created
-   (`CreateCard` + `ApplyCheapFacts`, or a background `RefreshCheapInBackgroundAsync` through the shared queue for a
-   card whose facts were not
-   read - a repo that was listed when the add was planned but removed before the commit), their events attached,
-   `RepoCards` put in the stored order (`SyncCollection`), the moved cards told their
-   group
+4. **ApplyAddCommitAsync** (UI thread): a batch with no step saves nothing. Otherwise `SaveConfirmedAsync` applies
+   `ApplyAddChange` (`ApplyAddSteps` and the group repair) to a snapshot of the live settings - a deterministic change
+   that, in request order, appends each new entry and, for a moved repo, sets the group on its entry and moves the entry
+   to the bottom of its section (`MoveToSectionEnd`: after the section's last other entry, or the end of the list; marks
+   `HasUserRepoOrder` when the order changed), and removes the target group from the collapsed sections when anything
+   joined it (so a target group collapsed while the add ran is opened) - and the candidate is written with one confirmed
+   save (see *Background saving*), on a worker thread. A failed save throws `InvalidOperationException` with nothing
+   changed. Only after the save, `AdoptAddCommit` applies the same steps to the live settings as they are then (so a
+   change made while the add was saved is kept), and the new cards are created (`CreateCard` + `ApplyCheapFacts`, or a
+   background `RefreshCheapInBackgroundAsync` through the shared queue for a card whose facts were not read - a repo
+   that was listed when the add was planned but removed before the commit), their events attached, `RepoCards` put in
+   the stored order (`SyncCollection`: one notification for the run of new cards), the moved cards told their group
    changed, the list rebuilt **once** (`UpdateDisplayedRepoCards`), and the new cards' upgrade checks started in the
    background (`BeginCardsUpgradeRefresh`).
 
@@ -683,45 +706,25 @@ separator, or in another letter case, is one repo. Used by the add's duplicate h
 and
 by `MainWindow` to find the card a card drag carries.
 
-**AddRepoToGroup**: Adds a repository straight into one of the user's groups, or moves an already listed repo into it.
+**Adding to a group** (`EnqueueAddReposAsync` with a group name): adds a repository straight into one of the user's
+groups, or moves an already listed repo into it.
 
-- *Parameters*: `string repoPath`, `string groupName`.
-- *Returns*: `AddRepoResult` - `Added`, `MovedExisting`, `MoveFailed` (the card reported the failed save through
-  `SettingsSaveFailed`), `Missing` (the folder does not exist) or `NotAGitRepository` (not the top folder of a Git
-  repository); never `AlreadyListed` (a listed repo is moved) nor `SaveFailed` (a failed save throws).
-- *Preconditions*: a non-blank path and a valid group name (`RepoGroupName.Validate`); a built-in section's name or a
-  blank name throws `ArgumentException`.
-- *Postconditions*: shares the add steps with `AddRepo` (the private `AddRepoCore`, a one-folder batch), with the
-  group - spelled as an existing group of the same name ignoring case - set on the new entry before the single save, so
-  the repo is never listed ungrouped in between; a repo already listed is moved into the group and placed at the bottom
-  of its section in the same save instead of being added twice (a failed save of that move is reported through
-  `SettingsSaveFailed` and gives `MoveFailed`, nothing changed); and a collapsed target group is expanded in the same
-  save so the repo is visible
-  (`AgentControl-MainWindowViewModel-AddRepoToGroup`, `-NewRepoAtEnd`). The group is stored in the user's settings
-  only.
-
-**AddRepos**: Adds several folders at once, synchronously - each as `AddRepo` (or, with a group, `AddRepoToGroup`)
-would - and reports what became of each (`AgentControl-MainWindowViewModel-AddRepos`). The window adds through
-`EnqueueAddReposAsync` instead; both share the add steps.
-
-- *Parameters*: `IEnumerable<string> repoPaths` (in the order to add them), `string? groupName` (`null` for none).
-- *Returns*: `IReadOnlyList<AddRepoOutcome>` — one outcome per distinct, non-blank path, in the order given.
-- *Preconditions*: `repoPaths` is not null (`ArgumentNullException`); a given `groupName` is a valid group name, checked
-  and spelled like an existing group once, before anything is added (`ArgumentException`, nothing added).
-- *Postconditions*: Blank paths are ignored and a folder given more than once (`IsSameRepoPath`: ignoring letter case
-  and a trailing directory separator) is handled once, under the first spelling given. The plan, an inline
-  `InspectFolder` per folder and one commit: one folder that is missing, not a Git repository or already listed does
-  not stop the others; the whole batch is saved **once** and the list rebuilt once; a collapsed target group is opened
-  in that same save when anything was added to or moved into it. When the save fails (`InvalidOperationException`)
-  nothing at all changed and every folder that would have been added or moved gets the `SaveFailed` outcome with the
-  redacted reason (all-or-nothing); the other folders keep their outcome. Only the folders are checked here (the file
-  system, no git: `InspectFolder` with `readCheapFacts: false`), so no git runs on the calling thread; the new cards'
-  repo state is read through the shared queue (`Visible`), their upgrade checks follow it, and their working-tree
-  checks run when their cards are first shown. No part of the application calls the synchronous adds.
+- *Outcome*: `AddRepoResult` per folder - `Added`, `MovedExisting`, `Missing` (the folder does not exist),
+  `NotAGitRepository` (not the top folder of a Git repository) or `SaveFailed`; never `AlreadyListed` for a repo that
+  has a card (it is moved).
+- *Preconditions*: a valid group name (`RepoGroupName.Validate`); a built-in section's name or a blank name throws
+  `ArgumentException` at once.
+- *Postconditions*: the group - spelled as an existing group of the same name ignoring case - is set on the new entry
+  before the single save, so the repo is never listed ungrouped in between; a repo already listed is moved into the
+  group and placed at the bottom of its section in the same save instead of being added twice (a failed save of that
+  move gives `SaveFailed`, nothing changed); and a collapsed target group is expanded in the same save so the repo is
+  visible (`AgentControl-MainWindowViewModel-AddRepoToGroup`, `-NewRepoAtEnd`). The group is stored in the user's
+  settings only.
 
 **EnqueueAddReposAsync**: The add the window uses - folders from the picker or dropped from the file manager - run in
 the background after any add that is already running or queued, with progress in `GlobalProgress`
-(`AgentControl-MainWindowViewModel-AddReposInBackground`, `-AddReposQueued`, `-AddReposProgress`).
+(`AgentControl-MainWindowViewModel-AddReposInBackground`, `-AddReposQueued`, `-AddReposProgress`, `-AddRepos`). It adds
+several folders in one request, each as a single add of that kind would.
 
 - *Parameters*: `IReadOnlyList<string> repoPaths`, `string? groupName`.
 - *Returns*: `Task<AddReposBatchResult>` — what became of each folder, or a canceled result (nothing saved or added)
@@ -742,6 +745,16 @@ the background after any add that is already running or queued, with progress in
   planned but removed before the commit is added again, its card's pin and branch read in the background; a target
   group removed while the add ran is created again by the commit (the user asked for that group), and a target group
   collapsed while it ran is opened.
+
+**EnqueueAddReposFromAsync**: The same queued add for a caller whose paths cost work to produce - the items of a drop
+from the file manager or of the folder picker (`AgentControl-MainWindowViewModel-AddReposPathsInBackground`).
+
+- *Parameters*: `Func<IReadOnlyList<string>> resolvePaths`, `string? groupName`.
+- *Algorithm*: like `EnqueueAddReposAsync` (both are the private `EnqueueAdd`), except that when the add's turn comes,
+  after the strip shows "Adding repositories...", `resolvePaths` runs through the `IBackgroundWorkRunner`, with the
+  session's cancellation: converting the items to local paths is linear in their number and may touch the file system,
+  so it never runs on the UI thread. A cancel before the paths are known gives a canceled result; a failure of
+  `resolvePaths` faults the returned task (the window's handler logs and shows it).
 
 **CancelAddRepos**: Cancels the running add and every add queued after it (the strip's Cancel)
 (`AgentControl-MainWindowViewModel-AddReposCancel`). An add that is already saving completes; nothing else is saved or
@@ -781,11 +794,11 @@ during the add is kept and written as usual (`-AddKeepsOtherChanges`, see *Backg
   outcome the single-add messages: `MovedExisting` - `'{path}' is already in the list, so it was moved into the group
   "{group}".`; `AlreadyListed` - `'{path}' could not be added: it is already in the list.`; `Missing` - `... it does
   not exist.`; `NotAGitRepository` - `... it is not the top folder of a Git repository (it has no .git folder or
-  file).`; `SaveFailed` - `'{path}' could not be added. {problem}`; `Added` and `MoveFailed` (already reported) -
+  file).`; `SaveFailed` - `'{path}' could not be added. {problem}`; `Added` -
   `null`. For **several** outcomes one message, so a drop of many folders never opens a box per folder: `Added N of M
   folders.` followed by one line per kind of outcome that occurred, in this order - `Already in the list, moved into
   "{group}": ...`, `Already in the list: ...`, `Not the top folder of a Git repository (no .git folder or file): ...`,
-  `Not found: ...`, `Not saved: ...` (`SaveFailed` and `MoveFailed`) - each naming at most five folders by their last
+  `Not found: ...`, `Not saved: ...` (`SaveFailed`) - each naming at most five folders by their last
   path segment (the whole path for a drive root) and then `and K more`, so the fixed-width message box stays a
   manageable size; the first save problem's text, if any, ends the message.
 
@@ -907,20 +920,21 @@ Performs no confirmation itself: `MainWindow`'s code-behind is responsible for s
 disposed. The queue was created on the UI thread and posts its reports there, so the strip only changes on the UI
 thread.
 
-**CreateConnectionTestProvider**: Creates the provider that the settings window's
-**Test connection** lists through for a source being edited: for a NuGet source the `NuGetSourceProvider`, with the
-same credential facilities
-and cache location the cards use, so a sign-in made during a test is remembered for the session and not
-asked for again when a package is selected (`AgentControl-MainWindowViewModel-ConnectionTestProvider`); for a Git
-source a `GitSourceProvider` that runs git with the configured git executable (the setting, else the startup
-override, else `git`, as the cards do), keeps its cache in the same `git-cache` folder, is **interactive** (git may
-show its own sign-in, because the user started the test) and enforces the minimum git version, so an old git is
-reported as such - before any tag is listed - instead of failing obscurely
+**CreateConnectionTestProvider**: Creates the provider that the settings window's **Test connection** lists through for
+a source being edited, from the `PackageSourceProviderFactory` (see the `PackageSourceRegistry` design) it builds on
+demand over the live settings (the git executable: the setting, else the startup override, else `git`, as the cards do),
+the startup overrides (the cache roots) and `Credentials` (`PackageSourceProviderFactory.CreateConnectionTestProvider`),
+so the connection test, the cards' registries (`RepoCardViewModel.CreateSourceRegistry`) and the source editor's default
+never build providers by hand: for a NuGet source the `NuGetSourceProvider`, with the same credential facilities and
+cache location the cards use, so a sign-in made during a test is remembered for the session and not asked for again when
+a package is selected (`AgentControl-MainWindowViewModel-ConnectionTestProvider`); for a Git source a
+`GitSourceProvider` that runs git with the configured git executable, keeps its cache in the same `git-cache` folder, is
+**interactive** (git may show its own sign-in, because the user started the test) and enforces the minimum git version,
+so an old git is reported as such - before any tag is listed - instead of failing obscurely
 (`AgentControl-MainWindowViewModel-GitConnectionTestProvider`, `-GitConnectionTestInteractive`,
 `-GitConnectionTestRefusesOldGit`). It throws `InvalidOperationException` or `ArgumentException` for a definition the
 provider refuses (an unacceptable NuGet source, or a Git source whose address, tag pattern, folder or package name is
-unusable).
-`MainWindow` passes it to `SettingsWindowViewModel` as the provider factory.
+unusable). `MainWindow` passes it to `SettingsWindowViewModel` as the provider factory.
 
 **UpdateDisplayedRepoCards** (private): Recomputes `DisplayedItems` and `DisplayedRepoCards` from `RepoCards` — a
 case-insensitive substring match against `FilterText` on repo name or path
@@ -1343,49 +1357,53 @@ where the header is created.
 (`LaunchProfileResolver.GetDefaultChoices`: Inherit, resolved from the group's parent, then only the launch profiles).
 `SetGroupLaunchProfile(group, reference)` refuses a group that does not exist or a reference that names no profile,
 stores the choice under the group's own spelling in `AppSettings.GroupLaunchProfiles` through `CommitSettingsChange`,
-and calls `FinishGroupEdit`, whose `RaiseGroupPropertiesChanged` refreshes every card's Launch label and tooltip. A
+and calls `FinishGroupEdit`, whose `RaiseGroupPropertiesChanged` refreshes every card's Launch label and tooltip; when
+the group already has the choice it returns `true` and neither saves nor notifies. It changes only the group whose
+menu was opened, never the other selected groups (unlike Pull all, Refresh, Switch branch and Move into group, which
+use `GetActionGroups`), and `GetGroupLaunchProfileTooltip(selectionSize)` gives the menu item the tooltip that says so
+when the group is one of several selected. A
 rename moves the entry (`AppSettings.RenameGroupLaunchProfile` in the rename's change); a deleted group's entry, and
 every reference to a profile that no longer exists, is dropped by `AppSettings.RepairGroupSettings`, which runs after
 every change. Moving a group into or out of another group (`PlaceGroups`, used by `MoveGroupInto`, Move to top level and
 `DropGroups`, and `MoveGroupIntoNewGroup`) changes what its repos inherit, so it calls every card's
 `RaiseLaunchProfileChanged` (`RaiseCardsLaunchProfileChanged`) when the hierarchy changed. A Settings save keeps the
-live `GroupLaunchProfiles` like the other organizing values (`WithOrganizingFrom`, `AdoptSettings`);
+live `GroupLaunchProfiles` like the other organizing values (`WithOrganizingFrom`, `AdoptSettings`), and `AdoptSettings`
+calls `RaiseCardsLaunchProfileChanged` so every card's Launch label and tooltip follow changed profiles or a changed
+default at once, not only when its own refresh ends;
 `WithOrganizingFrom` copies the repos before it repairs the candidate, so the settings the repos came from (and, after a
 failed save, the live defaults) are never changed. It repairs the candidate and, after the adoption, the live settings,
 so the group and repo defaults of a profile the save removed are forgotten (a global default that named it moves to the
 first profile); the describe-changes log names repo launch profile changes
-and group launch profile changes (`AgentControl-MainWindowViewModel-GroupDefaultProfile`, `-LaunchProfileDefaultsKept`).
+and group launch profile changes (`AgentControl-MainWindowViewModel-GroupDefaultProfile`, `-GroupDefaultProfileChoices`,
+`-LaunchProfileDefaultsKept`).
 
 #### Error Handling
 
-`AddRepo` throws `ArgumentException` for a null, empty, or whitespace `repoPath`. `RemoveRepo`/`ApplySettingsAsync`
-throw `ArgumentNullException` for a null argument, and `ApplySettingsAsync` throws `InvalidOperationException` before
-adopting anything when a source location embeds a credential (synchronously) or when the settings file cannot be written
-(through its task), leaving the current settings in place. The changes made in the window (`RemoveRepo`,
-`ToggleGroupCollapsed`, `RenameGroup`, `RemoveGroup`, `RemoveGroupWithContents`, `MoveCard`, `DropCard`,
-`SetGroupColor`, `MoveGroup`, `MoveGroupInto`, `MoveGroupIntoNewGroup`, `MoveCardsToGroup`, `SortGroupByName`,
-`DropGroup` and the card's own changes) never fail for a save: they are applied at once, and a background write that
-fails is reported once per failure streak through `SettingsSaveFailed` while the change stays in effect. `AddRepo` and
-`AddRepoToGroup` (for a new repo) throw `InvalidOperationException` when the settings file cannot be written, having
-changed nothing; the move placement of `AddRepoToGroup` reports it through `SettingsSaveFailed` and returns
-`MoveFailed`; `AddRepos` does not throw for a failed save either: nothing of the batch changed, every folder that would
-have been added or moved gets the `SaveFailed` outcome with the redacted reason, and the window shows the reason in the
-summary of `DescribeAddOutcomes`; `EnqueueAddReposAsync` turns a failed save into the Retry/Discard question
-(`AddSaveFailed`) and, on Discard, into the same `SaveFailed` outcomes, and its task never faults for an expected
-failure (a queued add whose predecessor faulted still runs); `CloneRepositoryAsync` throws `ArgumentNullException` for a
-null request and `ArgumentException` for an invalid group name before anything starts, and otherwise never throws: a
-failed clone, a refused destination and git that cannot be started are `Failed` results, a clone while another clone or
-cancelable operation runs is `Refused` and a cancellation is `Canceled`; a cancellation before the commit is a canceled
-result, not an exception; `AddRepos` and `EnqueueAddReposAsync` throw `ArgumentNullException` for a null list and
-`ArgumentException` for an invalid group name before adding (or queuing) anything; `ToggleGroupCollapsed` throws
-`ArgumentException` for a blank name, while `RenameGroup` and `RemoveGroup` report an unknown group or unusable name by
-returning `false`, as `SetGroupColor` does for an unknown group or color. A folder that is not a Git repository is an
-outcome (`NotAGitRepository`), not an error. Group names read from settings are repaired (`RepoGroupName.Sanitize`) on
-the fly, a null collapsed list reads as empty, so damaged values never throw. A failed background write never throws
-into the UI thread: the settings writer reports it through `WriteFailed`, and `Dispose` logs what it could not write at
-the close. A pin file that cannot be read while a folder is added is captured in its `RepoCheapFacts` (the card then
-shows the reason) and never prevents the add from succeeding. A background card refresh after a settings save that is
-canceled (the window closed) ends quietly.
+`RemoveRepo`/`ApplySettingsAsync` throw `ArgumentNullException` for a null argument, and `ApplySettingsAsync` throws
+`InvalidOperationException` before adopting anything when a source location embeds a credential (synchronously) or when
+the settings file cannot be written (through its task), leaving the current settings in place. The changes made in the
+window (`RemoveRepo`, `ToggleGroupCollapsed`, `RenameGroup`, `RemoveGroup`, `RemoveGroupWithContents`, `MoveCard`,
+`DropCard`, `SetGroupColor`, `MoveGroup`, `MoveGroupInto`, `MoveGroupIntoNewGroup`, `MoveCardsToGroup`,
+`SortGroupByName`, `DropGroup` and the card's own changes) never fail for a save: they are applied at once, and a
+background write that fails is reported once per failure streak through `SettingsSaveFailed` while the change stays in
+effect. The adds do not throw for a failed save: nothing of the batch changed, every folder that would have been added
+or moved gets the `SaveFailed` outcome with the redacted reason, and the window shows the reason in the summary of
+`DescribeAddOutcomes`; `EnqueueAddReposAsync` turns a failed save into the Retry/Discard question (`AddSaveFailed`) and,
+on Discard, into the same `SaveFailed` outcomes, and its task never faults for an expected failure (a queued add whose
+predecessor faulted still runs); `CloneRepositoryAsync` throws `ArgumentNullException` for a null request and
+`ArgumentException` for an invalid group name before anything starts, and otherwise never throws: a failed clone, a
+refused destination and git that cannot be started are `Failed` results, a clone while another clone or cancelable
+operation runs is `Refused` and a cancellation is `Canceled`; a cancellation before the commit is a canceled result, not
+an exception; `EnqueueAddReposAsync` throws `ArgumentNullException` for a null list and `EnqueueAddReposFromAsync` for a
+null path-producing function, and both throw `ArgumentException` for an invalid group name before adding (or queuing)
+anything; `ToggleGroupCollapsed` throws `ArgumentException` for a blank name, while `RenameGroup` and `RemoveGroup`
+report an unknown group or unusable name by returning `false`, as `SetGroupColor` does for an unknown group or color. A
+folder that is not a Git repository is an outcome (`NotAGitRepository`), not an error. Group names read from settings
+are repaired (`RepoGroupName.Sanitize`) on the fly, a null collapsed list reads as empty, so damaged values never throw.
+A failed background write never throws into the UI thread: the settings writer reports it through `WriteFailed`, and the
+close logs what it could not write at the close. A pin file that cannot be read while a folder is added is captured in
+its `RepoCheapFacts` (the card then shows the reason) and never prevents the add from succeeding. A background card
+refresh after a settings save that is canceled (the window closed) ends quietly.
 
 #### Dependencies
 
@@ -1441,8 +1459,13 @@ canceled (the window closed) ends quietly.
   round and, through the `GroupOperationRunner`, of each group Refresh and group Switch branch.
 - **TimeProvider** (.NET) — the timer and the clock of the periodic re-check and of the cache's expiry.
 - **PackageCredentialContext** (`PackageCredentials` subsystem) — the session credentials and sign-in
-  prompt it holds and passes on; **NuGetSourceProvider**, **GitSourceProvider**, **GitSourceOptions**
-  (`AgentPackageManagement`) — created by `CreateConnectionTestProvider`.
+  prompt it holds and passes on; **PackageSourceProviderFactory** (`AgentPackageManagement`, a supporting type of the
+  registry unit) — built by `CreateConnectionTestProvider` over the live settings, the startup overrides and
+  `Credentials`; **NuGetSourceProvider**, **GitSourceProvider**, **GitSourceOptions**
+  (`AgentPackageManagement`) — created through it. **BlockingCallGuard** (`Utilities` subsystem) — asked by
+  `InspectFolder`, so a test refuses a folder inspection made on the UI thread. **RangeObservableCollection** and
+  **RepoImageLoadLimiter** (supporting types of `LauncherUI`) — the type of the three repo lists and the limiter handed
+  to every card.
 
 #### Callers
 
@@ -1450,8 +1473,9 @@ canceled (the window closed) ends quietly.
   process-wide `PackageCredentialContext`, and assigns it as `MainWindow.DataContext`.
 - **MainWindow** (code-behind) — calls `GetGroupChoices` to build the clone dialog and `CloneRepositoryAsync` with its
   answer for the app bar's Clone button (showing the returned notice in a message box) and binds the button's
-  `IsEnabled` and tooltip to `CanCloneRepository` and `CloneRepositoryToolTip`, calls `EnqueueAddReposAsync` and
-  `DescribeAddOutcomes` for the app bar's Add button, a header's "Add repository..." (both with several folders) and
+  `IsEnabled` and tooltip to `CanCloneRepository` and `CloneRepositoryToolTip`, calls `EnqueueAddReposFromAsync` (the
+  folder picker's items and the items of a drop, whose paths are read in the background add) and `EnqueueAddReposAsync`
+  and `DescribeAddOutcomes` for the app bar's Add button, a header's "Add repository..." (both with several folders) and
   folders dropped from the file manager (the drop's add posted to the UI thread), binds the progress strip to
   `GlobalProgress`, answers `AddSaveFailed` with the Retry/Discard `ConfirmationWindow`, and calls `RemoveRepo`,
   `ToggleGroupCollapsed`, `RenameGroup` and `RemoveGroup` (a failed save is reported through `SettingsSaveFailed`, in a
@@ -1459,12 +1483,12 @@ canceled (the window closed) ends quietly.
   `GetReorderDisabledReason`, `CanDrop` and `CanDropGroup` and calls `MoveCard`, `DropCard` and `DropGroup` for the Move
   menu items and for drag and drop of cards and group headers (the failures are reported through `SettingsSaveFailed`),
   calls `SetGroupColor` from the group color palette, starts the upgrade check and the periodic re-check
-  (`BeginUpgradeRefresh`, `StartPeriodicUpgradeRecheck`) when the view model is attached, disposes the view model when
-  it closes, subscribes to `SettingsSaveFailed` to show a message for the changes that come from cards and headers, and
-  reads `Settings` to open `SettingsWindow`, passing `CreateConnectionTestProvider` as its provider factory, and once
-  that window closes calls `RecheckAfterSettingsClosed` with whether its `Saved` event was raised (not awaited); fills
-  each card menu's "Move to group" submenu when the menu opens, shows the `GroupNameWindow` prompt and the removal
-  confirmations for the
+  (`BeginUpgradeRefresh`, `StartPeriodicUpgradeRecheck`) when the view model is attached, holds its own closing back
+  until `CloseAsync` has completed and then closes (disposing the view model, which is then a no-op), subscribes to
+  `SettingsSaveFailed` to show a message for the changes that come from cards and headers, and reads `Settings` to open
+  `SettingsWindow`, passing `CreateConnectionTestProvider` as its provider factory, and once that window closes calls
+  `RecheckAfterSettingsClosed` with whether its `Saved` event was raised (not awaited); fills each card menu's "Move to
+  group" submenu when the menu opens, shows the `GroupNameWindow` prompt and the removal confirmations for the
   `GroupRenameRequested`/`GroupRemoveRequested`/`GroupRemoveWithContentsRequested`/`NewGroupRequested` requests, opens
   the card and group color palette pop-ups, and calls `RenameGroup`/`RemoveGroup`; for a group's Switch branch it
   answers `GroupSwitchBranchRequested` by resolving the groups once (`GetActionGroups`), showing the

@@ -272,13 +272,26 @@ internal sealed class UpdateNoticeViewModel : ViewModelBase, IDisposable
     public AsyncRelayCommand ViewManualReleaseCommand { get; }
 
     /// <summary>
-    ///     Gets a value indicating whether a manual check runs.
+    ///     Gets a value indicating whether a manual check runs. <see cref="CheckNowCommand"/> cannot be
+    ///     run again while it does, and <see cref="CheckNowButtonText"/> says so.
     /// </summary>
     public bool IsCheckingNow
     {
         get => _isCheckingNow;
-        private set => SetField(ref _isCheckingNow, value);
+        private set
+        {
+            if (SetField(ref _isCheckingNow, value))
+            {
+                OnPropertyChanged(nameof(CheckNowButtonText));
+            }
+        }
     }
+
+    /// <summary>
+    ///     Gets the text of the About window's "Check for updates" button: <c>Checking...</c> while a
+    ///     manual check runs (the button is disabled meanwhile), otherwise <c>Check for updates</c>.
+    /// </summary>
+    public string CheckNowButtonText => _isCheckingNow ? "Checking..." : "Check for updates";
 
     /// <summary>
     ///     Gets the answer of the last manual check (up to date, a newer version is available, could not

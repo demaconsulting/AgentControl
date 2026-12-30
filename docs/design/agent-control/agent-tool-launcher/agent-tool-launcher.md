@@ -9,8 +9,9 @@
 
 #### Purpose
 
-`AgentToolLauncher` builds the `ProcessStartInfo` needed to launch an arbitrary agent tool
-command string inside a detected (or user-overridden) shell, and isolates the actual process
+`AgentToolLauncher` composes the command line an agent tool is started with (the tool's command followed by the user's
+launch profile arguments, as typed), builds the `ProcessStartInfo` needed to launch that command line
+inside a detected (or user-overridden) shell, and isolates the actual process
 spawn so it can be substituted in tests. Splitting `BuildProcessStartInfo` from `Launch` lets
 tests assert on the constructed `ProcessStartInfo` (file name, arguments, working directory)
 without ever spawning a real terminal process, per architecture.md's testability requirements.
@@ -66,18 +67,19 @@ detected shell.
 
 - *Parameters*: `string command` (must not be blank), `string? arguments`.
 - *Returns*: `string` — the trimmed command when the arguments are blank; otherwise the trimmed command, one space and
-  the trimmed arguments (`AgentControl-AgentToolLauncher-ComposeCommandLine`).
+  the arguments with only their leading and trailing whitespace removed (the rest is as typed, never quoted or escaped;
+  `AgentControl-AgentToolLauncher-ComposeCommandLine`).
 - *Design*: the arguments are user-authored and treated exactly like a custom command: never quoted or escaped, so the
   shell interprets them by its own rules (PowerShell treats `$`, backticks and `;` specially; cmd `&`, `|`, `^` and
   `%`); double quotes reach every shell unchanged (see the Command shell command line above). The result is still one
   script text for `BuildProcessStartInfo`, so the call-operator rule above applies to the whole composed text and
   `"C:\x y\tool.exe" --a` becomes `& "C:\x y\tool.exe" --a --model m`
-  (`AgentControl-AgentToolLauncher-ComposedQuotedCommand`). Nothing is expanded: an environment variable the arguments
+  (`AgentControl-AgentToolLauncher-QuotedPathInvocation`). Nothing is expanded: an environment variable the arguments
   reference stays a reference. The arguments must be one line: the callers keep them on one line
-  (`LaunchProfileRules.NormalizeArguments`), and arguments holding a carriage return or line feed are refused, since a
-  line break would end the shell's command line and start another command
-  (`AgentControl-AgentToolLauncher-ArgumentsOneLine`).
-- *Exceptions*: `ArgumentException` for a blank command or for arguments with a carriage return or line feed.
+  (`LaunchProfileRules.NormalizeArguments`), and arguments holding a carriage return, line feed, next line, line
+  separator or paragraph separator are refused, since a line break would end the shell's command line and start another
+  command (`AgentControl-AgentToolLauncher-ArgumentsOneLine`).
+- *Exceptions*: `ArgumentException` for a blank command or for arguments with any of those line breaks.
 
 **Launch**: Starts a process from a previously built `ProcessStartInfo`.
 
@@ -114,8 +116,9 @@ intermittent-launch-failure diagnostics as `GitClient.RunGit`).
 
 #### Callers
 
-- **RepoCardViewModel.Launch** — calls `EnsureAgentFilesSyncedBeforeLaunchAsync` first to verify the repo's agent
-  files against the pinned package, then calls `ShellDetector.Detect` followed by
+- **RepoCardViewModel.LaunchAgentToolAsync** (started by `Launch`, after `EnsureAgentFilesSyncedBeforeLaunchAsync` has
+  verified the repo's agent files against the pinned package) - resolves the launch profile and its command, calls
+  `ComposeCommandLine` with the profile's arguments, then (on a worker thread) `ShellDetector.Detect` followed by
   `BuildProcessStartInfo` (passing the keep-shell-open setting in force at that moment) and hands
   the result to an `IAgentToolProcessStarter` (the `AgentToolProcessStarter` unit, which calls
   `Launch`), unless the user cancelled the launch after agent files that were needed could not

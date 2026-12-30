@@ -40,9 +40,12 @@ of 3" and "in 1 of 3" (`GroupBranchCoverage_Aggregate_OrdersBranchesInAllReposFi
 `alpha`, both in all repositories, come as `alpha`, `Beta` (an ordinal order would put `Beta` first)
 (`GroupBranchCoverage_Aggregate_SameCoverageMixedLetterCase_OrdersIgnoringCase`); in twelve repositories, eleven on
 `main` and one on `feature`, which two have, the `main` row says "11 on it", the `feature` row "1 on it", "in 2 of 12"
-and "Not in: r3, ..., r12", a single repository on its branch says "all on it", and twelve missing names list ten and
-"and 2 more" (`GroupBranchCoverage_Aggregate_CountsReposOnTheBranchAndNamesReposWithout`); a repository that could not
-be read between two that have `main` leaves `main` "in all 2" and "all on it"
+and "Not in: r3, ..., r12" (`GroupBranchCoverage_Aggregate_CountsReposOnTheBranchAndNamesReposWithout`); a single
+repository on its branch says "all on it" (`GroupBranchCoverage_Aggregate_OnlyRepoOnTheBranch_SaysAllOnIt`); twelve
+missing names list ten and "and 2 more" (`GroupBranchRow_MissingText_MoreThanTenReposWithout_NamesTenAndCountsTheRest`),
+and a list of names has no "and n more" for 0, 1 and 10 names and one for 11
+(`GroupBranchCoverage_ListNames_AroundTheTenNameLimit_AddsAndMoreOnlyBeyondTen`); a repository that could not be read
+between two that have `main` leaves `main` "in all 2" and "all on it"
 (`GroupBranchCoverage_Aggregate_UnreadableRepo_IsLeftOutOfTheCount`). This covers
 `AgentControl-GroupBranchCoverage-CoverageTiers`.
 
@@ -68,3 +71,9 @@ question, and `main`, which both are on, has nothing to switch
 uncommitted changes, so it is listed under them and not as missing, still asks "Switch 1 repository to 'feature' and
 skip 1?" (`GroupBranchCoverage_Preview_EveryRepoLackingBranchIsDirty_StillAsks`). This covers
 `AgentControl-GroupBranchCoverage-Confirmation`.
+
+**GroupBranchCoverage_ArgumentValidation**: Every public method refuses a missing list, snapshot or row with an
+`ArgumentNullException` (`GroupBranchCoverage_PublicMethods_NullArgument_ThrowArgumentNullException`), and planning or
+previewing a switch to a blank branch name throws an `ArgumentException`
+(`GroupBranchCoverage_PlanSwitchAndPreview_BlankBranchName_ThrowArgumentException`). This covers
+`AgentControl-GroupBranchCoverage-ArgumentValidation`.

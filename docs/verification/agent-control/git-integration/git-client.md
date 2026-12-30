@@ -118,14 +118,17 @@ stays absent). This scenario is tested by
 
 **GitClient_CurrentBranch_FastPathHandlesAllHeadFormsWithSubprocessFallback**: The fast path
 resolves a normal branch, a detached HEAD marker, and a worktree indirection directly from
-`.git/HEAD` without invoking git; a missing `.git` directory or unrecognized `HEAD` content
-falls back to a subprocess call; and a fallback failure throws `InvalidOperationException`.
+`.git/HEAD` without invoking git; a missing `.git` directory, unrecognized `HEAD` content or a
+malformed `gitdir:` indirection (an embedded NUL character, which makes the path APIs throw) falls
+back to a subprocess call and never lets a path exception escape; and a fallback failure throws
+`InvalidOperationException`.
 This scenario is tested by
 `GitClient_GetCurrentBranch_FastPathNormalBranch_ReturnsBranchNameWithoutInvokingGit`,
 `GitClient_GetCurrentBranch_FastPathDetachedHead_ReturnsDetachedMarker`,
 `GitClient_GetCurrentBranch_FastPathWorktreeIndirection_ReturnsBranchName`,
 `GitClient_GetCurrentBranch_NoGitDirectory_FallsBackToSubprocess`,
-`GitClient_GetCurrentBranch_UnrecognizedHeadContent_FallsBackToSubprocess`, and
+`GitClient_GetCurrentBranch_UnrecognizedHeadContent_FallsBackToSubprocess`,
+`GitClient_GetCurrentBranch_MalformedGitdirIndirection_FallsBackToSubprocess`, and
 `GitClient_GetCurrentBranch_FallbackFails_ThrowsInvalidOperationException`, covering
 `AgentControl-GitClient-CurrentBranch`.
 
@@ -380,15 +383,15 @@ the fetch may have updated its remote-tracking branches)
 
 **GitClient_Fetch**: With a stub git whose fetch takes two seconds, a one-second local limit and a one-minute pull
 limit, the fetch runs to its end and the stub logged exactly `fetch --all --no-prune`
-(`GitClient_Fetch_SlowerThanLocalLimit_RunsFetchAllNoPruneUnderPullLimit`); a fetch the stub fails with exit code 128
-and a URL carrying a
-password is returned, not thrown, with git's message and without the password
-(`GitClient_Fetch_Fails_ReturnsRedactedResultWithoutThrowing`); on a real clone with an uncommitted edit, after a new
-branch and a new commit on `main` are pushed, the fetch lists `origin/pushed-later`, moves `origin/main` to the pushed
-commit, while the clone is still on `main` at the same commit, without the new file and with the edit
+(`GitClient_Fetch_SlowerThanLocalLimit_RunsFetchAllNoPruneUnderPullLimit`); on a real clone with an uncommitted edit,
+after a new branch and a new commit on `main` are pushed, the fetch lists `origin/pushed-later`, moves `origin/main` to
+the pushed commit, while the clone is still on `main` at the same commit, without the new file and with the edit
 (`GitClient_Fetch_RealRepo_UpdatesRemoteTrackingBranchesOnly`); on a real clone whose own configuration sets
 `fetch.prune` and `fetch.pruneTags`, after a branch is deleted from the remote, the fetch still lists
-`origin/gone-later` and keeps a tag that only the clone has (`GitClient_Fetch_RealRepo_PruneConfigured_DeletesNothing`);
-on a guarded thread the fetch is refused like the other
-branch commands (`GitClient_BranchAndCloneCommands_OnGuardedThread_ThrowBlockingCallOnGuardedThread`). This covers
-`AgentControl-GitClient-Fetch`.
+`origin/gone-later` and keeps a tag that only the clone has (`GitClient_Fetch_RealRepo_PruneConfigured_DeletesNothing`).
+These cover `AgentControl-GitClient-Fetch`. A fetch the stub fails with exit code 128 and a URL carrying a password is
+returned, not thrown, with git's message and without the password
+(`GitClient_Fetch_Fails_ReturnsRedactedResultWithoutThrowing`), covering `AgentControl-GitClient-FetchFailureReported`;
+on a guarded thread the fetch is refused like the other branch commands
+(`GitClient_BranchAndCloneCommands_OnGuardedThread_ThrowBlockingCallOnGuardedThread`), covering
+`AgentControl-GitClient-CommandsRefuseGuardedThread`.

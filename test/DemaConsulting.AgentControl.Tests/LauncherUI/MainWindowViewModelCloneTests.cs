@@ -470,7 +470,7 @@ public sealed class MainWindowViewModelCloneTests : IDisposable
     }
 
     /// <summary>
-    ///     Test that disposing the view model (the window closed) cancels a running clone and returns
+    ///     Test that closing the view model (the window closed) cancels a running clone and completes
     ///     only after git was stopped and the partial folder removed, and that the clone adds nothing.
     /// </summary>
     [Fact]
@@ -485,9 +485,9 @@ public sealed class MainWindowViewModelCloneTests : IDisposable
         await WaitUntilAsync(() => Directory.GetDirectories(parent, ".agentcontrol-clone-*").Length > 0);
 
         // Act
-        viewModel.Dispose();
+        await viewModel.CloseAsync();
 
-        // Assert: when Dispose returned, the cleanup was done and git had not run to its end
+        // Assert: when the close completed, the cleanup was done and git had not run to its end
         Assert.Empty(Directory.GetFileSystemEntries(parent));
         Assert.False(File.Exists(stub.FinishedMarkerPath));
         var result = await cloning;
@@ -504,7 +504,7 @@ public sealed class MainWindowViewModelCloneTests : IDisposable
     }
 
     /// <summary>
-    ///     Test that disposing the view model while a clone's background work never ends returns within
+    ///     Test that closing the view model while a clone's background work never ends completes within
     ///     the bound the view model was given instead of waiting for it.
     /// </summary>
     [Fact]
@@ -521,12 +521,12 @@ public sealed class MainWindowViewModelCloneTests : IDisposable
 
         // Act
         var started = DateTime.UtcNow;
-        viewModel.Dispose();
+        await viewModel.CloseAsync();
         var elapsed = DateTime.UtcNow - started;
 
         // Assert: it waited for the bound (not forever, not for the default five seconds)
-        Assert.True(elapsed >= TimeSpan.FromMilliseconds(150), $"Dispose did not wait for the clone ({elapsed}).");
-        Assert.True(elapsed < TimeSpan.FromSeconds(4), $"Dispose waited too long ({elapsed}).");
+        Assert.True(elapsed >= TimeSpan.FromMilliseconds(150), $"The close did not wait for the clone ({elapsed}).");
+        Assert.True(elapsed < TimeSpan.FromSeconds(4), $"The close waited too long ({elapsed}).");
         Assert.False(cloning.IsCompleted);
 
         // Cleanup: let the held work end
@@ -633,7 +633,7 @@ public sealed class MainWindowViewModelCloneTests : IDisposable
     {
         foreach (var viewModel in _viewModels)
         {
-            viewModel.Dispose();
+            viewModel.CloseAsync().GetAwaiter().GetResult();
         }
 
         foreach (var path in _tempPaths)

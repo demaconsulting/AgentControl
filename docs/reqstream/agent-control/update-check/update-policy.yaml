@@ -82,3 +82,5 @@ sections:
           - UpdatePolicy_ShouldNotify_ReminderDatePassed_ReturnsTrue
           - UpdatePolicy_ShouldNotify_ReminderImplausiblyFarAway_IsIgnored
           - UpdatePolicy_IsReminderActive_OnlyFutureAndPlausibleReminderRuns
+          - UpdatePolicy_IsReminderActive_AtPlausibilityBoundary_AcceptsEndOnItAndRejectsJustPast
+          - UpdatePolicy_RemindAfter_OneMonthAtEndOfMonth_EndsOnLastDayOfNextMonth

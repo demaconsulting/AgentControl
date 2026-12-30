@@ -19,6 +19,7 @@
 // SOFTWARE.
 
 using DemaConsulting.AgentControl.AgentToolLauncher;
+using DemaConsulting.AgentControl.Utilities;
 
 namespace DemaConsulting.AgentControl.Tests.AgentToolLauncher;
 
@@ -32,6 +33,33 @@ namespace DemaConsulting.AgentControl.Tests.AgentToolLauncher;
 /// </remarks>
 public class ShellDetectorTests
 {
+    /// <summary>
+    ///     Test that shell detection is a guard point: on a thread the tests have guarded (the UI thread)
+    ///     it is refused and recorded before anything is probed.
+    /// </summary>
+    [Fact]
+    public void ShellDetector_Detect_OnGuardedThread_IsRefused()
+    {
+        // Arrange: a detector that must never be asked anything
+        var detector = new ShellDetector(
+            resolveOnPath: _ => throw new InvalidOperationException("probed"),
+            fileExists: _ => throw new InvalidOperationException("probed"),
+            getShellEnvironmentVariable: () => throw new InvalidOperationException("probed"),
+            isWindows: true);
+        BlockingCallGuard.TakeViolations();
+
+        // Act
+        Exception? refusal;
+        using (BlockingCallGuard.GuardCurrentThread())
+        {
+            refusal = Record.Exception(() => detector.Detect());
+        }
+
+        // Assert
+        Assert.IsType<BlockingCallOnGuardedThreadException>(refusal);
+        Assert.Equal(["shell detection"], BlockingCallGuard.TakeViolations());
+    }
+
     /// <summary>
     ///     Test that pwsh resolvable on PATH is preferred over every other shell on Windows.
     /// </summary>

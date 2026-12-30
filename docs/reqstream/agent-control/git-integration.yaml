@@ -462,6 +462,7 @@ sections:
           the last fetch is only known after a fetch, which must never touch the developer's work.
         children:
           - AgentControl-GitClient-Fetch
+          - AgentControl-GitClient-FetchFailureReported
           - AgentControl-GitClient-EnvironmentPolicy
         tests:
           - GitIntegrationSubsystem_FetchThenListBranches_OnRealRepository_SeesBranchPushedMeanwhile

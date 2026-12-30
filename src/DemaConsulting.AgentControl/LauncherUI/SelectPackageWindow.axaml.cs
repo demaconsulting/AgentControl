@@ -70,7 +70,7 @@ internal sealed partial class SelectPackageWindow : Window
         ArgumentNullException.ThrowIfNull(viewModel);
         DataContext = viewModel;
         viewModel.Confirmed += (_, selection) => Close(selection);
-        Opened += async (_, _) => await LoadSourcesAsync(viewModel);
+        Opened += (_, _) => UiTaskRunner.Run(() => LoadSourcesAsync(viewModel), "Reading the package sources");
         Closed += (_, _) =>
         {
             _loadCancellation.Cancel();

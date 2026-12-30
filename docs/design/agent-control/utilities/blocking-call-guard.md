@@ -73,6 +73,10 @@ The guard points - the code that asks before it blocks:
 - **GitRemoteClient** and **GitCredentialClient** (`GitIntegration`) - before every git process they start (both
   start it on a worker, so the guard catches a start that slips back onto the caller's thread).
 - **ReleaseNotesViewer** (`RepoSync`) - before the shell start of a release-notes link (made on a worker).
+- **MainWindowViewModel** (`LauncherUI`) - before `InspectFolder`, the folder inspection of an add.
+- **RepoImageLocator** (`LauncherUI`) - before a repo's picture lookup (`Find`) and decode (`Decode`), ahead of the
+  catch-all that turns every failure into "no picture", so a refusal is not swallowed.
+- **ShellDetector** (`AgentToolLauncher`) - before the shell probe of a launch (`Detect`).
 
 The tests that enable it:
 

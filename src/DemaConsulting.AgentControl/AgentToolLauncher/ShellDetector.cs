@@ -18,6 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using DemaConsulting.AgentControl.Utilities;
+
 namespace DemaConsulting.AgentControl.AgentToolLauncher;
 
 /// <summary>
@@ -151,8 +153,11 @@ internal sealed class ShellDetector
     ///     is the broadly compatible convention for an arbitrary shell executable.
     /// </param>
     /// <returns>The detected shell and the path used to launch it.</returns>
+    /// <exception cref="BlockingCallOnGuardedThreadException">Thrown when called on a thread a test has
+    ///     guarded (see <see cref="BlockingCallGuard"/>); nothing was probed.</exception>
     public DetectedShell Detect(string? shellPreference = null)
     {
+        BlockingCallGuard.ThrowIfGuarded("shell detection");
         if (!string.IsNullOrWhiteSpace(shellPreference))
         {
             return DetectFromPreference(shellPreference.Trim());

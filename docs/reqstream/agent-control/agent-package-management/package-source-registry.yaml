@@ -141,3 +141,13 @@ sections:
           - BackgroundPackageSourceProvider_ListVersionsAsync_OnGuardedThread_RunsInnerOffThread
           - BackgroundPackageSourceProvider_Canceled_PropagatesCancellation
           - BackgroundPackageSourceProvider_AcquireAsync_IdentityFails_DisposesReaderAndThrows
+
+      - id: AgentControl-PackageSourceRegistry-PromptOnlyForUserStartedWork
+        title: >-
+          The PackageSourceRegistry unit shall let git open a sign-in prompt for a Git source only when the
+          work was started by the user, and never for background work.
+        justification: |
+          A sign-in dialog that appears unprompted while the user is doing something else is disruptive and
+          hard to trust; only an action the user chose to take may ask them to sign in.
+        tests:
+          - PackageSourceProviderFactory_CreateRegistry_GitSource_PromptsOnlyForWorkTheUserStarted

@@ -65,7 +65,8 @@ internal sealed partial class GroupSwitchBranchWindow : Window
         ArgumentNullException.ThrowIfNull(viewModel);
         DataContext = viewModel;
         viewModel.Completed += (_, branchName) => Close(branchName);
-        viewModel.ConfirmationRequested += async (_, question) => await ConfirmSwitchAsync(viewModel, question);
+        viewModel.ConfirmationRequested += (_, question) =>
+            UiTaskRunner.Run(() => ConfirmSwitchAsync(viewModel, question), "Asking about the group branch switch");
 
         // However the window closes, an unanswered dialog counts as "canceled", and the reads that are
         // still running are given up
@@ -78,7 +79,8 @@ internal sealed partial class GroupSwitchBranchWindow : Window
 
         // Tab stays in the dialog, the filter box has the (visible) focus, and Escape cancels
         DialogBehavior.Apply(this, "GroupSwitchBranchFilterTextBox", viewModel.Cancel);
-        Opened += async (_, _) => await viewModel.LoadAsync(_lifetime.Token);
+        Opened += (_, _) =>
+            UiTaskRunner.Run(() => viewModel.LoadAsync(_lifetime.Token), "Reading the branches of the group");
     }
 
     /// <summary>

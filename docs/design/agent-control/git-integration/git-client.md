@@ -19,8 +19,9 @@ Every git command runs under a time limit and can be canceled, so a git that nev
 network share, a huge tree, a stuck lock) neither holds its caller forever nor keeps running
 unnoticed (`AgentControl-GitClient-TimeoutStopsGit`, `AgentControl-GitClient-CancelStopsGit`).
 
-Beyond those questions it also **lists and switches branches** and **clones a repository**, so a developer can move
-between branches from a repo's card and bring a new repository onto the machine without leaving the launcher. Both
+Beyond those questions it also **lists and switches branches**, **fetches** the remotes of a repo (so a group's Switch
+branch can list branches pushed since the last fetch) and **clones a repository**, so a developer can move
+between branches from a repo's card and bring a new repository onto the machine without leaving the launcher. All
 follow the same safety posture: nothing is forced, discarded or stashed, and every value that comes from the user (a
 branch name, an address) is data that git can never read as an option.
 
@@ -28,7 +29,7 @@ branch name, an address) is data that git can never read as an option.
 
 **GitCommandResult** (record, same file): `ExitCode: int`, `StandardOutput: string`,
 `StandardError: string`, plus a derived `Succeeded` (`ExitCode == 0`) property — the uniform
-result type returned by `Pull` and used internally by every other method.
+result type returned by `Pull`, `Fetch`, `Clean`, `SwitchBranch` and `Clone`, and used internally by every other method.
 
 **\_gitExecutablePath**: `string` — the configured git executable path or bare command name
 (defaults to `"git"`, resolved via `PATH`).
@@ -258,7 +259,9 @@ guard; the clone dialog runs it through the background work runner and `Clone` r
 - *Postconditions*: Implements a hybrid fast path: first attempts a direct read of
   `<repositoryPath>/.git/HEAD` (following one level of `gitdir:` indirection for worktrees/
   submodules), parsing `ref: refs/heads/<name>` or detecting a raw hex commit hash. On any
-  parse/IO anomaly, falls back unconditionally to `git rev-parse --abbrev-ref HEAD` via
+  parse/IO anomaly (missing file, unexpected format, permission failure, or a malformed `gitdir:`
+  indirection that makes the path APIs throw `ArgumentException`, `NotSupportedException` or a
+  security exception), falls back unconditionally to `git rev-parse --abbrev-ref HEAD` via
   `RunGit`, so correctness never depends on the fast path being right — only on it usually
   being right, keeping the common case free of a subprocess spawn
   (`AgentControl-GitClient-CurrentBranch`).
@@ -340,7 +343,7 @@ undone.
   of a fetch from a slow or unreachable remote).
 - *Returns*: `GitCommandResult` with both streams redacted (a remote URL in git's output may carry credentials); a fetch
   git refuses or cannot finish is a result that has not `Succeeded`, with git's explanation, not an exception
-  (`AgentControl-GitClient-Fetch`).
+  (`AgentControl-GitClient-Fetch`, `AgentControl-GitClient-FetchFailureReported`).
 - *Algorithm*: `ArgumentException` for a blank path; then `RunGit` under the `Pull` limit (a fetch talks to the remotes
   and may wait for the credential helper's own sign-in window) with exactly `fetch --all --no-prune` - every remote
   (except one configured with `remote.<name>.skipFetchAll`), because the group branch dialog merges the branches of

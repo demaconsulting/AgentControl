@@ -30,6 +30,7 @@ flowchart TD
         GroupBranchCoverage
         GroupOperationRunner
         UpdateNoticeViewModel
+        LaunchProfilesViewModel
     end
     subgraph AgentPackageManagement
         PackageSource
@@ -122,9 +123,10 @@ flowchart TD
     RepoCardViewModel -->|which profile to launch with| LaunchProfileResolver
     RepoCardViewModel -->|command and short name| AgentToolCatalog
     MainWindowViewModel -->|group default launch profile| LaunchProfileResolver
-    SettingsWindowViewModel -->|default launch profile, arguments help| LaunchProfileResolver
+    SettingsWindowViewModel -->|default launch profile choices| LaunchProfileResolver
     SettingsWindowViewModel -.->|Settings view shows the editor| LaunchProfilesViewModel
     LaunchProfilesViewModel --> LaunchProfileRules
+    LaunchProfilesViewModel -->|tool names and arguments help| AgentToolCatalog
     LaunchProfileResolver --> LaunchProfileRules
     LaunchProfileResolver --> AgentToolCatalog
     MainWindowViewModel -.->|dialog windows apply| DialogBehavior
@@ -348,7 +350,7 @@ draws it, and - for what must persist - `Settings`. Nothing here touches a repo.
   `AgentControl-System-AddGitReposOnly`): the folder picker of the app bar's Add button and of a header's "Add
   repository..." allows several folders, and folders dragged from the file manager onto the list are added too - into
   the group whose header or card they are dropped on, otherwise ungrouped. Every folder goes through
-  `MainWindowViewModel.EnqueueAddReposAsync` (the same checks and commit as the synchronous `AddRepos`), which adds
+  `MainWindowViewModel.EnqueueAddReposAsync` (the only way to add: a repo is never added synchronously), which adds
   only the top folder of a Git repository (`GitClient.IsRepositoryRoot`: a `.git` folder or file directly in it, no
   git process) and leaves the repos already in the list as they are; `DescribeAddOutcomes` turns the outcomes into one
   message (nothing when all were added, nothing after a cancel).
@@ -443,21 +445,22 @@ draws it, and - for what must persist - `Settings`. Nothing here touches a repo.
   `AgentControl-System-LaunchProfiles`, `AgentControl-System-AtLeastOneLaunchProfile`,
   `AgentControl-System-LaunchProfileMigration`, `AgentControl-System-DefaultLaunchProfile`,
   `AgentControl-System-LaunchOnceWithProfile`, `AgentControl-System-LaunchProfilesSettingsOnly`): launch profiles are
-  the only way to choose what a launch runs. A launch profile (`LaunchProfile`: name, tool or custom command,
-  arguments) is edited in the launch profile editor (`LaunchProfilesViewModel`) opened from Settings, whose Arguments
-  box has the profile tool's help from `AgentToolCatalog` as its tooltip and which never removes the last profile; the
-  default launch profile is chosen in Settings (`AppSettings.DefaultLaunchProfileId`, always naming a profile), for a
-  group from its header's menu (`AppSettings.GroupLaunchProfiles`) and for a repo from its card's menu
+  the only way to choose what a launch runs. A launch profile (`LaunchProfile`: name, tool or custom command, arguments)
+  is edited in the launch profile editor (`LaunchProfilesViewModel`) opened from Settings, whose Arguments box has the
+  profile tool's help from `AgentToolCatalog` as its tooltip and which never removes the last profile; the default
+  launch profile is chosen in Settings (`AppSettings.DefaultLaunchProfileId`, always naming a profile), for a group from
+  its header's menu (`AppSettings.GroupLaunchProfiles`) and for a repo from its card's menu
   (`RecentRepo.LaunchProfileId`), all referring to a profile by a stable id and stored only in the settings file; the
   menus list only the profiles (plus Inherit for a group or a repo). `LaunchProfileResolver` decides what a card
   launches - the repo's choice, the nearest group's, else the Settings default - and `LaunchProfileRules` repairs
-  damaged values on load and forgets references to removed profiles after every change. Settings written before
-  launch profiles existed (the agent tool, custom command and per-tool arguments of a released version or an earlier
+  damaged values on load and forgets references to removed profiles after every change. Settings written before launch
+  profiles existed (the agent tool, custom command and per-tool arguments of a released version or an earlier
   development build) get one profile made from them on load, named after the tool and chosen as the default
   (`AppSettings.EnsureLaunchProfile`); those values are never written again. The card composes the command line with
-  `AgentToolLauncher.ComposeCommandLine` (command, a space, the arguments as typed - user-authored, like the custom
-  command, never quoted or escaped) and launches through the unchanged shell path. The Launch button is a split button:
-  its drop-down launches once with another profile without changing any default.
+  `AgentToolLauncher.ComposeCommandLine` (command, a space, the arguments as typed, apart from leading and trailing
+  whitespace - user-authored, like the custom command, never quoted or escaped) and launches through the unchanged shell
+  path. The Launch button is a split button: its drop-down launches once with another profile without changing any
+  default.
 - *Modal dialogs and keyboard* (`AgentControl-System-DialogKeyboard`, `AgentControl-System-About`): every dialog
   (Settings, the source editors, the sign-in prompt, the package picker, confirmations, message boxes, the
   group-name prompt and About) is shown with its owner window, so the operating system disables the window behind it,
@@ -530,7 +533,8 @@ window's repo list.
 - *Type*: Operating-system drag and drop, received through Avalonia (`DataFormat.File`; each item an `IStorageItem`
   whose local path is read with `TryGetLocalPath`).
 - *Role*: Consumer (the application is the drop target).
-- *Contract*: Each dropped item with a local path is offered to `MainWindowViewModel.EnqueueAddReposAsync`, into the
+- *Contract*: Each dropped item with a local path is offered to `MainWindowViewModel.EnqueueAddReposFromAsync` (the
+  items are captured in the drop event and turned into paths in the background add), into the
   user group whose header or card it is dropped on, otherwise ungrouped; the drag effect is Copy (nothing on disk is
   moved), the add runs in the background after any add still running, and one message afterwards says what was not
   added and why (`AgentControl-System-AddSeveralRepos`, `AgentControl-System-ResponsiveRepoListWork`). While a drag is
@@ -1062,14 +1066,16 @@ only the shell puts in its value.
     extraction, AGENTS.md and launch work, the source editor's connection test and debounced helper check, and opening
     a release-notes link run on worker threads.
   - Exceptions (justified): before the window exists, loading the settings file (with a one-time seeding save),
-    creating the log folder and the credential profile probe; at the close, a settings flush the UI thread waits for at
-    most 5 seconds; Serilog's synchronous file sink for the few lines logged on the UI thread; and lexical path
+    creating the log folder and the credential profile probe (deferred: not yet moved off the start-up path); the
+    close no longer waits on the UI thread (its settings flush and clone cleanup are awaited asynchronously while the
+    window stays open); Serilog's synchronous file sink for the few lines logged on the UI thread; and lexical path
     normalization.
   - Regression guard (`Quality-UiThreadRegressionGuard`): `BlockingCallGuard` refuses a guarded call on the headless
     tests' UI thread (it does nothing in the application). The guard points are `GitClient` (every git command and the
     `.git/HEAD` read), `SettingsStore.Save`, `RepoPinStore.Load`/`Save`, `PackageContentIdentity` (both hashes),
     `PackageContentExtractor.Extract`, `GitRemoteClient` and `GitCredentialClient` (their process starts), the release
-    look-up (`GitHubReleaseClient`) and the release-notes link's shell start. See
+    look-up (`GitHubReleaseClient`), the release-notes link's shell start, `MainWindowViewModel.InspectFolder` (an
+    add's folder inspection), `RepoImageLocator` (`Find`, `Decode`) and `ShellDetector.Detect`. See
     `docs/design/agent-control/launcher-ui.md`, *Design Constraints*.
 - Only Git repositories are tracked: a folder is added as a repo only when it is the top folder of a Git repository
   (a `.git` folder or file directly in it), because a tracked repo is synced, pulled and launched as a Git working tree

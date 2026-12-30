@@ -788,6 +788,42 @@ public sealed class RepoCardLaunchVerificationTests : IDisposable
     }
 
     /// <summary>
+    ///     Test that a launch once with another profile that the user cancels (the needed agent files could
+    ///     not be restored and the answer was Cancel) does not carry over: the next plain launch uses the
+    ///     profile the repo resolves to.
+    /// </summary>
+    [Fact]
+    public async Task RepoCardViewModel_LaunchWithProfileAsync_RestoreFailsAndUserCancels_NextPlainLaunchUsesResolvedProfile()
+    {
+        // Arrange: a repo without agent files and a source that does not offer the package; the user cancels
+        // the first question and launches anyway at the second; the repo resolves to the Main profile
+        var (repo, _, _) = CreatePinnedRepo("v1");
+        Directory.Delete(Path.Combine(repo, ".github"), recursive: true);
+        var settings = LaunchSettings([ZipSource("Empty", CreateTempDirectory())]);
+        settings.LaunchProfiles =
+        [
+            new LaunchProfile { Id = "main", Name = "Main", AgentTool = AgentToolKind.Custom, CustomCommand = "main-agent" },
+            new LaunchProfile { Id = "other", Name = "Other", AgentTool = AgentToolKind.Custom, CustomCommand = "other-agent" }
+        ];
+        settings.DefaultLaunchProfileId = "main";
+        var card = CreateCard(repo, settings);
+        var (requests, _) = Watch(card, answers: [false, true]);
+
+        // Act: once with Other, canceled; then a plain launch
+        await card.LaunchWithProfileAsync("other");
+        var startedAfterCancel = _starter.Started.Count;
+        await card.LaunchCommand.ExecuteAsync();
+
+        // Assert: nothing started after the cancel; the plain launch ran the resolved profile's command
+        Assert.Equal(2, requests.Count);
+        Assert.Equal(0, startedAfterCancel);
+        var started = Assert.Single(_starter.Started);
+        var commandLine = started.Arguments + " " + string.Join(' ', started.ArgumentList);
+        Assert.Contains("main-agent", commandLine, StringComparison.Ordinal);
+        Assert.DoesNotContain("other-agent", commandLine, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Test that only the first answer to a request counts.
     /// </summary>
     [Fact]

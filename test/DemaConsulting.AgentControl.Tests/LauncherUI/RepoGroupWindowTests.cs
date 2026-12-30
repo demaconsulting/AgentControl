@@ -327,7 +327,8 @@ public sealed class RepoGroupWindowTests : IDisposable
         finally
         {
             window.Close();
-            viewModel.Dispose();
+            var closing = viewModel.CloseAsync();
+            HeadlessTestApp.RunJobsUntil(() => closing.IsCompleted, "The close did not end.");
             other?.Dispose();
         }
     });

@@ -462,6 +462,11 @@ internal sealed class RepoCardViewModel : ViewModelBase
     private readonly IBackgroundWorkRunner _backgroundWork;
 
     /// <summary>
+    ///     Bounds how many picture lookups and decodes run at once; see the constructor.
+    /// </summary>
+    private readonly RepoImageLoadLimiter _imageLimiter;
+
+    /// <summary>
     ///     Whether <see cref="Retire"/> was called: the card was removed from the list, so nothing it
     ///     still has running may report back or publish a result.
     /// </summary>
@@ -578,6 +583,9 @@ internal sealed class RepoCardViewModel : ViewModelBase
     /// <param name="gitTimeouts">The time limits of the card's git commands, or
     ///     <see langword="null"/> for <see cref="GitClientTimeouts.Default"/>. Supplied so tests can use a
     ///     short limit against a git that hangs.</param>
+    /// <param name="imageLimiter">Bounds how many picture lookups and decodes run at once, shared by
+    ///     every card of the window; <see langword="null"/> gives the card a limiter of its own (a
+    ///     card used on its own, as in tests).</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="recentRepo"/>,
     ///     <paramref name="getSettings"/>, or <paramref name="packageVersionCache"/> is
     ///     <see langword="null"/>.</exception>
@@ -594,7 +602,8 @@ internal sealed class RepoCardViewModel : ViewModelBase
         ShellDetector? shellDetector = null,
         IBackgroundWorkRunner? backgroundWork = null,
         RepoRefreshQueue? refreshQueue = null,
-        GitClientTimeouts? gitTimeouts = null)
+        GitClientTimeouts? gitTimeouts = null,
+        RepoImageLoadLimiter? imageLimiter = null)
     {
         ArgumentNullException.ThrowIfNull(recentRepo);
         ArgumentNullException.ThrowIfNull(getSettings);
@@ -615,6 +624,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
         _refreshQueue = refreshQueue ?? new RepoRefreshQueue(backgroundWork);
         _retiredToken = _retiredCancellation.Token;
         _gitTimeouts = gitTimeouts;
+        _imageLimiter = imageLimiter ?? new RepoImageLoadLimiter();
 
         LaunchCommand = new AsyncRelayCommand(LaunchAsync, ReportUnexpectedFailure, () => !IsMissing && !IsBusy);
         PullCommand = new AsyncRelayCommand(PullAsync, ReportUnexpectedFailure, () => CanPull && !IsMissing && !IsBusy);
@@ -1021,8 +1031,11 @@ internal sealed class RepoCardViewModel : ViewModelBase
     ///     repo resolves to.</param>
     /// <returns>A task that completes when the launch has ended; nothing happens while the Launch command
     ///     cannot run.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="reference"/> is
+    ///     <see langword="null"/>.</exception>
     public async Task LaunchWithProfileAsync(string reference)
     {
+        ArgumentNullException.ThrowIfNull(reference);
         if (!LaunchCommand.CanExecute(null))
         {
             return;
@@ -1782,6 +1795,11 @@ internal sealed class RepoCardViewModel : ViewModelBase
         {
             await LoadRepoImageAsync(generation);
         }
+        catch (OperationCanceledException)
+        {
+            // The card was retired or the window closed while the load waited for a slot: nothing to
+            // publish and nothing to clear
+        }
         catch (Exception)
         {
             // Whatever went wrong with a repo's picture file - the locator, the decoder or an
@@ -1807,17 +1825,24 @@ internal sealed class RepoCardViewModel : ViewModelBase
         var previous = _loadedImageFile;
         var path = RepoPath;
 
-        // Off the UI thread: the folder listing, the file read and the decode
-        var (file, bitmap, decoded) = await Task.Run(() =>
-        {
-            var found = RepoImageLocator.Find(path);
-            return found is { } candidate && candidate != previous
-                ? (found, _decodeImage(candidate), true)
-                : (found, null, false);
-        }, CancellationToken.None);
+        // Off the UI thread: the folder listing, the file read and the decode. At most a few cards
+        // do this at once (the limiter), so adding many repos queues the pictures instead of
+        // flooding the thread pool; a card superseded while it waits does not start at all.
+        var (file, bitmap, decoded) = await _imageLimiter.RunAsync<(RepoImageFile? File, Bitmap? Bitmap, bool Decoded)>(
+            () => _backgroundWork.RunAsync<(RepoImageFile? File, Bitmap? Bitmap, bool Decoded)>(
+                () =>
+                {
+                    var found = RepoImageLocator.Find(path);
+                    return found is { } candidate && candidate != previous
+                        ? (found, _decodeImage(candidate), true)
+                        : (found, null, false);
+                },
+                CancellationToken.None),
+            () => generation == _imageGeneration,
+            (null, null, false),
+            _retiredToken);
 
-        // A newer refresh started meanwhile (or the card was removed): let it have the last word.
-        // The bitmap this refresh decoded will never be shown, so release it here.
+        // Skipped while waiting: a newer refresh (or the card's removal) has the last word
         if (generation != _imageGeneration)
         {
             bitmap?.Dispose();
@@ -2269,16 +2294,15 @@ internal sealed class RepoCardViewModel : ViewModelBase
         }
 
         // Work the user did not ask for (the background upgrade check) shares the session
-        // credentials but is never allowed to open the sign-in dialog
-        var credentials = allowPrompt ? _credentials : _credentials?.WithoutPrompt();
-
-        // A Git source follows the same rule: only work the user started may let git show its
-        // credential UI; the background check never prompts and reports "sign-in needed" instead
-        var git = new GitSourceOptions(
-            () => ResolveGitExecutablePath(settings), GetGitCacheRoot(_startupOptions), Interactive: allowPrompt,
-            EnforceMinimumGitVersion: true);
-        return PackageSourceRegistry.Create(
-            settings.GetEffectiveSources(), GetNuGetRootBase(_startupOptions), credentials, git);
+        // credentials but is never allowed to open the sign-in dialog, and a Git source follows
+        // the same rule: only work the user started may let git show its credential UI; the
+        // background check never prompts and reports "sign-in needed" instead
+        return new PackageSourceProviderFactory(
+                () => ResolveGitExecutablePath(settings),
+                GetGitCacheRoot(_startupOptions),
+                GetNuGetRootBase(_startupOptions),
+                _credentials)
+            .CreateRegistry(settings.GetEffectiveSources(), allowPrompt);
     }
 
     /// <summary>
@@ -3824,7 +3848,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
 
         // Check 3: no agent file at all - install the pinned package silently. The scan reads the
         // disk, so it runs on a worker to keep the UI responsive.
-        var hasInstalledFiles = await Task.Run(() => PackageContentExtractor.HasInstalledFiles(RepoPath), cancellationToken);
+        var hasInstalledFiles = await _backgroundWork.RunAsync(() => PackageContentExtractor.HasInstalledFiles(RepoPath), cancellationToken);
         if (!hasInstalledFiles)
         {
             return await RestoreOrAskAsync(
@@ -3845,7 +3869,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
         try
         {
-            installedIdentity = await Task.Run(
+            installedIdentity = await _backgroundWork.RunAsync(
                 () => PackageContentIdentity.ComputeInstalledFilesIdentity(RepoPath, cancellationToken), cancellationToken);
         }
         catch (InvalidOperationException ex)
@@ -4156,7 +4180,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
             // Only the check is done at launch: the pin is never written (recording an identity
             // here would dirty the working tree on every launch). The source that supplied the
             // files is remembered in the user's own settings, never in the pin.
-            await Task.Run(() => PackageContentExtractor.Extract(reader, RepoPath), CancellationToken.None);
+            await _backgroundWork.RunAsync(() => PackageContentExtractor.Extract(reader, RepoPath), CancellationToken.None);
             SupplyingSource = pinnedPackage.SourceAlias;
             await MaybeOfferAgentsMdTemplateAsync(reader, fromLaunchResync: true);
             return new RestoreResult(true);
@@ -4242,7 +4266,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
         {
             var settings = _getSettings();
             var git = CreateGitClient(settings);
-            var result = await Task.Run(() => git.Pull(RepoPath, CancellationToken.None), CancellationToken.None);
+            var result = await _backgroundWork.RunAsync(() => git.Pull(RepoPath, CancellationToken.None), CancellationToken.None);
             var pullMessage = result.Succeeded
                 ? "Pull succeeded."
                 : $"Pull failed: {result.StandardError.Trim()}";
@@ -4897,7 +4921,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
             new SwitchRequest(
                 choice.Name,
                 choice.FullName,
-                _ => Task.Run(
+                _ => _backgroundWork.RunAsync(
                     () => new SwitchJobResult(
                         git.SwitchBranch(repoPath, choice.FullName, choice.IsRemote, CancellationToken.None), null, null),
                     CancellationToken.None),
@@ -5872,7 +5896,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
 
             try
             {
-                await Task.Run(() => PackageContentExtractor.Extract(reader, RepoPath), CancellationToken.None);
+                await _backgroundWork.RunAsync(() => PackageContentExtractor.Extract(reader, RepoPath), CancellationToken.None);
             }
             catch when (untracked)
             {
@@ -6082,7 +6106,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
         try
         {
             var git = CreateGitClient(_getSettings());
-            return await Task.Run(() => git.GetTrackedAgentFolders(RepoPath), CancellationToken.None);
+            return await _backgroundWork.RunAsync(() => git.GetTrackedAgentFolders(RepoPath), CancellationToken.None);
         }
         catch (InvalidOperationException ex)
         {
@@ -6164,7 +6188,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
         var git = CreateGitClient(_getSettings());
         try
         {
-            await Task.Run(() => git.UntrackAgentFolders(RepoPath, trackedFolders), CancellationToken.None);
+            await _backgroundWork.RunAsync(() => git.UntrackAgentFolders(RepoPath, trackedFolders), CancellationToken.None);
         }
         catch (InvalidOperationException ex)
         {
@@ -6192,7 +6216,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
         var git = CreateGitClient(_getSettings());
         try
         {
-            await Task.Run(() => git.RestoreAgentFolderTracking(RepoPath, trackedFolders), CancellationToken.None);
+            await _backgroundWork.RunAsync(() => git.RestoreAgentFolderTracking(RepoPath, trackedFolders), CancellationToken.None);
         }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
         {

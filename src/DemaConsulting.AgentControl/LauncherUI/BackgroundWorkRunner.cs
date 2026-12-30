@@ -30,7 +30,11 @@ namespace DemaConsulting.AgentControl.LauncherUI;
 ///     in the application); the work itself only reads and returns an immutable result and never
 ///     touches view-model state. The seam exists so tests can hold the work at a gate and prove the
 ///     caller (and the UI thread) stays free while it runs, without any timing assumption.
-///     Implementations must be safe for concurrent use.
+///     Implementations must be safe for concurrent use. The runner is the only seam through which a repo
+///     card (and the other view models) runs blocking work: work that must not be abandoned once the
+///     user started it (an extraction, a pull, a branch switch) passes <see cref="CancellationToken.None"/>,
+///     which makes it uninterruptible, while still being held, counted and controlled by the runner in
+///     tests.
 /// </remarks>
 internal interface IBackgroundWorkRunner
 {
@@ -46,6 +50,34 @@ internal interface IBackgroundWorkRunner
     ///     is canceled when <paramref name="cancellationToken"/> was signaled before the work
     ///     started.</returns>
     Task<T> RunAsync<T>(Func<T> work, CancellationToken cancellationToken);
+}
+
+/// <summary>
+///     Convenience overloads of <see cref="IBackgroundWorkRunner"/> for work without a result.
+/// </summary>
+internal static class BackgroundWorkRunnerExtensions
+{
+    /// <summary>
+    ///     Runs <paramref name="work"/>, which returns nothing, off the calling thread.
+    /// </summary>
+    /// <param name="runner">The runner.</param>
+    /// <param name="work">The work; must not touch UI or view-model state.</param>
+    /// <param name="cancellationToken">Cancels the work before it starts; work that has started runs
+    ///     to completion. Pass <see cref="CancellationToken.None"/> for work that must never be
+    ///     abandoned.</param>
+    /// <returns>A task that completes when the work has finished, or faults with its exception.</returns>
+    public static Task RunAsync(this IBackgroundWorkRunner runner, Action work, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(runner);
+        ArgumentNullException.ThrowIfNull(work);
+        return runner.RunAsync(
+            () =>
+            {
+                work();
+                return true;
+            },
+            cancellationToken);
+    }
 }
 
 /// <summary>

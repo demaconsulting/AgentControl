@@ -99,7 +99,55 @@ sections:
           - MainWindowViewModel_AddReposAsync_ListedRepoAndTargetGroupRemovedMeanwhile_AddsBothToRecreatedGroupWithOneSave
           - MainWindowViewModel_AddReposAsync_TargetGroupCollapsedMeanwhile_OpensItWithTheNewRepo
           - MainWindowViewModel_AddReposAsync_NewRepo_GitStatusNotCheckedAndNoStatusRun
+          - MainWindowViewModel_InspectFolder_OnGuardedThread_IsRefused
 
+      - id: AgentControl-MainWindowViewModel-AddReposPathsInBackground
+        title: >-
+          The MainWindowViewModel class shall not make its caller wait while the folders of an add are produced
+          from a drop from the file manager or from the folder picker, so that a large drop never freezes the
+          window, and shall offer no add that waits for the file system, git or the settings file.
+        justification: |
+          Dropping a large number of repository folders must not freeze the window: turning the dropped items
+          into paths grows with their number, and was the last piece of work done on the UI thread before an
+          add started. How the folders are produced and checked away from the caller is described in the design
+          document and verified there.
+        tests:
+          - MainWindowViewModel_EnqueueAddReposFrom_PathsFunctionHeld_CallerIsNotHeldAndNothingAddedYet
+
+      - id: AgentControl-MainWindowViewModel-AddReposBoundedListChanges
+        title: >-
+          The MainWindowViewModel class shall bring its repo lists up to date after an add with a number of
+          change notifications that does not grow with the number of repos added, without resetting a list,
+          so that a list that is shown keeps the user's selection, focus and scroll position.
+        justification: |
+          One notification per added repo made the list control update once per repo and the list updates
+          quadratic in the number of repos; a reset would have lost the user's selection and scroll position
+          in the middle of a large add. The notification protocol is described in the design document.
+        tests:
+          - MainWindowViewModel_EnqueueAddRepos_TwoHundredRepos_UpdatesTheListsWithAHandfulOfChanges
+          - MainWindowViewModel_SyncCollection_TwoHundredItemsAppended_RaisesOneNotification
+          - MainWindowViewModel_SyncCollection_AlreadyUpToDate_RaisesNothing
+          - MainWindowViewModel_SyncCollection_RunsRemovedMovedAndInserted_OneNotificationPerRun
+          - MainWindowViewModel_SyncCollection_RandomListsAndOrders_EndsExactlyAsWanted
+          - RangeObservableCollection_InsertRange_RaisesOneAddNotificationForTheWholeRun
+          - RangeObservableCollection_RemoveRange_RaisesOneRemoveNotificationForTheWholeRun
+          - RangeObservableCollection_EmptyRunsAndBadPositions_DoNothingOrThrow
+
+      - id: AgentControl-MainWindowViewModel-CloseAsync
+        title: >-
+          The MainWindowViewModel class shall, when it is closed, stop its running work and write the settings
+          changes that are not written yet, and let a caller wait for that and for the cleanup of the clones that
+          ran, for at most a bounded time and without blocking a thread, doing all of it once however many
+          callers close it at the same moment; a caller that merely disposes it shall not be made to wait.
+        justification: |
+          The close used to wait up to five seconds for the clone cleanup and again for the settings write on the
+          UI thread, which froze a window that was closing on a slow disk or a held file; waiting without
+          blocking keeps the guarantees (the settings written, the clone's partial folder removed) without a
+          frozen window, and two close requests must never run the cleanup twice.
+        tests:
+          - MainWindowViewModel_CloseAsync_ReentrantCallers_RunTheCloseOnceAndShareOneTask
+          - MainWindowViewModel_Dispose_OnGuardedThread_WritesPendingChangeWithoutBlockingCall
+          - MainWindowViewModel_CloneRepositoryAsync_DisposeWhileCloneNeverEnds_ReturnsWithinTheBound
       - id: AgentControl-MainWindowViewModel-AddReposProgress
         title: >-
           The MainWindowViewModel class shall report the progress of an add - how many of its
@@ -480,6 +528,7 @@ sections:
           - MainWindowViewModel_LaunchCheck_WaitingCardBecomesBusy_IsNotChecked
           - MainWindowViewModel_Startup_UpgradeCheckWaitsForCardState
           - MainWindowViewModel_Startup_BusyCardSkippedByUpgradeCheck
+          - MainWindowViewModel_Startup_CardBusyWithUpToDatePull_ResumedCheckNeverAsksForSignIn
           - MainWindowViewModel_UpgradeChecks_OverlappingChecks_ShareOneLimit
 
       - id: AgentControl-MainWindowViewModel-SkippedUpgradeCheckResumed
@@ -504,6 +553,7 @@ sections:
           - MainWindowViewModel_Startup_CardBusyWithLaunch_IsCheckedWhenLaunchEnds
           - MainWindowViewModel_Startup_CardBusyWithGroupSwitchToCurrentBranch_IsCheckedWhenSwitchEnds
           - MainWindowViewModel_Startup_BusyCardSkippedByUpgradeCheck
+          - MainWindowViewModel_Startup_CardBusyWithUpToDatePull_ResumedCheckNeverAsksForSignIn
 
       - id: AgentControl-MainWindowViewModel-ConnectionTestProvider
         title: >-
@@ -1299,7 +1349,7 @@ sections:
         title: >-
           The MainWindowViewModel class shall, when the window closes, write every settings change made
           in the window that is not written yet, the write running off the closing thread with a
-          bounded wait; when a confirmed save (an add, the Settings window's settings) is still running
+          bounded wait that does not block a thread; when a confirmed save (an add, the Settings window's settings) is still running
           at the close, it shall write those changes after that save's write has ended - together with
           the change of every such save whose write succeeded, overlapping saves included, and without
           the change of each one whose write failed - even when that write ends after the wait, and
@@ -1474,10 +1524,10 @@ sections:
 
       - id: AgentControl-MainWindowViewModel-CloneStopsWhenWindowCloses
         title: >-
-          The MainWindowViewModel class shall, when it is disposed (the window closed) while a clone
+          The MainWindowViewModel class shall, when it is closed (the window closed) while a clone
           runs, cancel the clone and wait at most five seconds - a limit a caller can lower - for git
-          to be stopped and the partly cloned folder to be removed, and shall then return even when
-          that work has not ended, without adding anything.
+          to be stopped and the partly cloned folder to be removed, and shall then complete even when
+          that work has not ended, without adding anything and without blocking a thread.
         justification: |
           A process that ends right after the window closed would leave the partly cloned folder
           behind unless the close waits for the cleanup; an unbounded wait would keep a closed window
@@ -1586,14 +1636,14 @@ sections:
 
       - id: AgentControl-MainWindowViewModel-PullAll
         title: >-
-          The MainWindowViewModel class shall pull, fast-forward only, every repo of the groups it is
-          given and of the groups inside them - each repo once, however the groups overlap, and no repo
-          of any other group - show the progress in the global strip with a Cancel button, and, when the
-          pull has ended, report how many repos were pulled, were up to date, were skipped and failed,
-          with the reasons of the first ten that were not.
+          The MainWindowViewModel class shall have every repo of the groups it is given and of the groups
+          inside them - each repo once, however the groups overlap, and no repo of any other group - pulled,
+          fast-forward only, and, when the pull has ended, report how many repos were pulled, were up to
+          date, were skipped and failed, with the reasons of the first ten that were not.
         justification: |
           Updating a whole group, with its subgroups, is the point of the action; the user needs to see
-          that it is working and what became of each repo without opening every card.
+          what became of each repo without opening every card. Which cards are acted on is decided here;
+          the progress, Cancel and counting are the GroupOperationRunner's.
         tests:
           - MainWindowViewModelPullAll_Group_PullsSubgroupsAndNothingElse
           - MainWindowViewModelPullAll_SkipReasons_ShowSkippedBadgeWithReasonAndChangeNothing
@@ -1614,27 +1664,26 @@ sections:
 
       - id: AgentControl-MainWindowViewModel-PullAllCancel
         title: >-
-          The MainWindowViewModel class shall, when the user cancels a pull of all repos in the strip or
-          the window is closed, give up every pull whose git has not started - no more than two at a
-          time are handed to git - report those repos as canceled without an error, and, when the window
-          was closed, report nothing.
+          The MainWindowViewModel class shall, when a group's Pull all is canceled in the strip, report the
+          repos given up as canceled, without an error, in its summary, and, when the window is closed
+          while it runs, cancel it and report nothing.
         justification: |
-          A pull of dozens of repos may take long; the user must be able to stop it, and a stopped pull
-          must not leave half-started work behind or tell a window that is gone.
+          A stopped pull must not leave half-started work behind or tell a window that is gone; how each
+          pull is given up is the GroupOperationRunner's and the card's.
         tests:
           - MainWindowViewModelPullAll_Cancel_GivesUpEveryPullThatHasNotStartedGit
           - MainWindowViewModelPullAll_Dispose_CancelsPullAndRaisesNoSummary
 
       - id: AgentControl-MainWindowViewModel-RefreshAll
         title: >-
-          The MainWindowViewModel class shall refresh every repo of the groups it is given and of the groups
-          inside them - each repo once, however the groups overlap, and no repo of any other group - show
-          the progress in the global strip with a Cancel button, and, when the refresh has ended, report how
-          many repos were refreshed, skipped, failed and canceled, with the reasons of the first ten that
-          were not refreshed.
+          The MainWindowViewModel class shall have every repo of the groups it is given and of the groups
+          inside them - each repo once, however the groups overlap, and no repo of any other group -
+          refreshed and, when the refresh has ended, report how many repos were refreshed, skipped, failed
+          and canceled, with the reasons of the first ten that were not refreshed.
         justification: |
           Bringing a whole group, with its subgroups, up to date on screen is the point of the action; the
-          user needs to see that it is working and which repos it could not refresh.
+          user needs to see which repos it could not refresh. Which cards are acted on is decided here; the
+          progress, Cancel and counting are the GroupOperationRunner's.
         tests:
           - MainWindowViewModel_RefreshAll_Group_RefreshesSubgroupsAndNothingElse
           - MainWindowViewModel_RefreshAll_HeaderOfSeveralSelectedGroups_RefreshesEverySelectedGroup
@@ -1661,6 +1710,7 @@ sections:
           - MainWindowViewModel_RefreshAll_SourceNeedsSignIn_ReadsOnceAndEveryCardReportsIt
           - MainWindowViewModel_RefreshAll_SignInCanceledTwoPackagesOneSource_AsksOnceAndEveryCardReportsIt
           - MainWindowViewModel_RefreshAll_SettingsSavedAfterSignInCanceled_LaterCardReadsTheSourceAgain
+          - MainWindowViewModel_RefreshAll_SettingsClosedWithoutSaveAfterSignInCanceled_LaterCardReadsTheSourceAgain
           - MainWindowViewModel_RefreshAll_PeriodicTickWhileRunning_StartsNoRound
 
       - id: AgentControl-MainWindowViewModel-RefreshAllOutcomes
@@ -1680,13 +1730,12 @@ sections:
 
       - id: AgentControl-MainWindowViewModel-RefreshAllCancel
         title: >-
-          The MainWindowViewModel class shall, when the user cancels a refresh of all repos in the strip or
-          the window is closed, give up every repo read that has not started, report those repos as canceled
-          without an error and without reading their package sources, stop a package-source read in
-          progress, and, when the window was closed, report nothing.
+          The MainWindowViewModel class shall, when a group's Refresh is canceled in the strip, report the
+          repos given up as canceled, without an error, in its summary, and, when the window is closed
+          while it runs, cancel it and report nothing.
         justification: |
-          A refresh of dozens of repos, or of a slow source, may take long; the user must be able to stop
-          it, and a window that is gone must not be told about it.
+          A window that is gone must not be told about a refresh; how the reads and a package-source read
+          in progress are given up is the GroupOperationRunner's and the card's.
         tests:
           - MainWindowViewModel_RefreshAll_Cancel_GivesUpReadsThatHaveNotStarted
           - MainWindowViewModel_RefreshAll_CancelWhileSourceIsRead_StopsTheRead
@@ -1699,21 +1748,21 @@ sections:
           and no repo of any other group - reading each repo through its card, titled with the group's name
           or the number of groups.
         justification: |
-          The dialog must show the branches of exactly the repos the switch will act on, and must never build
-          a git client of its own.
+          The dialog must show the branches of exactly the repos the switch will act on, as each repo's own
+          card reads them.
         tests:
           - MainWindowViewModel_CreateGroupSwitchBranchViewModel_ReadsEveryRepoOfTheGroupsAndSubgroups
 
       - id: AgentControl-MainWindowViewModel-SwitchBranchAll
         title: >-
-          The MainWindowViewModel class shall switch every repo of the groups it is given and of the groups
-          inside them to a branch - each repo once and no repo of any other group - show the progress in the
-          global strip with a Cancel button, and, when the switch has ended, report how many repos were
-          switched, already on the branch, skipped, failed and canceled, with the reasons of the first ten that
-          were skipped, failed or canceled.
+          The MainWindowViewModel class shall have every repo of the groups it is given and of the groups
+          inside them switched to a branch - each repo once and no repo of any other group - and, when the
+          switch has ended, report how many repos were switched, already on the branch, skipped, failed and
+          canceled, with the reasons of the first ten that were skipped, failed or canceled.
         justification: |
           Moving a whole group, with its subgroups, onto one branch is the point of the action; the user needs
-          to see that it is working and which repos it left where they were.
+          to see which repos it left where they were. Which cards are acted on is decided here; the progress,
+          Cancel and counting are the GroupOperationRunner's.
         tests:
           - MainWindowViewModel_SwitchBranchAll_Group_SwitchesSubgroupsAndNothingElse
           - MainWindowViewModel_SwitchBranchAll_MixedRepos_SwitchesSafeOnesAndSkipsOthersWithReasons
@@ -1722,9 +1771,9 @@ sections:
         title: >-
           The MainWindowViewModel class shall, in a group's Switch branch, switch the repos where that is safe
           and leave the others as they are - a repo on the branch already unchanged, a repo without the
-          branch, with uncommitted changes or busy with another operation skipped with the reason on its
-          skipped badge - never let one repo's outcome stop another, and show the summary only when a repo was
-          skipped, failed or canceled.
+          branch, with the branch on several remotes and no local branch, with uncommitted changes or busy
+          with another operation skipped with the reason on its skipped badge - never let one repo's outcome
+          stop another, and show the summary only when a repo was skipped, failed or canceled.
         justification: |
           A group switch must never touch uncommitted work or interfere with work the user started on a card,
           one repo must not stop the rest, and a switch where every repo ended on the branch needs no dialog.
@@ -1735,14 +1784,13 @@ sections:
 
       - id: AgentControl-MainWindowViewModel-SwitchBranchAllCancel
         title: >-
-          The MainWindowViewModel class shall, when the user cancels a group's Switch branch in the strip or
-          the window is closed, give up every switch whose git has not started, report those repos as
-          canceled without an error and with their branch unchanged, and, when the window was closed, report
-          nothing.
+          The MainWindowViewModel class shall, when a group's Switch branch is canceled in the strip, report
+          the repos given up as canceled, without an error and with their branch unchanged, in its summary,
+          and, when the window is closed while it runs, cancel it and report nothing.
         justification: |
-          A switch of dozens of repos may take long; the user must be able to stop it, a switch git has
-          started must finish rather than be left half-done, and a window that is gone must not be told
-          about it.
+          A window that is gone must not be told about a switch; how the switches are given up, and that a
+          switch git has started finishes rather than being left half-done, are the GroupOperationRunner's
+          and the card's.
         tests:
           - MainWindowViewModel_SwitchBranchAll_Cancel_GivesUpSwitchesThatHaveNotStarted
           - MainWindowViewModel_SwitchBranchAll_Dispose_CancelsAndRaisesNoSummary
@@ -1782,22 +1830,41 @@ sections:
           restart.
         tests:
           - MainWindowViewModel_ApplySettings_KeepsLastUpdateCheckRecordedMeanwhile
+          - MainWindowViewModel_ApplySettings_SkippedVersionReset_ShowsNoticeAgain
+          - MainWindowViewModel_ApplySettings_ReminderReset_ShowsNoticeAgain
 
       - id: AgentControl-MainWindowViewModel-GroupDefaultProfile
         title: >-
           The MainWindowViewModel class shall store a group's default launch profile (a profile or
-          inherit) in the user's settings, refuse a group or profile that does not exist, update the
+          inherit) in the user's settings for that group only, save nothing when the group already has the
+          choice, refuse a group or profile that does not exist, and update the
           Launch label and tooltip of the cards that inherit it (also when a group is moved into or out of
-          another group), and list the choices - Inherit naming what the group gets from the group it is
-          inside or from Settings, then only the launch profiles.
+          another group).
         justification: |
           A choice made once for a customer's group must reach all of its repos, and the user must see
-          what Inherit gives.
+          what Inherit gives. Unlike the actions that work through the repos of every selected group, the
+          group's own settings (color, rename, sort and this default) belong to the group whose menu was
+          opened, and the menu must not suggest otherwise.
         tests:
+          - MainWindowViewModel_SetGroupLaunchProfile_UnchangedChoice_NothingSaved
           - MainWindowViewModel_SetGroupLaunchProfile_SavedAndFollowedByCards
           - MainWindowViewModel_SetGroupLaunchProfile_UnknownGroupOrProfile_Refused
           - MainWindowViewModel_MoveGroupInto_GroupWithDefault_CardsFollowTheInheritedProfile
           - MainWindowViewModel_MoveGroupIntoNewGroup_CardsAreToldTheLaunchProfileMayHaveChanged
+
+      - id: AgentControl-MainWindowViewModel-GroupDefaultProfileChoices
+        title: >-
+          The MainWindowViewModel class shall list a group's Default launch profile choices - Inherit naming
+          what the group gets from the group it is inside or from Settings, then only the launch profiles,
+          the group's own choice marked current - and give the menu item a tooltip that says only the
+          clicked group changes when several groups are selected.
+        justification: |
+          The user must see what Inherit gives and must not take the menu item for an action on every
+          selected group, as Pull all, Refresh and Switch branch are.
+        tests:
+          - MainWindowViewModel_GetGroupLaunchProfileChoices_GroupInsideGroupWithDefault_InheritNamesTheOuterProfile
+          - MainWindowViewModel_SetGroupLaunchProfile_UnknownGroupOrProfile_Refused
+          - MainWindowViewModel_GetGroupLaunchProfileTooltip_SelectionSize_SaysOnlyThisGroupChanges
 
       - id: AgentControl-MainWindowViewModel-LaunchProfileDefaultsKept
         title: >-
@@ -1805,12 +1872,14 @@ sections:
           is renamed, forget it when the group is deleted, and keep the group and repo defaults when the
           Settings window's settings are saved, forgetting every group and repo default of a profile the
           save removed (a global default that names it moving to the first profile) and leaving every
-          default as it was when the save fails.
+          default as it was when the save fails, and tell every card at once that its Launch label and
+          tooltip may have changed when a save is adopted.
         justification: |
           The defaults are organizing choices the Settings window does not carry; they must follow the
           groups and must not name a profile that no longer exists.
         tests:
-          - MainWindowViewModel_GroupRenamedOrRemoved_DefaultFollowsTheGroup
+          - MainWindowViewModel_RenameAndRemoveGroup_GroupWithDefault_DefaultFollowsTheGroup
           - MainWindowViewModel_ApplySettingsAsync_KeepsDefaultsAndForgetsRemovedProfile
+          - MainWindowViewModel_ApplySettingsAsync_DefaultChanged_CardsAreToldAtOnce
           - MainWindowViewModel_ApplySettingsAsync_SaveFails_RepoDefaultsUntouched
           - MainWindowViewModel_WithOrganizingFrom_RemovedProfile_OrganizingLeftUntouched

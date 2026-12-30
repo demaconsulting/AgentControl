@@ -190,3 +190,26 @@ tested by `RepoImageLocator_Decode_CorruptVanishedOrReplacedFile_ReturnsNull` an
 **RepoImageLocator_ChangeIdentity**: The offered file is equal when nothing changed and differs after it is replaced
 by a bigger picture. This scenario is tested by `RepoImageLocator_Find_FileChanged_KeyDiffers`, covering
 `AgentControl-RepoImageLocator-ChangeIdentity`.
+
+**RepoImageLocator_RefusesGuardedThread**: On a thread the blocking-call guard guards, `Find` and `Decode` each throw
+`BlockingCallOnGuardedThreadException` before reading anything and the refusals ("repo picture lookup", "repo picture
+decode") are recorded. The refusal test guards the current thread directly (the other tests call `Find` and `Decode`
+from the guarded headless UI thread through a worker thread, `FindOffUi` and `DecodeOffUi`). This scenario is tested by
+`RepoImageLocator_FindAndDecode_OnGuardedThread_AreRefused`, which is verification evidence for
+`Quality-UiThreadRegressionGuard` (the guard is a test facility, not a product behavior).
+
+**RepoImageLoadLimiter_BoundsConcurrentLoads**: Tested by `RepoImageLoadLimiterTests.cs` and, with a gated background
+runner, by `RepoCardImageTests.cs`. The default bound equals the shared queue's number of concurrent reads, and a bound
+below one is refused. Six loads held at a gate with a bound of two: only two start, all six run once the gate opens and
+never more than two together. A load that stopped being wanted while it waited completes with the skipped value without
+starting, and a failing load frees its slot for the one behind it. A load that waits for a slot while every slot is held
+is given up when its token is signaled (it never starts, the running load finishes and the slot is released exactly
+once, so a later load runs); shutting the limiter down (the window closing) gives up the waiting and every later load.
+Ten cards of repos with a picture sharing a limiter of two and one runner that holds all work hand only two lookups to
+the runner until it is released, then all ten, never more than two in flight. This scenario is tested by
+`RepoImageLoadLimiter_DefaultBound_MatchesTheRefreshQueue`, `RepoImageLoadLimiter_Constructor_BoundBelowOne_Throws`,
+`RepoImageLoadLimiter_RunAsync_ManyLoads_AtMostTheBoundRunAtOnce`,
+`RepoImageLoadLimiter_RunAsync_NoLongerWanted_SkipsTheLoad`,
+`RepoImageLoadLimiter_RunAsync_TokenSignaledWhileWaiting_CancelsTheQueuedLoad`,
+`RepoImageLoadLimiter_Shutdown_CancelsWaitingAndLaterLoads` and `RepoImageLoadLimiter_RunAsync_LoadFails_FreesTheSlot`,
+covering `AgentControl-RepoImageLocator-ImageLoadBound`.

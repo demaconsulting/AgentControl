@@ -61,7 +61,10 @@ namespace DemaConsulting.AgentControl.UpdateCheck;
 ///     (offline, DNS, TLS, a redirect, an HTTP error status such as a 403 or 429 rate limit, a
 ///     time-out, an answer over the size limit, malformed JSON, missing fields, a page that is not the
 ///     release's page) is logged and returned as <see cref="ReleaseLookupOutcome.Failed"/>; only the caller's own
-///     cancellation is thrown. The handler and address can be injected, so tests run without a network.
+///     cancellation, the client's disposal while a call waits, and a call after the disposal are thrown
+///     (the refusal of <see cref="BlockingCallGuard"/> on a thread the tests have guarded is a test-only
+///     guard that never happens in the application). The handler and address can be injected, so tests
+///     run without a network.
 ///     Safe for concurrent use (the underlying <see cref="HttpClient"/> is); dispose it to release the
 ///     connection pool.
 ///     </para>
@@ -132,6 +135,23 @@ internal sealed class GitHubReleaseClient : IDisposable
     private readonly ILogger _logger;
 
     /// <summary>
+    ///     Whether <see cref="Dispose"/> was called; a call is then refused (see
+    ///     <see cref="GetLatestReleaseAsync"/>).
+    /// </summary>
+    private volatile bool _disposed;
+
+    /// <summary>
+    ///     The time limit of a look-up.
+    /// </summary>
+    private readonly TimeSpan _timeout;
+
+    /// <summary>
+    ///     The look-ups that are waiting now, so <see cref="Dispose"/> can end each of them with the cause
+    ///     "disposed".
+    /// </summary>
+    private readonly HashSet<LookUpCancellation> _activeCalls = [];
+
+    /// <summary>
     ///     Initializes a client.
     /// </summary>
     /// <param name="userAgentVersion">The running AgentControl version to name in the
@@ -176,10 +196,13 @@ internal sealed class GitHubReleaseClient : IDisposable
         _userAgent = CreateUserAgent(userAgentVersion);
 
         // The client owns the handler; the default one follows the system proxy settings and offers the
-        // user's Windows credentials only to a proxy that asks for them (never to GitHub)
+        // user's Windows credentials only to a proxy that asks for them (never to GitHub). The time limit
+        // is this class's own (one per look-up, see LookUpCancellation) so a time-out can always be told
+        // from a disposal; the client itself never times out.
+        _timeout = timeout ?? DefaultTimeout;
         _client = new HttpClient(handler ?? CreateDefaultHandler(), disposeHandler: true)
         {
-            Timeout = timeout ?? DefaultTimeout,
+            Timeout = System.Threading.Timeout.InfiniteTimeSpan,
             MaxResponseContentBufferSize = MaxResponseBytes
         };
     }
@@ -197,7 +220,8 @@ internal sealed class GitHubReleaseClient : IDisposable
     ///     prerelease), or with the reason the look-up failed; it never faults for a network or answer
     ///     problem.</returns>
     /// <exception cref="OperationCanceledException">Thrown through the task when
-    ///     <paramref name="cancellationToken"/> is canceled.</exception>
+    ///     <paramref name="cancellationToken"/> is canceled, or when this client is disposed while the
+    ///     call is waiting (that is a cancellation, not a failure of GitHub to answer).</exception>
     /// <exception cref="BlockingCallOnGuardedThreadException">Thrown when called on a thread a test has
     ///     guarded; nothing is sent.</exception>
     /// <exception cref="ObjectDisposedException">Thrown through the task when this client was
@@ -205,22 +229,39 @@ internal sealed class GitHubReleaseClient : IDisposable
     public async Task<ReleaseLookupResult> GetLatestReleaseAsync(CancellationToken cancellationToken)
     {
         BlockingCallGuard.ThrowIfGuarded("check for AgentControl updates");
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        // Who ends this call - the caller, the time limit, or the disposal - is recorded by the call itself,
+        // at the moment it is ended, so a disposal that follows a time-out cannot turn it into a cancellation
+        using var call = new LookUpCancellation(cancellationToken, _timeout);
+        lock (_activeCalls)
+        {
+            _activeCalls.Add(call);
+        }
+
+        if (_disposed)
+        {
+            // Disposed between the check above and the registration: Dispose may not have seen this call
+            call.End(LookUpCancellation.Disposed);
+        }
 
         ReleaseLookupResult result;
         try
         {
-            result = await LookUpAsync(cancellationToken).ConfigureAwait(false);
+            result = await LookUpAsync(call.Token).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (call.Cause is LookUpCancellation.Caller or LookUpCancellation.Disposed
+                                                 || (call.Cause == LookUpCancellation.None && cancellationToken.IsCancellationRequested))
         {
-            // The caller's own cancellation is not a failure to report
+            // The caller's own cancellation, or the client's disposal that cancels the request in flight,
+            // is not a failure to report
             throw;
         }
         catch (OperationCanceledException)
         {
-            // HttpClient reports its own time limit as a cancellation the caller did not ask for
+            // The time limit (or a cancellation nobody here asked for) is GitHub not answering
             result = ReleaseLookupResult.Failure(
-                $"GitHub did not answer within {_client.Timeout.TotalSeconds.ToString(CultureInfo.InvariantCulture)} seconds");
+                $"GitHub did not answer within {_timeout.TotalSeconds.ToString(CultureInfo.InvariantCulture)} seconds");
         }
         catch (HttpRequestException ex)
         {
@@ -235,6 +276,13 @@ internal sealed class GitHubReleaseClient : IDisposable
         catch (IOException ex)
         {
             result = ReleaseLookupResult.Failure($"GitHub's answer could not be read ({SecretRedactor.SafeMessage(ex)})");
+        }
+        finally
+        {
+            lock (_activeCalls)
+            {
+                _activeCalls.Remove(call);
+            }
         }
 
         // The outcome is logged only: the background check never shows a failure
@@ -251,7 +299,112 @@ internal sealed class GitHubReleaseClient : IDisposable
     }
 
     /// <inheritdoc />
-    public void Dispose() => _client.Dispose();
+    public void Dispose()
+    {
+        // Set first, then every call that waits is ended with the cause "disposed" (before the client
+        // is disposed, which would cancel it without a cause): a call that ended earlier, by its time
+        // limit or its caller, keeps that cause
+        _disposed = true;
+        LookUpCancellation[] calls;
+        lock (_activeCalls)
+        {
+            calls = [.. _activeCalls];
+        }
+
+        foreach (var call in calls)
+        {
+            call.End(LookUpCancellation.Disposed);
+        }
+
+        _client.Dispose();
+    }
+
+    /// <summary>
+    ///     The cancellation of one look-up, which records why the look-up was ended: by its caller, by its time
+    ///     limit, or by the client's disposal.
+    /// </summary>
+    /// <remarks>
+    ///     All three ends go through <see cref="End"/>, which records the cause before it cancels, and the
+    ///     first cause wins; so whoever sees the cancellation also sees which end came first, and a
+    ///     later end (a disposal after a time-out) cannot change it.
+    /// </remarks>
+    private sealed class LookUpCancellation : IDisposable
+    {
+        /// <summary>The look-up was not ended by anyone this class knows.</summary>
+        public const int None = 0;
+
+        /// <summary>The caller canceled the look-up.</summary>
+        public const int Caller = 1;
+
+        /// <summary>The time limit ran out.</summary>
+        public const int TimedOut = 2;
+
+        /// <summary>The client was disposed.</summary>
+        public const int Disposed = 3;
+
+        /// <summary>The source that cancels the look-up; canceled only by <see cref="End"/>.</summary>
+        private readonly CancellationTokenSource _source = new();
+
+        /// <summary>The time limit.</summary>
+        private readonly CancellationTokenSource _timeoutSource;
+
+        /// <summary>Watches the caller's token.</summary>
+        private readonly CancellationTokenRegistration _callerRegistration;
+
+        /// <summary>Watches the time limit.</summary>
+        private readonly CancellationTokenRegistration _timeoutRegistration;
+
+        /// <summary>The first cause, or <see cref="None"/>.</summary>
+        private int _cause;
+
+        /// <summary>
+        ///     Initializes the cancellation of a look-up.
+        /// </summary>
+        /// <param name="caller">The caller's token.</param>
+        /// <param name="timeout">The time limit.</param>
+        public LookUpCancellation(CancellationToken caller, TimeSpan timeout)
+        {
+            _timeoutSource = new CancellationTokenSource(timeout);
+            _callerRegistration = caller.Register(() => End(Caller));
+            _timeoutRegistration = _timeoutSource.Token.Register(() => End(TimedOut));
+        }
+
+        /// <summary>
+        ///     Gets the token that is canceled when the look-up is ended.
+        /// </summary>
+        public CancellationToken Token => _source.Token;
+
+        /// <summary>
+        ///     Gets what ended the look-up first, or <see cref="None"/>.
+        /// </summary>
+        public int Cause => Volatile.Read(ref _cause);
+
+        /// <summary>
+        ///     Ends the look-up, recording the cause first when it is the first.
+        /// </summary>
+        /// <param name="cause">What ends the look-up.</param>
+        public void End(int cause)
+        {
+            Interlocked.CompareExchange(ref _cause, cause, None);
+            try
+            {
+                _source.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+                // The look-up is over already
+            }
+        }
+
+        /// <inheritdoc />
+        public void Dispose()
+        {
+            _callerRegistration.Dispose();
+            _timeoutRegistration.Dispose();
+            _timeoutSource.Dispose();
+            _source.Dispose();
+        }
+    }
 
     /// <summary>
     ///     Sends the request and interprets the answer.

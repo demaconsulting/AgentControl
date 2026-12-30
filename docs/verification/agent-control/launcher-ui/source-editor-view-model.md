@@ -288,7 +288,8 @@ covering
 `-GitTestFailureReasons`, `-GitTestGitTooOld`, `-GitTestOtherFailure`, `-GitTestCancel`, `-GitTestCancelAndStale`,
 `-GitTagPreview`, `-GitTagPreviewNoMatch`, `-GitTagPreviewNoTags` and `-GitTagPreviewCleared` (each prefixed
 `AgentControl-SourceEditorViewModel`). The default provider test proves a Git provider (not a NuGet one) is used;
-that the default is interactive and enforces the minimum git version is the factory's design (`CreateDefaultProvider`)
+that the default is interactive and enforces the minimum git version is the factory's design
+(`PackageSourceProviderFactory`, verified in the `PackageSourceRegistry` unit's tests)
 and is not asserted by this unit's tests; the owner-supplied equivalent is verified in the `MainWindowViewModel`
 tests.
 

@@ -286,7 +286,7 @@ internal sealed partial class ReleaseNotesViewer : Window
         AutomationProperties.SetHelpText(button, url);
 
         // The handler never throws: the owner's callback reports failures itself
-        button.Click += async (_, _) => await linkActivated(url);
+        button.Click += (_, _) => LauncherUI.UiTaskRunner.Run(() => linkActivated(url), "Opening the release notes link");
 
         return new InlineUIContainer(button);
     }

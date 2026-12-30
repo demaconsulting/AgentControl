@@ -400,8 +400,9 @@ public sealed class MainWindowViewModelPersistenceTests : IDisposable
         var newRepo = CreateDirectory("gamma");
         fixture.Saving.Fail = true;
 
-        // Act / Assert
-        Assert.Throws<InvalidOperationException>(() => fixture.ViewModel.AddRepo(newRepo));
+        // Act / Assert: the add reports that it was not saved (no one is asked: nothing subscribes)
+        var failed = await fixture.ViewModel.AddFoldersAsync([newRepo], null);
+        Assert.Equal(AddRepoResult.SaveFailed, Assert.Single(failed).Result);
         Assert.Single(fixture.ViewModel.RepoCards);
         Assert.Single(fixture.Settings.RecentRepos);
         Assert.Single(fixture.ViewModel.DisplayedRepoCards);
@@ -410,7 +411,7 @@ public sealed class MainWindowViewModelPersistenceTests : IDisposable
         fixture.Saving.Fail = false;
 
         // Assert
-        Assert.True(fixture.ViewModel.AddRepo(newRepo));
+        Assert.True(await fixture.ViewModel.AddRepoAsync(newRepo));
         Assert.Equal(2, fixture.ViewModel.RepoCards.Count);
         await fixture.ViewModel.FlushSettingsAsync();
         Assert.Equal(2, SettingsStore.Load(fixture.ConfigDirectory).RecentRepos.Count);
@@ -459,7 +460,7 @@ public sealed class MainWindowViewModelPersistenceTests : IDisposable
         fixture.Saving.Fail = true;
 
         // Act
-        var outcomes = fixture.ViewModel.AddRepos([first, second], null);
+        var outcomes = await fixture.ViewModel.AddFoldersAsync([first, second], null);
 
         // Assert: both reported as not saved (and why), nothing added anywhere
         Assert.Equal([AddRepoResult.SaveFailed, AddRepoResult.SaveFailed], outcomes.Select(outcome => outcome.Result));
@@ -470,7 +471,7 @@ public sealed class MainWindowViewModelPersistenceTests : IDisposable
 
         // Act: saving works again, so the same folders can be added
         fixture.Saving.Fail = false;
-        outcomes = fixture.ViewModel.AddRepos([first, second], null);
+        outcomes = await fixture.ViewModel.AddFoldersAsync([first, second], null);
 
         // Assert
         Assert.Equal([AddRepoResult.Added, AddRepoResult.Added], outcomes.Select(outcome => outcome.Result));
@@ -660,8 +661,8 @@ public sealed class MainWindowViewModelPersistenceTests : IDisposable
     /// <summary>
     ///     Test that closing the window while an add is being saved, after another change was made, writes
     ///     both: the change made meanwhile is written together with the add once the add's write
-    ///     succeeded, rather than over it without the add. Runs on the headless UI thread, so - as in the
-    ///     application - the add's own completion cannot run while the close blocks that thread.
+    ///     succeeded, rather than over it without the add. Runs on the headless UI thread, which the close
+    ///     no longer blocks: the add's own completion runs on it while the close waits.
     /// </summary>
     [Fact]
     public void MainWindowViewModel_Dispose_WhileAddSavingAfterAnotherChange_WritesAddAndChange() => HeadlessTestApp.RunAsync(async () =>
@@ -678,7 +679,7 @@ public sealed class MainWindowViewModelPersistenceTests : IDisposable
         await fixture.Saving.WaitForStartAsync();
         alpha.IsFavorite = true;
         fixture.Saving.Gate.Set();
-        fixture.ViewModel.Dispose();
+        await fixture.ViewModel.CloseAsync();
 
         // Assert: the file holds both the add and the change
         var saved = SettingsStore.Load(fixture.ConfigDirectory).RecentRepos;
@@ -877,9 +878,10 @@ public sealed class MainWindowViewModelPersistenceTests : IDisposable
         await fixture.Saving.WaitForStartAsync();
         alpha.IsFavorite = true;
         fixture.Saving.Gate.Set();
-        fixture.ViewModel.Dispose();
+        var closing = fixture.ViewModel.CloseAsync();
         var shownAtClose = Describe(fixture.ViewModel);
         await add;
+        await closing;
 
         // Assert: the closed view model was not changed by the add's completion
         Assert.Equal(["alpha"], fixture.ViewModel.RepoCards.Select(card => card.RepoName));
@@ -891,6 +893,77 @@ public sealed class MainWindowViewModelPersistenceTests : IDisposable
         var saved = SettingsStore.Load(fixture.ConfigDirectory).RecentRepos;
         Assert.Equal([alpha.RepoPath, gamma], saved.Select(repo => repo.Path));
         Assert.True(saved.Single(repo => repo.Path == alpha.RepoPath).IsFavorite);
+    });
+
+    /// <summary>
+    ///     Test that close requests made one inside the other on the UI thread (the window's closing
+    ///     handler and a shutdown, or a dispose) run the close once: all get the same task, the settings
+    ///     are written once (by the close's write), and all complete.
+    /// </summary>
+    [Fact]
+    public async Task MainWindowViewModel_CloseAsync_ReentrantCallers_RunTheCloseOnceAndShareOneTask()
+    {
+        // Arrange: a view model
+        var fixture = CreateFixture("alpha");
+        var savesBefore = fixture.Saving.Saves;
+
+        // Act: close, close again (as the closing handler and a shutdown may, one inside the other), and
+        // dispose, all on the calling (UI) thread
+        var first = fixture.ViewModel.CloseAsync();
+        var second = fixture.ViewModel.CloseAsync();
+        fixture.ViewModel.Dispose();
+        await Task.WhenAll(first, second);
+
+        // Assert: one shared task, and the close's write happened once
+        Assert.Same(first, second);
+        Assert.Same(first, fixture.ViewModel.CloseAsync());
+        Assert.True(await fixture.ViewModel.CloseSettingsWrite!);
+        Assert.Equal(savesBefore + 1, fixture.Saving.Saves);
+    }
+
+    /// <summary>
+    ///     Test that a view model made on the UI thread refuses to start its close on another thread -
+    ///     it would change UI-owned state there - and is left open: the close then runs as usual on the
+    ///     UI thread, and a request made from another thread after that just gets the shared task.
+    /// </summary>
+    [Fact]
+    public void MainWindowViewModel_CloseAsync_OffTheUiThread_ThrowsAndLeavesTheViewModelOpen() => HeadlessTestApp.RunAsync(async () =>
+    {
+        // Arrange: a view model made on the UI thread
+        var configDirectory = CreateDirectory("config");
+        var viewModel = new MainWindowViewModel(new AppSettings(), configDirectory: configDirectory);
+
+        // Act: a background thread tries to close it
+        Exception? refused = null;
+        try
+        {
+            await Task.Factory.StartNew(
+                () => viewModel.CloseAsync(),
+                CancellationToken.None,
+                TaskCreationOptions.LongRunning,
+                TaskScheduler.Default);
+        }
+        catch (InvalidOperationException ex)
+        {
+            refused = ex;
+        }
+
+        // Assert: refused, and the close did not start
+        Assert.IsType<InvalidOperationException>(refused);
+        Assert.Null(viewModel.CloseSettingsWrite);
+
+        // Act: the close on the UI thread, then a background request after it
+        var closing = viewModel.CloseAsync();
+        var later = await Task.Factory.StartNew(
+            () => viewModel.CloseAsync(),
+            CancellationToken.None,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default);
+        await closing;
+
+        // Assert: it got the shared task
+        Assert.Same(closing, later);
+        Assert.NotNull(viewModel.CloseSettingsWrite);
     });
 
     /// <summary>
@@ -1145,7 +1218,7 @@ public sealed class MainWindowViewModelPersistenceTests : IDisposable
     ///     the close does it without a blocking call on the closing thread (the write runs on a worker).
     /// </summary>
     [Fact]
-    public void MainWindowViewModel_Dispose_OnGuardedThread_WritesPendingChangeWithoutBlockingCall()
+    public async Task MainWindowViewModel_Dispose_OnGuardedThread_WritesPendingChangeWithoutBlockingCall()
     {
         // Arrange: a clock that never fires on its own, so the change waits to be written
         var fixture = CreateFixture(new AppSettings(), [("alpha", null)], new FakeTimeProvider());
@@ -1154,13 +1227,15 @@ public sealed class MainWindowViewModelPersistenceTests : IDisposable
         Assert.False(File.Exists(fixture.SettingsPath));
 
         // Act: close on a thread that refuses blocking calls
+        Task closing;
         using (BlockingCallGuard.GuardCurrentThread())
         {
-            fixture.ViewModel.Dispose();
+            closing = fixture.ViewModel.CloseAsync();
         }
 
-        // Assert: no blocking call was made here, and the change is in the file
+        // Assert: no blocking call was made here, and the change is in the file once the close ended
         Assert.Empty(BlockingCallGuard.TakeViolations());
+        await closing;
         Assert.True(SettingsStore.Load(fixture.ConfigDirectory).RecentRepos.Single().IsFavorite);
     }
 
@@ -1241,6 +1316,55 @@ public sealed class MainWindowViewModelPersistenceTests : IDisposable
         var saved = SettingsStore.Load(configDirectory);
         Assert.Equal(lastCheck, saved.LastUpdateCheck);
         Assert.False(saved.CheckForUpdates);
+    }
+
+    /// <summary>
+    ///     Test that saving the Settings window's settings after Reset (no skipped version) shows the
+    ///     release found earlier in the session again.
+    /// </summary>
+    [Fact]
+    public async Task MainWindowViewModel_ApplySettings_SkippedVersionReset_ShowsNoticeAgain()
+    {
+        // Arrange: a check found 1.3.0, and the user skipped that version
+        var viewModel = CreateUpdateCheckViewModel(CreateDirectory("config"));
+        viewModel.StartUpdateCheck();
+        await viewModel.UpdateNotice.BackgroundCheck;
+        viewModel.UpdateNotice.SkipVersionCommand.Execute(null);
+        Assert.False(viewModel.UpdateNotice.IsVisible);
+        Assert.Equal("1.3.0", viewModel.Settings.SkippedUpdateVersion);
+
+        // Act: the Settings window saves its settings with the choices reset
+        await viewModel.ApplySettingsAsync(new AppSettings { SkippedUpdateVersion = null, UpdateRemindAfter = null });
+        await viewModel.FlushSettingsAsync();
+
+        // Assert: the notice is shown again, and the skipped version is gone
+        Assert.True(viewModel.UpdateNotice.IsVisible);
+        Assert.Equal("AgentControl 1.3.0 is available", viewModel.UpdateNotice.Message);
+        Assert.Null(viewModel.Settings.SkippedUpdateVersion);
+    }
+
+    /// <summary>
+    ///     Test that saving the Settings window's settings after Reset (no reminder) shows the release found
+    ///     earlier in the session again.
+    /// </summary>
+    [Fact]
+    public async Task MainWindowViewModel_ApplySettings_ReminderReset_ShowsNoticeAgain()
+    {
+        // Arrange: a check found 1.3.0, and the user asked to be reminded in a week
+        var viewModel = CreateUpdateCheckViewModel(CreateDirectory("config"));
+        viewModel.StartUpdateCheck();
+        await viewModel.UpdateNotice.BackgroundCheck;
+        viewModel.UpdateNotice.RemindInWeekCommand.Execute(null);
+        Assert.False(viewModel.UpdateNotice.IsVisible);
+        Assert.NotNull(viewModel.Settings.UpdateRemindAfter);
+
+        // Act: the Settings window saves its settings with the choices reset
+        await viewModel.ApplySettingsAsync(new AppSettings { SkippedUpdateVersion = null, UpdateRemindAfter = null });
+        await viewModel.FlushSettingsAsync();
+
+        // Assert: the notice is shown again, and the reminder is gone
+        Assert.True(viewModel.UpdateNotice.IsVisible);
+        Assert.Null(viewModel.Settings.UpdateRemindAfter);
     }
 
     /// <summary>
@@ -1382,11 +1506,11 @@ public sealed class MainWindowViewModelPersistenceTests : IDisposable
     /// <inheritdoc />
     public void Dispose()
     {
-        // Closed first, so no settings write is still running when the folders go; a write that fails
-        // now has nobody to tell
+        // Closed first, so no settings write is still running when the folders go (the close is awaited
+        // here: disposing alone no longer waits); a write that fails now has nobody to tell
         foreach (var viewModel in _viewModels)
         {
-            viewModel.Dispose();
+            viewModel.CloseAsync().GetAwaiter().GetResult();
         }
 
         foreach (var path in _tempPaths.Where(Directory.Exists))

@@ -34,8 +34,8 @@ N/A - standard test environment (no files, windows or processes are involved).
 blank and missing arguments. Covers `AgentControl-LaunchProfileRules-ArgumentsSingleLine`.
 
 **LaunchProfileRules_ToOneLine_TypedText_ReplacesLineBreaksWithoutTrimming**: A theory over a Windows line break, a
-trailing space, a tab and a line feed, empty and missing text. Covers
-`AgentControl-LaunchProfileRules-ArgumentsTypedOneLine`.
+trailing space, a tab and a line feed, the Unicode line separator, paragraph separator and next line characters, empty
+and missing text. Covers `AgentControl-LaunchProfileRules-ArgumentsTypedOneLine`.
 
 **LaunchProfileRules_CreateToolProfile_Tool_IsNamedAfterTool** and
 **LaunchProfileRules_ParseToolName_Key_ReturnsNamedTool**: A GitHub Copilot CLI profile (a custom command given and

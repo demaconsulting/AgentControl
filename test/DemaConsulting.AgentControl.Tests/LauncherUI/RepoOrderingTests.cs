@@ -106,7 +106,7 @@ public sealed class RepoOrderingTests : IDisposable
         var fixture = CreateFixture(Spec("a"), Spec("b", favorite: true));
 
         // Act
-        Assert.True(fixture.ViewModel.AddRepo(fixture.CreateDirectory("c")));
+        Assert.True(await fixture.ViewModel.AddRepoAsync(fixture.CreateDirectory("c")));
 
         // Assert: last in the list and in the file; in the flat list favorites stay first
         Assert.Equal(["a", "b", "c"], fixture.Names());
@@ -119,13 +119,13 @@ public sealed class RepoOrderingTests : IDisposable
     ///     Test that a repo added straight into a group goes to the bottom of that group.
     /// </summary>
     [Fact]
-    public void MainWindowViewModel_AddRepoToGroup_NewRepoGoesToTheBottomOfTheGroup()
+    public async Task MainWindowViewModel_AddRepoToGroup_NewRepoGoesToTheBottomOfTheGroup()
     {
         // Arrange: a group of two, and an ungrouped repo that is listed last
         var fixture = CreateFixture(Spec("w1", "Work"), Spec("w2", "Work"), Spec("loose"));
 
         // Act
-        var result = fixture.ViewModel.AddRepoToGroup(fixture.CreateDirectory("fresh"), "Work");
+        var result = await fixture.ViewModel.AddRepoToGroupAsync(fixture.CreateDirectory("fresh"), "Work");
 
         // Assert
         Assert.Equal(AddRepoResult.Added, result);
@@ -143,7 +143,7 @@ public sealed class RepoOrderingTests : IDisposable
         var fixture = CreateFixture(Spec("w1", "Work"), Spec("loose"), Spec("w2", "Work"));
 
         // Act
-        var result = fixture.ViewModel.AddRepoToGroup(fixture.Card("loose").RepoPath, "Work");
+        var result = await fixture.ViewModel.AddRepoToGroupAsync(fixture.Card("loose").RepoPath, "Work");
 
         // Assert: in the group, last, and the order is saved
         Assert.Equal(AddRepoResult.MovedExisting, result);
