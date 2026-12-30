@@ -99,6 +99,44 @@ public sealed class NuGetSourceProviderTests : IDisposable
     }
 
     /// <summary>
+    ///     Test that equivalent spellings of one cache base (trailing separator, dot segment) resolve
+    ///     to the same root and packages folders, so they also share one preparation lock, and that
+    ///     providers built that way can list at the same time.
+    /// </summary>
+    [Fact]
+    public async Task NuGetSourceProvider_ListVersions_EquivalentSpellingsOfOneBase_ShareFoldersAndList()
+    {
+        // Arrange: one feed and one cache base spelled four equivalent ways
+        var feed = CreateTempDirectory();
+        var rootBase = CreateTempDirectory();
+        var id = UniqueId();
+        NuGetFeedBuilder.CreateAgentPackage(feed, id, "1.0.0");
+        var definition = CreateDefinition("Feed", feed);
+        var sep = Path.DirectorySeparatorChar;
+        string[] spellings =
+        [
+            rootBase,
+            rootBase + sep,
+            Path.Combine(rootBase, ".") + sep,
+            Path.Combine(rootBase, "other", "..")
+        ];
+        var providers = Enumerable.Range(0, 16)
+            .Select(index => new NuGetSourceProvider(definition, spellings[index % spellings.Length]))
+            .ToList();
+
+        // Assert: every spelling resolves to the same folders
+        Assert.Single(providers.Select(provider => provider.RootFolder).Distinct());
+        Assert.Single(providers.Select(provider => provider.PackagesFolder).Distinct());
+
+        // Act: every provider lists at once
+        var listings = await Task.WhenAll(providers.Select(provider =>
+            Task.Run(() => provider.ListVersionsAsync(id, CancellationToken.None), TestContext.Current.CancellationToken)));
+
+        // Assert: each one listed the version
+        Assert.All(listings, versions => Assert.Equal("1.0.0", Assert.Single(versions).Version.ToString()));
+    }
+
+    /// <summary>
     ///     Test that the generated configuration is still written when another holder (another
     ///     process, or the NuGet library reading it) has it open during the first attempt - whether
     ///     the holder lets nobody else open it or only stops it from being replaced - once the

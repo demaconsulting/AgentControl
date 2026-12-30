@@ -177,7 +177,9 @@ has been replaced by a symbolic link to a copy outside it, acquiring the package
 private cache folder that is itself a link is refused before the library is called, leaving the link's target
 empty (`NuGetSourceProvider_Acquire_PackagesFolderIsLink_RefusedBeforeAnythingIsWritten`, same requirement). A source
 folder or a configuration root replaced by a directory junction is refused with `InvalidOperationException` naming a
-link when listing versions, and the junction's target is left empty - no packages folder, no configuration - tested by
+link when listing versions, and the junction's target is left empty - no packages folder, no configuration (a link
+inserted in the instant between a level's check and its creation is an accepted residual risk, detected by the
+re-check after the level, see the design) - tested by
 `NuGetSourceProvider_ListVersions_SourceFolderIsJunction_RefusedBeforeAnythingIsCreated` and
 `NuGetSourceProvider_ListVersions_ConfigFolderIsJunction_RefusedBeforeAnythingIsCreated`; acquiring is refused the same
 way (`NuGetSourceProvider_Acquire_SourceFolderIsJunction_RefusedBeforeAnythingIsCreated`; same requirement; the three
@@ -443,11 +445,14 @@ the last attempt's I/O or access-denied failure after `ConfigWriteAttempts` atte
 200 ms, keeps its earlier content and leaves no temporary file; and a provider whose configuration is held that way
 fails to list with "Failed to prepare the package cache for source 'Feed'", then lists the version once the file is
 released. Sixteen providers of one source listing at once (see the listing scenario) cover the in-process half of the
-same protection. This scenario is tested by
+same protection, and sixteen providers whose cache base is spelled four equivalent ways (trailing separator, dot
+segment) resolve one root and one packages folder - so they share one preparation lock - and all list. This scenario
+is tested by
 `NuGetSourceProvider_WriteConfigFile_ConfigHeldThenReleased_RetriesAndLeavesNoTemporaryFile`,
 `NuGetSourceProvider_WriteConfigFile_ConfigHeldBeyondRetries_ThrowsAndKeepsTheFileWithoutTemporaryFiles`,
-`NuGetSourceProvider_ListVersions_ConfigHeldBeyondRetries_ReportsPreparationFailureAndRecoversAfterRelease` and
-`NuGetSourceProvider_ListVersions_ManyProvidersOfOneSourceAtOnce_AllListTheVersions`, covering
+`NuGetSourceProvider_ListVersions_ConfigHeldBeyondRetries_ReportsPreparationFailureAndRecoversAfterRelease`,
+`NuGetSourceProvider_ListVersions_ManyProvidersOfOneSourceAtOnce_AllListTheVersions` and
+`NuGetSourceProvider_ListVersions_EquivalentSpellingsOfOneBase_ShareFoldersAndList`, covering
 `AgentControl-NuGetSourceProvider-CacheConfigurationBrieflyHeld`.
 
 **NuGetSourceProvider_SignatureFailureReported_NamesPackageSourceAndPinnedPublisher**: The refusal of an unsigned

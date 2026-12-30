@@ -113,8 +113,8 @@ sections:
           cache folder that is a link or that NuGet's package-cache environment variable overrides;
           and, when preparing its cache for listing as well as for acquiring, shall refuse a source
           folder, package cache folder or configuration folder, or any folder above them down from
-          the AgentControl cache base, that is a symbolic link or junction before creating or
-          writing anything.
+          the AgentControl cache base, that is a symbolic link or junction - checking before using
+          any folder, and rejecting a link detected at any level.
         justification: |
           A link that replaced a cache folder still lies lexically inside the cache while
           redirecting every read elsewhere, so the package's content could come from a location
@@ -187,6 +187,7 @@ sections:
           source for the same version. Retrying without bound would hang the operation instead.
         tests:
           - NuGetSourceProvider_ListVersions_ManyProvidersOfOneSourceAtOnce_AllListTheVersions
+          - NuGetSourceProvider_ListVersions_EquivalentSpellingsOfOneBase_ShareFoldersAndList
           - NuGetSourceProvider_WriteConfigFile_ConfigHeldThenReleased_RetriesAndLeavesNoTemporaryFile
           - NuGetSourceProvider_WriteConfigFile_ConfigHeldBeyondRetries_ThrowsAndKeepsTheFileWithoutTemporaryFiles
           - NuGetSourceProvider_ListVersions_ConfigHeldBeyondRetries_ReportsPreparationFailureAndRecoversAfterRelease

@@ -354,9 +354,12 @@ internal sealed class NuGetSourceProvider : IPackageSourceProvider
         // nuget.config. The configuration root is a sibling, not a child, of the source folder so
         // that no configuration file of the source folder is found by walking up from it
         var sourceKey = BuildSourceKey(definition.Alias, location);
-        _cacheBase = Path.GetFullPath(baseFolder);
-        _packagesFolder = Path.GetFullPath(Path.Combine(baseFolder, sourceKey, PackagesFolderName));
-        _root = Path.Combine(baseFolder, $"{sourceKey}-{BuildPolicyKey(_requireSigned, _signerFingerprint)}");
+        // The base is canonicalized once (dot segments resolved, trailing separators trimmed) and
+        // every path and the preparation lock key derive from it, so equivalent spellings of one
+        // base ("/cache", "/cache/", "/cache/./") name the same folders and take the same lock
+        _cacheBase = Path.TrimEndingDirectorySeparator(Path.GetFullPath(baseFolder));
+        _packagesFolder = Path.Combine(_cacheBase, sourceKey, PackagesFolderName);
+        _root = Path.Combine(_cacheBase, $"{sourceKey}-{BuildPolicyKey(_requireSigned, _signerFingerprint)}");
     }
 
     /// <inheritdoc />
@@ -1298,7 +1301,8 @@ internal sealed class NuGetSourceProvider : IPackageSourceProvider
     /// <summary>
     ///     Creates a folder under the cache base one level at a time, checking after each level that
     ///     it is not a link, so a link planted between the check and the creation is noticed before
-    ///     anything is created inside it.
+    ///     anything is created inside it. A link planted in the instant between a level's check and
+    ///     its creation is an accepted residual risk (see the design document).
     /// </summary>
     /// <param name="folder">The absolute folder, at or below the cache base.</param>
     /// <exception cref="InvalidOperationException">Thrown when a folder from the cache base down is a

@@ -134,20 +134,28 @@ NuGet cache is shared by every `dotnet` process. An earlier version's root `{bas
 **\_prepared** / **RootPreparationLocks**: one-time preparation of `_root` and `_packagesFolder`, locked across every
 provider in the process by a fixed table of 64 stripe locks picked by a case-insensitive hash of the root folder (the
 same root always takes the same lock, the table never grows, and two roots that share a stripe only serialize their
-short preparation). Each repo card builds providers of its own, so several providers of the same source prepare
-the same root at once; a lock of each provider's own would let two of them check and replace the generated
-`nuget.config` together, and the replace then fails with "access denied" while the other holds the file open - the
-source would be reported as unreadable and a card would move to another source that offers the same version. The
-lock is not held across the NuGet library calls that later read the configuration, and need not be: every provider
-of a root writes the same content (above), which the check finds already in place, so a library call can never read
-another policy's trusted signers. Holding it across the calls instead would serialize every listing and download of
-a source, including sign-in prompts that can wait for minutes. Creating the shared packages folder is idempotent and
-needs no lock of its own. Preparation is also the place the folders are created safely: before anything is created,
-every folder of the packages path and of the configuration-root path, from the cache base down, is checked not to be
-a symbolic link or junction (`RejectLinkedCacheFolders`, the check acquisition uses), and the folders are then created
-one level at a time with the check repeated after each, so a source folder or configuration root swapped for a link
-fails the preparation - for a listing as well as an acquisition - rather than having the shared packages folder or the
-configuration created at the link's target (`AgentControl-NuGetSourceProvider-RejectLinkedCacheFolder`).
+short preparation). Each repo card builds providers of its own, so several providers of the same source prepare the same
+root at once; a lock of each provider's own would let two of them check and replace the generated `nuget.config`
+together, and the replace then fails with "access denied" while the other holds the file open - the source would be
+reported as unreadable and a card would move to another source that offers the same version. The lock is not held across
+the NuGet library calls that later read the configuration, and need not be: every provider of a root writes the same
+content (above), which the check finds already in place, so a library call can never read another policy's trusted
+signers. Holding it across the calls instead would serialize every listing and download of a source, including sign-in
+prompts that can wait for minutes. Creating the shared packages folder is idempotent and needs no lock of its own. The
+cache base is canonicalized once, in the constructor (dot segments resolved, trailing separators trimmed), and the root,
+packages folder and lock key all derive from it, so equivalent spellings of one base name the same folders and take the
+same lock. Preparation is also the place the folders are created safely: before using any folder, every folder of the
+packages path and of the configuration-root path, from the cache base down, is checked not to be a symbolic link or
+junction (`RejectLinkedCacheFolders`, the check acquisition uses), and the folders are then created one level at a time
+with the check repeated after each, so a source folder or configuration root swapped for a link fails the preparation -
+for a listing as well as an acquisition - rather than having the shared packages folder or the configuration created at
+the link's target (`AgentControl-NuGetSourceProvider-RejectLinkedCacheFolder`).
+
+**Residual risk**: a link inserted between the check of a parent folder and the `Directory.CreateDirectory` call that
+follows it is not prevented - .NET offers no handle-relative or no-follow directory creation. This is accepted:
+exploiting it needs write access to the user's own AgentControl cache folder and precise timing, by which point the
+attacker already runs as the user, and the check repeated after each level detects the swap and fails the operation, so
+nothing is acquired, written into or trusted from a linked location.
 
 The provider is otherwise stateless and thread-safe.
 
