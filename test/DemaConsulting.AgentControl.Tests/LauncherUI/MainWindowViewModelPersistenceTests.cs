@@ -896,6 +896,40 @@ public sealed class MainWindowViewModelPersistenceTests : IDisposable
     });
 
     /// <summary>
+    ///     Test that two close requests at the same moment run the close once: both get the same task, the
+    ///     settings are written once (by the close's write), and both complete.
+    /// </summary>
+    [Fact]
+    public async Task MainWindowViewModel_CloseAsync_ConcurrentCallers_RunTheCloseOnceAndShareOneTask()
+    {
+        // Arrange: a view model and a barrier that releases both callers together
+        var fixture = CreateFixture("alpha");
+        using var barrier = new Barrier(2);
+        var savesBefore = fixture.Saving.Saves;
+
+        // Act: two threads close at the same moment (StartNew, so the task each caller got is kept, not
+        // unwrapped)
+        Task<Task> Close() => Task.Factory.StartNew(
+            () =>
+            {
+                barrier.SignalAndWait(TestContext.Current.CancellationToken);
+                return fixture.ViewModel.CloseAsync();
+            },
+            TestContext.Current.CancellationToken,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default);
+        var callers = await Task.WhenAll(Close(), Close());
+        await Task.WhenAll(callers);
+        fixture.ViewModel.Dispose();
+
+        // Assert: one shared task, and the close's write happened once
+        Assert.Same(callers[0], callers[1]);
+        Assert.Same(callers[0], fixture.ViewModel.CloseAsync());
+        Assert.True(await fixture.ViewModel.CloseSettingsWrite!);
+        Assert.Equal(savesBefore + 1, fixture.Saving.Saves);
+    }
+
+    /// <summary>
     ///     Test that a Settings save whose write is still running when the window closes adopts nothing
     ///     when it ends afterwards: the live settings are not replaced and the theme is not applied,
     ///     while the write itself still puts the new settings on disk.

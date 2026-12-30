@@ -142,19 +142,12 @@ sections:
           - BackgroundPackageSourceProvider_Canceled_PropagatesCancellation
           - BackgroundPackageSourceProvider_AcquireAsync_IdentityFails_DisposesReaderAndThrows
 
-      - id: AgentControl-PackageSourceRegistry-ProvidersFromOneFactory
+      - id: AgentControl-PackageSourceRegistry-PromptOnlyForUserStartedWork
         title: >-
-          The PackageSourceRegistry unit shall build the providers and registries of the application from
-          one factory over the git executable, the cache roots and the credential facilities - the cards'
-          registries, the connection test of the settings window and the source editor's default alike - a
-          Git source being interactive only for work the user started and the sign-in prompt being removed
-          from the credentials of work the user did not start.
+          The PackageSourceRegistry unit shall let git open a sign-in prompt for a Git source only when the
+          work was started by the user, and never for background work.
         justification: |
-          Providers built by hand in three places drifted apart in what they ran and where they cached; one
-          factory keeps the rules - which git, where the caches are, when git or NuGet may open a sign-in -
-          the same for every caller.
+          A sign-in dialog that appears unprompted while the user is doing something else is disruptive and
+          hard to trust; only an action the user chose to take may ask them to sign in.
         tests:
-          - PackageSourceProviderFactory_CreateConnectionTestProvider_GitSource_RunsTheGitOfTheFactoryInteractively
-          - PackageSourceProviderFactory_CreateConnectionTestProvider_NuGetSource_ReturnsNuGetProvider
-          - PackageSourceProviderFactory_Default_BuildsGitAndNuGetProviders
           - PackageSourceProviderFactory_CreateRegistry_GitSource_PromptsOnlyForWorkTheUserStarted

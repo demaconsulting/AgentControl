@@ -200,8 +200,11 @@ cure.
 
 **CloseSettingsWrite**: `Task<bool>?` (internal) — the close's write of the settings (see *Close*), `null` before the
 close; completes, never faulting, with whether everything was written. A test seam for a close that did not wait for it.
-**_closeTask**: `Task?` — the task of the close's waits; set by the first `CloseAsync` (or `Dispose`), which makes
-closing happen once.
+**_closeTask**: `Task?` — the one task every caller of `CloseAsync` (or `Dispose`) gets: the first caller publishes a
+`TaskCompletionSource` task with `Interlocked.CompareExchange(ref _closeTask, ..., null)`, which is the atomic gate that
+makes closing happen once however many callers arrive at the same moment (a plain `??=` would let two callers both see
+`null` and both run the cleanup); only the caller that won the exchange runs the synchronous part and starts the waits,
+and the shared task completes when those waits end (`AgentControl-MainWindowViewModel-CloseAsync`).
 
 **_backgroundWork**: `IBackgroundWorkRunner` — constructor seam for how blocking reads run off the UI thread
 (`ThreadPoolBackgroundWorkRunner.Instance` by default, the runner of the refresh queue; tests hold the reads at a
@@ -399,16 +402,17 @@ never reads it, because it always writes the intended state last.
 after any write still running, with one bounded wait (`SettingsFlushTimeout`) that does not block a thread. Everything
 that cancels work and takes snapshots happens synchronously before `CloseAsync` returns (so the view model is disposed
 from then on); only the waiting is asynchronous (`WaitForCloseAsync`, built on `CompletesWithinAsync`, a bounded wait
-over `Task.WhenAny`), and it never faults. The main window's `Closing` handler cancels the first attempt to close,
-disables the window, awaits `CloseAsync` (the UI thread keeps pumping, so the window stays responsive) and then closes
-for real (`AgentControl-MainWindowViewModel-CloseAsync`). It first takes the decision of every confirmed save still
-running (`TryDecide`): what becomes of a confirmed save's change is decided exactly once, by the save's own completion
-when its write ends while the window is open, otherwise by the close. A save the close decided adopts nothing when its
-write ends afterwards: the closed view model's settings, cards and list are not changed and no refresh or upgrade check
-is started; its change is on disk exactly when its write succeeded. The close then takes a snapshot of the live settings
-on the UI thread - every change made in the window, those deferred while a confirmed save ran included, and no change of
-a confirmed save that was not adopted - and starts its own write on a worker thread (`WriteSettingsAtCloseAsync`,
-exposed as `CloseSettingsWrite`):
+over `Task.WhenAny`, with every `await` using `ConfigureAwait(false)` so that the one caller that must wait on the UI
+thread - an operating-system shutdown, see `MainWindow` - cannot deadlock), and it never faults. The main window's
+`Closing` handler cancels the first attempt to close, disables the window, awaits `CloseAsync` (the UI thread keeps
+pumping, so the window stays responsive) and then closes for real (`AgentControl-MainWindowViewModel-CloseAsync`). It
+first takes the decision of every confirmed save still running (`TryDecide`): what becomes of a confirmed save's change
+is decided exactly once, by the save's own completion when its write ends while the window is open, otherwise by the
+close. A save the close decided adopts nothing when its write ends afterwards: the closed view model's settings, cards
+and list are not changed and no refresh or upgrade check is started; its change is on disk exactly when its write
+succeeded. The close then takes a snapshot of the live settings on the UI thread - every change made in the window,
+those deferred while a confirmed save ran included, and no change of a confirmed save that was not adopted - and starts
+its own write on a worker thread (`WriteSettingsAtCloseAsync`, exposed as `CloseSettingsWrite`):
 
 - It first awaits the write of every confirmed save the close decided, oldest first. Each one whose write succeeded has
   its change applied to the snapshot (`ApplyTo`); each one whose write failed is left out - nobody is left to offer
@@ -1390,13 +1394,13 @@ predecessor faulted still runs); `CloneRepositoryAsync` throws `ArgumentNullExce
 `ArgumentException` for an invalid group name before anything starts, and otherwise never throws: a failed clone, a
 refused destination and git that cannot be started are `Failed` results, a clone while another clone or cancelable
 operation runs is `Refused` and a cancellation is `Canceled`; a cancellation before the commit is a canceled result, not
-an exception; `EnqueueAddReposAsync` and `EnqueueAddReposFromAsync` throw `ArgumentNullException` for a null list (or a
-null function) and `ArgumentException` for an invalid group name before adding (or queuing) anything;
-`ToggleGroupCollapsed` throws `ArgumentException` for a blank name, while `RenameGroup` and `RemoveGroup` report an
-unknown group or unusable name by returning `false`, as `SetGroupColor` does for an unknown group or color. A folder
-that is not a Git repository is an outcome (`NotAGitRepository`), not an error. Group names read from settings are
-repaired (`RepoGroupName.Sanitize`) on the fly, a null collapsed list reads as empty, so damaged values never throw. A
-failed background write never throws into the UI thread: the settings writer reports it through `WriteFailed`, and the
+an exception; `EnqueueAddReposAsync` throws `ArgumentNullException` for a null list and `EnqueueAddReposFromAsync` for a
+null path-producing function, and both throw `ArgumentException` for an invalid group name before adding (or queuing)
+anything; `ToggleGroupCollapsed` throws `ArgumentException` for a blank name, while `RenameGroup` and `RemoveGroup`
+report an unknown group or unusable name by returning `false`, as `SetGroupColor` does for an unknown group or color. A
+folder that is not a Git repository is an outcome (`NotAGitRepository`), not an error. Group names read from settings
+are repaired (`RepoGroupName.Sanitize`) on the fly, a null collapsed list reads as empty, so damaged values never throw.
+A failed background write never throws into the UI thread: the settings writer reports it through `WriteFailed`, and the
 close logs what it could not write at the close. A pin file that cannot be read while a folder is added is captured in
 its `RepoCheapFacts` (the card then shows the reason) and never prevents the add from succeeding. A background card
 refresh after a settings save that is canceled (the window closed) ends quietly.

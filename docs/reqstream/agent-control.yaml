@@ -182,6 +182,7 @@ sections:
           - AgentControl-GitIntegration-LocalGitTimeout
         tests:
           - windows@AddRepoButton_FolderPickerWithSeveralRepos_AddsThemAndRemovesTheProgressStrip
+          - windows@MainWindow_CloseRightAfterCollapsingASection_WritesTheChangeBeforeTheProcessEnds
 
       - id: AgentControl-System-AddGitReposOnly
         title: >-

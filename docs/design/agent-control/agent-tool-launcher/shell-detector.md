@@ -54,7 +54,7 @@ the test machine.
 implementation silently skips malformed `PATH` entries (e.g. containing invalid path
 characters) rather than treating them as a detection failure. The one refusal is the guard: on a thread
 the tests guarded (the UI thread) it throws `BlockingCallOnGuardedThreadException` before probing anything
-(`AgentControl-ShellDetector-RefusesGuardedThread`).
+(a test-only guard, evidence for `Quality-UiThreadRegressionGuard`, not a product requirement).
 
 #### Dependencies
 
@@ -65,6 +65,8 @@ the tests guarded (the UI thread) it throws `BlockingCallOnGuardedThreadExceptio
 
 #### Callers
 
-- **RepoCardViewModel.Launch** — constructs a `ShellDetector` and calls `Detect`, passing the
-  current `AppSettings.ShellPreference`, immediately before building the process start info for
-  a launch.
+- **RepoCardViewModel.LaunchAgentToolAsync** (called from `LaunchAsync`) — holds the `ShellDetector` the card was
+  given (a new one by default) and calls `Detect`, passing the `AppSettings.ShellPreference` read on the UI thread,
+  immediately before building the process start info and starting the process. The call is made inside the card's
+  `_backgroundWork.RunAsync` job, so it runs on a thread-pool worker and never on the UI thread (the guard refuses it
+  anywhere the tests guard); the detection's PATH and file-system probes therefore never freeze the window.

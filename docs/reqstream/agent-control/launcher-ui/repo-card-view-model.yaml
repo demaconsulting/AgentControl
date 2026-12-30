@@ -1821,18 +1821,17 @@ sections:
           - RepoCardViewModel_AgentsMdAccept_WritesInBackground
           - RepoCardViewModel_AgentsMdDecline_SavesPinInBackground
 
-      - id: AgentControl-RepoCardViewModel-WorkOnlyThroughRunner
+      - id: AgentControl-RepoCardViewModel-BlockingWorkOffUiThread
         title: >-
-          The RepoCardViewModel class shall run every piece of blocking work of its actions - the pull and
-          the other git steps, the extraction of a package, the hash of the installed files, the scan for
-          installed files, the branch switch and the picture's lookup and decode - through the background work
-          runner it was given and never on a thread-pool job of its own, passing no cancellation for work
-          that must not be abandoned once it was handed over, so that a test and the shutdown control all of
-          it the same way.
+          The RepoCardViewModel class shall run the blocking work of its actions - the pull and the other git
+          steps, the extraction of a package, the hash of the installed files, the scan for installed files,
+          the branch switch and the picture's lookup and decode - away from the UI thread, so that the window
+          stays free while it runs, and shall apply nothing to the card until that work has ended.
         justification: |
-          Work started with its own thread-pool job cannot be held at a gate, counted or controlled by a test
-          or by the shutdown, so the proof that the window stays free while it runs - and that nothing is
-          applied until it ends - would not cover it; one execution seam makes the rule checkable.
+          A pull, an extraction or a hash of a large package done on the window's thread freezes the window for
+          as long as it takes, and a result applied before the work ended would show a state that is not yet
+          true. How the work is handed to the background work runner, and why that one seam is used, is
+          described in the design document.
         tests:
           - RepoCardViewModel_Pull_RunsGitThroughTheBackgroundRunner
           - BackgroundWorkRunner_RunAsyncAction_RunsTheWorkAndPropagatesItsFailure

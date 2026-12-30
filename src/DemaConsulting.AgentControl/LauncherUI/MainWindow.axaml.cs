@@ -242,6 +242,47 @@ internal sealed partial class MainWindow : Window
     }
 
     /// <summary>
+    ///     How long an operating-system shutdown waits, at most, for the view model's close (see
+    ///     <see cref="WaitForCloseAtShutdown"/>); a little more than the close's own limits
+    ///     (<see cref="MainWindowViewModel.SettingsFlushTimeout"/> and
+    ///     <see cref="MainWindowViewModel.CloneStopTimeout"/>, which run side by side), so those end first and
+    ///     log what is left.
+    /// </summary>
+    internal TimeSpan ShutdownCloseLimit { get; set; } = TimeSpan.FromSeconds(6);
+
+    /// <summary>
+    ///     Finishes the view model's close when the operating system is shutting down or the user's session
+    ///     is ending, which cannot be deferred: the window is not allowed to stay open.
+    /// </summary>
+    /// <remarks>
+    ///     This is the one place the application blocks the UI thread to wait. Everywhere else the close is
+    ///     awaited (see <see cref="MainWindow_Closing"/>) so the window keeps running; here the process ends
+    ///     as soon as the window lets go, so the settings and the clones' cleanup would be lost if the close
+    ///     were only started. The wait is bounded by <see cref="ShutdownCloseLimit"/> and cannot deadlock:
+    ///     the close's waits never resume on the UI thread (see <see cref="MainWindowViewModel.CloseAsync"/>).
+    ///     When the limit runs out the window goes anyway, and the view model has logged what was not done.
+    /// </remarks>
+    /// <param name="viewModel">The view model to close.</param>
+    private void WaitForCloseAtShutdown(MainWindowViewModel viewModel)
+    {
+        _logger.LogInformation("The operating system is shutting down; finishing the close of the main window first");
+        try
+        {
+            if (!viewModel.CloseAsync().Wait(ShutdownCloseLimit))
+            {
+                _logger.LogWarning(
+                    "The close was not finished {Seconds} seconds after the shutdown began; the window closes anyway",
+                    ShutdownCloseLimit.TotalSeconds);
+            }
+        }
+        catch (Exception ex)
+        {
+            // CloseAsync never faults; a failure here must still not keep the system from shutting down
+            _logger.LogWarning(ex, "Waiting for the close at shutdown failed");
+        }
+    }
+
+    /// <summary>
     ///     Closes every still-open tracked child window (see <see cref="_openChildWindows"/>)
     ///     when this window closes, so a <see cref="ReleaseNotesViewer"/>
     ///     never outlives the main window, and holds the close back until the view model has finished
@@ -253,7 +294,8 @@ internal sealed partial class MainWindow : Window
     ///     the first attempt to close is canceled, the window is disabled, the view model's
     ///     <see cref="MainWindowViewModel.CloseAsync"/> is awaited (the UI keeps pumping), and the window
     ///     then closes for real. A further attempt while that runs is ignored. An operating-system
-    ///     shutdown cannot wait: the close is started and the window closes at once.
+    ///     shutdown cannot be deferred, so it waits for the close on the spot, for a bounded time (see
+    ///     <see cref="WaitForCloseAtShutdown"/>).
     /// </remarks>
     /// <param name="sender">This window.</param>
     /// <param name="e">Closing event arguments; canceled for the first attempt.</param>
@@ -284,8 +326,14 @@ internal sealed partial class MainWindow : Window
             window.Close();
         }
 
-        if (DataContext is not MainWindowViewModel viewModel || e.CloseReason == WindowCloseReason.OSShutdown)
+        if (DataContext is not MainWindowViewModel viewModel)
         {
+            return;
+        }
+
+        if (e.CloseReason == WindowCloseReason.OSShutdown)
+        {
+            WaitForCloseAtShutdown(viewModel);
             return;
         }
 

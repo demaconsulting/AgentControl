@@ -95,27 +95,16 @@ sections:
         title: >-
           The GitHubReleaseClient class shall throw, through the task, only when its caller cancels the
           call, when the client is disposed while the call waits (a cancellation, not a failure of GitHub
-          to answer), or when it is called after it was disposed.
+          to answer), or when it is called after it was disposed, and shall report a time limit that ran
+          out as a failure of GitHub to answer even when the client is disposed afterwards.
         justification: |
           The caller must be able to tell its own cancellation, or the end of the window, from GitHub not
           answering, and a call on a client that no longer exists is a programming error, not a network
-          failure.
+          failure. The test-only refusal of a call on a thread the tests guard (see BlockingCallGuard) is
+          not part of this contract: it never happens in the application.
         tests:
           - GitHubReleaseClient_GetLatestReleaseAsync_CallerCanceled_ThrowsOperationCanceledException
           - GitHubReleaseClient_GetLatestReleaseAsync_DisposedDuringCall_ThrowsOperationCanceledException
+          - GitHubReleaseClient_GetLatestReleaseAsync_DisposedAfterTimeout_StillReportsTheTimeout
+          - GitHubReleaseClient_GetLatestReleaseAsync_TimeoutAfterDispose_StillThrowsOperationCanceledException
           - GitHubReleaseClient_GetLatestReleaseAsync_AfterDispose_ThrowsObjectDisposedException
-
-      - id: AgentControl-GitHubReleaseClient-ConstructorArguments
-        title: >-
-          The GitHubReleaseClient class shall refuse a missing version, an address that is not an absolute
-          http or https address and a time limit that is not positive, and shall ask the address it was given
-          when that is an http or https address.
-        justification: |
-          A wrong argument is a programming error to report when the client is made, not a failure to find
-          out later as a failed check; the address and the time limit are the tests' way to reach a stand-in
-          for GitHub without any network.
-        tests:
-          - GitHubReleaseClient_Constructor_NullUserAgentVersion_ThrowsArgumentNullException
-          - GitHubReleaseClient_Constructor_EndpointNotAbsoluteHttp_ThrowsArgumentException
-          - GitHubReleaseClient_Constructor_TimeoutNotPositive_ThrowsArgumentOutOfRangeException
-          - GitHubReleaseClient_GetLatestReleaseAsync_HttpEndpoint_RequestsThatAddress

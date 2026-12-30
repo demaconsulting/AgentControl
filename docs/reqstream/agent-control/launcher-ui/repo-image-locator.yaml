@@ -302,19 +302,6 @@ sections:
         tests:
           - RepoImageLocator_Find_FileChanged_KeyDiffers
 
-      - id: AgentControl-RepoImageLocator-RefusesGuardedThread
-        title: >-
-          The RepoImageLocator class shall refuse to look for or to decode a picture on a thread the
-          blocking-call guard guards, before it reads anything, and a refusal shall not be turned into
-          "no picture".
-        justification: |
-          The lookup reads the disk and the decode reads and decodes a file; the application must
-          never do either on the UI thread, and the guard is how the tests prove it - which only works
-          when the refusal is recorded and not swallowed by the rule that any failure means no picture.
-        children:
-          - AgentControl-BlockingCallGuard-RefusesGuardedThread
-        tests:
-          - RepoImageLocator_FindAndDecode_OnGuardedThread_AreRefused
 
       - id: AgentControl-RepoImageLocator-ImageLoadBound
         title: >-

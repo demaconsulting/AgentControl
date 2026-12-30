@@ -24,7 +24,6 @@ sections:
           - AgentControl-GitHubReleaseClient-AnonymousRequest
           - AgentControl-GitHubReleaseClient-IgnoresPrerelease
           - AgentControl-GitHubReleaseClient-GitHubPageOnly
-          - AgentControl-GitHubReleaseClient-ConstructorArguments
         tests:
           - UpdateCheckSubsystem_LatestRelease_NewerReleasePublished_IsFoundAndAnnounced
           - UpdateCheckSubsystem_LatestRelease_DraftOrPrerelease_NoUsableReleaseAndNothingAnnounced

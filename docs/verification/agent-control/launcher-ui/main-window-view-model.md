@@ -33,8 +33,12 @@ with recent repos starts background git reads through the shared refresh queue, 
 `GitStub` or the system git executable. The temporary repo folders that tests add are made the top folder of a Git
 repository as far as the add is concerned by a `.git` folder whose `HEAD` names a branch (`ref: refs/heads/main`), so
 the real `GitClient.IsRepositoryRoot` accepts them and the branch is read without starting git; the tests of the Git
-check create folders without `.git`, with a `.git` file, and subfolders. No Avalonia `Window` is constructed; only the
-view-model class itself is under test. The group operations (Pull all, Refresh, Switch branch) run through the view
+check create folders without `.git`, with a `.git` file, and subfolders. No Avalonia `Window` is constructed by the
+tests of this unit; only the view-model class itself is under test (the headless `UiThread` application only supplies
+the UI dispatcher the view model posts to). Behavior that needs the window - the held close, the operating-system
+shutdown and a drop from the file manager - is verified at the `LauncherUI` subsystem level in
+`MainWindowResponsivenessWindowTests.cs` (see the subsystem verification document), and the unit requirements it
+supports are verified here directly. The group operations (Pull all, Refresh, Switch branch) run through the view
 model's real `GroupOperationRunner`, a documented dependency, so these tests verify them end to end at this unit's
 interface; the runner's own mechanics (the progress text, the cancellation, the shared source-read scope, the clean plan
 and the wording of the summaries) are verified with its own unit tests.
@@ -312,24 +316,28 @@ run outside the collection (`RangeObservableCollection_InsertRange_RaisesOneAddN
 `RangeObservableCollection_EmptyRunsAndBadPositions_DoNothingOrThrow`). These cover
 `AgentControl-MainWindowViewModel-AddReposBoundedListChanges`.
 
-**MainWindowViewModel_AddReposPathsInBackground_DropConversionRunsOffTheUiThread**: Two hundred folders dropped on the
-empty-state panel of a headless window whose path conversion is held at a gate: the conversion is called once, with all
-two hundred items, on a worker thread the tests do not guard (not the UI thread); while it is held, twenty jobs posted
-to the UI thread each run (the UI thread keeps pumping), the add has not completed, the global progress is active and
-no card is added; released, the add completes and the message says `Added 0 of 200 folders.` (none is a repository)
-(`MainWindow_DropTwoHundredFolders_ConversionRunsOffTheUiThreadWhileTheUiKeepsPumping`). Reading a folder for an add is
-a guard point: `InspectFolder` on a guarded thread is refused and recorded
-(`MainWindowViewModel_InspectFolder_OnGuardedThread_IsRefused`), and every add of the test suite starts on a guarded
-thread (`MainWindowViewModelAddExtensions`). These cover `AgentControl-MainWindowViewModel-AddReposPathsInBackground`.
+**MainWindowViewModel_AddReposPathsInBackground_PathsFunctionRunsOffTheCaller**: `EnqueueAddReposFromAsync` is given a
+function that produces the paths, held at a gate: the function is called on a worker thread the tests do not guard (not
+the UI thread that called), the caller has its task back and it is not complete, and no card is added; once released the
+folder is added (`MainWindowViewModel_EnqueueAddReposFrom_PathsFunctionHeld_CallerIsNotHeldAndNothingAddedYet`, which
+covers `AgentControl-MainWindowViewModel-AddReposPathsInBackground`). The window-level proof for a drop of two hundred
+folders is `MainWindow_DropTwoHundredFolders_ConversionRunsOffTheUiThreadWhileTheUiKeepsPumping` (subsystem level, see
+the subsystem verification). Reading a folder for an add is a guard point, which is test-only evidence that no add code
+inspects a folder on the UI thread: `InspectFolder` on a guarded thread is refused and recorded
+(`MainWindowViewModel_InspectFolder_OnGuardedThread_IsRefused`, covering
+`AgentControl-MainWindowViewModel-AddReposInBackground`), and every add of the test suite starts on a guarded thread
+(`MainWindowViewModelAddExtensions`).
 
-**MainWindowViewModel_CloseAsync_WindowStaysResponsiveWhileSettingsAreWritten**: A headless window whose settings write
-is held at a gate is closed: the first attempt to close is held back (the window stays visible, disabled, not closed)
-while the write is held, twenty jobs posted to the UI thread each run, a second attempt to close changes nothing and the
-view model's close write has not completed; once the write is released the window closes for real and the settings file
-exists (`MainWindow_Close_WhileTheSettingsWriteIsHeld_KeepsTheUiPumpingUntilItEnds`). Closing on a guarded thread makes
+**MainWindowViewModel_CloseAsync_ClosesOnceAndWritesWithoutBlocking**: Two threads call `CloseAsync` at the same moment
+(released together by a barrier): both get the very same task, the settings are written exactly once by the close's
+write and the task completes; a later `CloseAsync` or `Dispose` returns that same task too
+(`MainWindowViewModel_CloseAsync_ConcurrentCallers_RunTheCloseOnceAndShareOneTask`). Closing on a guarded thread makes
 no blocking call and the change is in the file once the close has ended
-(`MainWindowViewModel_Dispose_OnGuardedThread_WritesPendingChangeWithoutBlockingCall`). These cover
-`AgentControl-MainWindowViewModel-CloseAsync`.
+(`MainWindowViewModel_Dispose_OnGuardedThread_WritesPendingChangeWithoutBlockingCall`), and a clone that never ends does
+not keep the close waiting beyond its bound
+(`MainWindowViewModel_CloneRepositoryAsync_DisposeWhileCloneNeverEnds_ReturnsWithinTheBound`). These cover
+`AgentControl-MainWindowViewModel-CloseAsync`; the held close of the window and the operating-system shutdown are
+verified at the subsystem level (`AgentControl-LauncherUI-ResponsiveClose`).
 
 **MainWindowViewModel_RemoveRepo_RemovesAndPersistsOnlyOnExplicitCall**: `RemoveRepo` is
 called directly, removing the card from both collections and persisting the update; a card's

@@ -1642,16 +1642,16 @@ says why), the arrows change the order (the order of the menus), and on the righ
   `--model claude-opus-5.5 --reasoning-effort high`. Point at the box to see the chosen tool's common flags with an
   example (the help follows the tool when you change it): GitHub Copilot CLI's `--model <id>`,
   `--context default|long_context`, `--reasoning-effort none|minimal|low|medium|high|xhigh|max` and `--agent <name>`;
-  Claude Code's `--model <alias or id>` (add `[1m]` for the long context, for example `opus[1m]`), `--effort
-  low|medium|high|xhigh|max` and `--agent <name>`; Cursor's `--model <id>`; for a custom command, the arguments are
-  appended to it. The arguments are **yours, like a custom command line**: AgentControl adds them after a space and
-  passes them to the shell **as typed**, without quoting or checking them, so the shell's own rules apply (PowerShell
-  treats `$`, backticks and `;` specially; `cmd` treats `&`, `|`, `^` and `%` specially). They are kept on one line: a
-  line break you paste shows as a space at once. The arguments are saved as plain text in `settings.json` and written
-  to the log as typed, so **do not type a secret** (a token, a password) here: keep it in an environment variable and
-  reference it - `$env:NAME` in PowerShell, `%NAME%` in `cmd`, `$NAME` in a POSIX shell. AgentControl never expands
-  the reference itself; only the shell puts in the value, after AgentControl has logged the text, so the log and the
-  settings show `$env:NAME`, not the secret.
+  Claude Code's `--model <alias or id>` (add `[1m]` for the long context, for example `opus[1m]`),
+  `--effort low|medium|high|xhigh|max` and `--agent <name>`; Cursor's `--model <id>`; for a custom command, the
+  arguments are appended to it. The arguments are **yours, like a custom command line**: AgentControl adds them after a
+  space and passes them to the shell **as typed** (only blanks at the very start and end are dropped), without quoting
+  or checking them, so the shell's own rules apply (PowerShell treats `$`, backticks and `;` specially; `cmd` treats
+  `&`, `|`, `^` and `%` specially). They are kept on one line: a line break you paste shows as a space at once. The
+  arguments are saved as plain text in `settings.json` and written to the log as typed, so **do not type a secret** (a
+  token, a password) here: keep it in an environment variable and reference it - `$env:NAME` in PowerShell, `%NAME%` in
+  `cmd`, `$NAME` in a POSIX shell. AgentControl never expands the reference itself; only the shell puts in the value,
+  after AgentControl has logged the text, so the log and the settings show `$env:NAME`, not the secret.
 
 While a profile breaks a rule the problem is shown and **OK** is unavailable. **OK** keeps the changes and **Save** in
 Settings stores them; **Cancel** or **Esc** changes nothing. Removing the profile chosen as the Settings **Launch

@@ -19,9 +19,6 @@
 // SOFTWARE.
 
 using System.Collections.Specialized;
-using Avalonia;
-using Avalonia.Controls;
-using Avalonia.Threading;
 using DemaConsulting.AgentControl.LauncherUI;
 using DemaConsulting.AgentControl.Settings;
 using DemaConsulting.AgentControl.Utilities;
@@ -29,10 +26,10 @@ using DemaConsulting.AgentControl.Utilities;
 namespace DemaConsulting.AgentControl.Tests.LauncherUI;
 
 /// <summary>
-///     Tests that the main window stays responsive while it does the slow things the user asks for:
-///     closing while the settings are written, dropping many folders and adding many repositories - each
-///     with a held background step and a dispatcher heartbeat (jobs posted to the UI thread keep running
-///     while the step is held), and no wall-clock assumption.
+///     Unit tests of the view model's responsiveness while it adds many repositories: the folders of an
+///     add are produced and inspected away from the caller, and the repo lists are updated with a handful
+///     of change notifications. No window is constructed (the window's own responsiveness is verified in
+///     <see cref="MainWindowResponsivenessWindowTests"/>).
 /// </summary>
 /// <remarks>
 ///     Runs in the <c>RealProcess</c> collection because showing cards spawns real git subprocesses as
@@ -41,127 +38,52 @@ namespace DemaConsulting.AgentControl.Tests.LauncherUI;
 [Collection("RealProcess")]
 public sealed class MainWindowResponsivenessTests : IDisposable
 {
-    /// <summary>
-    ///     How many posted jobs the heartbeat runs while a step is held.
-    /// </summary>
-    private const int Beats = 20;
-
     private readonly List<string> _tempPaths = [];
 
     /// <summary>
-    ///     Test that closing the window while the settings write is held does not freeze it: the close is
-    ///     held back (the window stays open, disabled) while jobs posted to the UI thread keep running, and
-    ///     once the write ends the window closes for real and the settings are on disk.
+    ///     Test that the folders of an add that are produced by a function are produced in the background,
+    ///     not by the caller: with the function held, the caller has its task back, nothing is added yet and
+    ///     the function runs on another (unguarded) thread; released, the folder is added.
     /// </summary>
     [Fact]
-    public void MainWindow_Close_WhileTheSettingsWriteIsHeld_KeepsTheUiPumpingUntilItEnds() => HeadlessTestApp.RunAsync(async () =>
+    public void MainWindowViewModel_EnqueueAddReposFrom_PathsFunctionHeld_CallerIsNotHeldAndNothingAddedYet() => HeadlessTestApp.RunAsync(async () =>
     {
-        // Arrange: a window whose settings write is held at a gate
-        var configDirectory = CreateTempDirectory();
-        using var release = new ManualResetEventSlim(false);
-        var writing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        // Arrange: a view model with no repos and a path function held at a gate
+        var callingThread = Environment.CurrentManagedThreadId;
         var viewModel = new MainWindowViewModel(
-            new AppSettings(),
-            configDirectory: configDirectory,
-            saveSettings: settings =>
-            {
-                writing.TrySetResult();
-                release.Wait();
-                SettingsStore.Save(settings, configDirectory);
-            });
-        var window = new MainWindow { DataContext = viewModel };
-        window.Show();
-        Dispatcher.UIThread.RunJobs();
-        var closed = false;
-        window.Closed += (_, _) => closed = true;
-
-        // Act: the user closes the window; the close's write is held
-        window.Close();
-        await writing.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
-        var beats = await HeartbeatAsync();
-
-        // Assert: the UI thread kept running its jobs, and the window is waiting, not closed
-        Assert.Equal(Beats, beats);
-        Assert.False(closed);
-        Assert.True(window.IsVisible);
-        Assert.False(window.IsEnabled);
-        Assert.False(viewModel.CloseSettingsWrite!.IsCompleted);
-
-        // Act: a second attempt to close meanwhile changes nothing; then the write ends
-        window.Close();
-        Assert.False(closed);
-        release.Set();
-        await viewModel.CloseAsync();
-        for (var attempt = 0; attempt < 400 && !closed; attempt++)
-        {
-            Dispatcher.UIThread.RunJobs();
-            await Task.Delay(10, TestContext.Current.CancellationToken);
-        }
-
-        // Assert: the window closed for real, and the settings were written first
-        Assert.True(closed);
-        Assert.True(File.Exists(Path.Combine(configDirectory, "settings.json")));
-    });
-
-    /// <summary>
-    ///     Test that folders dropped from the file manager are turned into paths in the background add and
-    ///     not on the UI thread: with the conversion of two hundred dropped items held, the UI thread keeps
-    ///     running its jobs, nothing is added yet and the strip shows the add; released, the add completes
-    ///     and tells what became of every folder.
-    /// </summary>
-    [Fact]
-    public void MainWindow_DropTwoHundredFolders_ConversionRunsOffTheUiThreadWhileTheUiKeepsPumping() => HeadlessTestApp.RunAsync(async () =>
-    {
-        // Arrange: a window with no repos, two hundred plain folders, and a held path conversion
-        var uiThread = Environment.CurrentManagedThreadId;
-        var viewModel = new MainWindowViewModel(new AppSettings(), configDirectory: CreateTempDirectory());
-        var window = new MainWindow { DataContext = viewModel };
-        window.Show();
-        Dispatcher.UIThread.RunJobs();
-        var folders = Enumerable.Range(0, 200).Select(index => CreatePlainFolder("folder" + index)).ToArray();
-        var convert = window.StoragePathExtractor;
-        var converting = new TaskCompletionSource<(int Thread, bool Guarded, int Items)>(TaskCreationOptions.RunContinuationsAsynchronously);
+            new AppSettings { GitExecutablePath = Path.Combine(CreateTempDirectory(), "no-such-git.exe") },
+            configDirectory: CreateTempDirectory());
+        var folder = CreateRepoFolder("repo");
+        var producing = new TaskCompletionSource<(int Thread, bool Guarded)>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var release = new ManualResetEventSlim(false);
-        window.StoragePathExtractor = items =>
-        {
-            converting.TrySetResult((Environment.CurrentManagedThreadId, BlockingCallGuard.IsCurrentThreadGuarded, items.Count));
-            release.Wait();
-            return convert(items);
-        };
-        var panel = window.FindControl<Border>("EmptyStatePanel")!;
-        var center = panel.TranslatePoint(new Point(panel.Bounds.Width / 2, panel.Bounds.Height / 2), window)!.Value;
 
-        try
-        {
-            // Act: drop all of them on the empty-state panel; the conversion is held
-            RepoReorderWindowTests.DropExternal(window, center, folders);
-            var conversion = await converting.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
-            var beats = await HeartbeatAsync();
+        // Act: start the add; its function is asked for the paths when the add's turn comes
+        var add = viewModel.EnqueueAddReposFromAsync(
+            () =>
+            {
+                producing.TrySetResult((Environment.CurrentManagedThreadId, BlockingCallGuard.IsCurrentThreadGuarded));
+                release.Wait();
+                return [folder];
+            },
+            null);
+        var ran = await producing.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
 
-            // Assert: the conversion runs on a worker (which no test guards) with all two hundred items, the
-            // UI thread kept running its jobs, and the add is under way but has added nothing
-            Assert.NotEqual(uiThread, conversion.Thread);
-            Assert.False(conversion.Guarded);
-            Assert.Equal(200, conversion.Items);
-            Assert.Equal(Beats, beats);
-            Assert.False(viewModel.PendingAddRepos.IsCompleted);
-            Assert.True(viewModel.GlobalProgress.IsActive);
-            Assert.Empty(viewModel.RepoCards);
+        // Assert: the caller got its task back at once, the function runs elsewhere, nothing is added yet
+        Assert.NotEqual(callingThread, ran.Thread);
+        Assert.False(ran.Guarded);
+        Assert.False(add.IsCompleted);
+        Assert.Empty(viewModel.RepoCards);
 
-            // Act: the conversion ends
-            release.Set();
-            await RepoReorderWindowTests.SettleAddsAsync(viewModel);
+        // Act: the function ends
+        release.Set();
+        var result = await add;
 
-            // Assert: every folder was looked at (none is a repository, so the user is told so)
-            var message = Assert.Single(window.OwnedWindows.OfType<MessageBoxWindow>());
-            Assert.StartsWith(
-                "Added 0 of 200 folders.", message.FindControl<TextBlock>("MessageText")!.Text, StringComparison.Ordinal);
-            message.Close();
-        }
-        finally
-        {
-            window.Close();
-        }
+        // Assert: the folder was added
+        Assert.Equal(AddRepoResult.Added, Assert.Single(result.Outcomes).Result);
+        Assert.Equal([folder], viewModel.RepoCards.Select(card => card.RepoPath));
+
+        // Cleanup: close, so nothing still writes when the folders go
+        await viewModel.CloseAsync();
     });
 
     /// <summary>
@@ -243,22 +165,6 @@ public sealed class MainWindowResponsivenessTests : IDisposable
                 // A background step may still have the folder open; a left-over temporary folder is harmless
             }
         }
-    }
-
-    /// <summary>
-    ///     Runs jobs posted to the UI thread one after the other, each completing only when the UI thread has
-    ///     run it - the proof that the UI thread is not blocked.
-    /// </summary>
-    /// <returns>How many of the posted jobs ran.</returns>
-    private static async Task<int> HeartbeatAsync()
-    {
-        var beats = 0;
-        for (var beat = 0; beat < Beats; beat++)
-        {
-            await Dispatcher.UIThread.InvokeAsync(() => beats++, DispatcherPriority.Background, TestContext.Current.CancellationToken);
-        }
-
-        return beats;
     }
 
     /// <summary>

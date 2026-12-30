@@ -926,7 +926,7 @@ every blocking step - the git steps and the refresh after them - to the runner, 
 the work and propagates its failure, so no card work bypasses the seam
 (`RepoCardViewModel_Pull_RunsGitThroughTheBackgroundRunner`,
 `BackgroundWorkRunner_RunAsyncAction_RunsTheWorkAndPropagatesItsFailure`, covering
-`AgentControl-RepoCardViewModel-WorkOnlyThroughRunner`; `RepoCardBackgroundWorkTests.cs` holds both).
+`AgentControl-RepoCardViewModel-BlockingWorkOffUiThread`; `RepoCardBackgroundWorkTests.cs` holds both).
 
 **RepoCardViewModel_MoveToGroup_RulesEventsAndGroupChip**: Tested by `RepoCardColorTests.cs` and
 `RepoGroupingTests.cs` (cards are built over a settings entry, without a refresh, so no git is started for

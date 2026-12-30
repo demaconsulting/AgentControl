@@ -65,5 +65,5 @@ back to ordinary auto-detection. This scenario is tested by
 
 **ShellDetector_Detect_RefusesGuardedThread**: Detection on a thread guarded by `BlockingCallGuard` throws
 `BlockingCallOnGuardedThreadException` and records "shell detection" before any delegate is asked (the test's
-delegates throw if probed). This scenario is tested by `ShellDetector_Detect_OnGuardedThread_IsRefused`, covering
-`AgentControl-ShellDetector-RefusesGuardedThread`.
+delegates throw if probed). This scenario is tested by `ShellDetector_Detect_OnGuardedThread_IsRefused`, which is
+verification evidence for `Quality-UiThreadRegressionGuard` (the guard is a test facility, not a product behavior).

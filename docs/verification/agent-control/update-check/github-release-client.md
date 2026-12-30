@@ -82,10 +82,16 @@ streamed). Cover `AgentControl-GitHubReleaseClient-FailuresAsResult`.
 `GitHubReleaseClient_GetLatestReleaseAsync_DisposedDuringCall_ThrowsOperationCanceledException` (the client is disposed
 while the handler waits: the call is canceled, not reported as "did not answer") and
 `GitHubReleaseClient_GetLatestReleaseAsync_AfterDispose_ThrowsObjectDisposedException` (a call after `Dispose` throws
-through the task). Cover `AgentControl-GitHubReleaseClient-ThrowsOnlyOnCancellationOrDisposal`.
+through the task). Two deterministic scenarios settle the race between the time limit and the disposal:
+`GitHubReleaseClient_GetLatestReleaseAsync_DisposedAfterTimeout_StillReportsTheTimeout` (the handler disposes the client
+after the time limit has canceled it and before it reports the cancellation: the result is still the failure "did not
+answer") and `GitHubReleaseClient_GetLatestReleaseAsync_TimeoutAfterDispose_StillThrowsOperationCanceledException` (the
+client is disposed first and the time limit runs out while the handler still waits: the call is a cancellation).
+Cover `AgentControl-GitHubReleaseClient-ThrowsOnlyOnCancellationOrDisposal`.
 
-**Constructor arguments**: `GitHubReleaseClient_Constructor_NullUserAgentVersion_ThrowsArgumentNullException`,
+**Constructor arguments** (defensive tests of the test seams; no requirement covers them):
+`GitHubReleaseClient_Constructor_NullUserAgentVersion_ThrowsArgumentNullException`,
 `GitHubReleaseClient_Constructor_EndpointNotAbsoluteHttp_ThrowsArgumentException` (relative and non-http addresses),
 `GitHubReleaseClient_Constructor_TimeoutNotPositive_ThrowsArgumentOutOfRangeException` and
 `GitHubReleaseClient_GetLatestReleaseAsync_HttpEndpoint_RequestsThatAddress` (an http address of its own is accepted and
-asked). Cover `AgentControl-GitHubReleaseClient-ConstructorArguments`.
+asked).

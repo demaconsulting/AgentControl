@@ -445,21 +445,22 @@ draws it, and - for what must persist - `Settings`. Nothing here touches a repo.
   `AgentControl-System-LaunchProfiles`, `AgentControl-System-AtLeastOneLaunchProfile`,
   `AgentControl-System-LaunchProfileMigration`, `AgentControl-System-DefaultLaunchProfile`,
   `AgentControl-System-LaunchOnceWithProfile`, `AgentControl-System-LaunchProfilesSettingsOnly`): launch profiles are
-  the only way to choose what a launch runs. A launch profile (`LaunchProfile`: name, tool or custom command,
-  arguments) is edited in the launch profile editor (`LaunchProfilesViewModel`) opened from Settings, whose Arguments
-  box has the profile tool's help from `AgentToolCatalog` as its tooltip and which never removes the last profile; the
-  default launch profile is chosen in Settings (`AppSettings.DefaultLaunchProfileId`, always naming a profile), for a
-  group from its header's menu (`AppSettings.GroupLaunchProfiles`) and for a repo from its card's menu
+  the only way to choose what a launch runs. A launch profile (`LaunchProfile`: name, tool or custom command, arguments)
+  is edited in the launch profile editor (`LaunchProfilesViewModel`) opened from Settings, whose Arguments box has the
+  profile tool's help from `AgentToolCatalog` as its tooltip and which never removes the last profile; the default
+  launch profile is chosen in Settings (`AppSettings.DefaultLaunchProfileId`, always naming a profile), for a group from
+  its header's menu (`AppSettings.GroupLaunchProfiles`) and for a repo from its card's menu
   (`RecentRepo.LaunchProfileId`), all referring to a profile by a stable id and stored only in the settings file; the
   menus list only the profiles (plus Inherit for a group or a repo). `LaunchProfileResolver` decides what a card
   launches - the repo's choice, the nearest group's, else the Settings default - and `LaunchProfileRules` repairs
-  damaged values on load and forgets references to removed profiles after every change. Settings written before
-  launch profiles existed (the agent tool, custom command and per-tool arguments of a released version or an earlier
+  damaged values on load and forgets references to removed profiles after every change. Settings written before launch
+  profiles existed (the agent tool, custom command and per-tool arguments of a released version or an earlier
   development build) get one profile made from them on load, named after the tool and chosen as the default
   (`AppSettings.EnsureLaunchProfile`); those values are never written again. The card composes the command line with
-  `AgentToolLauncher.ComposeCommandLine` (command, a space, the arguments as typed - user-authored, like the custom
-  command, never quoted or escaped) and launches through the unchanged shell path. The Launch button is a split button:
-  its drop-down launches once with another profile without changing any default.
+  `AgentToolLauncher.ComposeCommandLine` (command, a space, the arguments as typed, apart from leading and trailing
+  whitespace - user-authored, like the custom command, never quoted or escaped) and launches through the unchanged shell
+  path. The Launch button is a split button: its drop-down launches once with another profile without changing any
+  default.
 - *Modal dialogs and keyboard* (`AgentControl-System-DialogKeyboard`, `AgentControl-System-About`): every dialog
   (Settings, the source editors, the sign-in prompt, the package picker, confirmations, message boxes, the
   group-name prompt and About) is shown with its owner window, so the operating system disables the window behind it,

@@ -681,6 +681,81 @@ public class GitHubReleaseClientTests
     }
 
     /// <summary>
+    ///     Test that a time-out is always reported as "GitHub did not answer", even when the client is
+    ///     disposed after the time limit ran out and before the call has seen the cancellation: the
+    ///     disposal must not turn the time-out into a cancellation.
+    /// </summary>
+    [Fact]
+    public async Task GitHubReleaseClient_GetLatestReleaseAsync_DisposedAfterTimeout_StillReportsTheTimeout()
+    {
+        // Arrange: a handler that waits until the time limit cancels it, and then - before it reports the
+        // cancellation to the client - disposes the client, so the disposal certainly follows the time-out
+        GitHubReleaseClient? client = null;
+        client = new GitHubReleaseClient(
+            "1.0.0",
+            handler: new FakeHttpMessageHandler(async (_, token) =>
+            {
+                try
+                {
+                    await Task.Delay(Timeout.Infinite, token);
+                }
+                catch (OperationCanceledException)
+                {
+                    client!.Dispose();
+                    throw;
+                }
+
+                return new HttpResponseMessage(HttpStatusCode.OK);
+            }),
+            timeout: TimeSpan.FromMilliseconds(100));
+
+        // Act: ask for the latest release
+        var result = await client.GetLatestReleaseAsync(TestContext.Current.CancellationToken);
+
+        // Assert: the time-out is a failure result, not a cancellation
+        Assert.Equal(ReleaseLookupOutcome.Failed, result.Outcome);
+        Assert.Contains("did not answer", result.Reason);
+    }
+
+    /// <summary>
+    ///     Test that when the client is disposed first and the time limit runs out afterwards, the call is
+    ///     still a cancellation: whichever end comes first is the cause.
+    /// </summary>
+    [Fact]
+    public async Task GitHubReleaseClient_GetLatestReleaseAsync_TimeoutAfterDispose_StillThrowsOperationCanceledException()
+    {
+        // Arrange: a handler that tells when the request has arrived and, once canceled, waits until the
+        // time limit has certainly run out before it reports the cancellation
+        var arrived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var client = new GitHubReleaseClient(
+            "1.0.0",
+            handler: new FakeHttpMessageHandler(async (_, token) =>
+            {
+                arrived.TrySetResult();
+                try
+                {
+                    await Task.Delay(Timeout.Infinite, token);
+                }
+                catch (OperationCanceledException)
+                {
+                    await Task.Delay(TimeSpan.FromMilliseconds(1300), CancellationToken.None);
+                    throw;
+                }
+
+                return new HttpResponseMessage(HttpStatusCode.OK);
+            }),
+            timeout: TimeSpan.FromSeconds(1));
+        var call = client.GetLatestReleaseAsync(TestContext.Current.CancellationToken);
+        await arrived.Task.WaitAsync(TestContext.Current.CancellationToken);
+
+        // Act: dispose at once (long before the time limit), then let the time limit pass
+        client.Dispose();
+
+        // Assert: the call ends as a cancellation
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call);
+    }
+
+    /// <summary>
     ///     HTTP content that fails with an I/O error when it is streamed.
     /// </summary>
     private sealed class FailingContent : HttpContent

@@ -43,10 +43,10 @@ the user's arguments.
 
 - *Type*: In-process .NET static method.
 - *Role*: Provider.
-- *Contract*: Returns the trimmed command when the arguments are blank; otherwise the trimmed command, one space and
-  the trimmed arguments, never quoted or escaped (`AgentControl-AgentToolLauncher-ComposeCommandLine`). The result is
-  the `command` of `BuildProcessStartInfo`, so a quoted program path in it is run as the shell requires
-  (`AgentControl-AgentToolLauncher-QuotedPathInvocation`).
+- *Contract*: Returns the trimmed command when the arguments are blank; otherwise the trimmed command, one space and the
+  arguments with only their leading and trailing whitespace removed (the rest is as typed), never quoted or escaped
+  (`AgentControl-AgentToolLauncher-ComposeCommandLine`). The result is the `command` of `BuildProcessStartInfo`, so a
+  quoted program path in it is run as the shell requires (`AgentControl-AgentToolLauncher-QuotedPathInvocation`).
 - *Constraints*: Rejects a blank command, and arguments with a line break
   (`AgentControl-AgentToolLauncher-ArgumentsOneLine`).
 

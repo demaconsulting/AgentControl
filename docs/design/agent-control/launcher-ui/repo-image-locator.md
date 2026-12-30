@@ -135,7 +135,8 @@ are refused. This residual risk is accepted and not mitigated further.
   the answer is unknown, and no picture is offered.
 - `Find` and `Decode` ask `BlockingCallGuard` first, before their `try` blocks, so a call on a thread the tests guard
   (the UI thread) is refused and recorded and is not turned into "no picture" by the catch-all
-  (`AgentControl-RepoImageLocator-RefusesGuardedThread`); the application never guards a thread.
+  (a test-only guard, evidence for `Quality-UiThreadRegressionGuard`, not a product requirement); the application never
+  guards a thread.
 
 **RepoImageLoadLimiter** (a supporting type of this unit, `RepoImageLoadLimiter.cs`): bounds how many lookups and
 decodes run at once. `RunAsync(load, shouldRun, skipped)` waits asynchronously for one of the slots of a

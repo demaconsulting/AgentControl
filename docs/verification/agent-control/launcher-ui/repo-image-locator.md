@@ -193,10 +193,10 @@ by a bigger picture. This scenario is tested by `RepoImageLocator_Find_FileChang
 
 **RepoImageLocator_RefusesGuardedThread**: On a thread the blocking-call guard guards, `Find` and `Decode` each throw
 `BlockingCallOnGuardedThreadException` before reading anything and the refusals ("repo picture lookup", "repo picture
-decode") are recorded. The tests that call `Find` and `Decode` from the guarded headless UI thread do so through a
-worker thread (`FindOffUi`, `DecodeOffUi`). This scenario is tested by
-`RepoImageLocator_FindAndDecode_OnGuardedThread_AreRefused`, covering
-`AgentControl-RepoImageLocator-RefusesGuardedThread`.
+decode") are recorded. The refusal test guards the current thread directly (the other tests call `Find` and `Decode`
+from the guarded headless UI thread through a worker thread, `FindOffUi` and `DecodeOffUi`). This scenario is tested by
+`RepoImageLocator_FindAndDecode_OnGuardedThread_AreRefused`, which is verification evidence for
+`Quality-UiThreadRegressionGuard` (the guard is a test facility, not a product behavior).
 
 **RepoImageLoadLimiter_BoundsConcurrentLoads**: Tested by `RepoImageLoadLimiterTests.cs` and, with a gated background
 runner, by `RepoCardImageTests.cs`. The default bound equals the shared queue's number of concurrent reads, and a bound

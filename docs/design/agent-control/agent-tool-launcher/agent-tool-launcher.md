@@ -67,7 +67,8 @@ detected shell.
 
 - *Parameters*: `string command` (must not be blank), `string? arguments`.
 - *Returns*: `string` — the trimmed command when the arguments are blank; otherwise the trimmed command, one space and
-  the trimmed arguments (`AgentControl-AgentToolLauncher-ComposeCommandLine`).
+  the arguments with only their leading and trailing whitespace removed (the rest is as typed, never quoted or escaped;
+  `AgentControl-AgentToolLauncher-ComposeCommandLine`).
 - *Design*: the arguments are user-authored and treated exactly like a custom command: never quoted or escaped, so the
   shell interprets them by its own rules (PowerShell treats `$`, backticks and `;` specially; cmd `&`, `|`, `^` and
   `%`); double quotes reach every shell unchanged (see the Command shell command line above). The result is still one

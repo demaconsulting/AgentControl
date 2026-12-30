@@ -1170,29 +1170,34 @@ sections:
 
       - id: AgentControl-LauncherUI-ResponsiveClose
         title: >-
-          The LauncherUI subsystem shall keep the main window responsive while it closes: the first attempt
-          to close shall be held back, the window disabled and the UI thread free, until the clones'
+          The LauncherUI subsystem shall keep the main window responsive while the user closes it: the first
+          attempt to close shall be held back, the window disabled and the UI thread free, until the clones'
           cleanup and the write of the settings have ended or their time limits ran out, and the window
-          shall then close for real; a further attempt to close meanwhile shall change nothing.
+          shall then close for real; a further attempt to close meanwhile shall change nothing. When the
+          operating system is shutting down, which cannot be deferred, the window shall wait for the same
+          cleanup and write for a bounded time before it goes, and shall never prevent the shutdown.
         justification: |
           Closing waited on the UI thread for the settings file and for a clone's cleanup, up to several
           seconds on a slow or busy disk, which froze the window and looked like a crash; the settings
-          must still be written and the partly cloned folder removed before the process ends.
+          must still be written and the partly cloned folder removed before the process ends, also when
+          the process ends because the operating system is shutting down.
         children:
           - AgentControl-MainWindowViewModel-CloseAsync
         tests:
           - MainWindow_Close_WhileTheSettingsWriteIsHeld_KeepsTheUiPumpingUntilItEnds
+          - MainWindow_OsShutdown_WhileTheSettingsWriteIsHeld_WaitsForTheWriteAndDoesNotCancel
+          - MainWindow_OsShutdown_WhenTheCloseNeverFinishes_GivesUpAfterTheLimit
 
       - id: AgentControl-LauncherUI-HandlerFailuresContained
         title: >-
-          The LauncherUI subsystem shall run the asynchronous work of every window's event handlers through
-          one exception boundary that ignores a cancellation and logs - with secrets removed - and, where the
-          window can, shows any other failure, so that no failure of an event handler is unhandled on the UI
-          thread, while starting the work on the calling thread like an asynchronous handler would.
+          The LauncherUI subsystem shall log - with secrets removed - and, where the window can, report to the
+          user a failure in any user action, shall not report an action the user canceled as a failure, and
+          shall never let a failure in a user action close the application.
         justification: |
           An asynchronous event handler has nobody to catch what it throws: an unexpected failure in a dialog
-          flow would end the application or vanish; one boundary makes the handling the same for every handler
-          and testable once.
+          flow would end the application or vanish. The single exception boundary every window's handlers run
+          through, which also starts the work on the calling thread like an asynchronous handler would, is
+          described in the design document and verified once.
         tests:
           - UiTaskRunner_RunAsync_WorkSucceeds_LogsAndShowsNothing
           - UiTaskRunner_RunAsync_WorkCanceled_IsIgnored
@@ -1206,11 +1211,13 @@ sections:
 
       - id: AgentControl-LauncherUI-GlobalProgress
         title: >-
-          The LauncherUI subsystem shall show, directly under the app bar and only while repos are
-          being added or the repo cards are read at start-up or refreshed after the settings were
-          saved, a thin progress
+          The LauncherUI subsystem shall show, directly under the app bar and only while work that is
+          not tied to one repo card runs - repos are being added or cloned, the repo cards are read at
+          start-up or refreshed after the settings were saved, or a group's Pull all, Refresh or Switch
+          branch runs - a thin progress
           bar - without an amount until the amount of work is known, then with it - and a short
-          status text (for example "Adding 7 of 20 repositories..."), named for screen readers and
+          status text (for example "Adding 7 of 20 repositories..."), with a Cancel button for the work
+          that can be canceled (see the requirements of those operations), named for screen readers and
           legible in the light and the dark theme, and shall take no space when no such work runs.
         justification: |
           Work that is not tied to one repo card needs a place of its own to show that the
@@ -1308,7 +1315,7 @@ sections:
           must never be shown as having uncommitted changes before git has said so.
         children:
           - AgentControl-RepoCardViewModel-GitStatusInBackground
-          - AgentControl-RepoCardViewModel-WorkOnlyThroughRunner
+          - AgentControl-RepoCardViewModel-BlockingWorkOffUiThread
         tests:
           - MainWindow_CardShown_ChecksGitStatusInBackground
 
@@ -2387,7 +2394,7 @@ sections:
         children:
           - AgentControl-RepoCardViewModel-BackgroundChecksNeverPrompt
           - AgentControl-RepoCardViewModel-AccessDeniedShown
-          - AgentControl-PackageSourceRegistry-ProvidersFromOneFactory
+          - AgentControl-PackageSourceRegistry-PromptOnlyForUserStartedWork
         tests:
           - RepoCardViewModel_RefreshUpgradeStatusAsync_BackgroundCheckNeedsSignIn_DoesNotPromptAndExplains
           - RepoCardViewModel_RefreshUpgradeStatusAsync_UserRequestedCheck_PromptsOnceThenBackgroundChecksReuseCredential

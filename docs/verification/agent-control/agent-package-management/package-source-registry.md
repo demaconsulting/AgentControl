@@ -122,7 +122,7 @@ identity cannot be read is disposed and its failure thrown. This scenario is tes
 `BackgroundPackageSourceProvider_AcquireAsync_IdentityFails_DisposesReaderAndThrows`, covering
 `AgentControl-PackageSourceRegistry-ReadsOffCallerThread`.
 
-**PackageSourceRegistry_ProvidersFromOneFactory_GitExecutablePromptAndKindsFollowTheFactory**: Tested by
+**PackageSourceRegistry_PromptOnlyForUserStartedWork_GitExecutablePromptAndKindsFollowTheFactory**: Tested by
 `PackageSourceProviderFactoryTests.cs` (in the `RealProcess` collection, with a stub git that records each call and the
 environment it ran in). A factory over the stub's path gives a connection-test provider for a Git source that is a
 `GitSourceProvider` whose listing ran the version query and then `ls-remote` through the stub, with git allowed to
@@ -134,5 +134,6 @@ default - is verified in their own units (`MainWindowViewModel_CreateConnectionT
 by `PackageSourceProviderFactory_CreateConnectionTestProvider_GitSource_RunsTheGitOfTheFactoryInteractively`,
 `PackageSourceProviderFactory_CreateConnectionTestProvider_NuGetSource_ReturnsNuGetProvider`,
 `PackageSourceProviderFactory_Default_BuildsGitAndNuGetProviders` and
-`PackageSourceProviderFactory_CreateRegistry_GitSource_PromptsOnlyForWorkTheUserStarted`, covering
-`AgentControl-PackageSourceRegistry-ProvidersFromOneFactory`.
+`PackageSourceProviderFactory_CreateRegistry_GitSource_PromptsOnlyForWorkTheUserStarted`; the first three are
+defensive tests of the factory's construction (not linked to a requirement) and the last covers
+`AgentControl-PackageSourceRegistry-PromptOnlyForUserStartedWork`.

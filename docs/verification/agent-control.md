@@ -68,8 +68,13 @@ corresponding `LauncherUI` and `Settings` requirements say is verified one level
   subsystem. That a linked worktree (whose `.git` is a file) counts as a repository root is verified with the real git
   in the `GitIntegration` subsystem tests.
 - Responsive repo-list work (`AgentControl-System-ResponsiveRepoListWork`): end to end, several repositories chosen in
-  the folder picker are added and the progress strip is gone afterwards (`AddRepoTests.cs`). That the window stays
-  usable while the folders are checked, the strip's text and Cancel, the queue, the Retry/Discard question, the
+  the folder picker are added and the progress strip is gone afterwards (`AddRepoTests.cs`), and closing the real
+  application right after a change - a section collapsed, without waiting for the settings file to show it - ends the
+  process only after the close has written the change, so a restart against the same settings shows the section still
+  collapsed (`MainWindow_CloseRightAfterCollapsingASection_WritesTheChangeBeforeTheProcessEnds` in
+  `RepoGroupsAndColorsTests.cs`, driven through the window's own close). That the window stays usable while the
+  folders are checked, the strip's text and Cancel, the queue, the Retry/Discard question, the held close with a slow
+  settings write, the operating-system shutdown, the
   background refresh after Settings are saved and the background working-tree check need the background reads held at
   a gate and a save that fails on demand, which the published application cannot be made to do; they are verified in
   the headless window tests and unit tests of the `LauncherUI` subsystem, and concurrent git queries in the

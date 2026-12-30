@@ -90,7 +90,7 @@ the shutdown) controls every piece of work the same way. Work that must not be a
 extraction, a pull, a branch switch, the removal of agent folders from git's index) passes `CancellationToken.None`,
 which makes it uninterruptible after it was handed over while it stays held, counted and controlled by the runner; work
 that the operation's cancellation may stop before it starts (`HasInstalledFiles`, the installed-files hash) passes the
-operation's token (`AgentControl-RepoCardViewModel-WorkOnlyThroughRunner`).
+operation's token (`AgentControl-RepoCardViewModel-BlockingWorkOffUiThread`).
 
 **Refresh queue**: the optional constructor parameter `refreshQueue` (`RepoRefreshQueue`, see its own design) is the
 queue every read of the card's repo state goes through - its cheap facts and its `git status` - so that across all cards

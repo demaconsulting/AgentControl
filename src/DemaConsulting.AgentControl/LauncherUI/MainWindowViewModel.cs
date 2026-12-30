@@ -3817,11 +3817,44 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     ///     returns (so a view model is disposed from then on); only the waiting is asynchronous: for the
     ///     clones' own cleanup (stopping git and removing the partial folders need no UI thread, so it
     ///     cannot deadlock) at most <see cref="CloneStopTimeout"/>, and for the settings' write at most
-    ///     <see cref="SettingsFlushTimeout"/>, the two waits running side by side. Calling it again, or
-    ///     <see cref="Dispose"/> after it, returns the same task. It never faults.
+    ///     <see cref="SettingsFlushTimeout"/>, the two waits running side by side. Calling it again - from
+    ///     any thread, even at the same moment - or <see cref="Dispose"/> after it, returns the same task
+    ///     and runs nothing twice: the first caller starts the close, every other caller awaits that task.
+    ///     The waits never resume on the caller's synchronization context, so the one caller that must wait
+    ///     on the UI thread (an operating-system shutdown; see the main window) cannot deadlock. It never
+    ///     faults.
     /// </remarks>
     /// <returns>A task that completes when the close's waits have ended; never faults.</returns>
-    public Task CloseAsync() => _closeTask ??= BeginClose();
+    public Task CloseAsync()
+    {
+        // One atomic gate: the first caller publishes the shared task and runs the close; every other
+        // caller, however concurrent, gets that same task. (A plain "??=" would let two callers both see
+        // null and both run the cleanup.)
+        var shared = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var existing = Interlocked.CompareExchange(ref _closeTask, shared.Task, null);
+        if (existing is not null)
+        {
+            return existing;
+        }
+
+        try
+        {
+            var waits = BeginClose();
+            _ = waits.ContinueWith(
+                _ => shared.TrySetResult(),
+                CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
+        }
+        catch (Exception ex)
+        {
+            // Never faults: whatever the synchronous part could not do is logged, and the close is over
+            Logger.LogWarning(ex, "Closing the main window's view model failed");
+            shared.TrySetResult();
+        }
+
+        return shared.Task;
+    }
 
     /// <summary>
     ///     Does the close's synchronous part (see <see cref="CloseAsync"/>) and starts its waits.
@@ -3907,14 +3940,14 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
             : CompletesWithinAsync(Task.WhenAll(cloneWork), _cloneStopTimeout);
         var writeWait = CompletesWithinAsync(closeWrite, _settingsFlushTimeout);
 
-        if (!await cloneWait)
+        if (!await cloneWait.ConfigureAwait(false))
         {
             Logger.LogWarning(
                 "A clone's cleanup is still running after {Seconds} seconds; it finishes if the process lives long enough",
                 _cloneStopTimeout.TotalSeconds);
         }
 
-        if (await writeWait)
+        if (await writeWait.ConfigureAwait(false))
         {
             return;
         }
@@ -4521,16 +4554,16 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     private static async Task<bool> CompletesWithinAsync(Task task, TimeSpan timeout)
     {
         using var stopDelay = new CancellationTokenSource();
-        var first = await Task.WhenAny(task, Task.Delay(timeout, stopDelay.Token));
+        var first = await Task.WhenAny(task, Task.Delay(timeout, stopDelay.Token)).ConfigureAwait(false);
         if (!ReferenceEquals(first, task))
         {
             return false;
         }
 
-        await stopDelay.CancelAsync();
+        await stopDelay.CancelAsync().ConfigureAwait(false);
         try
         {
-            await task;
+            await task.ConfigureAwait(false);
         }
         catch (Exception)
         {

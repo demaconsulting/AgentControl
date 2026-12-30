@@ -22,7 +22,7 @@ sections:
       - id: AgentControl-MainWindowViewModel-AddRepo
         title: >-
           The MainWindowViewModel class shall add a new repo card and persist it to settings
-          (through the queued background add, the only way to add) when given an existing, not-already-tracked folder that is the top folder of a Git
+          when given an existing, not-already-tracked folder that is the top folder of a Git
           repository, and shall reject nonexistent or duplicate paths (the same folder ignoring
           letter case and a trailing directory separator) and folders that are not Git repository
           roots.
@@ -99,35 +99,30 @@ sections:
           - MainWindowViewModel_AddReposAsync_ListedRepoAndTargetGroupRemovedMeanwhile_AddsBothToRecreatedGroupWithOneSave
           - MainWindowViewModel_AddReposAsync_TargetGroupCollapsedMeanwhile_OpensItWithTheNewRepo
           - MainWindowViewModel_AddReposAsync_NewRepo_GitStatusNotCheckedAndNoStatusRun
+          - MainWindowViewModel_InspectFolder_OnGuardedThread_IsRefused
 
       - id: AgentControl-MainWindowViewModel-AddReposPathsInBackground
         title: >-
-          The MainWindowViewModel class shall take the folders of an add either as paths or as a function that
-          produces them, run through the background work runner when the add's turn comes, so that turning the
-          items of a drop from the file manager or of the folder picker into paths - linear in their number - never
-          runs on the UI thread, shall offer no add that waits for the file system, git or the settings file, and
-          shall refuse to read a folder for an add on a thread the blocking-call guard guards.
+          The MainWindowViewModel class shall not make its caller wait while the folders of an add are produced
+          from a drop from the file manager or from the folder picker, so that a large drop never freezes the
+          window, and shall offer no add that waits for the file system, git or the settings file.
         justification: |
-          Dropping a large number of repository folders must not freeze the window: the conversion of the
-          dropped items was the last linear piece of work done on the UI thread before an add started, and a
-          synchronous add, though no window code called it, was a freeze waiting for its first caller.
-        children:
-          - AgentControl-BlockingCallGuard-RefusesGuardedThread
+          Dropping a large number of repository folders must not freeze the window: turning the dropped items
+          into paths grows with their number, and was the last piece of work done on the UI thread before an
+          add started. How the folders are produced and checked away from the caller is described in the design
+          document and verified there.
         tests:
-          - MainWindow_DropTwoHundredFolders_ConversionRunsOffTheUiThreadWhileTheUiKeepsPumping
-          - MainWindowViewModel_InspectFolder_OnGuardedThread_IsRefused
+          - MainWindowViewModel_EnqueueAddReposFrom_PathsFunctionHeld_CallerIsNotHeldAndNothingAddedYet
 
       - id: AgentControl-MainWindowViewModel-AddReposBoundedListChanges
         title: >-
           The MainWindowViewModel class shall bring its repo lists up to date after an add with a number of
-          change notifications that does not grow with the number of repos added - a run of new items is one
-          notification, a run of removed items is one notification, items are moved only when their order
-          changed - without searching a list once per item and without resetting it, so that a bound list keeps its
-          selection, focus and scroll position.
+          change notifications that does not grow with the number of repos added, without resetting a list,
+          so that a list that is shown keeps the user's selection, focus and scroll position.
         justification: |
           One notification per added repo made the list control update once per repo and the list updates
           quadratic in the number of repos; a reset would have lost the user's selection and scroll position
-          in the middle of a large add.
+          in the middle of a large add. The notification protocol is described in the design document.
         tests:
           - MainWindowViewModel_EnqueueAddRepos_TwoHundredRepos_UpdatesTheListsWithAHandfulOfChanges
           - MainWindowViewModel_SyncCollection_TwoHundredItemsAppended_RaisesOneNotification
@@ -140,20 +135,19 @@ sections:
 
       - id: AgentControl-MainWindowViewModel-CloseAsync
         title: >-
-          The MainWindowViewModel class shall close - cancel its work, snapshot the settings and start their write -
-          synchronously and wait for the clones' cleanup and the close's write of the settings, each for a bounded
-          time and side by side, without blocking a thread, so that the main window can stay open, disabled and
-          responsive until the close has completed and then close for real, and shall not block its caller when it is
-          merely disposed.
+          The MainWindowViewModel class shall, when it is closed, stop its running work and write the settings
+          changes that are not written yet, and let a caller wait for that and for the cleanup of the clones that
+          ran, for at most a bounded time and without blocking a thread, doing all of it once however many
+          callers close it at the same moment; a caller that merely disposes it shall not be made to wait.
         justification: |
-          The close used to wait up to five seconds for the clone cleanup and again for the settings write on the UI
-          thread, which froze a window that was closing on a slow disk or a held file; waiting asynchronously keeps
-          the guarantees (the settings written, the clone's partial folder removed) without a frozen window.
+          The close used to wait up to five seconds for the clone cleanup and again for the settings write on the
+          UI thread, which froze a window that was closing on a slow disk or a held file; waiting without
+          blocking keeps the guarantees (the settings written, the clone's partial folder removed) without a
+          frozen window, and two close requests must never run the cleanup twice.
         tests:
-          - MainWindow_Close_WhileTheSettingsWriteIsHeld_KeepsTheUiPumpingUntilItEnds
+          - MainWindowViewModel_CloseAsync_ConcurrentCallers_RunTheCloseOnceAndShareOneTask
           - MainWindowViewModel_Dispose_OnGuardedThread_WritesPendingChangeWithoutBlockingCall
           - MainWindowViewModel_CloneRepositoryAsync_DisposeWhileCloneNeverEnds_ReturnsWithinTheBound
-
       - id: AgentControl-MainWindowViewModel-AddReposProgress
         title: >-
           The MainWindowViewModel class shall report the progress of an add - how many of its

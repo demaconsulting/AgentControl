@@ -18,7 +18,7 @@ that names a different one (`AgentControl-System-SourcePinIntegrity`). It satisf
 `AgentControl-PackageSourceRegistry-DefinitionsAreASnapshot`,
 `AgentControl-PackageSourceRegistry-NoCrossSourceFallback`,
 `AgentControl-PackageSourceRegistry-ReadsOffCallerThread` and
-`AgentControl-PackageSourceRegistry-ProvidersFromOneFactory`.
+`AgentControl-PackageSourceRegistry-PromptOnlyForUserStartedWork`.
 
 #### Data Model
 
@@ -44,10 +44,13 @@ provider (`Inner`) and nothing else, and is safe to call from any thread.
 **PackageSourceProviderFactory** (supporting type, `PackageSourceProviderFactory.cs`): the one place that turns the
 ingredients of a provider - the git executable (a function, so a changed setting takes effect), the cache root of Git
 sources, the base folder of the NuGet caches and the optional `PackageCredentialContext` - into registries and
-providers; the signature policy of a NuGet source travels in its definition, so every provider built here applies it
-the same way (`AgentControl-PackageSourceRegistry-ProvidersFromOneFactory`). Immutable and thread-safe;
-`PackageSourceProviderFactory.Default` (`git` from the path, the per-user caches, no credential facilities) serves
-isolated uses such as the source editor on its own.
+providers; the signature policy of a NuGet source travels in its definition, so every provider built here applies it the
+same way, and lets git prompt for a Git source only for work the user started
+(`AgentControl-PackageSourceRegistry-PromptOnlyForUserStartedWork`). The callers - the cards' registries, the connection
+test of the settings window and the source editor's default - all use it so that which git runs, where the caches are
+and when a sign-in may open are the same for every caller; that consistency is a design decision, not a product
+requirement. Immutable and thread-safe; `PackageSourceProviderFactory.Default` (`git` from the path, the per-user
+caches, no credential facilities) serves isolated uses such as the source editor on its own.
 
 An instance is a genuine snapshot of the definitions it was built from: changing a definition, or
 the list it was built from, afterwards does not change which source an alias resolves to; callers

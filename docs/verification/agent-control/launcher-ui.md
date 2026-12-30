@@ -319,19 +319,27 @@ repos follow `Work`'s stored repos in drop order
 (`MainWindow_DropFolders_FilterAndCollapseWhileChecked_TakeEffectAtOnceAndApplyToTheNewCards`). The removal of repos and
 groups during an add is verified through the child. A drop of two hundred folders, with the conversion of the dropped
 items into paths held at the gate, leaves the UI thread free (a heartbeat posted to it completes) and the conversion
-runs after the strip is shown (`MainWindow_DropTwoHundredFolders_ConversionRunsOffTheUiThreadWhileTheUiKeepsPumping`,
-child `AgentControl-MainWindowViewModel-AddReposPathsInBackground`; the child `-AddReposBoundedListChanges` counts the
-list notifications of a 200-repo add in
-`MainWindowViewModel_EnqueueAddRepos_TwoHundredRepos_UpdatesTheListsWithAHandfulOfChanges`). This covers
+runs after the strip is shown (`MainWindow_DropTwoHundredFolders_ConversionRunsOffTheUiThreadWhileTheUiKeepsPumping`, in
+`MainWindowResponsivenessWindowTests.cs`; the child `AgentControl-MainWindowViewModel-AddReposPathsInBackground` is
+verified directly on the view model; the child `-AddReposBoundedListChanges` counts the list notifications of a 200-repo
+add in `MainWindowViewModel_EnqueueAddRepos_TwoHundredRepos_UpdatesTheListsWithAHandfulOfChanges`). This covers
 `AgentControl-LauncherUI-AddReposResponsive` (children `AgentControl-MainWindowViewModel-AddReposInBackground`,
 `-AddReposPathsInBackground` and `-AddReposBoundedListChanges`).
 
 **LauncherUI_ResponsiveClose_WindowStaysPumpingWhileTheSettingsAreWritten**: In a headless main window whose settings
 write is held at a gate, closing the window is held back (the window stays open and disabled) while a heartbeat posted
 to the UI thread keeps completing; once the write is released the window closes for real, with the settings written
-(`MainWindow_Close_WhileTheSettingsWriteIsHeld_KeepsTheUiPumpingUntilItEnds`). This covers
-`AgentControl-LauncherUI-ResponsiveClose` (child `AgentControl-MainWindowViewModel-CloseAsync`, whose unit tests check
-the bounded waits, the clone cleanup and that `Dispose` no longer blocks).
+(`MainWindow_Close_WhileTheSettingsWriteIsHeld_KeepsTheUiPumpingUntilItEnds`). An operating-system shutdown cannot be
+deferred: the window is sent the same closing step with the reason `OSShutdown` (Avalonia's internal `HandleClosing`,
+called by the platform when the session ends, invoked by reflection in the headless test) while the settings write is
+held for a moment; the window does not cancel the shutdown, waits for the close on the spot - the one place the
+application blocks the UI thread, bounded by `MainWindow.ShutdownCloseLimit` - and returns only once the write has ended
+and the settings file exists (`MainWindow_OsShutdown_WhileTheSettingsWriteIsHeld_WaitsForTheWriteAndDoesNotCancel`);
+with the write held for good and a short limit it gives up after the limit, still without canceling the shutdown
+(`MainWindow_OsShutdown_WhenTheCloseNeverFinishes_GivesUpAfterTheLimit`). These tests are in
+`MainWindowResponsivenessWindowTests.cs`. This covers `AgentControl-LauncherUI-ResponsiveClose` (child
+`AgentControl-MainWindowViewModel-CloseAsync`, whose unit tests check the atomic, once-only close, the bounded waits,
+the clone cleanup and that `Dispose` no longer blocks).
 
 **LauncherUI_HandlerFailuresContained_EveryHandlerRunsThroughOneBoundary**: The boundary shared by the windows'
 asynchronous handlers, `UiTaskRunner`, ignores a cancellation, logs any other failure with secrets removed, shows it

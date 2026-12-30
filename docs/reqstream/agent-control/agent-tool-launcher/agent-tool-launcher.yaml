@@ -94,11 +94,13 @@ sections:
       - id: AgentControl-AgentToolLauncher-ComposeCommandLine
         title: >-
           The AgentToolLauncher class shall compose the command line run in the shell from the tool's
-          command followed by the user's arguments as typed, leave the command alone when
-          there are no arguments, and refuse a blank command.
+          command followed by the user's arguments as typed - ignoring only leading and trailing
+          whitespace of the command and of the arguments - leave the command alone when there are no
+          arguments, and refuse a blank command.
         justification: |
           User-authored arguments are treated like the custom command: passed to the shell as typed,
-          never quoted or escaped, so the user's own quoting works.
+          never quoted or escaped, so the user's own quoting works; the blanks around the text are not
+          part of what the user meant.
         tests:
           - AgentToolLauncher_ComposeCommandLine_CommandAndArguments_AppendsArgumentsAfterSpace
           - AgentToolLauncher_ComposeCommandLine_BlankCommand_ThrowsArgumentException
