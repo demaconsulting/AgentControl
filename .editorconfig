@@ -93,3 +93,36 @@ dotnet_code_quality_unused_parameters = all:suggestion
 
 # Nullable reference types
 csharp_nullable_reference_types = enable
+
+# Analyzer rules that are switched off on purpose, each with the reason. These are the rules the
+# static-analysis reports (SonarCloud) raised on code where the suggestion is either impossible or
+# not wanted; a finding of any other rule stays visible. A single site that is an exception to an
+# otherwise useful rule is suppressed at the site, with its own justification, not here.
+[*.cs]
+# CA1859 suggests concrete types for parameters, fields and return values purely for speed
+# (devirtualized calls). This code types its collaborators by interface or base type on purpose:
+# they are the seams that dependency injection and the tests substitute (ILogger, IReadOnlyList,
+# IPackageSourceProvider), and the saved virtual call is immeasurable next to file, process and
+# network I/O.
+dotnet_diagnostic.CA1859.severity = none
+
+# IDE0028 suggests a collection expression for a collection initialization. Every site left after
+# converting the plain ones passes a comparer to the constructor (new(StringComparer.Ordinal)),
+# which a collection expression can only express with the C# 15 with(...) element. The SDK used
+# here does not compile it (the code fix of 'dotnet format' produced code that fails to build), so
+# there is no fix. Re-enable once [with(comparer)] compiles.
+dotnet_diagnostic.IDE0028.severity = none
+
+# CA1861 asks for a constant array argument to be hoisted into a static readonly field. In tests
+# and the Puppet tool the array is a short literal read once (a list of names to loop over or to
+# assert on), and a field per literal would only move the data away from the code that uses it.
+[{test,tools}/**.cs]
+dotnet_diagnostic.CA1861.severity = none
+
+# SYSLIB1054 asks for LibraryImport instead of DllImport. The UI tests declare small Win32
+# imports (window handles, input focus, process handling) that can only be exercised with a real
+# desktop session, which tests must never take over from a developer; converting their marshalling
+# to generated code without being able to run them is a risk for no benefit. The application
+# itself already uses LibraryImport.
+[test/DemaConsulting.AgentControl.UiTests/**.cs]
+dotnet_diagnostic.SYSLIB1054.severity = none

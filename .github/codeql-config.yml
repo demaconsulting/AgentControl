@@ -9,7 +9,21 @@ paths-ignore:
   - '**/obj/**'
   - '**/bin/**'
 
-# Query filters to disable specific queries for certain paths
+# Make the in-source suppression comments take effect. A comment line of the form
+#   // codeql[cs/rule-id] why this one is not a problem
+# directly above a finding marks that alert as suppressed in the SARIF results (they are then
+# not counted by SarifMark), and the comment is the written justification. CodeQL only
+# reports suppressions when the alert-suppression query runs alongside the others, which the
+# security-and-quality suite does not include. The workflow selects that suite with its own
+# `queries` input, which replaces any `queries` listed here, so the query is added as a pack.
+# The version is the latest compatible one, which is what the bundled CodeQL ships.
+packs:
+  csharp:
+    - codeql/csharp-queries:AlertSuppression.ql
+
+# Query filters select queries by their metadata (id, tags, kind, ...) for the whole analysis;
+# they cannot be limited to a folder. Observed on the CI results: the `paths` keys of the three
+# entries that have them are not interpreted, so those rules are excluded everywhere.
 query-filters:
   # Suppress warnings in all generated build output under obj/ (belt-and-suspenders
   # alongside the global paths-ignore above)
@@ -26,3 +40,12 @@ query-filters:
       id: cs/path-combine
     paths:
       - src/DemaConsulting.AgentControl/PathHelpers.cs
+  # Calls into and declarations of unmanaged code are inherent to this project, not defects: the
+  # FlaUI UI tests and the Puppet tool drive the real desktop through Win32 (window handles, input
+  # focus, process handling) and have no managed alternative. Both rules are notes that flag every
+  # P/Invoke declaration and call (58 of them, all in test and tool code), so they cannot tell a
+  # new, unsafe use from the known ones.
+  - exclude:
+      id: cs/call-to-unmanaged-code
+  - exclude:
+      id: cs/unmanaged-code
