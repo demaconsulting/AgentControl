@@ -43,8 +43,14 @@ query-filters:
   # Calls into and declarations of unmanaged code are inherent to this project, not defects: the
   # FlaUI UI tests and the Puppet tool drive the real desktop through Win32 (window handles, input
   # focus, process handling) and have no managed alternative. Both rules are notes that flag every
-  # P/Invoke declaration and call (58 of them, all in test and tool code), so they cannot tell a
-  # new, unsafe use from the known ones.
+  # P/Invoke declaration and call, and all 58 findings before this exclusion were in test and tool
+  # code. The exclusion is repo-wide (the paths of a filter are not honored), so it also covers
+  # src/. That stays acceptable because src/ declares native methods only with [LibraryImport]
+  # (GitClient, RepoImageLocator), whose generated extern stubs live under obj/, which paths-ignore
+  # above already skips, so these rules never reported src/. A new [DllImport] in src/ is still
+  # reported by the Roslyn rule SYSLIB1054 (a note, enabled for src/; it reaches SonarCloud but
+  # does not fail the build), so an old-style P/Invoke there stays visible. A review of the
+  # LibraryImport declarations in src/ is a manual matter, as it was before.
   - exclude:
       id: cs/call-to-unmanaged-code
   - exclude:
