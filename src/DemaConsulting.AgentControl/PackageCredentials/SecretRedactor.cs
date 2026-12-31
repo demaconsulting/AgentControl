@@ -367,8 +367,7 @@ internal static partial class SecretRedactor
             if (c == '\\')
             {
                 // The escaped character belongs to the value, a quote included (a line break does not)
-                var escapesLineBreak = index + 1 < text.Length && text[index + 1] is '\r' or '\n';
-                index += escapesLineBreak || index + 1 >= text.Length ? 1 : 2;
+                index = SkipEscapeInQuoted(text, index);
                 continue;
             }
 
@@ -387,6 +386,24 @@ internal static partial class SecretRedactor
         }
 
         return text.Length;
+    }
+
+    /// <summary>
+    ///     Skips a backslash escape inside a quoted value.
+    /// </summary>
+    /// <remarks>
+    ///     Extracted from <see cref="ScanQuoted"/> so the escape rule is stated once: the character after a
+    ///     backslash belongs to the value (so an escaped quote does not close it), but a line break never
+    ///     does, because a quoted value never spans lines. Pure and thread-safe.
+    /// </remarks>
+    /// <param name="text">The text.</param>
+    /// <param name="index">The index of the backslash.</param>
+    /// <returns>The index to continue scanning at: two characters on when the backslash escapes an
+    ///     ordinary character, one when it is last in the text or precedes a line break.</returns>
+    private static int SkipEscapeInQuoted(string text, int index)
+    {
+        var escapesLineBreak = index + 1 < text.Length && text[index + 1] is '\r' or '\n';
+        return index + (escapesLineBreak || index + 1 >= text.Length ? 1 : 2);
     }
 
     /// <summary>
@@ -517,18 +534,7 @@ internal static partial class SecretRedactor
             var c = text[index];
             if (c == '\\')
             {
-                // A backslash run before a quote: an odd run escapes the quote, which then belongs
-                // to the URL (it is a delimiter of a surrounding string that the URL runs through,
-                // e.g. a JSON string whose address is followed by more escaped text); an even run
-                // leaves the quote as a real delimiter. Other escapes (\u0022, \n) are ordinary text.
-                var run = index;
-                while (run < text.Length && text[run] == '\\')
-                {
-                    run++;
-                }
-
-                var escapesQuote = run < text.Length && text[run] is '"' or '\'' && (run - index) % 2 == 1;
-                index = escapesQuote ? run + 1 : run;
+                index = SkipBackslashRun(text, index);
                 continue;
             }
 
@@ -539,30 +545,7 @@ internal static partial class SecretRedactor
                 continue;
             }
 
-            if (c == '[')
-            {
-                inBrackets = true;
-            }
-            else if (c == ']')
-            {
-                if (!inBrackets)
-                {
-                    break;
-                }
-
-                inBrackets = false;
-            }
-            else if (c == '(')
-            {
-                parenthesisDepth++;
-            }
-            else if (c == ')' && parenthesisDepth > 0)
-            {
-                // The partner of a '(' inside the URL (a legal path or query character)
-                parenthesisDepth--;
-            }
-            else if (char.IsWhiteSpace(c) || c is '\'' or '"' or '<' or '>' or '`' or '|' or '{' or '}' ||
-                     (c == ')' && !inBrackets && IsClosingContext(text, index)))
+            if (EndsUrlAt(text, index, ref inBrackets, ref parenthesisDepth))
             {
                 break;
             }
@@ -571,6 +554,76 @@ internal static partial class SecretRedactor
         }
 
         return index;
+    }
+
+    /// <summary>
+    ///     Skips a run of backslashes inside a URL scan, together with the quote they escape.
+    /// </summary>
+    /// <remarks>
+    ///     Extracted from <see cref="FindUrlEnd"/>. A backslash run before a quote: an odd run escapes the
+    ///     quote, which then belongs to the URL (it is a delimiter of a surrounding string that the URL runs
+    ///     through, e.g. a JSON string whose address is followed by more escaped text); an even run leaves
+    ///     the quote as a real delimiter. Other escapes (<c>\u0022</c>, <c>\n</c>) are ordinary text. Pure
+    ///     and thread-safe.
+    /// </remarks>
+    /// <param name="text">The text.</param>
+    /// <param name="index">The index of the first backslash of the run.</param>
+    /// <returns>The index to continue scanning at: just after an escaped quote, otherwise the first
+    ///     character after the run.</returns>
+    private static int SkipBackslashRun(string text, int index)
+    {
+        var run = index;
+        while (run < text.Length && text[run] == '\\')
+        {
+            run++;
+        }
+
+        var escapesQuote = run < text.Length && text[run] is '"' or '\'' && (run - index) % 2 == 1;
+        return escapesQuote ? run + 1 : run;
+    }
+
+    /// <summary>
+    ///     Tells whether the character at an index ends the URL being scanned, tracking balanced square
+    ///     brackets and parentheses along the way.
+    /// </summary>
+    /// <remarks>
+    ///     Extracted from <see cref="FindUrlEnd"/> so the delimiter rules are separate from the scanning
+    ///     loop. Square brackets are part of the URL only as a balanced pair (an IPv6 host), and a
+    ///     parenthesis is part of it when balanced; the two state values are updated here because the
+    ///     decision for later characters depends on them.
+    /// </remarks>
+    /// <param name="text">The text.</param>
+    /// <param name="index">The index of the character to classify.</param>
+    /// <param name="inBrackets">Whether a <c>[</c> is open; updated when a bracket is seen.</param>
+    /// <param name="parenthesisDepth">The number of open <c>(</c> inside the URL; updated when a parenthesis is seen.</param>
+    /// <returns><see langword="true"/> when the character is not part of the URL.</returns>
+    private static bool EndsUrlAt(string text, int index, ref bool inBrackets, ref int parenthesisDepth)
+    {
+        var c = text[index];
+        switch (c)
+        {
+            case '[':
+                inBrackets = true;
+                return false;
+            case ']':
+                if (!inBrackets)
+                {
+                    return true;
+                }
+
+                inBrackets = false;
+                return false;
+            case '(':
+                parenthesisDepth++;
+                return false;
+            case ')' when parenthesisDepth > 0:
+                // The partner of a '(' inside the URL (a legal path or query character)
+                parenthesisDepth--;
+                return false;
+            default:
+                return char.IsWhiteSpace(c) || c is '\'' or '"' or '<' or '>' or '`' or '|' or '{' or '}' ||
+                       (c == ')' && !inBrackets && IsClosingContext(text, index));
+        }
     }
 
     /// <summary>

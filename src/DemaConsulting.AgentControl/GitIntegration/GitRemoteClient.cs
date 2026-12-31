@@ -715,25 +715,7 @@ internal sealed partial class GitRemoteClient
             throw new ArgumentException("At least one blob is required.", nameof(blobs));
         }
 
-        // Everything is checked before git starts: only well-formed blobs are asked for, and the
-        // declared sizes must fit the budget
-        long declared = 0;
-        foreach (var blob in blobs)
-        {
-            if (blob.Type != "blob" || !ObjectIdPattern().IsMatch(blob.Sha) || blob.Size is null or < 0)
-            {
-                throw new ArgumentException("Every entry must be a blob with an object id and a size.", nameof(blobs));
-            }
-
-            if (blob.Size.Value > maxTotalBytes - declared)
-            {
-                throw new GitRemoteException(
-                    GitFailureKind.OutputTooLarge,
-                    "git cat-file would return more data than AgentControl will read (the repository content is too large).");
-            }
-
-            declared += blob.Size.Value;
-        }
+        RequireBlobsWithinBudget(blobs, maxTotalBytes);
 
         var arguments = BuildArguments(repositoryPath, GitTransport.File, CatFileCommand, "--batch");
         var startInfo = CreateStartInfo(arguments, GitTransport.File, null);
@@ -784,6 +766,42 @@ internal sealed partial class GitRemoteClient
             // the process: it must not be left waiting for requests or output
             await StopProcessAsync(process, CatFileCommand, output: null, error, requests).ConfigureAwait(false);
             throw;
+        }
+    }
+
+    /// <summary>
+    ///     Checks, before git starts, that every requested entry is a well-formed blob and that their
+    ///     declared sizes together fit the budget.
+    /// </summary>
+    /// <remarks>
+    ///     Extracted from <see cref="ReadBlobsAsync"/> so the pre-flight validation is separate from the
+    ///     process handling. Only well-formed blobs are ever asked for, and an oversized request is refused
+    ///     without starting git. Pure and thread-safe.
+    /// </remarks>
+    /// <param name="blobs">The entries to read.</param>
+    /// <param name="maxTotalBytes">The most bytes all entries together may hold.</param>
+    /// <exception cref="ArgumentException">Thrown when an entry is not a blob with a full object id and a
+    ///     known, non-negative size.</exception>
+    /// <exception cref="GitRemoteException">Thrown with <see cref="GitFailureKind.OutputTooLarge"/> when the
+    ///     sizes exceed <paramref name="maxTotalBytes"/>.</exception>
+    private static void RequireBlobsWithinBudget(IReadOnlyList<GitTreeEntry> blobs, long maxTotalBytes)
+    {
+        long declared = 0;
+        foreach (var blob in blobs)
+        {
+            if (blob.Type != "blob" || !ObjectIdPattern().IsMatch(blob.Sha) || blob.Size is null or < 0)
+            {
+                throw new ArgumentException("Every entry must be a blob with an object id and a size.", nameof(blobs));
+            }
+
+            if (blob.Size.Value > maxTotalBytes - declared)
+            {
+                throw new GitRemoteException(
+                    GitFailureKind.OutputTooLarge,
+                    "git cat-file would return more data than AgentControl will read (the repository content is too large).");
+            }
+
+            declared += blob.Size.Value;
         }
     }
 

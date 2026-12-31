@@ -229,24 +229,10 @@ internal sealed class PackageVersion : IComparable<PackageVersion>, IEquatable<P
             return false;
         }
 
-        // Split off the optional build metadata (everything after the first '+'); only the
-        // extended grammar permits it, and it must be dot-separated non-empty identifiers
-        var remainder = value;
-        string? metadata = null;
-        var plusIndex = remainder.IndexOf('+');
-        if (plusIndex >= 0)
+        // Split off the optional build metadata (everything after the first '+')
+        if (!TrySplitMetadata(value, allowExtended, out var remainder, out var metadata))
         {
-            if (!allowExtended)
-            {
-                return false;
-            }
-
-            metadata = remainder[(plusIndex + 1)..];
-            remainder = remainder[..plusIndex];
-            if (!IsValidMetadata(metadata))
-            {
-                return false;
-            }
+            return false;
         }
 
         // Split off the optional prerelease suffix (everything after the first '-')
@@ -256,23 +242,8 @@ internal sealed class PackageVersion : IComparable<PackageVersion>, IEquatable<P
 
         // The numeric part must be three (strict) or three-to-four (extended) dot-separated
         // non-negative integers
-        var parts = numericPart.Split('.');
-        var maxParts = allowExtended ? 4 : 3;
-        if (parts.Length < 3 || parts.Length > maxParts)
-        {
-            return false;
-        }
-
-        if (!int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var major) ||
-            !int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var minor) ||
-            !int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out var patch))
-        {
-            return false;
-        }
-
-        var revision = 0;
-        if (parts.Length == 4 &&
-            !int.TryParse(parts[3], NumberStyles.None, CultureInfo.InvariantCulture, out revision))
+        var numbers = TryParseNumericPart(numericPart, allowExtended);
+        if (numbers is null)
         {
             return false;
         }
@@ -284,8 +255,81 @@ internal sealed class PackageVersion : IComparable<PackageVersion>, IEquatable<P
             return false;
         }
 
-        version = new PackageVersion(major, minor, patch, prerelease, revision, metadata, value);
+        version = new PackageVersion(
+            numbers.Value.Major, numbers.Value.Minor, numbers.Value.Patch, prerelease, numbers.Value.Revision, metadata, value);
         return true;
+    }
+
+    /// <summary>
+    ///     Splits the optional <c>+metadata</c> suffix off a version string and validates it.
+    /// </summary>
+    /// <remarks>
+    ///     Extracted from <see cref="TryParseCore"/> so the build-metadata rules (extended grammar only,
+    ///     dot-separated non-empty identifiers) live in one place. Pure and thread-safe.
+    /// </remarks>
+    /// <param name="value">The version string; must not be null or white space.</param>
+    /// <param name="allowExtended"><see langword="true"/> when build metadata is permitted.</param>
+    /// <param name="remainder">The text before the first <c>+</c>, or the whole string when there is none.</param>
+    /// <param name="metadata">The metadata after the first <c>+</c>, or <see langword="null"/> when there is none.</param>
+    /// <returns><see langword="false"/> when metadata is present but not permitted or not valid.</returns>
+    private static bool TrySplitMetadata(string value, bool allowExtended, out string remainder, out string? metadata)
+    {
+        remainder = value;
+        metadata = null;
+        var plusIndex = remainder.IndexOf('+');
+        if (plusIndex < 0)
+        {
+            return true;
+        }
+
+        // Only the extended grammar permits metadata, and it must be well formed
+        if (!allowExtended)
+        {
+            return false;
+        }
+
+        metadata = remainder[(plusIndex + 1)..];
+        remainder = remainder[..plusIndex];
+        return IsValidMetadata(metadata);
+    }
+
+    /// <summary>
+    ///     Parses the dot-separated numeric part of a version (before any prerelease suffix).
+    /// </summary>
+    /// <remarks>
+    ///     Extracted from <see cref="TryParseCore"/> so the segment-count and integer rules are separate
+    ///     from the prerelease and metadata handling. Pure and thread-safe.
+    /// </remarks>
+    /// <param name="numericPart">The text such as <c>1.2.3</c> or <c>1.2.3.4</c>.</param>
+    /// <param name="allowExtended"><see langword="true"/> to accept a fourth (revision) segment.</param>
+    /// <returns>
+    ///     The major, minor, patch and revision numbers (revision is zero when absent), or
+    ///     <see langword="null"/> when the segment count is wrong or a segment is not a non-negative integer.
+    /// </returns>
+    private static (int Major, int Minor, int Patch, int Revision)? TryParseNumericPart(string numericPart, bool allowExtended)
+    {
+        var parts = numericPart.Split('.');
+        var maxParts = allowExtended ? 4 : 3;
+        if (parts.Length < 3 || parts.Length > maxParts)
+        {
+            return null;
+        }
+
+        if (!int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var major) ||
+            !int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var minor) ||
+            !int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out var patch))
+        {
+            return null;
+        }
+
+        var revision = 0;
+        if (parts.Length == 4 &&
+            !int.TryParse(parts[3], NumberStyles.None, CultureInfo.InvariantCulture, out revision))
+        {
+            return null;
+        }
+
+        return (major, minor, patch, revision);
     }
 
     /// <summary>
