@@ -48,7 +48,7 @@ query-filters:
   # src/. That stays acceptable because src/ declares native methods only with [LibraryImport]
   # (GitClient, RepoImageLocator), whose generated extern stubs live under obj/, which paths-ignore
   # above already skips, so these rules never reported src/. A new [DllImport] in src/ is still
-  # reported by the Roslyn rule SYSLIB1054 (a note, enabled for src/; it reaches SonarCloud but
+  # reported by the .NET LibraryImport analyzer rule (a note, enabled for src/; it reaches SonarCloud but
   # does not fail the build), so an old-style P/Invoke there stays visible. A review of the
   # LibraryImport declarations in src/ is a manual matter, as it was before.
   - exclude:
