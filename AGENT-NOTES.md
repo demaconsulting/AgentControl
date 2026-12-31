@@ -29,5 +29,11 @@
   returned value avoided both (Puppet, branch analyzer-cleanup)
 - [2026-12-31] CodeQL `cs/local-not-disposed` on `DataTransfer` in MainWindow drag code is a false positive: Avalonia's
   drag source disposes it, so `using` would double-dispose (MainWindow.axaml.cs)
+- [2026-12-31] `paths:` under `query-filters` in `.github/codeql-config.yml` is ignored: the filtered rules are excluded
+  repo-wide (a local CodeQL 2.27.7 run found them, CI did not) (.github/codeql-config.yml)
+- [2026-12-31] CodeQL C# inline suppression works only as a single-rule `// codeql[rule-id]` line directly above the
+  finding, with the alert-suppression query added via `packs:`; trailing or multi-rule forms do not (codeql-config.yml)
+- [2026-12-31] CodeQL flags test locals named `password` as cleartext storage (name-based source); renaming to
+  `sentinel` cleared it (DemaConsulting.AgentControl.Tests)
 
 ## Standards and Agent Gaps
