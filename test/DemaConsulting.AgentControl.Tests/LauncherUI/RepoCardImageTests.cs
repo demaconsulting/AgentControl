@@ -178,9 +178,9 @@ public sealed class RepoCardImageTests : IDisposable
         Assert.True(throwing.ShowAvatarInitials);
 
         // Arrange / Act: decoders that throw other kinds of exception, resource exhaustion included
-        foreach (Exception failure in new Exception[] { new FormatException(), new OutOfMemoryException(), new DivideByZeroException() })
+        foreach (var unexpected in new Exception[] { new FormatException(), new OutOfMemoryException(), new DivideByZeroException() }
+                     .Select(failure => CreateCard(repo, _ => throw failure)))
         {
-            var unexpected = CreateCard(repo, _ => throw failure);
             await unexpected.RefreshCheapInBackgroundAsync(TestContext.Current.CancellationToken);
             await unexpected.RepoImageRefreshTask;
 

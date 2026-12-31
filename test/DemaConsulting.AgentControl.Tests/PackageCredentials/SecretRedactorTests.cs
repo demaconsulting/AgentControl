@@ -375,9 +375,8 @@ public sealed class SecretRedactorTests
         var twiceNested = JsonSerializer.Serialize(new Dictionary<string, string> { ["log"] = nested }, options);
 
         // Act / Assert
-        foreach (var text in new[] { headers, nested, twiceNested })
+        foreach (var redacted in new[] { headers, nested, twiceNested }.Select(text => SecretRedactor.Redact(text)))
         {
-            var redacted = SecretRedactor.Redact(text);
             Assert.DoesNotContain("secret-token", redacted, StringComparison.Ordinal);
             Assert.DoesNotContain("tail", redacted, StringComparison.Ordinal);
             Assert.Contains("[redacted]", redacted, StringComparison.Ordinal);
@@ -427,9 +426,8 @@ public sealed class SecretRedactorTests
         var nested = JsonSerializer.Serialize(new Dictionary<string, string> { ["log"] = json }, options);
 
         // Act / Assert
-        foreach (var text in new[] { json, nested })
+        foreach (var redacted in new[] { json, nested }.Select(text => SecretRedactor.Redact(text)))
         {
-            var redacted = SecretRedactor.Redact(text);
             Assert.DoesNotContain("secret-token", redacted, StringComparison.Ordinal);
             Assert.Contains("https://h.example.com/p", redacted, StringComparison.Ordinal);
         }
@@ -577,9 +575,8 @@ public sealed class SecretRedactorTests
         var level3 = JsonSerializer.Serialize(new Dictionary<string, string> { ["batch"] = level2 }, options);
 
         // Act / Assert
-        foreach (var text in new[] { level0, level1, level2, level3 })
+        foreach (var redacted in new[] { level0, level1, level2, level3 }.Select(text => SecretRedactor.Redact(text)))
         {
-            var redacted = SecretRedactor.Redact(text);
             Assert.DoesNotContain("sentinel", redacted, StringComparison.Ordinal);
             Assert.Contains("[redacted]", redacted, StringComparison.Ordinal);
         }
@@ -616,8 +613,8 @@ public sealed class SecretRedactorTests
         // Arrange
         var secret = "sec-" + Guid.NewGuid().ToString("N");
         var credential = new NuGetCredential("u", secret);
-        var first = SecretRedactor.Lease(credential);
-        var second = SecretRedactor.Lease(credential);
+        using var first = SecretRedactor.Lease(credential);
+        using var second = SecretRedactor.Lease(credential);
 
         // Act: the first holder finishes, twice
         first.Dispose();
@@ -646,7 +643,7 @@ public sealed class SecretRedactorTests
         var before = SecretRedactor.Redact(text);
 
         // Act
-        var lease = SecretRedactor.Lease(credential);
+        using var lease = SecretRedactor.Lease(credential);
         var whileLeased = SecretRedactor.Redact(text);
         lease.Dispose();
         var afterDispose = SecretRedactor.Redact(text);
@@ -655,7 +652,7 @@ public sealed class SecretRedactorTests
 
         // Act: a lease disposed twice does not withdraw a separate registration
         SecretRedactor.Register(credential);
-        var another = SecretRedactor.Lease(credential);
+        using var another = SecretRedactor.Lease(credential);
         another.Dispose();
         another.Dispose();
         var whileRegistered = SecretRedactor.Redact(text);

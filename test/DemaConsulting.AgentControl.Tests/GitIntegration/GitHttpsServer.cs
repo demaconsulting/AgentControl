@@ -330,18 +330,15 @@ internal sealed class GitHttpsServer : IAsyncDisposable
             }
 
             // Observe the reads so a canceled one is never an unobserved exception
-            foreach (var pending in new Task?[] { copy, error })
+            foreach (var pending in new Task?[] { copy, error }.OfType<Task>())
             {
-                if (pending is not null)
+                try
                 {
-                    try
-                    {
-                        await pending;
-                    }
-                    catch (Exception ex) when (ex is OperationCanceledException or IOException or ObjectDisposedException)
-                    {
-                        // Ended with the process or the cancellation
-                    }
+                    await pending;
+                }
+                catch (Exception ex) when (ex is OperationCanceledException or IOException or ObjectDisposedException)
+                {
+                    // Ended with the process or the cancellation
                 }
             }
         }

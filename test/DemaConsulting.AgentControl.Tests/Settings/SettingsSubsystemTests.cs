@@ -650,7 +650,8 @@ public class SettingsSubsystemTests
                 path,
                 "{ \"AgentTool\": \"unknown\", \"AgentToolArguments\": [ 1, 2 ], \"GitExecutablePath\": \"git-after\" }");
             var damaged = SettingsStore.Load(configDir);
-            Assert.Equal(("GitHub Copilot CLI", (string?)null), (Assert.Single(damaged.LaunchProfiles).Name, damaged.LaunchProfiles[0].Arguments));
+            Assert.Equal("GitHub Copilot CLI", Assert.Single(damaged.LaunchProfiles).Name);
+            Assert.Null(damaged.LaunchProfiles[0].Arguments);
             Assert.Equal("git-after", damaged.GitExecutablePath);
         }
         finally

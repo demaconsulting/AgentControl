@@ -643,12 +643,9 @@ public class SettingsStoreTests
 
                 break;
             case JsonArray array:
-                foreach (var child in array)
+                foreach (var child in array.OfType<JsonNode>())
                 {
-                    if (child is not null)
-                    {
-                        CollectPropertyNames(child, names);
-                    }
+                    CollectPropertyNames(child, names);
                 }
 
                 break;

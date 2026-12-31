@@ -481,7 +481,7 @@ public sealed class MainWindowViewModelRecheckTests : IDisposable
         // Arrange: a running re-check
         var clock = new FakeTimeProvider();
         var feed = new FakePackageSourceProvider("Feed", ("contoso-agents", "1.0.0"));
-        var viewModel = CreateViewModel(clock, feed, out var card);
+        using var viewModel = CreateViewModel(clock, feed, out var card);
         viewModel.StartPeriodicUpgradeRecheck();
         feed.Publish("contoso-agents", "1.1.0");
 
@@ -510,7 +510,7 @@ public sealed class MainWindowViewModelRecheckTests : IDisposable
         {
             ListVersionsGate = new TaskCompletionSource().Task
         };
-        var viewModel = CreateViewModel(clock, feed, out var card);
+        using var viewModel = CreateViewModel(clock, feed, out var card);
         viewModel.StartPeriodicUpgradeRecheck();
         clock.Advance(MainWindowViewModel.DefaultUpgradeRecheckInterval);
         var running = viewModel.PendingPeriodicRecheck;
@@ -623,7 +623,7 @@ public sealed class MainWindowViewModelRecheckTests : IDisposable
         var feed = new FakePackageSourceProvider("Feed", ("contoso-agents", "1.0.0"), ("contoso-agents", "1.1.0"));
         var gate = new TaskCompletionSource();
         feed.ListVersionsGate = gate.Task;
-        var viewModel = CreateViewModel(clock, feed, out var card);
+        using var viewModel = CreateViewModel(clock, feed, out var card);
         var launch = viewModel.BeginUpgradeRefresh();
         Assert.False(launch.IsCompleted);
         Assert.NotNull(feed.LastListVersionsToken);
@@ -1025,7 +1025,7 @@ public sealed class MainWindowViewModelRecheckTests : IDisposable
         {
             ListVersionsException = new IOException("Feed is unreachable.")
         };
-        var viewModel = CreateViewModel(clock, feed, out var card);
+        using var viewModel = CreateViewModel(clock, feed, out var card);
         await viewModel.BeginUpgradeRefresh();
         var callsBefore = feed.ListVersionsCalls;
         viewModel.Dispose();
@@ -1170,7 +1170,7 @@ public sealed class MainWindowViewModelRecheckTests : IDisposable
             AllowInsecureHttp = true
         };
         var settings = new AppSettings { Sources = [source], RecentRepos = [new RecentRepo { Path = repo }] };
-        var viewModel = new MainWindowViewModel(
+        using var viewModel = new MainWindowViewModel(
             settings,
             startupOptions: StartupOptions.Parse(["--config-dir", CreateTempDirectory()]),
             configDirectory: CreateTempDirectory(),
@@ -1192,7 +1192,6 @@ public sealed class MainWindowViewModelRecheckTests : IDisposable
         Assert.False(card.HasSourceProblem);
         Assert.True(card.IsUpgradeAvailable);
         Assert.Equal("1.1.0", card.LatestAvailableVersion);
-        viewModel.Dispose();
     }
 
     /// <summary>

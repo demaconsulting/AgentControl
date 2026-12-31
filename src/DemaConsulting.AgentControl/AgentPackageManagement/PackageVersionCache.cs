@@ -558,8 +558,8 @@ internal sealed class PackageVersionCache
     {
         // The newest offer; a strictly greater version is required to replace the current choice,
         // so a tie keeps the earlier (preferred) offer
-        var latest = offers.Aggregate(
-            (DiscoveredPackage?)null,
+        var latest = offers.Aggregate<DiscoveredPackage, DiscoveredPackage?>(
+            null,
             (best, offer) => best is null || offer.Version.CompareTo(best.Version) > 0 ? offer : best);
 
         if (latest is null)

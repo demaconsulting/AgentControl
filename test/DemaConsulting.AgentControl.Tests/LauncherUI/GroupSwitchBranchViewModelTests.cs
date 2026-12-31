@@ -378,7 +378,7 @@ public sealed class GroupSwitchBranchViewModelTests
         await load;
 
         // Assert
-        Assert.Equal([(string?)null], results);
+        Assert.Null(Assert.Single(results));
         Assert.True(held.LastToken.IsCancellationRequested);
         Assert.Empty(viewModel.Items);
         Assert.False(viewModel.IsLoading);

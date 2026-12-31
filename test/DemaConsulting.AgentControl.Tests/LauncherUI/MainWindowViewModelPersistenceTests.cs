@@ -1407,7 +1407,7 @@ public sealed class MainWindowViewModelPersistenceTests : IDisposable
     /// <param name="names">The repo folder names.</param>
     /// <returns>The fixture.</returns>
     private Fixture CreateFixture(params string[] names) =>
-        CreateFixture(new AppSettings(), [.. names.Select(name => (name, (string?)null))]);
+        CreateFixture(new AppSettings(), [.. names.Select(name => (name, default(string)))]);
 
     /// <summary>
     ///     Creates a fixture over repos in the given groups.
@@ -1424,7 +1424,7 @@ public sealed class MainWindowViewModelPersistenceTests : IDisposable
     /// <param name="names">The repo folder names.</param>
     /// <returns>The fixture.</returns>
     private Fixture CreateFixture(AppSettings settings, params string[] names) =>
-        CreateFixture(settings, [.. names.Select(name => (name, (string?)null))]);
+        CreateFixture(settings, [.. names.Select(name => (name, default(string)))]);
 
     /// <summary>
     ///     Creates a fixture.

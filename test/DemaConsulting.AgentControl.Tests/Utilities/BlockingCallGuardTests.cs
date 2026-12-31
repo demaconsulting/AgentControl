@@ -82,7 +82,7 @@ public class BlockingCallGuardTests
     public void BlockingCallGuard_GuardCurrentThread_ScopeDisposed_ThreadNoLongerGuarded()
     {
         // Arrange
-        var scope = BlockingCallGuard.GuardCurrentThread();
+        using var scope = BlockingCallGuard.GuardCurrentThread();
         Assert.True(BlockingCallGuard.IsCurrentThreadGuarded);
 
         // Act
@@ -101,8 +101,8 @@ public class BlockingCallGuardTests
     public void BlockingCallGuard_GuardCurrentThread_NestedScopes_GuardUntilOutermostDisposed()
     {
         // Arrange: two nested scopes
-        var outer = BlockingCallGuard.GuardCurrentThread();
-        var inner = BlockingCallGuard.GuardCurrentThread();
+        using var outer = BlockingCallGuard.GuardCurrentThread();
+        using var inner = BlockingCallGuard.GuardCurrentThread();
 
         // Act: dispose the inner one twice
         inner.Dispose();

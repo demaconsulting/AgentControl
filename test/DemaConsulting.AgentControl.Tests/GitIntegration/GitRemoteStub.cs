@@ -160,9 +160,8 @@ internal sealed partial class GitRemoteStub
         string arguments = string.Empty;
         var environment = new Dictionary<string, string>();
         var command = string.Empty;
-        foreach (var rawLine in File.ReadAllLines(LogPath))
+        foreach (var line in File.ReadAllLines(LogPath).Select(rawLine => rawLine.TrimEnd('\r')))
         {
-            var line = rawLine.TrimEnd('\r');
             if (line.StartsWith("ARGS:", StringComparison.Ordinal))
             {
                 arguments = line["ARGS:".Length..].Trim();
@@ -212,12 +211,9 @@ internal sealed partial class GitRemoteStub
     {
         var folder = System.IO.Path.GetDirectoryName(LogPath)!;
         var prefix = System.IO.Path.GetFileName(LogPath);
-        foreach (var file in Directory.EnumerateFiles(folder, prefix + "*").Append(Path))
+        foreach (var file in Directory.EnumerateFiles(folder, prefix + "*").Append(Path).Where(File.Exists))
         {
-            if (File.Exists(file))
-            {
-                File.Delete(file);
-            }
+            File.Delete(file);
         }
     }
 

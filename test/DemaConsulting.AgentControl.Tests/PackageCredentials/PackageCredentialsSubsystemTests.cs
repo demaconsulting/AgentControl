@@ -681,11 +681,12 @@ public class PackageCredentialsSubsystemTests
     public async Task PackageCredentials_SignInThroughCallbackAndRedactingLogger_NeverLogsASecret()
     {
         // Arrange
+        const string sentinel = "sentinel-signin-log-4410";
         var inner = new ListLogger();
         var logger = new SecretRedactingLogger(inner);
         var store = new SessionCredentialStore();
         var prompt = new FakeCredentialPrompt();
-        prompt.EnqueueAnswer(new NuGetCredential("svc", SentinelPassword));
+        prompt.EnqueueAnswer(new NuGetCredential("svc", sentinel));
         var callback = new PackageCredentialCallback(FeedOrigin.Create(FeedIndex), "Feed", store, prompt, logger: logger);
 
         // Act: sign in, commit, and let the library-style messages through the redacting logger
@@ -693,10 +694,10 @@ public class PackageCredentialsSubsystemTests
         // forgotten, so the feed's rejection comes last, as it does after an operation's requests)
         await callback.Callback(FeedIndex, CancellationToken.None);
         await callback.CommitAsync(CancellationToken.None);
-        var encoded = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("svc:" + SentinelPassword));
+        var encoded = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("svc:" + sentinel));
         if (logger.IsEnabled(LogLevel.Information))
         {
-            logger.LogInformation("GET https://feeds.example.com/v3/index.json?sig={Token}", SentinelPassword);
+            logger.LogInformation("GET https://feeds.example.com/v3/index.json?sig={Token}", sentinel);
         }
 
         logger.LogWarning("Authorization: Basic {Encoded}", encoded);
@@ -705,7 +706,7 @@ public class PackageCredentialsSubsystemTests
         // Assert
         var lines = inner.Snapshot();
         Assert.NotEmpty(lines);
-        Assert.All(lines, line => Assert.DoesNotContain(SentinelPassword, line, StringComparison.Ordinal));
+        Assert.All(lines, line => Assert.DoesNotContain(sentinel, line, StringComparison.Ordinal));
         Assert.All(lines, line => Assert.DoesNotContain(encoded, line, StringComparison.Ordinal));
     }
 

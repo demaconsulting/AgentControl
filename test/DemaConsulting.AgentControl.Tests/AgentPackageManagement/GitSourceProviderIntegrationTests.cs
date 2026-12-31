@@ -553,8 +553,7 @@ public sealed class GitSourceProviderIntegrationTests
             .OrderBy(p => p.Version).ToList();
         string Folder(int index) => Path.Combine(provider.RepositoryCacheFolder, packages[index].Revision!);
         var start = DateTime.UtcNow.AddHours(-1);
-        var held = await provider.AcquireAsync(packages[0], TestContext.Current.CancellationToken);
-        try
+        using (var held = await provider.AcquireAsync(packages[0], TestContext.Current.CancellationToken))
         {
             Directory.SetLastWriteTimeUtc(Folder(0), start);
 
@@ -574,10 +573,6 @@ public sealed class GitSourceProviderIntegrationTests
             Assert.False(Directory.Exists(Folder(1)));
             Assert.True(Directory.Exists(Folder(2)));
             Assert.True(Directory.Exists(Folder(3)));
-        }
-        finally
-        {
-            held.Dispose();
         }
 
         // Act: the reader is gone; a cache hit prunes again

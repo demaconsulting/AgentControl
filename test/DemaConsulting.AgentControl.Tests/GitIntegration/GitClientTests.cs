@@ -1787,8 +1787,8 @@ public class GitClientTests
     public void GitClient_Clone_UrlWithPassword_IsNeverWrittenToLogOrExceptionText()
     {
         // Arrange: a clone that fails and echoes the URL, as git does, and a git that cannot be started
-        const string password = "Hunter2PasswordValue";
-        var url = $"https://alice:{password}@example.com/team/repo.git";
+        const string sentinel = "Hunter2PasswordValue";
+        var url = $"https://alice:{sentinel}@example.com/team/repo.git";
         var stub = GitStub.Create(extraCommands:
         [
             new GitStub.Command(
@@ -1810,12 +1810,12 @@ public class GitClientTests
             // Assert: the host and path survive for diagnosis; the password is nowhere
             Assert.False(result.Succeeded);
             Assert.Contains("example.com", result.StandardError, StringComparison.Ordinal);
-            Assert.DoesNotContain(password, result.StandardError, StringComparison.Ordinal);
-            Assert.DoesNotContain(password, startFailure.ToString(), StringComparison.Ordinal);
-            Assert.DoesNotContain(password, startFailure.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain(sentinel, result.StandardError, StringComparison.Ordinal);
+            Assert.DoesNotContain(sentinel, startFailure.ToString(), StringComparison.Ordinal);
+            Assert.DoesNotContain(sentinel, startFailure.Message, StringComparison.Ordinal);
             var lines = logger.Inner.Snapshot();
             Assert.NotEmpty(lines);
-            Assert.All(lines, line => Assert.DoesNotContain(password, line, StringComparison.Ordinal));
+            Assert.All(lines, line => Assert.DoesNotContain(sentinel, line, StringComparison.Ordinal));
         }
         finally
         {
@@ -2403,8 +2403,8 @@ public class GitClientTests
     public async Task GitClient_Clone_TimeoutAndCancelMessages_NeverContainTheCredentials()
     {
         // Arrange
-        const string password = "Hunter2PasswordValue";
-        var url = $"https://alice:{password}@example.com/team/repo.git";
+        const string sentinel = "Hunter2PasswordValue";
+        var url = $"https://alice:{sentinel}@example.com/team/repo.git";
         var stub = GitStub.Create(extraCommands:
         [
             new GitStub.Command("clone", SleepSeconds: GitStub.HangSeconds, CreatesDestination: true)
@@ -2431,11 +2431,11 @@ public class GitClientTests
             var canceled = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => second);
 
             // Assert
-            Assert.DoesNotContain(password, timeout.ToString(), StringComparison.Ordinal);
-            Assert.DoesNotContain(password, canceled.ToString(), StringComparison.Ordinal);
+            Assert.DoesNotContain(sentinel, timeout.ToString(), StringComparison.Ordinal);
+            Assert.DoesNotContain(sentinel, canceled.ToString(), StringComparison.Ordinal);
             var lines = logger.Inner.Snapshot();
             Assert.NotEmpty(lines);
-            Assert.All(lines, line => Assert.DoesNotContain(password, line, StringComparison.Ordinal));
+            Assert.All(lines, line => Assert.DoesNotContain(sentinel, line, StringComparison.Ordinal));
         }
         finally
         {

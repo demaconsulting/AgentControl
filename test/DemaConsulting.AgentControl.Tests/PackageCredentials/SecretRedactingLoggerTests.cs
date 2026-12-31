@@ -120,29 +120,29 @@ public sealed class SecretRedactingLoggerTests
     public void SecretRedactingLogger_Log_RegisteredPasswordInArbitraryTextPropertiesAndExceptions_IsRemoved()
     {
         // Arrange
-        var password = "sec-" + Guid.NewGuid().ToString("N");
-        var credential = new NuGetCredential("svc-agents", password);
+        var sentinel = "sec-" + Guid.NewGuid().ToString("N");
+        var credential = new NuGetCredential("svc-agents", sentinel);
         var inner = new ListLogger();
         var logger = new SecretRedactingLogger(inner);
         var exception = new InvalidOperationException(
-            $"outer says {password}", new IOException($"inner says {password} too"));
+            $"outer says {sentinel}", new IOException($"inner says {sentinel} too"));
         SecretRedactor.Register(credential);
 
         try
         {
             // Act
-            logger.LogError(exception, "the user typed {Typed} into the box and {Value}", password, $"value {password}");
+            logger.LogError(exception, "the user typed {Typed} into the box and {Value}", sentinel, $"value {sentinel}");
             if (logger.IsEnabled(LogLevel.Information))
             {
-                logger.LogInformation("and {Value} again", password);
+                logger.LogInformation("and {Value} again", sentinel);
             }
 
-            logger.BeginScope($"scope {password}");
+            logger.BeginScope($"scope {sentinel}");
 
             // Assert
             Assert.Equal(2, inner.Lines.Count);
-            Assert.All(inner.Lines, line => Assert.DoesNotContain(password, line, StringComparison.Ordinal));
-            Assert.All(inner.Scopes, scope => Assert.DoesNotContain(password, scope, StringComparison.Ordinal));
+            Assert.All(inner.Lines, line => Assert.DoesNotContain(sentinel, line, StringComparison.Ordinal));
+            Assert.All(inner.Scopes, scope => Assert.DoesNotContain(sentinel, scope, StringComparison.Ordinal));
             Assert.Contains("[redacted]", inner.Lines[0], StringComparison.Ordinal);
             Assert.Contains("outer says [redacted]", inner.Lines[0], StringComparison.Ordinal);
             Assert.Contains("inner says [redacted] too", inner.Lines[0], StringComparison.Ordinal);

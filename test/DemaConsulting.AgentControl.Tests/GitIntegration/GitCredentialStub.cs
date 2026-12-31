@@ -124,9 +124,8 @@ internal sealed class GitCredentialStub
         string workingDirectory = string.Empty;
         var input = new StringBuilder();
         var inInput = false;
-        foreach (var rawLine in File.ReadAllLines(LogPath))
+        foreach (var line in File.ReadAllLines(LogPath).Select(rawLine => rawLine.TrimEnd('\r')))
         {
-            var line = rawLine.TrimEnd('\r');
             if (line.StartsWith("ARGS:", StringComparison.Ordinal))
             {
                 arguments = line["ARGS:".Length..].Trim();
@@ -171,12 +170,9 @@ internal sealed class GitCredentialStub
     /// </summary>
     public void Delete()
     {
-        foreach (var file in new[] { Path, LogPath })
+        foreach (var file in new[] { Path, LogPath }.Where(File.Exists))
         {
-            if (File.Exists(file))
-            {
-                File.Delete(file);
-            }
+            File.Delete(file);
         }
     }
 

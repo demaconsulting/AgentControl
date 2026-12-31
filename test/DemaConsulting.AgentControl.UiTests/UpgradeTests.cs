@@ -73,9 +73,8 @@ public sealed class UpgradeTests
                 pinnedPackageVersion: "1.0.0",
                 customizeSettings: (_, self) =>
                 {
-                    foreach (var folder in ManagedFolders)
+                    foreach (var path in ManagedFolders.Select(folder => Path.Combine(self.RepoPath, ".github", folder)))
                     {
-                        var path = Path.Combine(self.RepoPath, ".github", folder);
                         Directory.CreateDirectory(path);
                         File.WriteAllText(Path.Combine(path, "stale.md"), "# Stale\n");
                     }

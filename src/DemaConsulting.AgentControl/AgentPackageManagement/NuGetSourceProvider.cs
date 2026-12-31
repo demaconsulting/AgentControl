@@ -1163,7 +1163,7 @@ internal sealed class NuGetSourceProvider : IPackageSourceProvider
     /// <returns>Whole minutes when it is a whole number of minutes, otherwise seconds.</returns>
     private static string FormatDuration(TimeSpan duration)
     {
-        if (duration.TotalSeconds < 60 || duration.TotalSeconds % 60 != 0)
+        if (duration.TotalSeconds < 60 || duration.Ticks % TimeSpan.TicksPerMinute != 0)
         {
             return $"{duration.TotalSeconds:0.##} seconds";
         }

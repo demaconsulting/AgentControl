@@ -121,9 +121,9 @@ public class LaunchProfileResolverTests
             () => Assert.Equal(new LaunchProfileResolution(GlobalProfile, LaunchProfileOrigin.Global, null), global),
             () => Assert.Equal(new LaunchProfileResolution(RepoProfile, LaunchProfileOrigin.Global, null), unset),
             () => Assert.Equal(LaunchProfileOrigin.Global, noProfiles.Origin),
-            () => Assert.Equal(
-                ("GitHub Copilot CLI", AgentToolKind.CopilotCli, (string?)null),
-                (noProfiles.Profile.Name, noProfiles.Profile.AgentTool!.Value, noProfiles.Profile.Id)));
+            () => Assert.Equal("GitHub Copilot CLI", noProfiles.Profile.Name),
+            () => Assert.Equal(AgentToolKind.CopilotCli, noProfiles.Profile.AgentTool!.Value),
+            () => Assert.Null(noProfiles.Profile.Id));
     }
 
     /// <summary>

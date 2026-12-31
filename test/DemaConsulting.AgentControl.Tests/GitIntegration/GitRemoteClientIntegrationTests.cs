@@ -341,16 +341,8 @@ public sealed class GitRemoteClientIntegrationTests
     private static string FindGitOnPath()
     {
         var name = OperatingSystem.IsWindows() ? "git.exe" : "git";
-        foreach (var folder in (Environment.GetEnvironmentVariable("PATH") ?? string.Empty).Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
-        {
-            var candidate = Path.Combine(folder.Trim('"'), name);
-            if (File.Exists(candidate))
-            {
-                return candidate;
-            }
-        }
-
-        return "git";
+        var folders = (Environment.GetEnvironmentVariable("PATH") ?? string.Empty).Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries);
+        return folders.Select(folder => Path.Combine(folder.Trim('"'), name)).FirstOrDefault(File.Exists) ?? "git";
     }
 
     /// <summary>

@@ -662,7 +662,7 @@ public class GitHubReleaseClientTests
     {
         // Arrange: a handler that waits until canceled and tells when the request has arrived
         var arrived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var client = new GitHubReleaseClient(
+        using var client = new GitHubReleaseClient(
             "1.0.0",
             handler: new FakeHttpMessageHandler(async (_, token) =>
             {
@@ -727,7 +727,7 @@ public class GitHubReleaseClientTests
         // Arrange: a handler that tells when the request has arrived and, once canceled, waits until the
         // time limit has certainly run out before it reports the cancellation
         var arrived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var client = new GitHubReleaseClient(
+        using var client = new GitHubReleaseClient(
             "1.0.0",
             handler: new FakeHttpMessageHandler(async (_, token) =>
             {

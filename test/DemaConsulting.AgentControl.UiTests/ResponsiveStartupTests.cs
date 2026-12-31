@@ -60,9 +60,9 @@ public sealed class ResponsiveStartupTests
         // Arrange: three repos, each with a .git/HEAD naming the branch "main" (read from the file, without git);
         // every git command the cards run waits while the hold file exists
         using var context = new AgentControlTestContext(customizeSettings: SeedThreeRepos);
-        foreach (var repo in new[] { context.RepoPath }.Concat(OtherRepos.Select(name => Path.Combine(context.RootDirectory, name))))
+        var repos = new[] { context.RepoPath }.Concat(OtherRepos.Select(name => Path.Combine(context.RootDirectory, name)));
+        foreach (var gitFolder in repos.Select(repo => Path.Combine(repo, ".git")))
         {
-            var gitFolder = Path.Combine(repo, ".git");
             Directory.CreateDirectory(gitFolder);
             File.WriteAllText(Path.Combine(gitFolder, "HEAD"), "ref: refs/heads/main\n");
         }
