@@ -47,13 +47,25 @@ namespace DemaConsulting.AgentControl.Tests.AgentPackageManagement;
 ///     </para>
 ///     <para>
 ///     Each instance listens on its own port, because the NuGet client caches service indexes per
-///     URL. The service index can be told to advertise its resources on a different feed
+///     URL; a port is never used by a second feed in the same process (see <see cref="StartAsync"/>),
+///     so that cache cannot carry one test's feed into another's. The service index can be told to advertise its resources on a different feed
 ///     (<see cref="ResourceHost"/>) to simulate a server that sends the client to another origin.
 ///     Thread-safe for the request recording; configure the feed before the first request.
 ///     </para>
 /// </remarks>
 internal sealed class MockNuGetFeed : IAsyncDisposable
 {
+    /// <summary>
+    ///     How many times <see cref="StartAsync"/> asks the OS for a port before giving up on finding one
+    ///     that no earlier feed used.
+    /// </summary>
+    private const int MaxPortAttempts = 100;
+
+    /// <summary>
+    ///     The ports feeds of this process came up on, running or not; guarded by its own lock.
+    /// </summary>
+    private static readonly HashSet<int> UsedPorts = [];
+
     /// <summary>
     ///     The packages served, by lower-case package ID, then version text.
     /// </summary>
@@ -176,10 +188,55 @@ internal sealed class MockNuGetFeed : IAsyncDisposable
     public int DownloadCount { get; private set; }
 
     /// <summary>
-    ///     Starts a feed on a fresh loopback port.
+    ///     Starts a feed on a loopback port that no earlier feed of this process has used.
+    /// </summary>
+    /// <remarks>
+    ///     The NuGet library keeps what it learned about a feed (its service index, which names where the
+    ///     other resources are) for the life of the process, keyed by the feed's URL. A feed that came up on
+    ///     the port of an earlier one - the operating system hands a freed port out again, on Linux at
+    ///     random - would be served the earlier feed's index, so a test would end up asking a feed that is
+    ///     gone, or one with other resources, and fail only now and then. Every port is therefore used by
+    ///     one feed only; the OS is asked again (a freed port is never taken back) until it names a fresh one.
+    /// </remarks>
+    /// <returns>The running feed, with no packages.</returns>
+    /// <exception cref="InvalidOperationException">Thrown when the OS keeps naming ports that earlier feeds
+    ///     used.</exception>
+    public static async Task<MockNuGetFeed> StartAsync()
+    {
+        for (var attempt = 0; attempt < MaxPortAttempts; attempt++)
+        {
+            var feed = await StartOnAnyPortAsync();
+            if (TryReservePort(new Uri(feed.BaseUrl).Port))
+            {
+                return feed;
+            }
+
+            await feed.DisposeAsync();
+        }
+
+        throw new InvalidOperationException(
+            $"No loopback port that is new to this process was found in {MaxPortAttempts} attempts.");
+    }
+
+    /// <summary>
+    ///     Claims a port for one feed for the rest of the process.
+    /// </summary>
+    /// <param name="port">The port a feed came up on.</param>
+    /// <returns><see langword="true"/> when no earlier feed used the port (it now belongs to this one);
+    ///     <see langword="false"/> when one did, whether or not that feed is still running.</returns>
+    internal static bool TryReservePort(int port)
+    {
+        lock (UsedPorts)
+        {
+            return UsedPorts.Add(port);
+        }
+    }
+
+    /// <summary>
+    ///     Starts a feed on a loopback port the OS picks.
     /// </summary>
     /// <returns>The running feed, with no packages.</returns>
-    public static async Task<MockNuGetFeed> StartAsync()
+    private static async Task<MockNuGetFeed> StartOnAnyPortAsync()
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Production" });
         builder.Logging.ClearProviders();
