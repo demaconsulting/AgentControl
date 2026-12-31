@@ -272,11 +272,15 @@ sections:
           A blank list area gives the user no indication of whether there is simply nothing
           tracked yet, or whether their filter text is too narrow; an explicit empty-state
           flag and context-specific message let the view show the right next action (add a
-          repo, or adjust the filter) instead of an unexplained gap.
+          repo, or adjust the filter) instead of an unexplained gap. While repos are being added to
+          an empty list the "no repos yet" message would be wrong, because the cards only appear
+          when the add ends, so the placeholder is withheld until the add has ended.
         tests:
           - MainWindowViewModel_NoRepoCardsAtAll_HasNoDisplayedReposTrueWithAddRepoMessage
           - MainWindowViewModel_FilterMatchesNoRepos_HasNoDisplayedReposTrueWithFilterMessage
           - MainWindowViewModel_HasDisplayedRepos_HasNoDisplayedReposFalse
+          - MainWindowViewModel_EnqueueAddRepos_ToEmptyList_HidesEmptyStateWhileAdding
+          - MainWindowViewModel_EnqueueAddRepos_ToNonEmptyList_KeepsFilterEmptyState
 
       - id: AgentControl-MainWindowViewModel-SortOrder
         title: >-
@@ -1419,7 +1423,7 @@ sections:
       - id: AgentControl-MainWindowViewModel-PeriodicRecheckLifecycle
         title: >-
           The MainWindowViewModel class shall not start a periodic re-check round while the
-          previous round is still running - including a round that was cancelled by a newer check
+          previous round is still running - including a round that was canceled by a newer check
           but has not finished unwinding - or while any launch-time upgrade check is still running,
           including one that a newer check superseded but that has not finished unwinding, shall
           run one timer however often the re-check is

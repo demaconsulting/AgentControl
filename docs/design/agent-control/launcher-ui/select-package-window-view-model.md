@@ -74,13 +74,13 @@ all selected.
 **LoadAsync**: Invalidates every source in the cache, then reads the package list of every source concurrently without
 blocking the caller.
 
-- *Parameters*: A cancellation token, cancelled when the dialog closes.
+- *Parameters*: A cancellation token, canceled when the dialog closes.
 - *Postconditions*: Each row shows its package list, an empty-source notice, or - when that
   source cannot be read - its own error message; one unreachable source never prevents the
   others from loading, and `IsLoading` is cleared when all have finished
   (`AgentControl-SelectPackageWindowViewModel-ListPackages`,
   `AgentControl-SelectPackageWindowViewModel-AsyncLoading`,
-  `AgentControl-SelectPackageWindowViewModel-SourceFailureIsolation`). A cancelled token
+  `AgentControl-SelectPackageWindowViewModel-SourceFailureIsolation`). A canceled token
   surfaces as `OperationCanceledException`. When a preferred package was given, `LoadAsync` ends by selecting it
   (`ApplyPreferredSelectionAsync`): only if the user has not changed the source or the package since the dialog opened
   (a flag set by the `SelectedSource` and `SelectedPackageName` setters, not by the preference itself; returning to
@@ -88,7 +88,7 @@ blocking the caller.
   preferred one and was read without error, and it offers the package (compared ignoring case); then
   `SelectedPackageName` is set, the version read is awaited and the preferred version is selected if it is still
   listed, otherwise the newest stays selected; a choice the user makes meanwhile is never overridden. The version read
-  that the preference starts is cancelled with the token passed to `LoadAsync` (a registration on that token
+  that the preference starts is canceled with the token passed to `LoadAsync` (a registration on that token
   cancels the current version read, ignoring one already replaced), and the cancellation then surfaces from
   `LoadAsync` as well. An unknown or
   failed source, or a package the source no longer offers, selects nothing
@@ -137,7 +137,7 @@ the versions failed. Reading a NuGet server source can take several seconds and 
 dialog (a credential typed for the server is remembered for the session, so the dialog does not appear
 again for the versions of a package or a later dialog); a 401 on a package resource after a credential was
 supplied makes the NuGet client retry with its own back-off, which is why each source shows progress and the
-read can be cancelled.
+read can be canceled.
 
 #### Error Handling
 

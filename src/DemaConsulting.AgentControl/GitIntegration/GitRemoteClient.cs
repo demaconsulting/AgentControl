@@ -100,7 +100,7 @@ internal enum GitFailureKind
     GitNotFound,
 
     /// <summary>
-    ///     A git process exceeded its time limit or was cancelled and could not be confirmed to have
+    ///     A git process exceeded its time limit or was canceled and could not be confirmed to have
     ///     stopped, so a process may still be running.
     /// </summary>
     ProcessNotStopped,
@@ -467,7 +467,7 @@ internal sealed partial class GitRemoteClient
     ///     remembered, so a later call tries again.</returns>
     /// <exception cref="GitRemoteException">Thrown with <see cref="GitFailureKind.GitTooOld"/> when
     ///     git is older than <see cref="MinimumGitVersion"/>, or when git cannot be run.</exception>
-    /// <exception cref="OperationCanceledException">Thrown when cancelled.</exception>
+    /// <exception cref="OperationCanceledException">Thrown when canceled.</exception>
     public async Task EnsureSupportedVersionAsync(CancellationToken cancellationToken)
     {
         var executable = _options.ResolveGitExecutable();
@@ -548,7 +548,7 @@ internal sealed partial class GitRemoteClient
     /// <exception cref="ArgumentException">Thrown when the glob is not acceptable.</exception>
     /// <exception cref="GitRemoteException">Thrown when git fails, times out, is missing, or prints
     ///     more than 8 MB.</exception>
-    /// <exception cref="OperationCanceledException">Thrown when cancelled.</exception>
+    /// <exception cref="OperationCanceledException">Thrown when canceled.</exception>
     public async Task<IReadOnlyList<GitRemoteTag>> ListTagsAsync(
         GitRemoteTarget target, string refGlob, CancellationToken cancellationToken)
     {
@@ -595,7 +595,7 @@ internal sealed partial class GitRemoteClient
     /// <returns>The commit the tag points to in the fetched repository.</returns>
     /// <exception cref="ArgumentException">Thrown when the tag name is not acceptable.</exception>
     /// <exception cref="GitRemoteException">Thrown when git fails, times out or is missing.</exception>
-    /// <exception cref="OperationCanceledException">Thrown when cancelled.</exception>
+    /// <exception cref="OperationCanceledException">Thrown when canceled.</exception>
     public async Task<string> FetchTagAsync(
         GitRemoteTarget target, string repositoryPath, string tagName, CancellationToken cancellationToken)
     {
@@ -692,7 +692,7 @@ internal sealed partial class GitRemoteClient
     /// <exception cref="GitRemoteException">Thrown when git fails, times out or is missing, when the
     ///     sizes exceed <paramref name="maxTotalBytes"/> (<see cref="GitFailureKind.OutputTooLarge"/>),
     ///     or when git's answer does not match the entry that was asked for.</exception>
-    /// <exception cref="OperationCanceledException">Thrown when cancelled.</exception>
+    /// <exception cref="OperationCanceledException">Thrown when canceled.</exception>
     public async Task ReadBlobsAsync(
         string repositoryPath,
         IReadOnlyList<GitTreeEntry> blobs,
@@ -1389,7 +1389,7 @@ internal sealed partial class GitRemoteClient
     ///     worker thread (it awaits without the caller's context).</returns>
     /// <exception cref="GitRemoteException">Thrown with <see cref="GitFailureKind.GitNotFound"/> when
     ///     the process cannot be started.</exception>
-    /// <exception cref="OperationCanceledException">Thrown when cancelled before git started.</exception>
+    /// <exception cref="OperationCanceledException">Thrown when canceled before git started.</exception>
     private Task<Process> StartOffCallerThreadAsync(
         string operation, ProcessStartInfo startInfo, CancellationToken cancellationToken) =>
         Task.Run(
@@ -1598,7 +1598,7 @@ internal sealed partial class GitRemoteClient
             killFailure = ex;
         }
 
-        // The reads end when their pipes close or their token is cancelled; neither outcome says
+        // The reads end when their pipes close or their token is canceled; neither outcome says
         // whether the process ended, so they are only waited for, within a limit
         var stopTimeout = _options.StopTimeout ?? DefaultStopTimeout;
         var pending = new List<Task>(others) { error };
@@ -1613,7 +1613,7 @@ internal sealed partial class GitRemoteClient
         }
         catch (Exception ex) when (ex is OperationCanceledException or TimeoutException or IOException or ObjectDisposedException)
         {
-            // The reads were cancelled with the run or the pipes did not close in time
+            // The reads were canceled with the run or the pipes did not close in time
         }
 
         // The process itself must be gone: this is the confirmation

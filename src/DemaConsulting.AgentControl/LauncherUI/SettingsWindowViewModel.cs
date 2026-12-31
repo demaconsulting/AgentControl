@@ -698,7 +698,7 @@ internal sealed class SettingsWindowViewModel : ViewModelBase, IDisposable
     /// <summary>
     ///     Waits for every folder check started so far to finish.
     /// </summary>
-    /// <returns>A task that completes when the checks have finished or were cancelled.</returns>
+    /// <returns>A task that completes when the checks have finished or were canceled.</returns>
     internal Task WaitForStatusChecksAsync() => Task.WhenAll(_statusChecks.ToArray());
 
     /// <summary>

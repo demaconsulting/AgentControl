@@ -440,7 +440,7 @@ internal sealed class GitCredentialClient : IRememberedCredentialStore
     /// <returns>The outcome; <see cref="GitRunResult.Completed"/> is <see langword="false"/> when
     ///     git could not be started or the time limit was exceeded.</returns>
     /// <exception cref="OperationCanceledException">Thrown when
-    ///     <paramref name="cancellationToken"/> is cancelled.</exception>
+    ///     <paramref name="cancellationToken"/> is canceled.</exception>
     private async Task<GitRunResult> RunAsync(
         string operation,
         FeedOrigin origin,
@@ -614,7 +614,7 @@ internal sealed class GitCredentialClient : IRememberedCredentialStore
         }
         catch (Exception ex) when (ex is OperationCanceledException or TimeoutException or IOException or ObjectDisposedException)
         {
-            // The reads were cancelled with the run or the pipes did not close in time; nothing
+            // The reads were canceled with the run or the pipes did not close in time; nothing
             // they held is needed
         }
     }

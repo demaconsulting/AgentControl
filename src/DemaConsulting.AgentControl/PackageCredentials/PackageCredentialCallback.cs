@@ -184,8 +184,8 @@ internal sealed class PackageCredentialCallback
     public bool WasPrompted { get; private set; }
 
     /// <summary>
-    ///     Gets a value indicating whether the user was asked and declined to sign in (cancelled
-    ///     the dialog), so the failure that follows can be reported as "sign-in cancelled" rather
+    ///     Gets a value indicating whether the user was asked and declined to sign in (canceled
+    ///     the dialog), so the failure that follows can be reported as "sign-in canceled" rather
     ///     than "access denied".
     /// </summary>
     public bool UserDeclined { get; private set; }
@@ -201,13 +201,13 @@ internal sealed class PackageCredentialCallback
     ///     otherwise nothing.
     /// </summary>
     /// <param name="challengedUri">The URI the NuGet library was challenged on.</param>
-    /// <param name="cancellationToken">Cancelled when the operation is cancelled or the sign-in
+    /// <param name="cancellationToken">Canceled when the operation is canceled or the sign-in
     ///     times out.</param>
     /// <returns>The credential, or <see langword="null"/> when the URI is foreign, nothing is
     ///     remembered and no prompt is available, or the user declined. Never throws for a
-    ///     decline; a cancelled token surfaces as <see cref="OperationCanceledException"/>.</returns>
+    ///     decline; a canceled token surfaces as <see cref="OperationCanceledException"/>.</returns>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/>
-    ///     is cancelled while waiting for the user.</exception>
+    ///     is canceled while waiting for the user.</exception>
     public Task<NuGetCredential?> GetCredentialAsync(Uri challengedUri, CancellationToken cancellationToken)
     {
         // A challenge from anywhere but the feed (a redirect target, a CDN, another port) never
@@ -396,7 +396,7 @@ internal sealed class PackageCredentialCallback
     /// <param name="cancellationToken">Cancels the wait.</param>
     /// <returns>A task that completes when the lookup is done.</returns>
     /// <exception cref="OperationCanceledException">Thrown when
-    ///     <paramref name="cancellationToken"/> is cancelled.</exception>
+    ///     <paramref name="cancellationToken"/> is canceled.</exception>
     private async Task LookUpSavedCredentialAsync(CancellationToken cancellationToken)
     {
         try

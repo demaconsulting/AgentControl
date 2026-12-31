@@ -375,10 +375,10 @@ internal sealed partial class SourceEditorViewModel
     ///     Lists the tags of the repository through the source's provider and reports which of them
     ///     are package versions, or - when none is - what the repository has instead.
     /// </summary>
-    /// <param name="cancellationToken">Cancelled by <see cref="CancelTestCommand"/>.</param>
+    /// <param name="cancellationToken">Canceled by <see cref="CancelTestCommand"/>.</param>
     /// <returns>A task that completes when the outcome is shown.</returns>
     /// <exception cref="OperationCanceledException">Thrown, after the outcome is recorded, when the
-    ///     test was cancelled.</exception>
+    ///     test was canceled.</exception>
     private async Task TestGitConnectionAsync(CancellationToken cancellationToken)
     {
         ClearTestResult();

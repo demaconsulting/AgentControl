@@ -40,7 +40,7 @@ namespace DemaConsulting.AgentControl.PackageCredentials;
 ///     </para>
 ///     <para>
 ///     Implementations never throw for an unavailable or failing store: lookups find nothing and
-///     requests to save or remove report <see langword="false"/>. Only a cancelled token surfaces
+///     requests to save or remove report <see langword="false"/>. Only a canceled token surfaces
 ///     as <see cref="OperationCanceledException"/>.
 ///     </para>
 /// </remarks>
@@ -54,7 +54,7 @@ internal interface IRememberedCredentialStore
     /// <param name="cancellationToken">Cancels the check.</param>
     /// <returns><see langword="true"/> when a credential helper applies to the origin.</returns>
     /// <exception cref="OperationCanceledException">Thrown when
-    ///     <paramref name="cancellationToken"/> is cancelled.</exception>
+    ///     <paramref name="cancellationToken"/> is canceled.</exception>
     Task<bool> IsAvailableAsync(FeedOrigin origin, CancellationToken cancellationToken);
 
     /// <summary>
@@ -65,7 +65,7 @@ internal interface IRememberedCredentialStore
     /// <returns>The kept credential, or <see langword="null"/> when none is kept, the store is
     ///     unavailable or the lookup took too long.</returns>
     /// <exception cref="OperationCanceledException">Thrown when
-    ///     <paramref name="cancellationToken"/> is cancelled.</exception>
+    ///     <paramref name="cancellationToken"/> is canceled.</exception>
     Task<NuGetCredential?> FillAsync(FeedOrigin origin, CancellationToken cancellationToken);
 
     /// <summary>
@@ -76,7 +76,7 @@ internal interface IRememberedCredentialStore
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns><see langword="true"/> when the store accepted the credential.</returns>
     /// <exception cref="OperationCanceledException">Thrown when
-    ///     <paramref name="cancellationToken"/> is cancelled.</exception>
+    ///     <paramref name="cancellationToken"/> is canceled.</exception>
     Task<bool> ApproveAsync(FeedOrigin origin, NuGetCredential credential, CancellationToken cancellationToken);
 
     /// <summary>
@@ -89,6 +89,6 @@ internal interface IRememberedCredentialStore
     /// <param name="cancellationToken">Cancels the request.</param>
     /// <returns><see langword="true"/> when the store accepted the request.</returns>
     /// <exception cref="OperationCanceledException">Thrown when
-    ///     <paramref name="cancellationToken"/> is cancelled.</exception>
+    ///     <paramref name="cancellationToken"/> is canceled.</exception>
     Task<bool> RejectAsync(FeedOrigin origin, NuGetCredential? credential, CancellationToken cancellationToken);
 }

@@ -66,7 +66,7 @@ N/A - standard test environment.
   (at most
   ten) with how many of the tags match, shows "No matching tags" with sample tag names and a case/prefix hint when none
   does (or says the repository has no tags yet), reports each failure with its own headline (including "Git is too
-  old"), can be cancelled as a neutral result, and never shows the result - or keeps the preview - of inputs that
+  old"), can be canceled as a neutral result, and never shows the result - or keeps the preview - of inputs that
   changed.
 - After the address or the insecure-HTTP choice is edited, the credential helper is asked once, only after the
   typing paused for the delay and only for the last address; the questions for the addresses typed on the way are

@@ -418,7 +418,7 @@ internal sealed class SelectPackageWindowViewModel : ViewModelBase
     ///     dialog is closed).</param>
     /// <returns>A task that completes when every source has loaded or failed.</returns>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/>
-    ///     is cancelled.</exception>
+    ///     is canceled.</exception>
     public async Task LoadAsync(CancellationToken cancellationToken)
     {
         IsLoading = Sources.Count > 0;
@@ -450,14 +450,14 @@ internal sealed class SelectPackageWindowViewModel : ViewModelBase
     ///     package since the dialog opened (even if they came back to the preferred one: their
     ///     choice stands), when the selected source failed or does not offer the package, and
     ///     keeps the newest version when the preferred version is no longer listed. The version
-    ///     read the preference starts is cancelled with <paramref name="cancellationToken"/>.
+    ///     read the preference starts is canceled with <paramref name="cancellationToken"/>.
     /// </remarks>
     /// <param name="cancellationToken">The token of <see cref="LoadAsync"/>: canceling it
     ///     cancels the version read of the preferred package as well.</param>
     /// <returns>A task that completes when the selection (and the version load it starts) is
     ///     done.</returns>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/>
-    ///     is cancelled while the preferred package's versions load.</exception>
+    ///     is canceled while the preferred package's versions load.</exception>
     private async Task ApplyPreferredSelectionAsync(CancellationToken cancellationToken)
     {
         if (_preferredPackageName is null || _userChangedSelection || _selectedPackageName is not null ||
@@ -474,7 +474,7 @@ internal sealed class SelectPackageWindowViewModel : ViewModelBase
             return;
         }
 
-        // A load that is already cancelled starts nothing: no selection is made and no read begun
+        // A load that is already canceled starts nothing: no selection is made and no read begun
         cancellationToken.ThrowIfCancellationRequested();
 
         _applyingPreference = true;
@@ -487,10 +487,10 @@ internal sealed class SelectPackageWindowViewModel : ViewModelBase
             _applyingPreference = false;
         }
 
-        // The version read is cancelled by the same token as the rest of the load, but only the
+        // The version read is canceled by the same token as the rest of the load, but only the
         // read this preference started: the exact source of its token is captured here (the setter
         // has just created it), so a newer selection by the user, with its own read, is never
-        // cancelled by this registration
+        // canceled by this registration
         var preferredRead = _versionsCancellation;
         using var cancelVersionRead = cancellationToken.Register(() => CancelVersionLoad(preferredRead));
 

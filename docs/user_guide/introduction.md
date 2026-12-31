@@ -1440,7 +1440,7 @@ shows **Select Package...**. Choosing it opens a dialog with three columns:
 3. **Version** — until you pick a package it reads "Select a package to see its versions."; once you
    do, its versions in descending order, defaulting the
    selection to the latest. If the versions cannot be read, the error is shown with **Retry**
-   beside it. Reading a server can take several seconds, and a cancelled or failed sign-in can be
+   beside it. Reading a server can take several seconds, and a canceled or failed sign-in can be
    retried from here without closing the dialog. A Git repository source offers its one package, and its versions
    are the matching tags; Git may ask for your sign-in here (see *Signing In to a Git Repository*).
 
@@ -1984,7 +1984,7 @@ you close it. When a dialog opens, the keyboard focus is already in it - on its 
 starts on the safe answer, **No**; Switch branch starts in its filter box and Clone repository in the address box) -
 and, when you use the keyboard, it is drawn with a focus ring. **Tab** and **Shift+Tab** move between the dialog's
 controls and wrap around inside the dialog; they never reach the window behind it. **Escape** cancels a dialog that can
-be cancelled (a confirmation answers No; a message box, About, Select Package, the group name prompt, Switch branch,
+be canceled (a confirmation answers No; a message box, About, Select Package, the group name prompt, Switch branch,
 Clone repository, the source editors and the sign-in dialog close without applying anything). Settings has no Escape, so
 a stray key press cannot throw away your changes; use **Save**, or the window's close button to leave without saving.
 When a dialog closes, the focus is back where it was in the main window.

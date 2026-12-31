@@ -276,6 +276,12 @@ current filter" (`RepoCards` has entries, but none passed the filter), so the us
 whether to add a repo or adjust their filter text
 (`AgentControl-MainWindowViewModel-EmptyState`).
 
+**ShowEmptyState**: `bool` (derived) — `true` when the view shows the empty-state placeholder: `HasNoDisplayedRepos`,
+except while repos are being added to a list that has none yet (an add session is running and `RepoCards` is empty),
+when "no repos yet" would be wrong because the cards only appear when the add ends. Its change is notified when
+`UpdateDisplayedRepoCards` runs and when an add session starts or ends
+(`AgentControl-MainWindowViewModel-EmptyState`).
+
 **Settings**: `AppSettings` (read-only property over an internal mutable field) — The current
 application settings, exposed for building a `SettingsWindowViewModel` from the main window's
 code-behind.
@@ -502,7 +508,7 @@ seam for code that must act on settled cards.
   makes a check in flight irrelevant, so a check started earlier would be thrown away), at most four at a time across
   every background check (`_upgradeCheckSlots`), so a slow or unreachable source
   holds up only the cards' own checks, never the window, and a check still running for earlier settings (including a
-  periodic round) is cancelled. The window calls it once it is shown; an added repo's upgrade status is checked the
+  periodic round) is canceled. The window calls it once it is shown; an added repo's upgrade status is checked the
   same way, and `ApplySettingsAsync` starts a new round against the new sources
   (`AgentControl-MainWindowViewModel-BackgroundUpgradeCheck`); closing the Settings window without saving re-checks
   only the cards that show a problem (`RecheckAfterSettingsClosed`, below).
@@ -575,17 +581,17 @@ call does nothing. Called by the main window, on the UI thread, once the view mo
   to the round: it is dropped when the round ends, so the next round - like every action the user starts, which passes
   no memo - reads the source again. The launch-time check (`CheckUpgradesAsync`, which does not group cards and reads
   concurrently) creates a memo of its own for the same reason; cards that are already reading the same source at the
-  moment it fails still read it, as they do for a listing that succeeds. The round's token is cancelled by `Dispose` and
-  by `StartUpgradeRefresh` (a settings change starts a new launch-style round that supersedes it); a cancelled round is
+  moment it fails still read it, as they do for a listing that succeeds. The round's token is canceled by `Dispose` and
+  by `StartUpgradeRefresh` (a settings change starts a new launch-style round that supersedes it); a canceled round is
   not an error. Canceling only requests the cancellation: `_recheckCancellation` stays set until `RecheckUpgradesAsync`
   has actually finished (its `finally` clears it, and only if it still holds that round's own source), so a tick that
-  arrives after the superseding check completed, while the cancelled round's provider call is still in flight, finds the
+  arrives after the superseding check completed, while the canceled round's provider call is still in flight, finds the
   round still registered and starts nothing - two rounds never overlap on the shared cache and card state.
 - *`Dispose` and `CloseAsync`* (`IDisposable`; the main window awaits `CloseAsync` in its `Closing` handler, and
   `Dispose` starts the same close without waiting): disposes the timer, cancels the running round, disposes
   `UpdateNotice` (the release check then asks, records and shows nothing more), stops the group operations' runner,
   cancels the background upgrade check and card refresh tracked by `_refreshCancellation` (launch, settings change,
-  added repo: it is cancelled, disposed and cleared the way `StartUpgradeRefresh` replaces it), so neither keeps waiting
+  added repo: it is canceled, disposed and cleared the way `StartUpgradeRefresh` replaces it), so neither keeps waiting
   for a slow source or updates cards after the window closed, cancels the adds that have not saved yet
   (`CancelAddRepos`), shuts down a refresh queue it created (its waiting reads are canceled and a running git is
   stopped) and ends the strip's refresh line, and refuses further starts (a repo added afterwards starts no check, an
@@ -957,8 +963,8 @@ group lists nothing below its header (`-NestedGroupTree`, `-NestedGroupEmptyList
 filter is active and its name is in `AppSettings.CollapsedGroups` (`AgentControl-MainWindowViewModel-GroupCollapse`,
 `-GroupFilter`). Both collections are brought to the new state **in place** (remove what is gone, move and insert the
 rest) rather than cleared, so unchanged rows keep their controls and focus. Also re-raises change notifications for
-`HasGroups`, `GroupNames`, `HasNoDisplayedRepos` and `EmptyStateMessage`, since every path that can change the displayed
-set (add/remove, filter, favorite-toggle, grouping) runs through this method.
+`HasGroups`, `GroupNames`, `HasNoDisplayedRepos`, `ShowEmptyState` and `EmptyStateMessage`, since every path that can
+change the displayed set (add/remove, filter, favorite-toggle, grouping) runs through this method.
 
 **ToggleGroupCollapsed** / **IsGroupCollapsed**: Collapse or expand a section by name (a group, or
 `Favorites` / `Ungrouped`; letter case ignored), add or remove the name in

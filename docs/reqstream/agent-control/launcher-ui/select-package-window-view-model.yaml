@@ -27,7 +27,7 @@ sections:
         title: >-
           The SelectPackageWindowViewModel class shall read the sources and a package's
           versions without blocking its caller, shall show that it is loading, shall let the
-          loading be cancelled, and shall discard the late result of a version load that a
+          loading be canceled, and shall discard the late result of a version load that a
           newer package selection has superseded.
         justification: |
           A source on a slow or unreachable share must not freeze the dialog, and an answer to
@@ -174,7 +174,7 @@ sections:
       - id: AgentControl-SelectPackageWindowViewModel-PreselectCancelled
         title: >-
           The SelectPackageWindowViewModel class shall cancel the read of the pinned package's
-          versions when the loading of the dialog is cancelled.
+          versions when the loading of the dialog is canceled.
         justification: |
           Closing the dialog must stop work it started, including the read that preselects the
           pinned version.

@@ -1073,12 +1073,7 @@ internal sealed partial class MainWindow : Window
     ///     <see cref="RepoCardViewModel.AgentsMdTemplateOfferRequested"/>.</param>
     private async Task ShowAgentsMdTemplateOfferDialog(RepoCardViewModel card, string templateContent)
     {
-        var confirmed = await new ConfirmationWindow(
-                $"The '{card.RepoName}' agent package includes a starting AGENTS.md template, " +
-                "and this repo does not have one yet.\n\n" +
-                "Would you like AgentControl to add it to the repo root?\n\n" +
-                "This is only a starting point - you are responsible for reviewing and " +
-                "customizing it for this repo afterward.")
+        var confirmed = await new ConfirmationWindow(BuildAgentsMdTemplateOfferMessage(card.PinnedPackageName))
             .ShowDialog<bool>(this);
 
         if (confirmed)
@@ -1089,6 +1084,22 @@ internal sealed partial class MainWindow : Window
         {
             await card.DeclineAgentsMdTemplateAsync();
         }
+    }
+
+    /// <summary>
+    ///     Builds the question that offers the package's starting <c>AGENTS.md</c> template.
+    /// </summary>
+    /// <param name="packageName">The name of the agent package the repo is pinned to, or
+    ///     <see langword="null"/> when it is not known.</param>
+    /// <returns>The question text, naming the package (never the repo).</returns>
+    internal static string BuildAgentsMdTemplateOfferMessage(string? packageName)
+    {
+        var package = string.IsNullOrWhiteSpace(packageName) ? "The agent package" : $"The '{packageName}' agent package";
+        return $"{package} includes a starting AGENTS.md template, " +
+               "and this repo does not have one yet.\n\n" +
+               "Would you like AgentControl to add it to the repo root?\n\n" +
+               "This is only a starting point - you are responsible for reviewing and " +
+               "customizing it for this repo afterward.";
     }
 
     /// <summary>
@@ -3320,18 +3331,21 @@ internal sealed partial class MainWindow : Window
                 var where = parent is null ? "ungrouped" : $"in the group \"{parent}\"";
                 var favorites = contents.DirectFavoriteCount;
                 var others = contents.DirectRepoCount - favorites;
-                var repos = $"Its {contents.DirectRepoCount} repo(s) stay in AgentControl's list";
+                var repos = $"Its {contents.DirectRepoCount} {(contents.DirectRepoCount == 1 ? "repo stays" : "repos stay")} in AgentControl's list";
                 if (favorites == 0)
                 {
                     sentences.Add($"{repos}, {where}.");
                 }
                 else if (others == 0)
                 {
-                    sentences.Add($"{repos}, all of them favorites that stay in Favorites.");
+                    var allFavorites = contents.DirectRepoCount == 1
+                        ? "it is a favorite and stays in Favorites"
+                        : "all of them favorites that stay in Favorites";
+                    sentences.Add($"{repos}, {allFavorites}.");
                 }
                 else
                 {
-                    sentences.Add($"{repos}: {others} {where}, and {favorites} favorite(s) stay in Favorites.");
+                    sentences.Add($"{repos}: {others} {where}, and {favorites} {(favorites == 1 ? "favorite stays" : "favorites stay")} in Favorites.");
                 }
             }
 
@@ -3339,7 +3353,8 @@ internal sealed partial class MainWindow : Window
             {
                 var target = parent is null ? "to the top level" : $"into \"{parent}\"";
                 var also = contents.DirectRepoCount > 0 ? " too" : string.Empty;
-                sentences.Add($"Its {contents.DirectSubgroupCount} subgroup(s) move {target}{also}.");
+                var subgroups = contents.DirectSubgroupCount == 1 ? "subgroup moves" : "subgroups move";
+                sentences.Add($"Its {contents.DirectSubgroupCount} {subgroups} {target}{also}.");
             }
 
             sentences.Add("This only changes how AgentControl lists them - nothing on disk or in any repository is changed.");
@@ -3372,13 +3387,18 @@ internal sealed partial class MainWindow : Window
         var question = $"Delete the group \"{contents.Name}\"";
         if (contents.SubgroupCount > 0)
         {
-            question += $" and its {contents.SubgroupCount} subgroup(s)";
+            question += $" and its {contents.SubgroupCount} {(contents.SubgroupCount == 1 ? "subgroup" : "subgroups")}";
         }
 
         if (contents.RepoCount > 0)
         {
-            var favorites = contents.FavoriteCount > 0 ? $" ({contents.FavoriteCount} of them favorites)" : string.Empty;
-            question += $" together with its {contents.RepoCount} repo(s){favorites}";
+            var favorites = string.Empty;
+            if (contents.FavoriteCount > 0)
+            {
+                var kind = contents.FavoriteCount == 1 ? "a favorite" : "favorites";
+                favorites = $" ({contents.FavoriteCount} of them {kind})";
+            }
+            question += $" together with its {contents.RepoCount} {(contents.RepoCount == 1 ? "repo" : "repos")}{favorites}";
         }
 
         var removed = contents.RepoCount > 0 ? "The repos are removed from AgentControl's list." : "The groups are removed from AgentControl's list.";
@@ -3500,7 +3520,7 @@ internal sealed partial class MainWindow : Window
     ///     view model, and says what the user needs to know about the outcome.
     /// </summary>
     /// <remarks>
-    ///     A cancelled picker changes nothing and says nothing. The folders are added in the background
+    ///     A canceled picker changes nothing and says nothing. The folders are added in the background
     ///     after any add still running (see <see cref="MainWindowViewModel.EnqueueAddReposAsync"/>), with
     ///     progress in the strip under the app bar; an add the user cancels there says nothing. Each
     ///     folder is handled as a single add would handle it: with a group, a repo that
@@ -3512,7 +3532,7 @@ internal sealed partial class MainWindow : Window
     /// <param name="groupName">The group to put the repos in, or <see langword="null"/> for the plain
     ///     add.</param>
     /// <returns>A message for the user, or <see langword="null"/> when everything was added (or the
-    ///     picker or the add was cancelled, or the failure was already reported).</returns>
+    ///     picker or the add was canceled, or the failure was already reported).</returns>
     internal async Task<string?> AddRepoAsync(MainWindowViewModel viewModel, string? groupName)
     {
         // Added in the background, after any add still running; a cancel tells nothing

@@ -166,7 +166,7 @@ used only to classify the failure.
 `-CancellationReportedAsCancellation`, `-UnstoppedProcessReported`): a time limit or cancellation kills the entire
 process tree (`Process.Kill(entireProcessTree)`), waits for the pending reads and then for the process itself, each wait
 bounded by a stop timeout (10 seconds), and confirms that the process ended. An expired limit is a `TimedOut`
-failure and a cancelled token is an `OperationCanceledException`, but when the kill throws and the process is still
+failure and a canceled token is an `OperationCanceledException`, but when the kill throws and the process is still
 there, when it does not end within the stop timeout, or when killing the tree reports that a descendant could not be
 killed, the client throws a `GitRemoteException` of kind `ProcessNotStopped` instead - in both cases - so a process
 that may still be running is never hidden behind an ordinary timeout or cancellation, and the call is not held longer
@@ -192,7 +192,7 @@ test, an upgrade, a version listing) therefore never creates a folder or starts 
 parsing and the `openDestination` callbacks of `ReadBlobsAsync` run on the pool too
 (`AgentControl-GitRemoteClient-StartsOffCallerThread`). `StartProcess` asks `BlockingCallGuard.ThrowIfGuarded` first
 (the operation `git <command>`), so a start that slips back onto a thread the tests guard fails them. A token that is
-already cancelled stops the run before git starts, and the token is checked again on the worker after the work
+already canceled stops the run before git starts, and the token is checked again on the worker after the work
 folders were prepared and right before `StartProcess`, so a cancellation that arrives while the folders are created (a
 slow or network disk) starts no git process at all instead of one that must be killed. The `core.sshCommand` lookup is
 cached per client, not for the
@@ -204,7 +204,7 @@ user makes while the application runs.
 `GitRemoteException` for everything about git (including `GitTooOld`, `OutputTooLarge` and `ProcessNotStopped`);
 `ArgumentException` for an unsafe tag name, glob, commit id, an empty path list or an entry that is not a blob (before
 git
-starts); `OperationCanceledException` only when the caller's token is cancelled and the process was confirmed to have
+starts); `OperationCanceledException` only when the caller's token is canceled and the process was confirmed to have
 ended.
 
 #### Dependencies

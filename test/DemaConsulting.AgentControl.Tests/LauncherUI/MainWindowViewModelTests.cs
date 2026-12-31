@@ -598,6 +598,65 @@ public sealed class MainWindowViewModelTests : IDisposable
     }
 
     /// <summary>
+    ///     Test that the empty-state placeholder is shown for an empty list, hidden while repos are being
+    ///     added to it (the progress strip says so), and shown again when the add ended with nothing added.
+    /// </summary>
+    [Fact]
+    public async Task MainWindowViewModel_EnqueueAddRepos_ToEmptyList_HidesEmptyStateWhileAdding()
+    {
+        // Arrange: an empty list; the add's folder checks are held
+        var gate = new GatedBackgroundWorkRunner();
+        var viewModel = new MainWindowViewModel(new AppSettings(), configDirectory: CreateTempDirectory(), backgroundWork: gate);
+        Assert.True(viewModel.ShowEmptyState);
+        var changed = new List<string?>();
+        viewModel.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        // Act: start the add
+        var add = viewModel.EnqueueAddReposAsync([CreateRepoDirectory()], null);
+        await gate.FirstCall;
+
+        // Assert: nothing is displayed yet, but the placeholder is gone
+        Assert.True(viewModel.HasNoDisplayedRepos);
+        Assert.False(viewModel.ShowEmptyState);
+        Assert.Contains(nameof(MainWindowViewModel.ShowEmptyState), changed);
+
+        // Act: cancel the add and let it end
+        viewModel.CancelAddRepos();
+        gate.Release();
+        var result = await add;
+
+        // Assert: nothing was added, so the placeholder is back
+        Assert.True(result.Canceled);
+        Assert.True(viewModel.ShowEmptyState);
+    }
+
+    /// <summary>
+    ///     Test that the empty-state placeholder is shown for a filter that matches nothing even while
+    ///     repos are being added, because the list is not empty.
+    /// </summary>
+    [Fact]
+    public async Task MainWindowViewModel_EnqueueAddRepos_ToNonEmptyList_KeepsFilterEmptyState()
+    {
+        // Arrange: a listed repo, a filter that matches nothing and a held add
+        var gate = new GatedBackgroundWorkRunner();
+        var settings = new AppSettings { RecentRepos = [new RecentRepo { Path = CreateTempDirectory() }] };
+        var viewModel = new MainWindowViewModel(settings, configDirectory: CreateTempDirectory(), backgroundWork: gate);
+        viewModel.FilterText = "no-such-repo-exists";
+
+        // Act
+        var add = viewModel.EnqueueAddReposAsync([CreateRepoDirectory()], null);
+        await gate.FirstCall;
+
+        // Assert
+        Assert.True(viewModel.ShowEmptyState);
+
+        // Act: end the add
+        viewModel.CancelAddRepos();
+        gate.Release();
+        await add;
+    }
+
+    /// <summary>
     ///     Test that HasNoDisplayedRepos is true and EmptyStateMessage references the filter
     ///     text when repos exist but the current filter matches none of them.
     /// </summary>

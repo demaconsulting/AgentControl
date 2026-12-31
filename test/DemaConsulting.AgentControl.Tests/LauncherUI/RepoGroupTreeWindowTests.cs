@@ -637,8 +637,8 @@ public sealed class RepoGroupTreeWindowTests : IDisposable
 
             // Assert: the question says what goes; nothing changed
             Assert.Contains("\"Client\"", message);
-            Assert.Contains("2 subgroup(s)", message);
-            Assert.Contains("3 repo(s)", message);
+            Assert.Contains("2 subgroups", message);
+            Assert.Contains("3 repos", message);
             Assert.Contains("nothing on disk", message);
             Assert.Equal(4, viewModel.RepoCards.Count);
             Assert.Equal(["Alpha", "Client", "Project"], viewModel.GroupNames);
@@ -683,7 +683,8 @@ public sealed class RepoGroupTreeWindowTests : IDisposable
 
             // Assert
             Assert.Contains("Delete the group \"Project\"", message);
-            Assert.Contains("1 repo(s) stay in AgentControl's list, in the group \"Client\"", message);
+            Assert.Contains("Its 1 repo stays in AgentControl's list, in the group \"Client\"", message);
+            Assert.DoesNotContain("(s)", message);
             Assert.Contains("nothing on disk", message);
             Assert.Equal("Client", viewModel.RepoCards.Single(card => card.RepoName == "p1").GroupName);
             Assert.Equal(["Alpha", "Client"], viewModel.GroupNames);
@@ -698,7 +699,7 @@ public sealed class RepoGroupTreeWindowTests : IDisposable
     /// <summary>
     ///     Test that the confirmation of "Delete group, keep contents" leaves out the part about repos for a
     ///     group that has only subgroups and the part about subgroups for a group that has only repos, so it
-    ///     never reads "0 repo(s)" or "0 subgroup(s)".
+    ///     never reads "0 repos" or "0 subgroups" (or the placeholder "repo(s)").
     /// </summary>
     [Fact]
     public void MainWindow_HeaderMenu_DeleteGroupKeepContents_ConfirmationOmitsZeroParts() => HeadlessTestApp.Run(() =>
@@ -716,10 +717,12 @@ public sealed class RepoGroupTreeWindowTests : IDisposable
             var repoOnly = AskKeepContents(window, "Alpha");
 
             // Assert
-            Assert.Contains("Its 1 subgroup(s) move into \"Client\".", subgroupOnly);
-            Assert.DoesNotContain("repo(s)", subgroupOnly);
-            Assert.Contains("Its 1 repo(s) stay in AgentControl's list, in the group \"Client\".", repoOnly);
-            Assert.DoesNotContain("subgroup(s)", repoOnly);
+            Assert.Contains("Its 1 subgroup moves into \"Client\".", subgroupOnly);
+            Assert.DoesNotContain("stay in AgentControl's list", subgroupOnly);
+            Assert.DoesNotContain("(s)", subgroupOnly);
+            Assert.Contains("Its 1 repo stays in AgentControl's list, in the group \"Client\".", repoOnly);
+            Assert.DoesNotContain("subgroup", repoOnly);
+            Assert.DoesNotContain("(s)", repoOnly);
         }
         finally
         {
@@ -756,11 +759,11 @@ public sealed class RepoGroupTreeWindowTests : IDisposable
             var allFavorites = AskKeepContents(window, "Alpha");
 
             // Assert
-            Assert.Contains("Its 2 repo(s) stay in AgentControl's list: 1 ungrouped, and 1 favorite(s) stay in Favorites.", topLevel);
+            Assert.Contains("Its 2 repos stay in AgentControl's list: 1 ungrouped, and 1 favorite stays in Favorites.", topLevel);
             Assert.Contains(
-                "Its 2 repo(s) stay in AgentControl's list: 1 in the group \"Client\", and 1 favorite(s) stay in Favorites.", nested);
+                "Its 2 repos stay in AgentControl's list: 1 in the group \"Client\", and 1 favorite stays in Favorites.", nested);
             Assert.Contains(
-                "Its 1 repo(s) stay in AgentControl's list, all of them favorites that stay in Favorites.", allFavorites);
+                "Its 1 repo stays in AgentControl's list, it is a favorite and stays in Favorites.", allFavorites);
             Assert.DoesNotContain("0 ", topLevel + nested + allFavorites);
         }
         finally
@@ -789,10 +792,10 @@ public sealed class RepoGroupTreeWindowTests : IDisposable
             var repoOnly = AskDeleteWithContents(window, "Alpha");
 
             // Assert
-            Assert.Contains("Delete the group \"Holder\" and its 1 subgroup(s)?", subgroupOnly);
-            Assert.DoesNotContain("repo(s)", subgroupOnly);
-            Assert.Contains("Delete the group \"Alpha\" together with its 1 repo(s)?", repoOnly);
-            Assert.DoesNotContain("subgroup(s)", repoOnly);
+            Assert.Contains("Delete the group \"Holder\" and its 1 subgroup?", subgroupOnly);
+            Assert.DoesNotContain("together with", subgroupOnly);
+            Assert.Contains("Delete the group \"Alpha\" together with its 1 repo?", repoOnly);
+            Assert.DoesNotContain("subgroup", repoOnly);
         }
         finally
         {

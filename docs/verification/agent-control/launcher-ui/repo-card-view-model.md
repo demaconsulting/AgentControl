@@ -296,7 +296,7 @@ again. This scenario is tested by
 **RepoCardViewModel_OneOperationAtATime_SecondRequestIsIgnored**: A package source signals when it is being read
 and then never answers. A second apply requested while the first is really reading the source returns at once,
 does not read the source again (the source's call count stays at one) and leaves the first operation running and
-the card busy; once the first has been cancelled and has ended, a new apply is accepted (the source is read a
+the card busy; once the first has been canceled and has ended, a new apply is accepted (the source is read a
 second time), which proves it was the busy guard, not some other cause, that refused the second request. This
 scenario is tested by `RepoCardViewModel_ApplySelectedPackageAsync_SecondCallWhileRunning_IsIgnored`, covering
 `AgentControl-RepoCardViewModel-OneOperationAtATime`.
@@ -351,7 +351,7 @@ unreadable pin file clears the stale pin and reports both the pull's success and
 refused after a merge stopped on a conflict still refreshes the card (the conflicted pin file is no longer read and
 the working tree is dirty) and reports "Pull failed"; a pull that moves the pin to a version that a newer one at the
 source supersedes makes the card offer the upgrade; and a pull that has completed keeps its "Pull succeeded." message
-when the refresh that follows is cancelled while the source is read - by the caller's token (the working-tree status
+when the refresh that follows is canceled while the source is read - by the caller's token (the working-tree status
 is still read) or by the card being retired (nothing more is checked). This scenario is
 tested by `RepoCardViewModel_PullCommand_SuccessfulPull_UpdatesStatusMessage`,
 `RepoCardViewModel_PullCommand_FailedPull_SetsFailureStatusMessage`,
@@ -1004,7 +1004,7 @@ color: Automatic` for one without a group and `Card color: Violet` once a color 
 retiring the card; when the source then answers, the card shows no upgrade and no "checking", and neither an error
 nor release notes were raised (`AgentControl-RepoCardViewModel-RetiredCardReportsNothing`, tested by
 `RepoCardViewModel_Retire_UpgradeCheckStillRunning_PublishesNothingAndRaisesNothing`). A package apply waiting for its
-source is cancelled by retiring: it ends, the card is idle, nothing was reported and nothing was pinned
+source is canceled by retiring: it ends, the card is idle, nothing was reported and nothing was pinned
 (`AgentControl-RepoCardViewModel-RetiredCardReportsNothing` and `-RetireCancelsRunningWork`, tested by
 `RepoCardViewModel_Retire_OperationRunning_IsCancelledAndNothingIsReported`). A refresh and an upgrade check on a
 retired card read no source and offer no upgrade (`AgentControl-RepoCardViewModel-RetiredCardChecksNothing`, tested by
@@ -1271,7 +1271,11 @@ with git's text, raises no dialog, is refreshed, and the next operation clears t
 **RepoCardPullFastForward**: Against real clones: a repo that is behind is pulled, shows no badge and the status "Pulled
 1 commit." (`RepoCardPullFastForward_BehindRepo_PullsAndShowsNoBadge`); a repo with an untracked file is skipped with
 the badge "Skipped: Uncommitted changes.", no error, nothing changed, and the next operation clears it
-(`RepoCardPullFastForward_DirtyRepo_ShowsSkippedBadgeNotErrorUntilNextOperation`); a repo whose remote is gone shows the
+(`RepoCardPullFastForward_DirtyRepo_ShowsSkippedBadgeNotErrorUntilNextOperation`); a pull that did not move the branch
+re-reads the working tree, so a repo that was cleaned (or dirtied) on disk since the card last read it, and is skipped
+for another reason, shows its real working tree rather than a stale "Uncommitted changes" badge
+(`RepoCardPullFastForward_RepoCleanedSinceLastRead_SkipShowsCurrentWorkingTree`,
+`RepoCardPullFastForward_RepoDirtiedSinceLastRead_SkipShowsCurrentWorkingTree`); a repo whose remote is gone shows the
 error badge "Pull failed: ..." (`RepoCardPullFastForward_FetchFails_ShowsErrorBadgeWithGitMessage`); a busy card is
 skipped with "Busy with another operation." and nothing is handed to the background
 (`RepoCardPullFastForward_BusyCard_IsSkippedWithoutStartingGit`); a busy card that was showing a failure drops the

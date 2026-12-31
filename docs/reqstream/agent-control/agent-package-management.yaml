@@ -750,7 +750,7 @@ sections:
         title: >-
           The AgentPackageManagement subsystem shall report why a Git source cannot be used in a
           failure the caller can act on (not found, unreachable, sign-in needed, host key, timed
-          out, git missing, git too old, cancelled), without repeating the address or git's own
+          out, git missing, git too old, canceled), without repeating the address or git's own
           text.
         justification: |
           The user can only fix a source if told what is wrong, and git's text commonly repeats an

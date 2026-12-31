@@ -41,7 +41,7 @@ namespace DemaConsulting.AgentControl.LauncherUI;
 ///     <para>
 ///     The view model holds the typed password only until the dialog closes and raises
 ///     <see cref="Completed"/> exactly once, with an answer or <see langword="null"/> when the
-///     user cancelled. It never logs or otherwise exposes the password. Not thread-safe; every
+///     user canceled. It never logs or otherwise exposes the password. Not thread-safe; every
 ///     member is expected to be called from the UI thread.
 ///     </para>
 /// </remarks>
@@ -231,13 +231,13 @@ internal sealed class CredentialPromptViewModel : ViewModelBase
 
     /// <summary>
     ///     Raised once when the question is answered: carrying the credential the user entered
-    ///     (and whether to remember it), or <see langword="null"/> when the user cancelled.
+    ///     (and whether to remember it), or <see langword="null"/> when the user canceled.
     /// </summary>
     public event EventHandler<CredentialPromptAnswer?>? Completed;
 
     /// <summary>
     ///     Cancels the question as if the user pressed "Cancel" (for example when the operation
-    ///     that asked was cancelled or timed out).
+    ///     that asked was canceled or timed out).
     /// </summary>
     public void Cancel() => Complete(null);
 

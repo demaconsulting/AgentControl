@@ -31,7 +31,7 @@ namespace DemaConsulting.AgentControl.LauncherUI;
 /// <remarks>
 ///     All state and the decision logic live in <see cref="CredentialPromptViewModel"/>; this
 ///     code-behind only closes the window with the credential the view model reports (or
-///     <see langword="null"/> when cancelled), makes closing the window by any other means - the
+///     <see langword="null"/> when canceled), makes closing the window by any other means - the
 ///     title-bar button, Escape - count as "Cancel", and puts the cursor in the user name box when
 ///     the window opens.
 /// </remarks>
@@ -59,7 +59,7 @@ internal sealed partial class CredentialPromptWindow : Window
         DataContext = viewModel;
         viewModel.Completed += (_, answer) => Close(answer);
 
-        // However the window closes, an unanswered question counts as "cancelled"
+        // However the window closes, an unanswered question counts as "canceled"
         Closed += (_, _) => viewModel.Cancel();
 
         // Tab stays in the prompt, the user-name box has the (visible) focus, and Escape cancels

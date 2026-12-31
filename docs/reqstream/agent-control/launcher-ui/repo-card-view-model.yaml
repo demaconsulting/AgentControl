@@ -1922,7 +1922,9 @@ sections:
           The RepoCardViewModel class shall fast-forward its repo's current branch on a worker thread
           through the shared refresh queue while the card shows its busy badge, refresh the card in full
           after a pull that moved the branch, show a skipped badge with the reason - not an error - when
-          the repo was left alone, show an error badge with git's message when git failed, skip a card
+          the repo was left alone, show an error badge with git's message when git failed, show the working
+          tree as git just found it (not as the card last read it) after any pull that did not move the branch,
+          skip a card
           that is busy with another operation without starting git, and give up a pull whose git has not
           started when the caller cancels, without an error.
         justification: |
@@ -1931,6 +1933,8 @@ sections:
         tests:
           - RepoCardPullFastForward_BehindRepo_PullsAndShowsNoBadge
           - RepoCardPullFastForward_DirtyRepo_ShowsSkippedBadgeNotErrorUntilNextOperation
+          - RepoCardPullFastForward_RepoCleanedSinceLastRead_SkipShowsCurrentWorkingTree
+          - RepoCardPullFastForward_RepoDirtiedSinceLastRead_SkipShowsCurrentWorkingTree
           - RepoCardPullFastForward_FetchFails_ShowsErrorBadgeWithGitMessage
           - RepoCardPullFastForward_BusyCard_IsSkippedWithoutStartingGit
           - RepoCardPullFastForward_BusyCardWithPriorFailure_ShowsOnlySkippedBadge

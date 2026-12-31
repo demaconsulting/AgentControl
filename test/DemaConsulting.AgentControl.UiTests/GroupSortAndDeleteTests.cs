@@ -97,7 +97,7 @@ public sealed class GroupSortAndDeleteTests
         Find(mainWindow, "RemoveGroupWithContentsMenuItem").AsMenuItem().Invoke();
         var question = context.WaitForWindowWithDescendant("ConfirmationYesButton", TimeSpan.FromSeconds(15));
         Assert.NotNull(question);
-        Assert.Contains("2 repo(s)", Find(question, "ConfirmationMessageText").Name, StringComparison.Ordinal);
+        Assert.Contains("2 repos", Find(question, "ConfirmationMessageText").Name, StringComparison.Ordinal);
         Assert.Contains("nothing on disk or in any repository is deleted", Find(question, "ConfirmationMessageText").Name, StringComparison.Ordinal);
         Find(question, "ConfirmationNoButton").AsButton().Invoke();
 
@@ -152,7 +152,7 @@ public sealed class GroupSortAndDeleteTests
         var question = context.WaitForWindowWithDescendant("ConfirmationYesButton", TimeSpan.FromSeconds(15));
         Assert.NotNull(question);
         var keepMessage = Find(question, "ConfirmationMessageText").Name;
-        Assert.Contains("Its 2 repo(s) stay in AgentControl's list, ungrouped.", keepMessage, StringComparison.Ordinal);
+        Assert.Contains("Its 2 repos stay in AgentControl's list, ungrouped.", keepMessage, StringComparison.Ordinal);
         Assert.Contains("nothing on disk or in any repository is changed", keepMessage, StringComparison.Ordinal);
         Find(question, "ConfirmationNoButton").AsButton().Invoke();
 
@@ -222,7 +222,7 @@ public sealed class GroupSortAndDeleteTests
         var question = context.WaitForWindowWithDescendant("ConfirmationYesButton", TimeSpan.FromSeconds(15));
         Assert.NotNull(question);
         Assert.Contains(
-            "Its 1 subgroup(s) move",
+            "Its 1 subgroup moves",
             Find(question, "ConfirmationMessageText").Name,
             StringComparison.Ordinal);
         Find(question, "ConfirmationYesButton").AsButton().Invoke();

@@ -121,6 +121,6 @@ intermittent-launch-failure diagnostics as `GitClient.RunGit`).
   `ComposeCommandLine` with the profile's arguments, then (on a worker thread) `ShellDetector.Detect` followed by
   `BuildProcessStartInfo` (passing the keep-shell-open setting in force at that moment) and hands
   the result to an `IAgentToolProcessStarter` (the `AgentToolProcessStarter` unit, which calls
-  `Launch`), unless the user cancelled the launch after agent files that were needed could not
+  `Launch`), unless the user canceled the launch after agent files that were needed could not
   be installed; no other outcome of that check gates the launch, and the spawn itself is unchanged.
 - **AgentToolProcessStarter.Start** — the only caller of `Launch`.

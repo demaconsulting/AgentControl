@@ -52,7 +52,7 @@ never logged or exposed other than in the answer; the window masks it.
 **CanSignIn**: `bool` - both a non-blank user name and a non-empty password have been entered.
 
 **SignInCommand** / **CancelCommand**: the commands bound to the buttons. **Completed** is raised exactly once
-with the answer (a `CredentialPromptAnswer`, or `null` when cancelled).
+with the answer (a `CredentialPromptAnswer`, or `null` when canceled).
 
 #### Key Methods
 
@@ -66,7 +66,7 @@ trimmed and whose password is exactly as typed (a trimmed password could fail fo
 
 **Cancel**: Completes with no answer. It is also called by the window when it is closed by any other
 means (the title-bar button, Escape) and by `AvaloniaCredentialPrompt` when the operation that asked is
-cancelled, so every way out is an answer.
+canceled, so every way out is an answer.
 
 **Complete (private)**: Raises `Completed` once, however many times it is reached, so a second answer cannot
 be mistaken for a second question.

@@ -66,7 +66,16 @@ internal sealed record LaunchSpec(AgentToolKind Tool, string? CustomCommand, str
 /// <param name="Label">The text shown.</param>
 /// <param name="ToolTip">What choosing the entry does.</param>
 /// <param name="IsCurrent">Whether the entry is the current choice (shown with a check mark).</param>
-internal sealed record LaunchProfileChoice(string? ProfileId, string Label, string ToolTip, bool IsCurrent);
+internal sealed record LaunchProfileChoice(string? ProfileId, string Label, string ToolTip, bool IsCurrent)
+{
+    /// <summary>
+    ///     Gets the text that identifies the entry to assistive technology and to type-ahead: a combo box
+    ///     exposes its selected item's text as its value, which would otherwise be the record's full
+    ///     member listing.
+    /// </summary>
+    /// <returns><see cref="Label"/>.</returns>
+    public override string ToString() => Label;
+}
 
 /// <summary>
 ///     Decides which launch profile a repo launches with, what that launch runs, and the entries of the

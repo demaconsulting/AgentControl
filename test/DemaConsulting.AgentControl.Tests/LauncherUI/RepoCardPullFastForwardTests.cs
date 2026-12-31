@@ -38,6 +38,63 @@ namespace DemaConsulting.AgentControl.Tests.LauncherUI;
 public sealed class RepoCardPullFastForwardTests
 {
     /// <summary>
+    ///     Test that a repo that was dirty when the card last read it but is clean now, and is skipped for
+    ///     another reason (not a fast-forward), no longer shows the uncommitted-changes badge: the skip
+    ///     re-reads the working tree.
+    /// </summary>
+    [Fact]
+    public async Task RepoCardPullFastForward_RepoCleanedSinceLastRead_SkipShowsCurrentWorkingTree()
+    {
+        // Arrange: a card that read an uncommitted file; the file is then removed outside the app and
+        // the history diverges, so the pull is skipped as not a fast-forward
+        using var fixture = GitRepositoryFixture.CreateOrSkip();
+        var clone = CloneBehind(fixture);
+        var scratch = Path.Combine(clone, "scratch.txt");
+        await File.WriteAllTextAsync(scratch, "scratch", TestContext.Current.CancellationToken);
+        var card = await CreateRefreshedCardAsync(clone);
+        await card.RefreshDirtyStatusInBackgroundAsync();
+        Assert.True(card.IsWorkingTreeDirty);
+        File.Delete(scratch);
+        await File.WriteAllTextAsync(Path.Combine(clone, "local.txt"), "local", TestContext.Current.CancellationToken);
+        fixture.Git(clone, "add", "local.txt");
+        fixture.Git(clone, "commit", "-q", "-m", "Local");
+
+        // Act
+        var result = await card.PullFastForwardOnlyAsync(TestContext.Current.CancellationToken);
+
+        // Assert: the skip is for the history, and the card no longer claims uncommitted changes
+        Assert.Equal(PullAllCardKind.Skipped, result.Kind);
+        Assert.StartsWith("Not a fast-forward", result.Reason, StringComparison.Ordinal);
+        Assert.True(card.ShowSkippedBadge);
+        Assert.False(card.IsWorkingTreeDirty);
+        Assert.True(card.CanPull);
+    }
+
+    /// <summary>
+    ///     Test that a repo that became dirty since the card last read it is shown as dirty after the pull
+    ///     skipped it for its uncommitted changes.
+    /// </summary>
+    [Fact]
+    public async Task RepoCardPullFastForward_RepoDirtiedSinceLastRead_SkipShowsCurrentWorkingTree()
+    {
+        // Arrange: a card that read a clean tree; a file is then created outside the app
+        using var fixture = GitRepositoryFixture.CreateOrSkip();
+        var clone = CloneBehind(fixture);
+        var card = await CreateRefreshedCardAsync(clone);
+        await card.RefreshDirtyStatusInBackgroundAsync();
+        Assert.False(card.IsWorkingTreeDirty);
+        await File.WriteAllTextAsync(Path.Combine(clone, "scratch.txt"), "scratch", TestContext.Current.CancellationToken);
+
+        // Act
+        var result = await card.PullFastForwardOnlyAsync(TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(PullAllCardKind.Skipped, result.Kind);
+        Assert.Equal("Uncommitted changes.", result.Reason);
+        Assert.True(card.IsWorkingTreeDirty);
+    }
+
+    /// <summary>
     ///     Test that a repo that is behind its upstream is fast-forwarded, the card showing no badge and
     ///     reporting what was pulled.
     /// </summary>

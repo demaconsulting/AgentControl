@@ -49,6 +49,22 @@ public sealed class MainWindowTests : IDisposable
     private readonly List<string> _tempPaths = [];
 
     /// <summary>
+    ///     Test that the AGENTS.md template offer names the agent package, not the repo, and still reads
+    ///     sensibly when the package is not known.
+    /// </summary>
+    [Fact]
+    public void MainWindow_BuildAgentsMdTemplateOfferMessage_NamesThePackage()
+    {
+        // Act
+        var named = MainWindow.BuildAgentsMdTemplateOfferMessage("contoso-agents");
+        var unnamed = MainWindow.BuildAgentsMdTemplateOfferMessage(null);
+
+        // Assert
+        Assert.StartsWith("The 'contoso-agents' agent package includes a starting AGENTS.md template", named, StringComparison.Ordinal);
+        Assert.StartsWith("The agent package includes a starting AGENTS.md template", unnamed, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Test that the About button opens About as a modal dialog owned by the main window, and
     ///     that closing it leaves nothing open.
     /// </summary>

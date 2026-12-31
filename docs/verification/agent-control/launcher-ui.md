@@ -203,7 +203,7 @@ refresh queue, which spawn real subprocesses via `GitStub` or the system git exe
   can be resized with its fields widening and a short window scrolling instead of clipping Save.
 - A group header's menu starts with "Add repository...", which uses the same folder picker as the top-bar add, puts
   the picked repos (one or more) in that group (moving an already listed repo into it, and saying so), and changes
-  nothing when cancelled.
+  nothing when canceled.
 - The About window shows a banner with the logo, name and tagline legible in both themes, is 600 wide with a limited
   height, and keeps the banner and Close in view while the details scroll in one region.
 - A user group can be given a palette color or none from its header menu; the header shows an accent named in words,
@@ -748,7 +748,7 @@ Refresh and Switch branch..., then a separator, the Move up, Move down, Move int
 items, another
 separator and then the rename and
 remove items, each identified and explained; choosing it with the folder picker answered by a path adds a new card in
-that group; a cancelled
+that group; a canceled
 picker changes nothing and shows no message; an already listed repo is moved into the group and a message says it was
 already in the list; several picked folders all join the group, silently when all were added
 (`MainWindow_HeaderMenuAddRepository_SeveralFolders_JoinTheGroup`); and the top-bar add still adds ungrouped through
@@ -1329,8 +1329,9 @@ name. The requirements are split by behavior; each is covered by the tests that 
   another asks a question that names the group, says its repos stay in AgentControl's list in the parent group and that
   nothing on disk changes, and answering Yes moves the repos into the parent.
   `MainWindow_HeaderMenu_DeleteGroupKeepContents_ConfirmationOmitsZeroParts`: the question for a group with only a
-  subgroup says where the subgroup goes and never "0 repo(s)", and the question for a group with only a repo never says
-  "0 subgroup(s)". `MainWindow_HeaderMenu_DeleteGroupKeepContents_ConfirmationCallsOutFavorites`: for a top-level group,
+  subgroup says where the subgroup goes and never "0 repos", and the question for a group with only a repo never says
+  "0 subgroups". Both questions use the singular for one repo, subgroup or favorite (for example "Its 1 repo stays").
+  `MainWindow_HeaderMenu_DeleteGroupKeepContents_ConfirmationCallsOutFavorites`: for a top-level group,
   a nested group and a group whose repos are all favorites, the question says how many repos stay ungrouped or in the
   parent group and that the favorites stay in Favorites, and never reads "0 ".
   `MainWindow_HeaderMenu_DeleteEmptyGroup_OffersOnlyPlainDelete`: a group with nothing in it offers only **Delete

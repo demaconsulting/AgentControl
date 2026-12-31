@@ -740,7 +740,7 @@ internal sealed class NuGetSourceProvider : IPackageSourceProvider
                 if (rejected)
                 {
                     // Removing a rejected credential is not abandoned just because the caller
-                    // cancelled; the credential helper call has its own time limit
+                    // canceled; the credential helper call has its own time limit
                     await silent.RejectAsync(CancellationToken.None);
                 }
 
@@ -1049,7 +1049,7 @@ internal sealed class NuGetSourceProvider : IPackageSourceProvider
     /// </summary>
     /// <param name="credentialRejected">Whether a credential was supplied and rejected (as
     ///     opposed to none being available).</param>
-    /// <param name="userDeclined">Whether the user cancelled the sign-in dialog.</param>
+    /// <param name="userDeclined">Whether the user canceled the sign-in dialog.</param>
     /// <param name="inner">The library's exception, kept for diagnosis only.</param>
     /// <returns>The exception to throw.</returns>
     private PackageSourceAccessException CreateAuthenticationFailure(

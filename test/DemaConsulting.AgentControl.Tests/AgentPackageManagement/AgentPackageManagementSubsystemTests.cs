@@ -1230,7 +1230,7 @@ public sealed class AgentPackageManagementSubsystemTests : IDisposable, IAsyncLi
     ///     Test, through the registry and with the real git, that a Git source that cannot be used reports
     ///     why in the failure type its callers act on, without repeating the address or git's own text: a
     ///     repository that is not there is "not found", a git that cannot be started points to Settings, and a
-    ///     cancelled request stops with a cancellation.
+    ///     canceled request stops with a cancellation.
     /// </summary>
     [Fact]
     public async Task AgentPackageManagementSubsystem_GitSource_FailuresAreClassifiedAndNeverRepeatTheAddress()
@@ -1242,8 +1242,8 @@ public sealed class AgentPackageManagementSubsystemTests : IDisposable, IAsyncLi
         var registry = PackageSourceRegistry.Create([definition], git: fixture.CreateOptions());
         var noGit = PackageSourceRegistry.Create(
             [definition], git: fixture.CreateOptions() with { ResolveGitExecutable = () => Path.Combine(fixture.Root, "no-git") });
-        using var cancelled = new CancellationTokenSource();
-        await cancelled.CancelAsync();
+        using var canceled = new CancellationTokenSource();
+        await canceled.CancelAsync();
 
         // Act
         var missing = await Assert.ThrowsAsync<PackageSourceAccessException>(
@@ -1251,7 +1251,7 @@ public sealed class AgentPackageManagementSubsystemTests : IDisposable, IAsyncLi
         var unavailable = await Assert.ThrowsAsync<InvalidOperationException>(
             () => noGit.Resolve("Repo").ListVersionsAsync("contoso-agents", TestContext.Current.CancellationToken));
         var stopped = await Record.ExceptionAsync(
-            () => registry.Resolve("Repo").ListVersionsAsync("contoso-agents", cancelled.Token));
+            () => registry.Resolve("Repo").ListVersionsAsync("contoso-agents", canceled.Token));
 
         // Assert
         Assert.Multiple(

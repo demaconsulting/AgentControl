@@ -66,7 +66,7 @@ internal sealed partial class SwitchBranchWindow : Window
         DataContext = viewModel;
         viewModel.Completed += (_, choice) => Close(choice);
 
-        // However the window closes, an unanswered dialog counts as "cancelled", and a read that is
+        // However the window closes, an unanswered dialog counts as "canceled", and a read that is
         // still running is given up
         Closed += (_, _) =>
         {

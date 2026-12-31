@@ -185,7 +185,7 @@ no
 longer lists at that tag and commit, a tag that moved while fetching, a layout that is refused (including colliding or
 unsafe names) or a package that could not be finished in the cache folder; `GitRemoteException` (an
 `InvalidOperationException`) of kind `GitTooOld`; `PackageSourceAccessException` as above; `OperationCanceledException`
-when the token is cancelled, at every step (`-CancellationObserved`). `Interactive` only changes how git is run
+when the token is canceled, at every step (`-CancellationObserved`). `Interactive` only changes how git is run
 (`-InteractiveFlagHonored`); hooks never run (`-HostileHooksNeverRun`, enforced in `GitRemoteClient`).
 
 #### Dependencies

@@ -84,7 +84,7 @@ internal sealed partial class SelectPackageWindow : Window
     ///     responsive meanwhile and each source reports its own failure.
     /// </summary>
     /// <param name="viewModel">The view model to load.</param>
-    /// <returns>A task that completes when loading has finished or was cancelled by closing the
+    /// <returns>A task that completes when loading has finished or was canceled by closing the
     ///     window.</returns>
     private async Task LoadSourcesAsync(SelectPackageWindowViewModel viewModel)
     {
