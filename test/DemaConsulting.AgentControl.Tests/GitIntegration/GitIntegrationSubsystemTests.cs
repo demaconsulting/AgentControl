@@ -379,7 +379,7 @@ public class GitIntegrationSubsystemTests
             // Assert: a timeout naming the limit, a cancellation, and neither process finished
             Assert.Multiple(
                 () => Assert.Equal(TimeSpan.FromSeconds(1), Assert.IsType<GitCommandTimeoutException>(timedOut).Timeout),
-                () => Assert.IsAssignableFrom<OperationCanceledException>(canceled),
+                () => Assert.IsType<OperationCanceledException>(canceled, exactMatch: false),
                 () => Assert.False(hungRanToTheEnd));
         }
         finally
@@ -780,8 +780,8 @@ public class GitIntegrationSubsystemTests
     public void GitIntegrationSubsystem_CloneWithCredentialsInUrl_NeverLogsThePassword()
     {
         // Arrange: a clone that fails and echoes the URL back, as git does
-        const string password = "Sup3rSecretPw";
-        var url = $"https://bob:{password}@git.example.com/team/agents.git";
+        const string sentinel = "Sup3rSecretPw";
+        var url = $"https://bob:{sentinel}@git.example.com/team/agents.git";
         var folder = CreateTempDirectory();
         var stub = GitStub.Create(extraCommands:
         [
@@ -799,8 +799,8 @@ public class GitIntegrationSubsystemTests
             Assert.Multiple(
                 () => Assert.False(result.Succeeded),
                 () => Assert.Contains("git.example.com", result.StandardError, StringComparison.Ordinal),
-                () => Assert.DoesNotContain(password, result.StandardError, StringComparison.Ordinal),
-                () => Assert.All(logger.Inner.Snapshot(), line => Assert.DoesNotContain(password, line, StringComparison.Ordinal)));
+                () => Assert.DoesNotContain(sentinel, result.StandardError, StringComparison.Ordinal),
+                () => Assert.All(logger.Inner.Snapshot(), line => Assert.DoesNotContain(sentinel, line, StringComparison.Ordinal)));
         }
         finally
         {

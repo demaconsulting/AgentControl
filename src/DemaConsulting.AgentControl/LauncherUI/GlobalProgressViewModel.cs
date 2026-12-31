@@ -494,7 +494,16 @@ internal sealed class GlobalProgressOperation : IDisposable
     /// </summary>
     public bool AllowCancel
     {
-        get => _allowCancel;
+        get
+        {
+            // Read under the same gate as the setter so a caller on another thread never sees a
+            // value that is mid-update or stale
+            lock (_owner.Gate)
+            {
+                return _allowCancel;
+            }
+        }
+
         set
         {
             lock (_owner.Gate)

@@ -343,6 +343,11 @@ internal sealed partial class GitClient
     private const string CloneWorkFolderPrefix = ".agentcontrol-clone-";
 
     /// <summary>
+    ///     The git subcommand that resolves revisions and branch names to what they name.
+    /// </summary>
+    private const string RevParseCommand = "rev-parse";
+
+    /// <summary>
     ///     How many names <see cref="CreateCloneWorkFolder"/> tries before it gives up; a try fails only
     ///     when something already exists under the name it picked.
     /// </summary>
@@ -582,7 +587,7 @@ internal sealed partial class GitClient
         RequireRepositoryRoot(repositoryPath);
 
         var result = RunGitCore(
-            repositoryPath, _timeouts.Clean, cancellationToken, StableMessagesEnvironment, ["clean", "-n", "-d", "-x"]);
+            repositoryPath, _timeouts.Clean, StableMessagesEnvironment, ["clean", "-n", "-d", "-x"], cancellationToken);
         var entries = new List<string>();
         var skipped = new List<string>();
         foreach (var line in result.StandardOutput.Split('\n').Select(rawLine => rawLine.TrimEnd('\r')))
@@ -758,7 +763,7 @@ internal sealed partial class GitClient
 
         var upstream = RunGit(
             repositoryPath, _timeouts.LocalCommand, cancellationToken,
-            "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}");
+            RevParseCommand, "--abbrev-ref", "--symbolic-full-name", "@{upstream}");
         if (!upstream.Succeeded)
         {
             return new GitPullOutcome(GitPullOutcomeKind.SkippedNoUpstream, "No upstream branch.");
@@ -888,7 +893,7 @@ internal sealed partial class GitClient
         // A repository with no commits yet is a normal state: git answers it with a failure, which must
         // not be logged as a warning. The failure is only a warning when it is not that state
         var result = RunGitCore(
-            repositoryPath, _timeouts.LocalCommand, cancellationToken, null, failureIsExpected: true, ["rev-parse", "HEAD"]);
+            repositoryPath, _timeouts.LocalCommand, null, failureIsExpected: true, [RevParseCommand, "HEAD"], cancellationToken);
         if (!result.Succeeded)
         {
             if (HasNoCommitsYet(repositoryPath, cancellationToken))
@@ -930,16 +935,16 @@ internal sealed partial class GitClient
     private bool HasNoCommitsYet(string repositoryPath, CancellationToken cancellationToken)
     {
         var probe = RunGitCore(
-            repositoryPath, _timeouts.LocalCommand, cancellationToken, null, failureIsExpected: true,
-            ["rev-parse", "--verify", "--quiet", "HEAD"]);
+            repositoryPath, _timeouts.LocalCommand, null, failureIsExpected: true,
+            [RevParseCommand, "--verify", "--quiet", "HEAD"], cancellationToken);
         if (probe.ExitCode != 1)
         {
             return false;
         }
 
         var commits = RunGitCore(
-            repositoryPath, _timeouts.LocalCommand, cancellationToken, null, failureIsExpected: true,
-            ["rev-list", "--all", "--max-count=1"]);
+            repositoryPath, _timeouts.LocalCommand, null, failureIsExpected: true,
+            ["rev-list", "--all", "--max-count=1"], cancellationToken);
         return commits.Succeeded && string.IsNullOrWhiteSpace(commits.StandardOutput);
     }
 
@@ -1173,7 +1178,7 @@ internal sealed partial class GitClient
             return fastPathResult;
         }
 
-        var result = RunGit(repositoryPath, _timeouts.LocalCommand, cancellationToken, "rev-parse", "--abbrev-ref", "HEAD");
+        var result = RunGit(repositoryPath, _timeouts.LocalCommand, cancellationToken, RevParseCommand, "--abbrev-ref", "HEAD");
         if (!result.Succeeded)
         {
             throw new InvalidOperationException(
@@ -1307,19 +1312,7 @@ internal sealed partial class GitClient
                 $"'git for-each-ref' failed with exit code {refs.ExitCode}: {refs.StandardError.Trim()}");
         }
 
-        var remoteResult = RunGit(repositoryPath, _timeouts.LocalCommand, cancellationToken, "remote");
-        if (!remoteResult.Succeeded)
-        {
-            throw new InvalidOperationException(
-                $"'git remote' failed with exit code {remoteResult.ExitCode}: {remoteResult.StandardError.Trim()}");
-        }
-
-        // Longest first, so a remote named "up" never swallows the start of one named "up/stream"
-        var remoteNames = SplitLines(remoteResult.StandardOutput)
-            .Select(line => line.Trim())
-            .Where(line => line.Length > 0)
-            .OrderByDescending(name => name.Length)
-            .ToList();
+        var remoteNames = ReadRemoteNames(repositoryPath, cancellationToken);
 
         const string localPrefix = "refs/heads/";
         const string remotePrefix = "refs/remotes/";
@@ -1348,30 +1341,16 @@ internal sealed partial class GitClient
             }
             else if (refName.StartsWith(remotePrefix, StringComparison.Ordinal))
             {
-                var tracking = refName[remotePrefix.Length..];
-                var remoteName = remoteNames.FirstOrDefault(name => tracking.StartsWith(name + "/", StringComparison.Ordinal))
-                                 ?? tracking[..Math.Max(tracking.IndexOf('/'), 0)];
-                var branchName = tracking[Math.Min(remoteName.Length + 1, tracking.Length)..];
-
-                // "<remote>/HEAD" only says which branch the remote's default is; it is not a branch
-                if (remoteName.Length > 0 && branchName.Length > 0 && branchName != "HEAD")
+                var remoteBranch = ParseRemoteTrackingBranch(refName[remotePrefix.Length..], remoteNames);
+                if (remoteBranch is not null)
                 {
-                    remote.Add(new GitRemoteBranch(remoteName, branchName, tracking));
+                    remote.Add(remoteBranch);
                 }
             }
         }
 
         // A detached HEAD has no branch; the short commit id is what the user can recognize it by
-        string? detachedAt = null;
-        if (currentBranch is null)
-        {
-            var head = RunGit(repositoryPath, _timeouts.LocalCommand, cancellationToken, "rev-parse", "--short", "HEAD");
-            if (head.Succeeded && head.StandardOutput.Trim().Length > 0)
-            {
-                detachedAt = head.StandardOutput.Trim();
-            }
-        }
-
+        var detachedAt = currentBranch is null ? ReadDetachedCommit(repositoryPath, cancellationToken) : null;
         // The local branch of the same name is the one to switch to, so its remote twin is not listed
         var localNames = local.ToHashSet(StringComparer.Ordinal);
         return new GitBranchList(
@@ -1383,6 +1362,83 @@ internal sealed partial class GitClient
                     .Where(branch => !localNames.Contains(branch.Name))
                     .OrderBy(branch => branch.FullName, StringComparer.OrdinalIgnoreCase)
             ]);
+    }
+
+    /// <summary>
+    ///     Lists the names of the repository's remotes, longest first.
+    /// </summary>
+    /// <remarks>
+    ///     Extracted from <see cref="GetBranches"/>. Longest first so that a remote named <c>up</c> never
+    ///     swallows the start of a remote-tracking ref of one named <c>up/stream</c>. Runs <c>git remote</c>.
+    /// </remarks>
+    /// <param name="repositoryPath">Absolute path to the repository working directory.</param>
+    /// <param name="cancellationToken">Stops git and abandons the call when signaled.</param>
+    /// <returns>The remote names, longest first.</returns>
+    /// <exception cref="InvalidOperationException">Thrown when <c>git remote</c> cannot be started or
+    ///     exits with a non-zero code.</exception>
+    /// <exception cref="GitCommandTimeoutException">Thrown when git did not answer within the local
+    ///     command limit and was stopped.</exception>
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> was
+    ///     signaled; git was stopped.</exception>
+    private List<string> ReadRemoteNames(string repositoryPath, CancellationToken cancellationToken)
+    {
+        var remoteResult = RunGit(repositoryPath, _timeouts.LocalCommand, cancellationToken, "remote");
+        if (!remoteResult.Succeeded)
+        {
+            throw new InvalidOperationException(
+                $"'git remote' failed with exit code {remoteResult.ExitCode}: {remoteResult.StandardError.Trim()}");
+        }
+
+        // Longest first, so a remote named "up" never swallows the start of one named "up/stream"
+        return SplitLines(remoteResult.StandardOutput)
+            .Select(line => line.Trim())
+            .Where(line => line.Length > 0)
+            .OrderByDescending(name => name.Length)
+            .ToList();
+    }
+
+    /// <summary>
+    ///     Splits a remote-tracking ref name (without <c>refs/remotes/</c>) into remote and branch.
+    /// </summary>
+    /// <remarks>
+    ///     Extracted from <see cref="GetBranches"/>. The known remote names are used so that a remote name
+    ///     containing a slash is split correctly; when none matches, the text before the first slash is
+    ///     taken as the remote. The symbolic <c>&lt;remote&gt;/HEAD</c> ref only says which branch is the
+    ///     remote's default, so it is not a branch. Pure and thread-safe.
+    /// </remarks>
+    /// <param name="tracking">The ref name below <c>refs/remotes/</c>, e.g. <c>origin/main</c>.</param>
+    /// <param name="remoteNames">The remote names, longest first.</param>
+    /// <returns>The remote branch, or <see langword="null"/> when the ref is not a branch.</returns>
+    private static GitRemoteBranch? ParseRemoteTrackingBranch(string tracking, List<string> remoteNames)
+    {
+        var remoteName = remoteNames.FirstOrDefault(name => tracking.StartsWith(name + "/", StringComparison.Ordinal))
+                         ?? tracking[..Math.Max(tracking.IndexOf('/'), 0)];
+        var branchName = tracking[Math.Min(remoteName.Length + 1, tracking.Length)..];
+
+        // "<remote>/HEAD" only says which branch the remote's default is; it is not a branch
+        return remoteName.Length > 0 && branchName.Length > 0 && branchName != "HEAD"
+            ? new GitRemoteBranch(remoteName, branchName, tracking)
+            : null;
+    }
+
+    /// <summary>
+    ///     Reads the short commit id of a detached <c>HEAD</c>.
+    /// </summary>
+    /// <remarks>
+    ///     Extracted from <see cref="GetBranches"/>. Best effort: a failing or empty <c>git rev-parse</c>
+    ///     yields no id rather than an error, because the id is only a label for the user.
+    /// </remarks>
+    /// <param name="repositoryPath">Absolute path to the repository working directory.</param>
+    /// <param name="cancellationToken">Stops git and abandons the call when signaled.</param>
+    /// <returns>The short commit id, or <see langword="null"/> when git did not give one.</returns>
+    /// <exception cref="GitCommandTimeoutException">Thrown when git did not answer within the local
+    ///     command limit and was stopped.</exception>
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> was
+    ///     signaled; git was stopped.</exception>
+    private string? ReadDetachedCommit(string repositoryPath, CancellationToken cancellationToken)
+    {
+        var head = RunGit(repositoryPath, _timeouts.LocalCommand, cancellationToken, RevParseCommand, "--short", "HEAD");
+        return head.Succeeded && head.StandardOutput.Trim().Length > 0 ? head.StandardOutput.Trim() : null;
     }
 
     /// <summary>
@@ -1542,9 +1598,9 @@ internal sealed partial class GitClient
             result = RunGitCore(
                 parent,
                 _timeouts.CloneRepository,
-                cancellationToken,
                 new Dictionary<string, string?> { ["GIT_ALLOW_PROTOCOL"] = AllowedCloneProtocols },
-                ["clone", "--", url.Trim(), workFolder]);
+                ["clone", "--", url.Trim(), workFolder],
+                cancellationToken);
         }
         catch (GitCommandTimeoutException ex)
         {
@@ -1795,6 +1851,27 @@ internal sealed partial class GitClient
             return NoReplaceMoveOutcome.Unsupported;
         }
 
+        return MoveFolderOnUnix(source, destination, isLinux);
+    }
+
+    /// <summary>
+    ///     Renames a folder without replacing anything on Linux (<c>renameat2</c>) or macOS
+    ///     (<c>renamex_np</c>).
+    /// </summary>
+    /// <remarks>
+    ///     Extracted from <see cref="MoveFolderWithoutReplacing"/> so the Unix call and its errno
+    ///     classification are separate from the Windows path and the platform check. A missing native
+    ///     entry point or library is reported as <see cref="NoReplaceMoveOutcome.Unsupported"/>, never a
+    ///     fall back to a plain rename that could replace an empty folder.
+    /// </remarks>
+    /// <param name="source">The folder to rename.</param>
+    /// <param name="destination">The new full path, in the same parent folder.</param>
+    /// <param name="isLinux"><see langword="true"/> on Linux; <see langword="false"/> on macOS.</param>
+    /// <returns>How the rename ended; an outcome other than <see cref="NoReplaceMoveOutcome.Moved"/>
+    ///     means nothing was changed.</returns>
+    /// <exception cref="IOException">Thrown when the rename failed for any other reason.</exception>
+    private static NoReplaceMoveOutcome MoveFolderOnUnix(string source, string destination, bool isLinux)
+    {
         int result;
         try
         {
@@ -2366,7 +2443,7 @@ internal sealed partial class GitClient
     ///     <see cref="BlockingCallGuard"/>; nothing was started.</exception>
     private GitCommandResult RunGit(
         string repositoryPath, TimeSpan timeout, CancellationToken cancellationToken, params string[] arguments) =>
-        RunGitCore(repositoryPath, timeout, cancellationToken, null, arguments);
+        RunGitCore(repositoryPath, timeout, null, arguments, cancellationToken);
 
     /// <summary>
     ///     Runs git like <see cref="RunGit"/>, with environment variables for this one command added on
@@ -2380,11 +2457,11 @@ internal sealed partial class GitClient
     /// </remarks>
     /// <param name="repositoryPath">Working directory the git process runs in.</param>
     /// <param name="timeout">How long the command may run before it is stopped.</param>
-    /// <param name="cancellationToken">Stops the command when signaled.</param>
     /// <param name="environment">Environment variables for this command (a <see langword="null"/>
     ///     value removes the variable), or <see langword="null"/> for none.</param>
     /// <param name="arguments">Command-line arguments to pass to git; the first is the
     ///     subcommand.</param>
+    /// <param name="cancellationToken">Stops the command when signaled.</param>
     /// <returns>The captured exit code and output streams.</returns>
     /// <exception cref="ArgumentException">Thrown when <paramref name="repositoryPath"/> is null,
     ///     empty, or whitespace.</exception>
@@ -2398,10 +2475,10 @@ internal sealed partial class GitClient
     private GitCommandResult RunGitCore(
         string repositoryPath,
         TimeSpan timeout,
-        CancellationToken cancellationToken,
         IReadOnlyDictionary<string, string?>? environment,
-        string[] arguments) =>
-        RunGitCore(repositoryPath, timeout, cancellationToken, environment, failureIsExpected: false, arguments);
+        string[] arguments,
+        CancellationToken cancellationToken) =>
+        RunGitCore(repositoryPath, timeout, environment, failureIsExpected: false, arguments, cancellationToken);
 
     /// <summary>
     ///     Runs git like the overload without <paramref name="failureIsExpected"/>, optionally treating a
@@ -2409,12 +2486,12 @@ internal sealed partial class GitClient
     /// </summary>
     /// <param name="repositoryPath">Working directory the git process runs in.</param>
     /// <param name="timeout">How long the command may run before it is stopped.</param>
-    /// <param name="cancellationToken">Stops the command when signaled.</param>
     /// <param name="environment">Environment variables for this command, or <see langword="null"/>.</param>
     /// <param name="failureIsExpected">Whether a non-zero exit code is a normal outcome of this command
     ///     (the caller decides whether it is a real failure and logs it then).</param>
     /// <param name="arguments">Command-line arguments to pass to git; the first is the
     ///     subcommand.</param>
+    /// <param name="cancellationToken">Stops the command when signaled.</param>
     /// <returns>The captured exit code and output streams.</returns>
     /// <exception cref="ArgumentException">Thrown when <paramref name="repositoryPath"/> is null,
     ///     empty, or whitespace.</exception>
@@ -2428,10 +2505,10 @@ internal sealed partial class GitClient
     private GitCommandResult RunGitCore(
         string repositoryPath,
         TimeSpan timeout,
-        CancellationToken cancellationToken,
         IReadOnlyDictionary<string, string?>? environment,
         bool failureIsExpected,
-        string[] arguments)
+        string[] arguments,
+        CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(repositoryPath);
 
@@ -2519,25 +2596,7 @@ internal sealed partial class GitClient
             var (stdout, stderr) = ReadOutput(
                 process, stdoutTask, stderrTask, stopwatch.Elapsed, timeout, argumentsText.Value, arguments[0], cancellationToken);
 
-            if (_logger.IsEnabled(LogLevel.Information))
-            {
-                _logger.LogInformation(
-                    "git process '{GitExecutable} {Arguments}' exited with code {ExitCode} after {ElapsedMilliseconds}ms",
-                    _gitExecutablePath, argumentsText.Value, process.ExitCode, stopwatch.ElapsedMilliseconds);
-            }
-
-            if (process.ExitCode != 0)
-            {
-                // An expected failure (a normal answer the caller interprets) is only a debug detail
-                var level = failureIsExpected ? LogLevel.Debug : LogLevel.Warning;
-                if (_logger.IsEnabled(level))
-                {
-                    _logger.Log(
-                        level,
-                        "git process '{GitExecutable} {Arguments}' failed with exit code {ExitCode}; stderr: {StandardError}",
-                        _gitExecutablePath, argumentsText.Value, process.ExitCode, SecretRedactor.Redact(stderr));
-                }
-            }
+            LogCompletedProcess(process.ExitCode, stderr, stopwatch.ElapsedMilliseconds, failureIsExpected, argumentsText);
 
             return new GitCommandResult(process.ExitCode, stdout, stderr);
         }
@@ -2562,6 +2621,48 @@ internal sealed partial class GitClient
 
             throw new InvalidOperationException(
                 $"Failed to run '{_gitExecutablePath} {argumentsText.Value}': {SecretRedactor.Redact(ex.Message)}", ex);
+        }
+    }
+
+    /// <summary>
+    ///     Logs how a git process ended: an Information record of the exit, and a record of a non-zero
+    ///     exit code with git's redacted standard error.
+    /// </summary>
+    /// <remarks>
+    ///     Extracted from <c>RunGitCore</c>
+    ///     to keep the exit logging apart from the process control. The arguments text is passed lazily
+    ///     so it is still only built when an enabled log statement needs it; the standard error is
+    ///     redacted because git may echo a URL with credentials. An expected failure (a normal answer the
+    ///     caller interprets) is logged at Debug level instead of Warning.
+    /// </remarks>
+    /// <param name="exitCode">The exit code of the process.</param>
+    /// <param name="standardError">The captured standard error (raw; redacted here before logging).</param>
+    /// <param name="elapsedMilliseconds">How long the process ran.</param>
+    /// <param name="failureIsExpected">Whether a non-zero exit code is a normal outcome of this command.</param>
+    /// <param name="argumentsText">The lazily computed, redacted argument text.</param>
+    private void LogCompletedProcess(
+        int exitCode, string standardError, long elapsedMilliseconds, bool failureIsExpected, Lazy<string> argumentsText)
+    {
+        if (_logger.IsEnabled(LogLevel.Information))
+        {
+            _logger.LogInformation(
+                "git process '{GitExecutable} {Arguments}' exited with code {ExitCode} after {ElapsedMilliseconds}ms",
+                _gitExecutablePath, argumentsText.Value, exitCode, elapsedMilliseconds);
+        }
+
+        if (exitCode == 0)
+        {
+            return;
+        }
+
+        // An expected failure (a normal answer the caller interprets) is only a debug detail
+        var level = failureIsExpected ? LogLevel.Debug : LogLevel.Warning;
+        if (_logger.IsEnabled(level))
+        {
+            _logger.Log(
+                level,
+                "git process '{GitExecutable} {Arguments}' failed with exit code {ExitCode}; stderr: {StandardError}",
+                _gitExecutablePath, argumentsText.Value, exitCode, SecretRedactor.Redact(standardError));
         }
     }
 
@@ -2654,6 +2755,10 @@ internal sealed partial class GitClient
     ///     the bound.</exception>
     /// <exception cref="OperationCanceledException">Thrown when
     ///     <paramref name="cancellationToken"/> was signaled while waiting.</exception>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Major Code Smell",
+        "S107:Methods should not have too many parameters",
+        Justification = "A private helper split out of RunGitCore: its inputs are the process, its two output reads and the values for the log and the timeout message, all of which only RunGitCore has; a parameter type used by this one call would only move the list.")]
     private (string Stdout, string Stderr) ReadOutput(
         Process process,
         Task<string> stdoutTask,

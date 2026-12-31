@@ -539,6 +539,7 @@ public class ThemeResourceTests
         var styles = (Styles)AvaloniaXamlLoader.Load(
             // cspell:disable-next-line
             new Uri("avares://DemaConsulting.AgentControl/LauncherUI/AppStyles.axaml"));
+        // codeql[cs/cast-from-abstract-to-concrete-collection] The loader returns the resource dictionary of the style as its interface; the test reads the dictionary itself
         var resources = (ResourceDictionary)styles.Resources;
         var dictionary = (ResourceDictionary)resources.ThemeDictionaries[variant];
         // TryGetResource materializes each value (the loader stores brushes as deferred content)

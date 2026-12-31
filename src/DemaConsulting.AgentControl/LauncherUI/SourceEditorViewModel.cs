@@ -255,6 +255,10 @@ internal sealed partial class SourceEditorViewModel : ViewModelBase
     ///     clock. Supplied so tests can move time on themselves.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="aliasExists"/> is
     ///     <see langword="null"/>.</exception>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Major Code Smell",
+        "S107:Methods should not have too many parameters",
+        Justification = "The editor takes what it edits plus optional seams (provider factory, credentials, signature-support probe, clock) that the application leaves at their defaults and tests replace; one more than the limit, and an options type would only repeat the list.")]
     public SourceEditorViewModel(
         PackageSourceType type,
         PackageSourceDefinition? existing,

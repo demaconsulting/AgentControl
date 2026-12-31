@@ -196,27 +196,10 @@ internal sealed class ReleaseNotesViewerViewModel : ViewModelBase
                 continue;
             }
 
-            if (text[index] == '*' && index + 1 < text.Length && text[index + 1] == '*')
+            if (TryAppendEmphasis(runs, plain, text, index, out var emphasisLength))
             {
-                var end = text.IndexOf("**", index + 2, StringComparison.Ordinal);
-                if (end > index + 1)
-                {
-                    FlushPlain(runs, plain, bold: false, italic: false);
-                    AppendSpan(runs, text[(index + 2)..end], bold: true, italic: false);
-                    index = end + 2;
-                    continue;
-                }
-            }
-            else if (text[index] == '*')
-            {
-                var end = text.IndexOf('*', index + 1);
-                if (end > index)
-                {
-                    FlushPlain(runs, plain, bold: false, italic: false);
-                    AppendSpan(runs, text[(index + 1)..end], bold: false, italic: true);
-                    index = end + 1;
-                    continue;
-                }
+                index += emphasisLength;
+                continue;
             }
 
             plain.Append(text[index]);
@@ -225,6 +208,60 @@ internal sealed class ReleaseNotesViewerViewModel : ViewModelBase
 
         FlushPlain(runs, plain, bold: false, italic: false);
         return runs;
+    }
+
+    /// <summary>
+    ///     Recognizes <c>**bold**</c> or <c>*italic*</c> starting at <paramref name="index"/> and, when it
+    ///     is terminated, appends the preceding plain text and the emphasized span to the runs.
+    /// </summary>
+    /// <remarks>
+    ///     Extracted from <see cref="ParseInlineRuns"/> so the emphasis rules are separate from the scan.
+    ///     Two asterisks open bold (and only a closing <c>**</c> terminates it; a lone <c>*</c> after
+    ///     <c>**</c> does not fall back to italic); a single asterisk opens italic. An unterminated marker
+    ///     changes nothing, so the caller treats the asterisk as literal text.
+    /// </remarks>
+    /// <param name="runs">The runs being built; receives the plain text and the span when one is found.</param>
+    /// <param name="plain">The pending plain text; flushed into <paramref name="runs"/> when a span is found.</param>
+    /// <param name="text">The line text.</param>
+    /// <param name="index">Where to look for the start of emphasis.</param>
+    /// <param name="consumed">When this returns <see langword="true"/>, how many characters the span
+    ///     occupies, markers included.</param>
+    /// <returns><see langword="true"/> when a terminated emphasis span starts here and was appended.</returns>
+    private static bool TryAppendEmphasis(
+        List<MarkdownRun> runs, StringBuilder plain, string text, int index, out int consumed)
+    {
+        consumed = 0;
+        if (text[index] != '*')
+        {
+            return false;
+        }
+
+        // Two asterisks: bold, closed by the next "**"
+        if (index + 1 < text.Length && text[index + 1] == '*')
+        {
+            var boldEnd = text.IndexOf("**", index + 2, StringComparison.Ordinal);
+            if (boldEnd <= index + 1)
+            {
+                return false;
+            }
+
+            FlushPlain(runs, plain, bold: false, italic: false);
+            AppendSpan(runs, text[(index + 2)..boldEnd], bold: true, italic: false);
+            consumed = boldEnd + 2 - index;
+            return true;
+        }
+
+        // One asterisk: italic, closed by the next "*"
+        var end = text.IndexOf('*', index + 1);
+        if (end <= index)
+        {
+            return false;
+        }
+
+        FlushPlain(runs, plain, bold: false, italic: false);
+        AppendSpan(runs, text[(index + 1)..end], bold: false, italic: true);
+        consumed = end + 1 - index;
+        return true;
     }
 
     /// <summary>
@@ -429,42 +466,15 @@ internal sealed class ReleaseNotesViewerViewModel : ViewModelBase
         }
 
         // The address ends at the ")" that balances the "(" after the text
-        var depth = 1;
-        var position = close + 2;
-        while (position < text.Length)
-        {
-            if (text[position] == '(')
-            {
-                depth++;
-            }
-            else if (text[position] == ')' && --depth == 0)
-            {
-                break;
-            }
-
-            position++;
-        }
-
-        if (depth != 0)
+        var position = FindBalancingParenthesis(text, close + 2);
+        if (position < 0)
         {
             return false;
         }
 
         // Address, optionally followed by a quoted title; anything else with a space is not a link
-        var target = text[(close + 2)..position].Trim();
-        var space = target.IndexOfAny([' ', '\t']);
-        if (space > 0)
-        {
-            var title = target[space..].Trim();
-            if (title.Length < 2 || title[0] != '"' || title[^1] != '"')
-            {
-                return false;
-            }
-
-            target = target[..space];
-        }
-
-        if (target.Length == 0)
+        var target = ExtractLinkTarget(text[(close + 2)..position].Trim());
+        if (string.IsNullOrEmpty(target))
         {
             return false;
         }
@@ -479,6 +489,59 @@ internal sealed class ReleaseNotesViewerViewModel : ViewModelBase
             ? new MarkdownRun(label, bold, italic, target)
             : new MarkdownRun($"{label} ({target})", bold, italic);
         return true;
+    }
+
+    /// <summary>
+    ///     Finds the <c>)</c> that closes the <c>(</c> just before <paramref name="start"/>, counting
+    ///     nested parentheses.
+    /// </summary>
+    /// <remarks>
+    ///     Extracted from <see cref="TryParseInlineLink"/> so the balancing rule is stated once.
+    ///     Pure and thread-safe.
+    /// </remarks>
+    /// <param name="text">The line text.</param>
+    /// <param name="start">The index just after the opening parenthesis.</param>
+    /// <returns>The index of the balancing <c>)</c>, or -1 when the parentheses never balance.</returns>
+    private static int FindBalancingParenthesis(string text, int start)
+    {
+        var depth = 1;
+        for (var position = start; position < text.Length; position++)
+        {
+            if (text[position] == '(')
+            {
+                depth++;
+            }
+            else if (text[position] == ')' && --depth == 0)
+            {
+                return position;
+            }
+        }
+
+        return -1;
+    }
+
+    /// <summary>
+    ///     Reduces the text between a link's parentheses to its address, dropping an optional quoted
+    ///     title after the address.
+    /// </summary>
+    /// <remarks>
+    ///     Extracted from <see cref="TryParseInlineLink"/>. A title is ignored but must be well formed
+    ///     (at least two characters, wrapped in double quotes): anything else containing a space is not a
+    ///     link at all. Pure and thread-safe.
+    /// </remarks>
+    /// <param name="target">The trimmed text between the parentheses.</param>
+    /// <returns>The address, or <see langword="null"/> when the text after the address is not a quoted
+    ///     title.</returns>
+    private static string? ExtractLinkTarget(string target)
+    {
+        var space = target.IndexOfAny([' ', '\t']);
+        if (space <= 0)
+        {
+            return target;
+        }
+
+        var title = target[space..].Trim();
+        return title.Length < 2 || title[0] != '"' || title[^1] != '"' ? null : target[..space];
     }
 
     /// <summary>

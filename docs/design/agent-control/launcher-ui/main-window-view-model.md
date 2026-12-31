@@ -560,33 +560,33 @@ call does nothing. Called by the main window, on the UI thread, once the view mo
 - *Round* (`BeginPeriodicRecheck` / `RecheckUpgradesAsync`): does nothing when the view model is disposed, when the
   previous round has not finished (`_recheckCancellation` is non-null) or when the launch-time check (`PendingRefresh`)
   has not finished, so a slow source never piles up work. Otherwise it takes the cards that `CanRecheckUpgrade` accepts:
-  their state was read (`HasRepoState`), they have a pin, are not busy and
-  their folder is not missing (a retired card is no longer in `RepoCards`, and a card that became busy while waiting its
-  turn is skipped when its turn comes), **clears the cache** (the previous round's entries may still be inside their
-  five minutes, and the round exists to see what the sources offer now) and checks them with
-  `RefreshUpgradeStatusAsync(token)` - `allowPrompt` false, `relistSources` false, i.e. exactly the launch-time check:
-  no sign-in dialog ever opens, and a failure - a server that needs a sign-in, an unreachable source - is shown in the
-  card's own state (`IsUpgradeStatusUnknown`, `SourceProblem`) as at launch, never as a dialog. The cards are grouped by
-  pinned package name: groups run in the shared slots (`_upgradeCheckSlots`, each group waiting for its cards' pending
-  cheap-facts reads before it takes one), the cards of one group one after another, so the first card of a
-  package reads each source and the others are answered from what it just fetched (each source is read once per package
-  per round, not once per card). That also has to hold when a source cannot be read: `PackageVersionCache` never caches
-  a failure, so the round creates a `SourceFailureMemo` and passes it through
-  `RefreshUpgradeStatusAsync(token, failureMemo: failures)` to the cache's reads. The first card whose read of a source
-  fails records the failure in the memo under `(source alias, package ID)`; every later card of the round (in the same
-  group, and a card checked after the failure in another) gets that same failure for that source without reading it, so
-  a source is read at most once per round per package and a card ends in the same state as the first one
-  (`IsUpgradeStatusUnknown`, plus the sign-in or Git-too-old `SourceProblem`); a source that failed while another
-  answered is skipped for the later cards too, which still show the upgrade the working source offers. The memo belongs
-  to the round: it is dropped when the round ends, so the next round - like every action the user starts, which passes
-  no memo - reads the source again. The launch-time check (`CheckUpgradesAsync`, which does not group cards and reads
-  concurrently) creates a memo of its own for the same reason; cards that are already reading the same source at the
-  moment it fails still read it, as they do for a listing that succeeds. The round's token is canceled by `Dispose` and
-  by `StartUpgradeRefresh` (a settings change starts a new launch-style round that supersedes it); a canceled round is
-  not an error. Canceling only requests the cancellation: `_recheckCancellation` stays set until `RecheckUpgradesAsync`
-  has actually finished (its `finally` clears it, and only if it still holds that round's own source), so a tick that
-  arrives after the superseding check completed, while the canceled round's provider call is still in flight, finds the
-  round still registered and starts nothing - two rounds never overlap on the shared cache and card state.
+  their state was read (`HasRepoState`), they have a pin, are not busy and their folder is not missing (a retired card
+  is no longer in `RepoCards`, and a card that became busy while waiting its turn is skipped when its turn comes),
+  **clears the cache** (the previous round's entries may still be inside their five minutes, and the round exists to see
+  what the sources offer now) and checks them with `RefreshUpgradeStatusAsync(token)` - `allowPrompt` false,
+  `relistSources` false, i.e. exactly the launch-time check: no sign-in dialog ever opens, and a failure - a server that
+  needs a sign-in, an unreachable source - is shown in the card's own state (`IsUpgradeStatusUnknown`, `SourceProblem`)
+  as at launch, never as a dialog. The cards are grouped by pinned package name: groups run in the shared slots
+  (`_upgradeCheckSlots`, each group waiting for its cards' pending cheap-facts reads before it takes one), the cards of
+  one group one after another, so the first card of a package reads each source and the others are answered from what it
+  just fetched (each source is read once per package per round, not once per card). That also has to hold when a source
+  cannot be read: `PackageVersionCache` never caches a failure, so the round creates a `SourceFailureMemo` and passes it
+  through `RefreshUpgradeStatusAsync(allowPrompt: false, failureMemo: failures, cancellationToken: token)` to the
+  cache's reads. The first card whose read of a source fails records the failure in the memo under
+  `(source alias, package ID)`; every later card of the round (in the same group, and a card checked after the failure
+  in another) gets that same failure for that source without reading it, so a source is read at most once per round per
+  package and a card ends in the same state as the first one (`IsUpgradeStatusUnknown`, plus the sign-in or Git-too-old
+  `SourceProblem`); a source that failed while another answered is skipped for the later cards too, which still show the
+  upgrade the working source offers. The memo belongs to the round: it is dropped when the round ends, so the next
+  round - like every action the user starts, which passes no memo - reads the source again. The launch-time check
+  (`CheckUpgradesAsync`, which does not group cards and reads concurrently) creates a memo of its own for the same
+  reason; cards that are already reading the same source at the moment it fails still read it, as they do for a listing
+  that succeeds. The round's token is canceled by `Dispose` and by `StartUpgradeRefresh` (a settings change starts a new
+  launch-style round that supersedes it); a canceled round is not an error. Canceling only requests the cancellation:
+  `_recheckCancellation` stays set until `RecheckUpgradesAsync` has actually finished (its `finally` clears it, and only
+  if it still holds that round's own source), so a tick that arrives after the superseding check completed, while the
+  canceled round's provider call is still in flight, finds the round still registered and starts nothing - two rounds
+  never overlap on the shared cache and card state.
 - *`Dispose` and `CloseAsync`* (`IDisposable`; the main window awaits `CloseAsync` in its `Closing` handler, and
   `Dispose` starts the same close without waiting): disposes the timer, cancels the running round, disposes
   `UpdateNotice` (the release check then asks, records and shows nothing more), stops the group operations' runner,

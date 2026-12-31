@@ -192,17 +192,12 @@ internal static class AppLocator
         if (FindRepositoryRoot(startDirectory) is { } root)
         {
             var binRoot = Path.Combine(root, "src", "DemaConsulting.AgentControl", "bin");
-            foreach (var configuration in Configurations)
+            foreach (var folder in Configurations.Select(configuration => Path.Combine(binRoot, configuration)).Where(Directory.Exists))
             {
-                var folder = Path.Combine(binRoot, configuration);
-                if (!Directory.Exists(folder))
+                foreach (var candidate in Directory.EnumerateDirectories(folder, "net10.0*")
+                             .Select(framework => Path.Combine(framework, ExeFileName)))
                 {
-                    continue;
-                }
-
-                foreach (var framework in Directory.EnumerateDirectories(folder, "net10.0*"))
-                {
-                    yield return Path.Combine(framework, ExeFileName);
+                    yield return candidate;
                 }
             }
         }

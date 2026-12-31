@@ -69,9 +69,8 @@ internal static partial class WindowCapture
         var mainHandle = windows[0].Handle;
         _ = GetWindowThreadProcessId(mainHandle, out var processId);
         var entries = windows.Select(w => new StackEntry(w.Handle, w.Handle == IntPtr.Zero ? IntPtr.Zero : OwnerOf(w.Handle))).ToList();
-        foreach (var index in WindowStacking.DrawOrder(entries, ZOrderOf((int)processId)))
+        foreach (var window in WindowStacking.DrawOrder(entries, ZOrderOf((int)processId)).Select(index => windows[index]))
         {
-            var window = windows[index];
             using var image = RenderOne(window);
             graphics.DrawImage(image, window.Bounds.X - area.X, window.Bounds.Y - area.Y);
         }

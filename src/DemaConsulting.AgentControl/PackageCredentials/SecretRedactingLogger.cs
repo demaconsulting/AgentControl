@@ -53,6 +53,10 @@ internal sealed class SecretRedactingLogger : ILogger
     /// <summary>
     ///     The logger that receives the redacted output.
     /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Minor Code Smell",
+        "S6669:Logger field or property name should comply with a naming convention",
+        Justification = "This type is itself an ILogger that decorates another one; the name says the field is the decorated (inner) logger that receives the redacted output, which a name like _logger would blur.")]
     private readonly ILogger _inner;
 
     /// <summary>

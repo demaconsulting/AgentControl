@@ -1942,7 +1942,7 @@ public sealed class MainWindowViewModelTests : IDisposable
             GitExecutablePath = stub.Path,
             RecentRepos = [.. Enumerable.Range(0, 3).Select(_ => new RecentRepo { Path = CreateTempDirectory() })]
         };
-        var viewModel = new MainWindowViewModel(settings, configDirectory: CreateTempDirectory(), backgroundWork: gate);
+        using var viewModel = new MainWindowViewModel(settings, configDirectory: CreateTempDirectory(), backgroundWork: gate);
         await gate.FirstCall;
         Assert.True(viewModel.GlobalProgress.IsActive);
 

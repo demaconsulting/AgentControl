@@ -72,6 +72,7 @@ internal sealed class FakeHttpMessageHandler : HttpMessageHandler
     /// <param name="status">The status; 200 by default.</param>
     /// <returns>The handler.</returns>
     public static FakeHttpMessageHandler Json(string json, HttpStatusCode status = HttpStatusCode.OK) =>
+        // codeql[cs/local-not-disposed] The response is handed to the HttpClient under test, which disposes it once the content is read
         new((_, _) => Task.FromResult(new HttpResponseMessage(status)
         {
             Content = new StringContent(json, Encoding.UTF8, "application/json")

@@ -62,9 +62,8 @@ public class AgentToolKindDisplayNameConverterTests
     public void AgentToolKindDisplayNameConverter_GetDisplayName_EveryAvailableTool_ReadsAsWords()
     {
         // Act / Assert
-        foreach (var kind in LaunchProfilesViewModel.AvailableAgentTools)
+        foreach (var name in LaunchProfilesViewModel.AvailableAgentTools.Select(kind => AgentToolKindDisplayNameConverter.GetDisplayName(kind)))
         {
-            var name = AgentToolKindDisplayNameConverter.GetDisplayName(kind);
             Assert.False(string.IsNullOrWhiteSpace(name));
             Assert.DoesNotContain("CopilotCli", name, StringComparison.Ordinal);
             Assert.DoesNotContain("ClaudeCode", name, StringComparison.Ordinal);

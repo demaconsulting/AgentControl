@@ -34,6 +34,11 @@ namespace DemaConsulting.AgentControl.Puppet;
 internal static partial class Commands
 {
     /// <summary>
+    ///     The error code reported when an element that is asked to act is disabled.
+    /// </summary>
+    private const string DisabledCode = "DISABLED";
+
+    /// <summary>
     ///     Prints the main window's identity and bounds.
     /// </summary>
     /// <param name="parsed">The parsed command.</param>
@@ -128,7 +133,7 @@ internal static partial class Commands
 
                 if (!UiActions.Safe(() => element.IsEnabled, true))
                 {
-                    throw new PuppetException(ExitCodes.Disabled, "DISABLED", $"Cannot type into '{automationId}' because it is disabled.");
+                    throw new PuppetException(ExitCodes.Disabled, DisabledCode, $"Cannot type into '{automationId}' because it is disabled.");
                 }
 
                 element.Patterns.Value.Pattern.SetValue(text);
@@ -156,7 +161,7 @@ internal static partial class Commands
         {
             if (!UiActions.Safe(() => combo.IsEnabled, true))
             {
-                throw new PuppetException(ExitCodes.Disabled, "DISABLED", $"Cannot choose in '{parsed.Positional[0]}' because it is disabled.");
+                throw new PuppetException(ExitCodes.Disabled, DisabledCode, $"Cannot choose in '{parsed.Positional[0]}' because it is disabled.");
             }
 
             if (combo.Patterns.ExpandCollapse.IsSupported)
@@ -285,7 +290,7 @@ internal static partial class Commands
         var result = MenuNavigator.Invoke(ElementFinder.WindowsOf(context, ElementScope.FromCommand(parsed)), segments);
         if (result.Disabled)
         {
-            throw new PuppetException(ExitCodes.Disabled, "DISABLED", $"Menu item '{result.FailedSegment}' ({result.InvokedId}) is disabled.");
+            throw new PuppetException(ExitCodes.Disabled, DisabledCode, $"Menu item '{result.FailedSegment}' ({result.InvokedId}) is disabled.");
         }
 
         if (!result.Succeeded)
@@ -387,7 +392,7 @@ internal static partial class Commands
         }
         catch (InvalidOperationException ex) when (ex.Message.Contains("disabled", StringComparison.OrdinalIgnoreCase))
         {
-            throw new PuppetException(ExitCodes.Disabled, "DISABLED", ex.Message);
+            throw new PuppetException(ExitCodes.Disabled, DisabledCode, ex.Message);
         }
     }
 

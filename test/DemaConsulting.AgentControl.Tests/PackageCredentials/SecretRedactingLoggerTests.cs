@@ -63,12 +63,15 @@ public sealed class SecretRedactingLoggerTests
         var logger = new SecretRedactingLogger(inner);
 
         // Act
-        logger.LogInformation(
-            "Fetched {Url} with {Header} ({Count} items) for {Feed}",
-            "http://[::1]:5000/x?token=sentinel-url",
-            "Authorization: Digest response=sentinel-header",
-            3,
-            new Uri("https://svc:sentinel-userinfo@h.example.com/v3/index.json?sig=sentinel-query"));
+        if (logger.IsEnabled(LogLevel.Information))
+        {
+            logger.LogInformation(
+                "Fetched {Url} with {Header} ({Count} items) for {Feed}",
+                "http://[::1]:5000/x?token=sentinel-url",
+                "Authorization: Digest response=sentinel-header",
+                3,
+                new Uri("https://svc:sentinel-userinfo@h.example.com/v3/index.json?sig=sentinel-query"));
+        }
 
         // Assert: the formatted message and each property are clean; the structure is intact
         var line = Assert.Single(inner.Lines);
@@ -117,25 +120,29 @@ public sealed class SecretRedactingLoggerTests
     public void SecretRedactingLogger_Log_RegisteredPasswordInArbitraryTextPropertiesAndExceptions_IsRemoved()
     {
         // Arrange
-        var password = "sec-" + Guid.NewGuid().ToString("N");
-        var credential = new NuGetCredential("svc-agents", password);
+        var sentinel = "sec-" + Guid.NewGuid().ToString("N");
+        var credential = new NuGetCredential("svc-agents", sentinel);
         var inner = new ListLogger();
         var logger = new SecretRedactingLogger(inner);
         var exception = new InvalidOperationException(
-            $"outer says {password}", new IOException($"inner says {password} too"));
+            $"outer says {sentinel}", new IOException($"inner says {sentinel} too"));
         SecretRedactor.Register(credential);
 
         try
         {
             // Act
-            logger.LogError(exception, "the user typed {Typed} into the box and {Value}", password, $"value {password}");
-            logger.LogInformation("and {Value} again", password);
-            logger.BeginScope($"scope {password}");
+            logger.LogError(exception, "the user typed {Typed} into the box and {Value}", sentinel, $"value {sentinel}");
+            if (logger.IsEnabled(LogLevel.Information))
+            {
+                logger.LogInformation("and {Value} again", sentinel);
+            }
+
+            logger.BeginScope($"scope {sentinel}");
 
             // Assert
             Assert.Equal(2, inner.Lines.Count);
-            Assert.All(inner.Lines, line => Assert.DoesNotContain(password, line, StringComparison.Ordinal));
-            Assert.All(inner.Scopes, scope => Assert.DoesNotContain(password, scope, StringComparison.Ordinal));
+            Assert.All(inner.Lines, line => Assert.DoesNotContain(sentinel, line, StringComparison.Ordinal));
+            Assert.All(inner.Scopes, scope => Assert.DoesNotContain(sentinel, scope, StringComparison.Ordinal));
             Assert.Contains("[redacted]", inner.Lines[0], StringComparison.Ordinal);
             Assert.Contains("outer says [redacted]", inner.Lines[0], StringComparison.Ordinal);
             Assert.Contains("inner says [redacted] too", inner.Lines[0], StringComparison.Ordinal);

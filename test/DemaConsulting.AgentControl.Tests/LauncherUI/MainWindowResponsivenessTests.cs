@@ -115,8 +115,8 @@ public sealed class MainWindowResponsivenessTests : IDisposable
         Assert.Equal(repos, viewModel.RepoCards.Select(card => card.RepoPath));
         Assert.Equal(repos, viewModel.DisplayedRepoCards.Select(card => card.RepoPath));
         Assert.Equal(200, viewModel.DisplayedItems.Count);
-        Assert.Single(repoCardChanges);
-        Assert.Equal(200, repoCardChanges[0].NewItems!.Count);
+        var change = Assert.Single(repoCardChanges);
+        Assert.Equal(200, change.NewItems!.Count);
         Assert.True(displayedChanges <= 2, $"The displayed items changed {displayedChanges} times.");
         Assert.True(displayedCardChanges <= 2, $"The displayed cards changed {displayedCardChanges} times.");
 

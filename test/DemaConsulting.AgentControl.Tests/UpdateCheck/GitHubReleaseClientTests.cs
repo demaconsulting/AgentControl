@@ -303,6 +303,7 @@ public class GitHubReleaseClientTests
         var logger = new ListLogger();
         var handler = new FakeHttpMessageHandler((_, _) =>
         {
+            // codeql[cs/local-not-disposed] The response is returned to the HttpClient under test, which owns and disposes it
             var response = new HttpResponseMessage(status);
             response.Headers.Location = new Uri("https://example.com/releases/latest");
             return Task.FromResult(response);
@@ -536,6 +537,7 @@ public class GitHubReleaseClientTests
         // Arrange: the answer's body throws an I/O error when it is read
         using var client = new GitHubReleaseClient(
             "1.0.0",
+            // codeql[cs/local-not-disposed] The response is returned to the HttpClient under test, which owns and disposes it
             handler: new FakeHttpMessageHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new FailingContent()
@@ -662,7 +664,7 @@ public class GitHubReleaseClientTests
     {
         // Arrange: a handler that waits until canceled and tells when the request has arrived
         var arrived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var client = new GitHubReleaseClient(
+        using var client = new GitHubReleaseClient(
             "1.0.0",
             handler: new FakeHttpMessageHandler(async (_, token) =>
             {
@@ -727,7 +729,7 @@ public class GitHubReleaseClientTests
         // Arrange: a handler that tells when the request has arrived and, once canceled, waits until the
         // time limit has certainly run out before it reports the cancellation
         var arrived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var client = new GitHubReleaseClient(
+        using var client = new GitHubReleaseClient(
             "1.0.0",
             handler: new FakeHttpMessageHandler(async (_, token) =>
             {

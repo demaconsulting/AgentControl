@@ -710,20 +710,7 @@ internal sealed class GitSourceProvider : IPackageSourceProvider, IGitTagPreview
         // recursive listing below would silently find nothing there). They are listed in separate
         // calls because git lists everything below a named folder when another pathspec reaches
         // into it.
-        if (_subfolder is not null)
-        {
-            var folderEntries = await _client.ListTreeAsync(repository, commit, [_subfolder], recursive: false, cancellationToken);
-            if (folderEntries.Count == 0)
-            {
-                throw new InvalidOperationException(
-                    $"Source '{Alias}': the folder '{_subfolder}' does not exist in this tag.");
-            }
-
-            foreach (var entry in folderEntries.Where(entry => entry.Path == _subfolder))
-            {
-                RequireOrdinaryEntry(entry, isFolderExpected: true);
-            }
-        }
+        await RequireSubfolderAsync(repository, commit, cancellationToken);
 
         var top = new List<string> { prefix + ".github" };
         top.AddRange(PackageContentExtractor.LayoutRootFiles.Select(file => prefix + file));
@@ -769,16 +756,7 @@ internal sealed class GitSourceProvider : IPackageSourceProvider, IGitTagPreview
 
         // Every listed file must sit where the layout allows a file: below a layout folder, or as a
         // root file itself (a blob at a layout folder's own path was refused above)
-        var allowedFolders = folderRoots.Select(path => path + "/").ToList();
-        var allowedFiles = PackageContentExtractor.LayoutRootFiles.Select(file => prefix + file).ToHashSet(StringComparer.Ordinal);
-        var stray = files.FirstOrDefault(entry =>
-            !allowedFiles.Contains(entry.Path) &&
-            !allowedFolders.Any(folder => entry.Path.StartsWith(folder, StringComparison.Ordinal)));
-        if (stray is not null)
-        {
-            throw new InvalidOperationException(
-                $"Source '{Alias}': '{Printable(stray.Path)}' in this tag is not part of the agent package layout.");
-        }
+        RequireLayoutPlacement(files, prefix, folderRoots);
 
         if (files.Count == 0)
         {
@@ -792,6 +770,65 @@ internal sealed class GitSourceProvider : IPackageSourceProvider, IGitTagPreview
     }
 
     /// <summary>
+    ///     Refuses the configured sub-folder when it is missing from the tag or is not an ordinary folder.
+    /// </summary>
+    /// <remarks>
+    ///     Extracted from <see cref="ValidateLayoutAsync"/> so the sub-folder check (which must run before
+    ///     any listing below it) is separate from the layout checks. Does nothing when the source has no
+    ///     sub-folder. Runs one git listing; the instance is not otherwise modified.
+    /// </remarks>
+    /// <param name="repository">The temporary repository.</param>
+    /// <param name="commit">The commit.</param>
+    /// <param name="cancellationToken">Cancels the work.</param>
+    /// <returns>A task that completes when the sub-folder has been checked.</returns>
+    /// <exception cref="InvalidOperationException">Thrown when the sub-folder does not exist in the tag, or
+    ///     is a link, a submodule, a file or has an unsafe name.</exception>
+    private async Task RequireSubfolderAsync(string repository, string commit, CancellationToken cancellationToken)
+    {
+        if (_subfolder is null)
+        {
+            return;
+        }
+
+        var folderEntries = await _client.ListTreeAsync(repository, commit, [_subfolder], recursive: false, cancellationToken);
+        if (folderEntries.Count == 0)
+        {
+            throw new InvalidOperationException(
+                $"Source '{Alias}': the folder '{_subfolder}' does not exist in this tag.");
+        }
+
+        foreach (var entry in folderEntries.Where(entry => entry.Path == _subfolder))
+        {
+            RequireOrdinaryEntry(entry, isFolderExpected: true);
+        }
+    }
+
+    /// <summary>
+    ///     Refuses a listed file that sits outside the places the agent package layout allows a file.
+    /// </summary>
+    /// <remarks>
+    ///     Extracted from <see cref="ValidateLayoutAsync"/> to keep the placement rule in one place:
+    ///     every listed file must be below a layout folder or be a layout root file itself.
+    /// </remarks>
+    /// <param name="files">The listed regular files (paths from the repository root).</param>
+    /// <param name="prefix">The sub-folder prefix (empty or ending in <c>/</c>).</param>
+    /// <param name="folderRoots">The layout folder paths, including the prefix and without a trailing <c>/</c>.</param>
+    /// <exception cref="InvalidOperationException">Thrown when a file is not part of the layout.</exception>
+    private void RequireLayoutPlacement(IEnumerable<GitTreeEntry> files, string prefix, IEnumerable<string> folderRoots)
+    {
+        var allowedFolders = folderRoots.Select(path => path + "/").ToList();
+        var allowedFiles = PackageContentExtractor.LayoutRootFiles.Select(file => prefix + file).ToHashSet(StringComparer.Ordinal);
+        var stray = files.FirstOrDefault(entry =>
+            !allowedFiles.Contains(entry.Path) &&
+            !allowedFolders.Any(folder => entry.Path.StartsWith(folder, StringComparison.Ordinal)));
+        if (stray is not null)
+        {
+            throw new InvalidOperationException(
+                $"Source '{Alias}': '{Printable(stray.Path)}' in this tag is not part of the agent package layout.");
+        }
+    }
+
+    /// <summary>
     ///     Refuses a tree entry that is a symbolic link, a submodule, has a <c>.git</c> path
     ///     component or another name that is not safe on every file system, or is not the expected
     ///     kind of entry.
@@ -800,6 +837,37 @@ internal sealed class GitSourceProvider : IPackageSourceProvider, IGitTagPreview
     /// <param name="isFolderExpected">Whether the entry must be a folder (otherwise a regular file).</param>
     /// <exception cref="InvalidOperationException">Thrown when the entry is not acceptable.</exception>
     private void RequireOrdinaryEntry(GitTreeEntry entry, bool isFolderExpected)
+    {
+        RequireSafeNames(entry);
+
+        var acceptable = isFolderExpected
+            ? entry.Type == "tree" && entry.Mode is "040000" or "40000"
+            : entry.Type == "blob" && entry.Mode is "100644" or "100755";
+        if (!acceptable)
+        {
+            var kind = entry.Mode switch
+            {
+                "120000" => "a symbolic link",
+                "160000" => "a submodule",
+                _ => isFolderExpected ? "not a folder" : "not an ordinary file"
+            };
+            throw new InvalidOperationException(
+                $"Source '{Alias}': '{Printable(entry.Path)}' in this tag is {kind}, which is not allowed in an agent package.");
+        }
+    }
+
+    /// <summary>
+    ///     Refuses a tree entry whose path has a <c>.git</c> component or a component that is not safe
+    ///     on every file system.
+    /// </summary>
+    /// <remarks>
+    ///     Extracted from <see cref="RequireOrdinaryEntry"/> so the per-component name checks are separate
+    ///     from the entry-kind check; names are checked first so a hostile name is reported as such even
+    ///     when the entry kind is also wrong.
+    /// </remarks>
+    /// <param name="entry">The entry whose path components are checked.</param>
+    /// <exception cref="InvalidOperationException">Thrown when a component is unacceptable.</exception>
+    private void RequireSafeNames(GitTreeEntry entry)
     {
         foreach (var part in entry.Path.Split('/'))
         {
@@ -815,21 +883,6 @@ internal sealed class GitSourceProvider : IPackageSourceProvider, IGitTagPreview
                     $"Source '{Alias}': '{Printable(entry.Path)}' in this tag has a name that is not safe on every file system, " +
                     "which is not allowed in an agent package.");
             }
-        }
-
-        var acceptable = isFolderExpected
-            ? entry.Type == "tree" && entry.Mode is "040000" or "40000"
-            : entry.Type == "blob" && entry.Mode is "100644" or "100755";
-        if (!acceptable)
-        {
-            var kind = entry.Mode switch
-            {
-                "120000" => "a symbolic link",
-                "160000" => "a submodule",
-                _ => isFolderExpected ? "not a folder" : "not an ordinary file"
-            };
-            throw new InvalidOperationException(
-                $"Source '{Alias}': '{Printable(entry.Path)}' in this tag is {kind}, which is not allowed in an agent package.");
         }
     }
 
@@ -973,7 +1026,10 @@ internal sealed class GitSourceProvider : IPackageSourceProvider, IGitTagPreview
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            _logger.LogDebug(ex, "Stale temporary Git folders of source '{Source}' could not be removed.", Alias);
+            if (_logger.IsEnabled(LogLevel.Debug))
+            {
+                _logger.LogDebug(ex, "Stale temporary Git folders of source '{Source}' could not be removed.", Alias);
+            }
         }
     }
 
@@ -1008,7 +1064,10 @@ internal sealed class GitSourceProvider : IPackageSourceProvider, IGitTagPreview
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            _logger.LogDebug(ex, "Old Git cache folders of source '{Source}' could not be pruned.", Alias);
+            if (_logger.IsEnabled(LogLevel.Debug))
+            {
+                _logger.LogDebug(ex, "Old Git cache folders of source '{Source}' could not be pruned.", Alias);
+            }
         }
     }
 
@@ -1272,13 +1331,10 @@ internal sealed class GitSourceProvider : IPackageSourceProvider, IGitTagPreview
                 return;
             }
 
-            try
+            // The lease is released even when the inner reader throws
+            using (lease)
             {
                 inner.Dispose();
-            }
-            finally
-            {
-                lease.Dispose();
             }
         }
     }

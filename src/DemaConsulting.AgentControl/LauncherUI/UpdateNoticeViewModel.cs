@@ -168,6 +168,10 @@ internal sealed class UpdateNoticeViewModel : ViewModelBase, IDisposable
     ///     <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="startupDelay"/> is
     ///     negative.</exception>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Major Code Smell",
+        "S107:Methods should not have too many parameters",
+        Justification = "The notice takes its collaborators as delegates (version lookup, settings, commit, browser) so it needs no reference to the window, plus a clock, delay and logger that the application can leave at their defaults and tests replace; one more than the limit, and an options type would only repeat the list.")]
     public UpdateNoticeViewModel(
         string runningVersion,
         Func<CancellationToken, Task<ReleaseLookupResult>>? lookup,
@@ -404,7 +408,10 @@ internal sealed class UpdateNoticeViewModel : ViewModelBase, IDisposable
             }
             else
             {
-                _logger.LogDebug("The background check for AgentControl updates found no release: {Reason}", result.Reason);
+                if (_logger.IsEnabled(LogLevel.Debug))
+                {
+                    _logger.LogDebug("The background check for AgentControl updates found no release: {Reason}", result.Reason);
+                }
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -524,6 +531,7 @@ internal sealed class UpdateNoticeViewModel : ViewModelBase, IDisposable
         ManualCheckMessage = "Checking for updates...";
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _disposal.Token);
         var result = await LookUpOffThreadAsync(linked.Token);
+        // codeql[cs/constant-condition] _disposed is set by Dispose while the look-up above is awaited, so it can differ from its value at the start of the method
         if (_disposed)
         {
             return;

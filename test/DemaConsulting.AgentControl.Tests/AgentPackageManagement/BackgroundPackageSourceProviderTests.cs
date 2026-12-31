@@ -59,7 +59,7 @@ public class BackgroundPackageSourceProviderTests
         {
             Acquire = (_, _) =>
             {
-                release.Wait();
+                release.Wait(CancellationToken.None);
                 return Task.FromResult<IPackageContentReader>(reader);
             }
         };
@@ -186,7 +186,7 @@ public class BackgroundPackageSourceProviderTests
         var failed = await Record.ExceptionAsync(() => provider.ListVersionsAsync("contoso-agents", CancellationToken.None));
 
         // Assert
-        Assert.IsAssignableFrom<OperationCanceledException>(canceled);
+        Assert.IsType<OperationCanceledException>(canceled, exactMatch: false);
         Assert.Equal(0, callsAfterCancel);
         Assert.Same(failure, failed);
     }

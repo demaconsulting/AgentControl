@@ -306,6 +306,12 @@ internal sealed partial class GitRemoteClient
     private const int MaxBatchHeaderBytes = 256;
 
     /// <summary>
+    ///     The git subcommand that reads objects (<c>git cat-file --batch</c>); also the name the failures
+    ///     and timeouts of that command are reported under.
+    /// </summary>
+    private const string CatFileCommand = "cat-file";
+
+    /// <summary>
     ///     The oldest git AgentControl supports for Git repository sources: 2.29, which added
     ///     <c>fetch --no-write-fetch-head</c>.
     /// </summary>
@@ -709,31 +715,17 @@ internal sealed partial class GitRemoteClient
             throw new ArgumentException("At least one blob is required.", nameof(blobs));
         }
 
-        // Everything is checked before git starts: only well-formed blobs are asked for, and the
-        // declared sizes must fit the budget
-        long declared = 0;
-        foreach (var blob in blobs)
+        RequireBlobsWithinBudget(blobs, maxTotalBytes);
+
+        var arguments = BuildArguments(repositoryPath, GitTransport.File, CatFileCommand, "--batch");
+        var startInfo = CreateStartInfo(arguments, GitTransport.File, null);
+        if (_logger.IsEnabled(LogLevel.Debug))
         {
-            if (blob.Type != "blob" || !ObjectIdPattern().IsMatch(blob.Sha) || blob.Size is null or < 0)
-            {
-                throw new ArgumentException("Every entry must be a blob with an object id and a size.", nameof(blobs));
-            }
-
-            if (blob.Size.Value > maxTotalBytes - declared)
-            {
-                throw new GitRemoteException(
-                    GitFailureKind.OutputTooLarge,
-                    "git cat-file would return more data than AgentControl will read (the repository content is too large).");
-            }
-
-            declared += blob.Size.Value;
+            _logger.LogDebug(
+                "Running git cat-file ({Interactive}).", _options.Interactive ? "interactive" : "background");
         }
 
-        var arguments = BuildArguments(repositoryPath, GitTransport.File, "cat-file", "--batch");
-        var startInfo = CreateStartInfo(arguments, GitTransport.File, null);
-        _logger.LogDebug(
-            "Running git cat-file ({Interactive}).", _options.Interactive ? "interactive" : "background");
-        using var process = await StartOffCallerThreadAsync("cat-file", startInfo, cancellationToken).ConfigureAwait(false);
+        using var process = await StartOffCallerThreadAsync(CatFileCommand, startInfo, cancellationToken).ConfigureAwait(false);
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         limit.CancelAfter(FetchTimeout);
 
@@ -750,7 +742,7 @@ internal sealed partial class GitRemoteClient
             var (errorText, _) = await error.ConfigureAwait(false);
             if (process.ExitCode != 0)
             {
-                throw CreateFailure("cat-file", errorText, process.ExitCode);
+                throw CreateFailure(CatFileCommand, errorText, process.ExitCode);
             }
 
             if (!complete)
@@ -760,20 +752,56 @@ internal sealed partial class GitRemoteClient
         }
         catch (OperationCanceledException ex)
         {
-            await StopProcessAsync(process, "cat-file", output: null, error, requests).ConfigureAwait(false);
+            await StopProcessAsync(process, CatFileCommand, output: null, error, requests).ConfigureAwait(false);
             if (cancellationToken.IsCancellationRequested)
             {
                 throw;
             }
 
-            throw CreateTimeout("cat-file", FetchTimeout, ex);
+            throw CreateTimeout(CatFileCommand, FetchTimeout, ex);
         }
         catch (Exception)
         {
             // Any other failure (a refused answer, a destination that cannot be written) also ends
             // the process: it must not be left waiting for requests or output
-            await StopProcessAsync(process, "cat-file", output: null, error, requests).ConfigureAwait(false);
+            await StopProcessAsync(process, CatFileCommand, output: null, error, requests).ConfigureAwait(false);
             throw;
+        }
+    }
+
+    /// <summary>
+    ///     Checks, before git starts, that every requested entry is a well-formed blob and that their
+    ///     declared sizes together fit the budget.
+    /// </summary>
+    /// <remarks>
+    ///     Extracted from <see cref="ReadBlobsAsync"/> so the pre-flight validation is separate from the
+    ///     process handling. Only well-formed blobs are ever asked for, and an oversized request is refused
+    ///     without starting git. Pure and thread-safe.
+    /// </remarks>
+    /// <param name="blobs">The entries to read.</param>
+    /// <param name="maxTotalBytes">The most bytes all entries together may hold.</param>
+    /// <exception cref="ArgumentException">Thrown when an entry is not a blob with a full object id and a
+    ///     known, non-negative size.</exception>
+    /// <exception cref="GitRemoteException">Thrown with <see cref="GitFailureKind.OutputTooLarge"/> when the
+    ///     sizes exceed <paramref name="maxTotalBytes"/>.</exception>
+    private static void RequireBlobsWithinBudget(IReadOnlyList<GitTreeEntry> blobs, long maxTotalBytes)
+    {
+        long declared = 0;
+        foreach (var blob in blobs)
+        {
+            if (blob.Type != "blob" || !ObjectIdPattern().IsMatch(blob.Sha) || blob.Size is null or < 0)
+            {
+                throw new ArgumentException("Every entry must be a blob with an object id and a size.", nameof(blobs));
+            }
+
+            if (blob.Size.Value > maxTotalBytes - declared)
+            {
+                throw new GitRemoteException(
+                    GitFailureKind.OutputTooLarge,
+                    "git cat-file would return more data than AgentControl will read (the repository content is too large).");
+            }
+
+            declared += blob.Size.Value;
         }
     }
 
@@ -1314,6 +1342,10 @@ internal sealed partial class GitRemoteClient
     ///     <paramref name="allowFailure"/>).</returns>
     /// <exception cref="GitRemoteException">Thrown when git cannot be started, times out, exits
     ///     with a failure, or prints more than the cap.</exception>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Major Code Smell",
+        "S107:Methods should not have too many parameters",
+        Justification = "A private helper that every remote operation goes through: the operation name, arguments, transport, limits and token are required, and the two optional flags are the only per-call variation; a parameter type would have to be built at each call for no gain.")]
     private async Task<GitRunResult> RunAsync(
         string operation,
         IReadOnlyList<string> arguments,
@@ -1330,8 +1362,11 @@ internal sealed partial class GitRemoteClient
 
         var startInfo = CreateStartInfo(arguments, transport, sshCommand);
         var stopwatch = Stopwatch.StartNew();
-        _logger.LogDebug(
-            "Running git {Operation} ({Interactive}).", operation, _options.Interactive ? "interactive" : "background");
+        if (_logger.IsEnabled(LogLevel.Debug))
+        {
+            _logger.LogDebug(
+                "Running git {Operation} ({Interactive}).", operation, _options.Interactive ? "interactive" : "background");
+        }
 
         using var process = await StartOffCallerThreadAsync(operation, startInfo, cancellationToken).ConfigureAwait(false);
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -1346,9 +1381,12 @@ internal sealed partial class GitRemoteClient
             await process.WaitForExitAsync(limit.Token).ConfigureAwait(false);
             var (text, truncated) = await output.ConfigureAwait(false);
             var (errorText, _) = await error.ConfigureAwait(false);
-            _logger.LogDebug(
-                "git {Operation} exited with code {ExitCode} after {ElapsedMilliseconds}ms.",
-                operation, process.ExitCode, stopwatch.ElapsedMilliseconds);
+            if (_logger.IsEnabled(LogLevel.Debug))
+            {
+                _logger.LogDebug(
+                    "git {Operation} exited with code {ExitCode} after {ElapsedMilliseconds}ms.",
+                    operation, process.ExitCode, stopwatch.ElapsedMilliseconds);
+            }
 
             if (truncated && !allowFailure)
             {

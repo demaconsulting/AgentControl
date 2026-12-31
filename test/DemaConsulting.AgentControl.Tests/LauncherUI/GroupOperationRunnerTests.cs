@@ -839,7 +839,7 @@ public sealed class GroupOperationRunnerTests : IDisposable
     {
         // Arrange
         var cards = await CreateCleanCardsAsync(new GitStub.Command("clean", "-f", Output: "Removing x\n"), null, "one", "two", "three");
-        var plan = Plan([.. cards.Select(card => (card, (IReadOnlyList<string>)["x"]))]);
+        var plan = Plan([.. cards.Select(card => (card, new[] { "x" }))]);
 
         // Act
         await GroupOperationRunner.RunCleanAsync(plan, TestContext.Current.CancellationToken);
@@ -863,7 +863,7 @@ public sealed class GroupOperationRunnerTests : IDisposable
         // Arrange: the middle repo has no .git folder, so Clean refuses it
         var cards = await CreateCleanCardsAsync(new GitStub.Command("clean", "-f", Output: "Removing x\n"), null, "one", "two", "three");
         Directory.Delete(Path.Combine(cards[1].RepoPath, ".git"));
-        var plan = Plan([.. cards.Select(card => (card, (IReadOnlyList<string>)["x"]))]);
+        var plan = Plan([.. cards.Select(card => (card, new[] { "x" }))]);
 
         // Act
         await GroupOperationRunner.RunCleanAsync(plan, TestContext.Current.CancellationToken);
@@ -1069,9 +1069,8 @@ public sealed class GroupOperationRunnerTests : IDisposable
         _tempPaths.Add(root);
         var settings = new AppSettings { GitExecutablePath = stub.Path };
         var cards = new List<RepoCardViewModel>();
-        foreach (var name in names)
+        foreach (var path in names.Select(name => Path.Combine(root, name)))
         {
-            var path = Path.Combine(root, name);
             Directory.CreateDirectory(Path.Combine(path, ".git"));
             var card = new RepoCardViewModel(
                 new RecentRepo { Path = path }, () => settings, new PackageVersionCache(), backgroundWork: gate);
@@ -1114,7 +1113,7 @@ public sealed class GroupOperationRunnerTests : IDisposable
         /// <summary>
         ///     The work posted to the thread, in order.
         /// </summary>
-        private readonly System.Collections.Concurrent.BlockingCollection<(SendOrPostCallback Callback, object? State)> _queue = new();
+        private readonly System.Collections.Concurrent.BlockingCollection<(SendOrPostCallback Callback, object? State)> _queue = [];
 
         /// <summary>
         ///     The thread that runs the posted work.

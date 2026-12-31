@@ -195,7 +195,7 @@ public sealed class FixtureTests : IDisposable
         var root = settings.RootElement;
         var source = Assert.Single(root.GetProperty("Sources").EnumerateArray());
         var repo = root.GetProperty("RecentRepos")[0];
-        var pin = JsonDocument.Parse(File.ReadAllText(Path.Combine(result.RepoDirectory!, ".agentcontrol.json"))).RootElement;
+        var pin = JsonElement.Parse(File.ReadAllText(Path.Combine(result.RepoDirectory!, ".agentcontrol.json")));
         Assert.Multiple(
             () => Assert.Equal(Path.Combine(result.Root, "config", "settings.json"), result.SettingsFile),
             () => Assert.Equal("Default", source.GetProperty("Alias").GetString()),
@@ -225,7 +225,7 @@ public sealed class FixtureTests : IDisposable
         // Assert
         using var settings = JsonDocument.Parse(File.ReadAllText(result.SettingsFile));
         var source = Assert.Single(settings.RootElement.GetProperty("Sources").EnumerateArray());
-        var pin = JsonDocument.Parse(File.ReadAllText(Path.Combine(result.RepoDirectory!, ".agentcontrol.json"))).RootElement;
+        var pin = JsonElement.Parse(File.ReadAllText(Path.Combine(result.RepoDirectory!, ".agentcontrol.json")));
         Assert.Multiple(
             () => Assert.Equal("NuGet", source.GetProperty("Alias").GetString()),
             () => Assert.Equal("NuGet", source.GetProperty("Type").GetString()),
@@ -369,7 +369,7 @@ public sealed class FixtureTests : IDisposable
         // Assert
         using var settings = JsonDocument.Parse(File.ReadAllText(result.SettingsFile));
         var source = Assert.Single(settings.RootElement.GetProperty("Sources").EnumerateArray());
-        var pin = JsonDocument.Parse(File.ReadAllText(Path.Combine(result.RepoDirectory!, ".agentcontrol.json"))).RootElement;
+        var pin = JsonElement.Parse(File.ReadAllText(Path.Combine(result.RepoDirectory!, ".agentcontrol.json")));
         Assert.Multiple(
             () => Assert.Equal("Git", source.GetProperty("Alias").GetString()),
             () => Assert.Equal("Git", source.GetProperty("Type").GetString()),

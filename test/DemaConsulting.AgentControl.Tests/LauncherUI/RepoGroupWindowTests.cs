@@ -287,6 +287,7 @@ public sealed class RepoGroupWindowTests : IDisposable
     {
         // Arrange
         var (window, viewModel) = CreateWindow(("a", "Work", false), ("b", "Work", false));
+        // codeql[cs/missed-using-statement] Assigned only part-way through the test (when the window's view model is replaced), so it cannot be a using declaration; the finally block disposes it with the window
         MainWindowViewModel? other = null;
 
         try
@@ -671,7 +672,7 @@ public sealed class RepoGroupWindowTests : IDisposable
             var moreButton = window.GetVisualDescendantsOf<Button>("MoreActionsButton").Single();
             var flyout = Assert.IsType<Flyout>(FlyoutBase.GetAttachedFlyout(moreButton));
             Assert.True(flyout.IsOpen);
-            var palette = Assert.IsAssignableFrom<Control>(flyout.Content);
+            var palette = Assert.IsType<Control>(flyout.Content, exactMatch: false);
             var buttons = palette.GetLogicalDescendants().OfType<Button>().ToList();
             var swatches = buttons
                 .Where(button => AutomationProperties.GetAutomationId(button)?.StartsWith("CardColorSwatch_", StringComparison.Ordinal) == true)
@@ -1108,8 +1109,8 @@ public sealed class RepoGroupWindowTests : IDisposable
         {
             // Assert: a chip is visible on the favorite only
             var visibleChips = window.GetVisualDescendantsOf<Border>("GroupChip").Where(chip => chip.IsVisible).ToList();
-            Assert.Single(visibleChips);
-            Assert.Equal("Work", visibleChips[0].GetVisualDescendantsOf<TextBlock>("GroupChipText").Single().Text);
+            var chip = Assert.Single(visibleChips);
+            Assert.Equal("Work", chip.GetVisualDescendantsOf<TextBlock>("GroupChipText").Single().Text);
         }
         finally
         {

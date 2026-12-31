@@ -68,6 +68,15 @@ namespace DemaConsulting.AgentControl.LauncherUI;
 internal sealed partial class MainWindow : Window
 {
     /// <summary>
+    ///     The name the repo list has in the window's XAML, which the code behind finds it by.
+    /// </summary>
+    private const string RepoListName = "RepoListBox";
+
+    /// <summary>
+    ///     The style class a row carries while it is dragged (it dims the row).
+    /// </summary>
+    private const string DraggingClass = "dragging";
+    /// <summary>
     ///     Tracks which repo cards have already had their (lazy, non-cacheable) working-tree check
     ///     (<see cref="RepoCardViewModel.RefreshRepoStateAsync"/>) triggered by this window, so the
     ///     first-attach trigger (see remarks on <see cref="RepoCard_AttachedToVisualTree"/>) does
@@ -777,7 +786,7 @@ internal sealed partial class MainWindow : Window
     /// <summary>
     ///     Shows the modal <see cref="SelectPackageWindow"/> for <paramref name="card"/>, and, if
     ///     the user confirmed a package, applies it via
-    ///     <see cref="RepoCardViewModel.ApplySelectedPackageAsync"/>.
+    ///     <see cref="RepoCardViewModel.ApplySelectedPackageAsync(PackageReference, bool, CancellationToken)"/>.
     /// </summary>
     /// <param name="card">The card that requested package selection.</param>
     private async Task ShowSelectPackageDialog(RepoCardViewModel card)
@@ -1244,36 +1253,12 @@ internal sealed partial class MainWindow : Window
         // of it would; for any other card it acts on that card alone
         var viewModel = TopLevel.GetTopLevel(flyout.Target)?.DataContext as MainWindowViewModel;
         var cards = viewModel?.GetDragCards(card) ?? [card];
-        var several = cards.Count > 1;
-        var subject = several ? $"the {cards.Count} selected repos" : card.RepoName;
+        var subject = cards.Count > 1 ? $"the {cards.Count} selected repos" : card.RepoName;
         var entries = new List<object>();
         var groups = card.GetExistingGroupNames();
         foreach (var group in groups)
         {
-            // The header is a TextBlock so an underscore in a group name is not taken as an access key;
-            // a nested group's tooltip gives its path so groups inside different groups are told apart
-            var isCurrent = cards.All(other => RepoGroupName.Comparer.Equals(group, other.GroupName ?? string.Empty));
-            var path = viewModel?.GetGroupPath(group) ?? group;
-            var entry = new MenuItem
-            {
-                Header = new TextBlock { Text = group },
-                Icon = isCurrent ? new MaterialIcon { Kind = MaterialIconKind.Check } : null
-            };
-            AutomationProperties.SetAutomationId(entry, "MoveToGroupItem");
-            AutomationProperties.SetName(entry, group);
-            string tip;
-            if (isCurrent)
-            {
-                tip = several ? $"All of {subject} are in the group {path}." : $"{subject} is in the group {path}.";
-            }
-            else
-            {
-                tip = $"Move {subject} to the group {path}.";
-            }
-
-            ToolTip.SetTip(entry, tip);
-            entry.Click += (_, _) => MoveCardsToGroup(viewModel, card, cards, group);
-            entries.Add(entry);
+            entries.Add(CreateMoveToGroupItem(group, card, cards, viewModel, subject));
         }
 
         if (groups.Count > 0)
@@ -1293,27 +1278,7 @@ internal sealed partial class MainWindow : Window
 
         if (cards.Any(other => other.HasGroup))
         {
-            var remove = new MenuItem
-            {
-                Header = "Remove from group",
-                Icon = new MaterialIcon { Kind = MaterialIconKind.FolderRemove }
-            };
-            if (several)
-            {
-                remove.Click += (_, _) => MoveCardsToGroup(viewModel, card, cards, null);
-            }
-            else
-            {
-                remove.Command = card.RemoveFromGroupCommand;
-            }
-
-            AutomationProperties.SetAutomationId(remove, "RemoveFromGroupMenuItem");
-            ToolTip.SetTip(
-                remove,
-                several
-                    ? $"Take {subject} out of their groups"
-                    : $"Take {card.RepoName} out of the group {card.GroupName}");
-            entries.Add(remove);
+            entries.Add(CreateRemoveFromGroupItem(card, cards, viewModel, subject));
         }
 
         submenu.Items.Clear();
@@ -1321,6 +1286,100 @@ internal sealed partial class MainWindow : Window
         {
             submenu.Items.Add(entry);
         }
+    }
+
+    /// <summary>
+    ///     Builds the "Move to group" entry for one existing group in a card's menu.
+    /// </summary>
+    /// <remarks>
+    ///     Extracted from <see cref="CardMenu_Opening"/> so the per-group entry (checkmark, accessibility
+    ///     names, tooltip, click action) is built in one place. The header is a <see cref="TextBlock"/> so
+    ///     an underscore in a group name is not taken as an access key; a nested group's tooltip gives its
+    ///     path so groups inside different groups are told apart. Must run on the UI thread, like the
+    ///     controls it creates.
+    /// </remarks>
+    /// <param name="group">The group the entry moves the cards into.</param>
+    /// <param name="card">The card whose menu it is.</param>
+    /// <param name="cards">The cards the menu acts on; <paramref name="card"/> alone, or the selection.</param>
+    /// <param name="viewModel">The main view model, or <see langword="null"/> when the window has none.</param>
+    /// <param name="subject">The words naming the cards in the tooltip.</param>
+    /// <returns>The menu item; marked with a check when every card is already in <paramref name="group"/>.</returns>
+    private static MenuItem CreateMoveToGroupItem(
+        string group,
+        RepoCardViewModel card,
+        IReadOnlyList<RepoCardViewModel> cards,
+        MainWindowViewModel? viewModel,
+        string subject)
+    {
+        var several = cards.Count > 1;
+
+        // The header is a TextBlock so an underscore in a group name is not taken as an access key;
+        // a nested group's tooltip gives its path so groups inside different groups are told apart
+        var isCurrent = cards.All(other => RepoGroupName.Comparer.Equals(group, other.GroupName ?? string.Empty));
+        var path = viewModel?.GetGroupPath(group) ?? group;
+        var entry = new MenuItem
+        {
+            Header = new TextBlock { Text = group },
+            Icon = isCurrent ? new MaterialIcon { Kind = MaterialIconKind.Check } : null
+        };
+        AutomationProperties.SetAutomationId(entry, "MoveToGroupItem");
+        AutomationProperties.SetName(entry, group);
+        string tip;
+        if (isCurrent)
+        {
+            tip = several ? $"All of {subject} are in the group {path}." : $"{subject} is in the group {path}.";
+        }
+        else
+        {
+            tip = $"Move {subject} to the group {path}.";
+        }
+
+        ToolTip.SetTip(entry, tip);
+        entry.Click += (_, _) => MoveCardsToGroup(viewModel, card, cards, group);
+        return entry;
+    }
+
+    /// <summary>
+    ///     Builds the "Remove from group" entry of a card's menu.
+    /// </summary>
+    /// <remarks>
+    ///     Extracted from <see cref="CardMenu_Opening"/>. For a selection of several cards the click goes
+    ///     through <see cref="MoveCardsToGroup"/> so every selected repo is taken out; for a single card the
+    ///     card's own command is used. Must run on the UI thread, like the controls it creates.
+    /// </remarks>
+    /// <param name="card">The card whose menu it is.</param>
+    /// <param name="cards">The cards the menu acts on; <paramref name="card"/> alone, or the selection.</param>
+    /// <param name="viewModel">The main view model, or <see langword="null"/> when the window has none.</param>
+    /// <param name="subject">The words naming the cards in the tooltip.</param>
+    /// <returns>The menu item.</returns>
+    private static MenuItem CreateRemoveFromGroupItem(
+        RepoCardViewModel card,
+        IReadOnlyList<RepoCardViewModel> cards,
+        MainWindowViewModel? viewModel,
+        string subject)
+    {
+        var several = cards.Count > 1;
+        var remove = new MenuItem
+        {
+            Header = "Remove from group",
+            Icon = new MaterialIcon { Kind = MaterialIconKind.FolderRemove }
+        };
+        if (several)
+        {
+            remove.Click += (_, _) => MoveCardsToGroup(viewModel, card, cards, null);
+        }
+        else
+        {
+            remove.Command = card.RemoveFromGroupCommand;
+        }
+
+        AutomationProperties.SetAutomationId(remove, "RemoveFromGroupMenuItem");
+        ToolTip.SetTip(
+            remove,
+            several
+                ? $"Take {subject} out of their groups"
+                : $"Take {card.RepoName} out of the group {card.GroupName}");
+        return remove;
     }
 
     /// <summary>
@@ -1378,16 +1437,7 @@ internal sealed partial class MainWindow : Window
         var viewModel = TopLevel.GetTopLevel(flyout.Target)?.DataContext as MainWindowViewModel;
 
         // This group's default launch profile: Inherit, Default, the profiles
-        if (viewModel is not null &&
-            flyout.Items.OfType<MenuItem>().FirstOrDefault(item => item.Name == "GroupLaunchProfileMenuItem") is { } profileMenu)
-        {
-            LaunchProfileMenus.Fill(
-                profileMenu.Items, viewModel.GetGroupLaunchProfileChoices(header.Name), "GroupLaunchProfileChoiceItem",
-                choice => viewModel.SetGroupLaunchProfile(header.Name, choice.ProfileId));
-
-            // The item changes the clicked group only, also when it is one of several selected: say so
-            ToolTip.SetTip(profileMenu, MainWindowViewModel.GetGroupLaunchProfileTooltip(header.SelectionSize));
-        }
+        FillGroupLaunchProfileMenu(flyout, viewModel, header);
 
         // The groups the menu acts on: all selected groups when this header is one of several, else just it
         IReadOnlyList<string> groups = viewModel?.GetActionGroups(header.Name) ?? [header.Name];
@@ -1405,16 +1455,7 @@ internal sealed partial class MainWindow : Window
 
         if (viewModel.CanMoveGroupsToTopLevel(groups))
         {
-            var top = new MenuItem
-            {
-                Header = "Move to top level",
-                Icon = new MaterialIcon { Kind = MaterialIconKind.FolderUpload }
-            };
-            AutomationProperties.SetAutomationId(top, "GroupMoveToTopLevelMenuItem");
-            ToolTip.SetTip(top, $"Take {subject} out of {(many ? "their parent groups" : "its parent group")} and make {(many ? "them top-level groups" : "it a top-level group")}");
-            top.Click += (_, _) => viewModel.MoveGroupInto(groups, null);
-            submenu.Items.Add(top);
-            submenu.Items.Add(new Separator());
+            AddMoveToTopLevelItem(submenu, viewModel, groups, subject, many);
         }
 
         foreach (var target in viewModel.GetGroupMoveIntoTargets(groups))
@@ -1457,6 +1498,63 @@ internal sealed partial class MainWindow : Window
             }
         };
         submenu.Items.Add(newGroup);
+    }
+
+    /// <summary>
+    ///     Fills the "Default launch profile" submenu of a group header's menu with the choices for that
+    ///     group.
+    /// </summary>
+    /// <remarks>
+    ///     Extracted from <see cref="GroupMenu_Opening"/>. Does nothing when there is no view model or the
+    ///     menu has no such item. The item changes the clicked group only, also when it is one of several
+    ///     selected groups, and its tooltip says so. Must run on the UI thread.
+    /// </remarks>
+    /// <param name="flyout">The header's menu.</param>
+    /// <param name="viewModel">The main view model, or <see langword="null"/> when the window has none.</param>
+    /// <param name="header">The group header the menu belongs to.</param>
+    private static void FillGroupLaunchProfileMenu(
+        MenuFlyout flyout, MainWindowViewModel? viewModel, RepoGroupHeaderViewModel header)
+    {
+        if (viewModel is null ||
+            flyout.Items.OfType<MenuItem>().FirstOrDefault(item => item.Name == "GroupLaunchProfileMenuItem") is not { } profileMenu)
+        {
+            return;
+        }
+
+        LaunchProfileMenus.Fill(
+            profileMenu.Items, viewModel.GetGroupLaunchProfileChoices(header.Name), "GroupLaunchProfileChoiceItem",
+            choice => viewModel.SetGroupLaunchProfile(header.Name, choice.ProfileId));
+
+        // The item changes the clicked group only, also when it is one of several selected: say so
+        ToolTip.SetTip(profileMenu, MainWindowViewModel.GetGroupLaunchProfileTooltip(header.SelectionSize));
+    }
+
+    /// <summary>
+    ///     Adds the "Move to top level" item, followed by a separator, to a group header's "Move into group"
+    ///     submenu.
+    /// </summary>
+    /// <remarks>
+    ///     Extracted from <see cref="GroupMenu_Opening"/>. The caller has already checked that the groups
+    ///     can be moved to the top level. Must run on the UI thread.
+    /// </remarks>
+    /// <param name="submenu">The submenu that receives the item and the separator.</param>
+    /// <param name="viewModel">The main view model that carries out the move.</param>
+    /// <param name="groups">The groups the menu acts on.</param>
+    /// <param name="subject">The words naming the groups in the tooltip.</param>
+    /// <param name="many">Whether the menu acts on several groups (changes the tooltip wording).</param>
+    private static void AddMoveToTopLevelItem(
+        MenuItem submenu, MainWindowViewModel viewModel, IReadOnlyList<string> groups, string subject, bool many)
+    {
+        var top = new MenuItem
+        {
+            Header = "Move to top level",
+            Icon = new MaterialIcon { Kind = MaterialIconKind.FolderUpload }
+        };
+        AutomationProperties.SetAutomationId(top, "GroupMoveToTopLevelMenuItem");
+        ToolTip.SetTip(top, $"Take {subject} out of {(many ? "their parent groups" : "its parent group")} and make {(many ? "them top-level groups" : "it a top-level group")}");
+        top.Click += (_, _) => viewModel.MoveGroupInto(groups, null);
+        submenu.Items.Add(top);
+        submenu.Items.Add(new Separator());
     }
 
     /// <summary>
@@ -1561,7 +1659,7 @@ internal sealed partial class MainWindow : Window
     /// </summary>
     private void WireRepoListSelection()
     {
-        if (this.FindControl<ListBox>("RepoListBox") is not RepoListBox list)
+        if (this.FindControl<ListBox>(RepoListName) is not RepoListBox list)
         {
             return;
         }
@@ -1642,7 +1740,7 @@ internal sealed partial class MainWindow : Window
     /// <param name="viewModel">The window's view model.</param>
     private void SyncListSelectionFromViewModel(MainWindowViewModel viewModel)
     {
-        if (_isSyncingSelection || this.FindControl<ListBox>("RepoListBox") is not { } list)
+        if (_isSyncingSelection || this.FindControl<ListBox>(RepoListName) is not { } list)
         {
             return;
         }
@@ -1665,13 +1763,10 @@ internal sealed partial class MainWindow : Window
         try
         {
             list.Selection.Clear();
-            foreach (var item in wanted)
+            // Items no longer in the list have no index and are skipped
+            foreach (var index in wanted.Select(item => list.Items.IndexOf(item)).Where(index => index >= 0))
             {
-                var index = list.Items.IndexOf(item);
-                if (index >= 0)
-                {
-                    list.Selection.Select(index);
-                }
+                list.Selection.Select(index);
             }
         }
         finally
@@ -1888,7 +1983,7 @@ internal sealed partial class MainWindow : Window
     /// </remarks>
     private void WireRepoListDragAndDrop()
     {
-        var list = this.FindControl<ListBox>("RepoListBox");
+        var list = this.FindControl<ListBox>(RepoListName);
         if (list is null)
         {
             return;
@@ -2015,9 +2110,12 @@ internal sealed partial class MainWindow : Window
     private async Task StartDragAsync(RepoCardViewModel card, ListBoxItem container, PointerPressedEventArgs press)
     {
         // The selection stays as it is: the press that began this drag must not reduce it on release
-        var list = this.FindControl<ListBox>("RepoListBox");
+        var list = this.FindControl<ListBox>(RepoListName);
         (list as RepoListBox)?.CancelDeferredSelection();
         var cards = DataContext is MainWindowViewModel viewModel ? viewModel.GetDragCards(card) : [card];
+        // The drag source owns the transfer from the moment it is handed over and disposes it when the
+        // drag ends (Avalonia's DragDrop.DoDragDropAsync does so on every path), so it is not disposed here
+        // codeql[cs/local-not-disposed] The drag source owns the transfer from the moment it is handed over and disposes it when the drag ends
         var transfer = new DataTransfer();
         transfer.Add(DataTransferItem.Create(RepoCardDataFormat, card.RepoPath));
         foreach (var other in cards.Where(other => !ReferenceEquals(other, card)))
@@ -2029,7 +2127,7 @@ internal sealed partial class MainWindow : Window
             .OfType<Control>().ToList();
         foreach (var row in dimmed)
         {
-            row.Classes.Add("dragging");
+            row.Classes.Add(DraggingClass);
         }
 
         try
@@ -2041,7 +2139,7 @@ internal sealed partial class MainWindow : Window
         {
             foreach (var row in dimmed)
             {
-                row.Classes.Remove("dragging");
+                row.Classes.Remove(DraggingClass);
             }
 
             ClearDropFeedback();
@@ -2069,10 +2167,12 @@ internal sealed partial class MainWindow : Window
         RepoGroupHeaderViewModel header, ListBoxItem container, PointerPressedEventArgs press)
     {
         press.Pointer.Capture(null);
-        var list = this.FindControl<ListBox>("RepoListBox");
+        var list = this.FindControl<ListBox>(RepoListName);
         (list as RepoListBox)?.CancelDeferredSelection();
         var viewModel = DataContext as MainWindowViewModel;
         var groups = viewModel?.GetActionGroups(header.Name) ?? [header.Name];
+        // Owned by the drag source once handed over, as in StartDragAsync
+        // codeql[cs/local-not-disposed] The drag source owns the transfer from the moment it is handed over and disposes it when the drag ends
         var transfer = new DataTransfer();
         transfer.Add(DataTransferItem.Create(RepoGroupDataFormat, header.Name));
         foreach (var other in groups.Where(other => !RepoGroupName.Comparer.Equals(other, header.Name)))
@@ -2087,7 +2187,7 @@ internal sealed partial class MainWindow : Window
 
         foreach (var row in dimmed)
         {
-            row.Classes.Add("dragging");
+            row.Classes.Add(DraggingClass);
         }
 
         try
@@ -2099,7 +2199,7 @@ internal sealed partial class MainWindow : Window
         {
             foreach (var row in dimmed)
             {
-                row.Classes.Remove("dragging");
+                row.Classes.Remove(DraggingClass);
             }
 
             ClearDropFeedback();
@@ -2204,7 +2304,7 @@ internal sealed partial class MainWindow : Window
     ///     hidden).</returns>
     private ListBoxItem? GetRowAt(Point pointInWindow)
     {
-        var list = this.FindControl<ListBox>("RepoListBox");
+        var list = this.FindControl<ListBox>(RepoListName);
         if (list is null || !list.IsVisible ||
             this.TranslatePoint(pointInWindow, list) is not { } point ||
             !new Rect(list.Bounds.Size).Contains(point))
@@ -2665,7 +2765,7 @@ internal sealed partial class MainWindow : Window
                 var groupHeader = viewModel.DisplayedItems
                     .OfType<RepoGroupHeaderViewModel>()
                     .FirstOrDefault(other => other.IsUserGroup && RepoGroupName.Comparer.Equals(other.Name, groupName));
-                var list = this.FindControl<ListBox>("RepoListBox");
+                var list = this.FindControl<ListBox>(RepoListName);
                 var headerContainer = groupHeader is null ? null : list?.ContainerFromItem(groupHeader) as ListBoxItem;
                 return (groupName, headerContainer);
 
@@ -2928,7 +3028,7 @@ internal sealed partial class MainWindow : Window
     /// <returns>The scroll viewer.</returns>
     private ScrollViewer? GetRepoListScroller()
     {
-        var list = this.FindControl<ListBox>("RepoListBox");
+        var list = this.FindControl<ListBox>(RepoListName);
         return list is { IsVisible: true } ? list.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault() : null;
     }
 
@@ -3028,7 +3128,7 @@ internal sealed partial class MainWindow : Window
     /// <param name="pointInWindow">The pointer's position, relative to this window.</param>
     private void UpdateDragFeedback(IDataTransfer data, Point pointInWindow)
     {
-        var list = this.FindControl<ListBox>("RepoListBox");
+        var list = this.FindControl<ListBox>(RepoListName);
         var overList = list is { IsVisible: true } &&
                        this.TranslatePoint(pointInWindow, list) is { } point &&
                        new Rect(list.Bounds.Size).Contains(point);
@@ -3183,7 +3283,7 @@ internal sealed partial class MainWindow : Window
     private T? FindControlOfItem<T>(object item, string name)
         where T : Control
     {
-        var list = this.FindControl<ListBox>("RepoListBox");
+        var list = this.FindControl<ListBox>(RepoListName);
         return list?.ContainerFromItem(item)?
             .GetVisualDescendants()
             .OfType<T>()
@@ -3317,49 +3417,7 @@ internal sealed partial class MainWindow : Window
     private async Task ConfirmAndRemoveGroup(MainWindowViewModel viewModel, string groupName)
     {
         var contents = viewModel.GetGroupContents(groupName);
-        var parent = viewModel.GetGroupParent(contents.Name);
-        var message = $"Delete the group \"{contents.Name}\"?\n\n";
-        if (contents.IsEmpty)
-        {
-            message += "The group has no repos or subgroups.";
-        }
-        else
-        {
-            var sentences = new List<string>();
-            if (contents.DirectRepoCount > 0)
-            {
-                var where = parent is null ? "ungrouped" : $"in the group \"{parent}\"";
-                var favorites = contents.DirectFavoriteCount;
-                var others = contents.DirectRepoCount - favorites;
-                var repos = $"Its {contents.DirectRepoCount} {(contents.DirectRepoCount == 1 ? "repo stays" : "repos stay")} in AgentControl's list";
-                if (favorites == 0)
-                {
-                    sentences.Add($"{repos}, {where}.");
-                }
-                else if (others == 0)
-                {
-                    var allFavorites = contents.DirectRepoCount == 1
-                        ? "it is a favorite and stays in Favorites"
-                        : "all of them favorites that stay in Favorites";
-                    sentences.Add($"{repos}, {allFavorites}.");
-                }
-                else
-                {
-                    sentences.Add($"{repos}: {others} {where}, and {favorites} {(favorites == 1 ? "favorite stays" : "favorites stay")} in Favorites.");
-                }
-            }
-
-            if (contents.DirectSubgroupCount > 0)
-            {
-                var target = parent is null ? "to the top level" : $"into \"{parent}\"";
-                var also = contents.DirectRepoCount > 0 ? " too" : string.Empty;
-                var subgroups = contents.DirectSubgroupCount == 1 ? "subgroup moves" : "subgroups move";
-                sentences.Add($"Its {contents.DirectSubgroupCount} {subgroups} {target}{also}.");
-            }
-
-            sentences.Add("This only changes how AgentControl lists them - nothing on disk or in any repository is changed.");
-            message += string.Join(' ', sentences);
-        }
+        var message = BuildRemoveGroupMessage(contents, viewModel.GetGroupParent(contents.Name));
 
         var confirmed = await new ConfirmationWindow(message).ShowDialog<bool>(this);
         if (confirmed)
@@ -3367,6 +3425,78 @@ internal sealed partial class MainWindow : Window
             // Applied at once and saved in the background
             viewModel.RemoveGroup(groupName);
         }
+    }
+
+    /// <summary>
+    ///     Builds the confirmation message for deleting a group but keeping what is in it.
+    /// </summary>
+    /// <remarks>
+    ///     Extracted from <see cref="ConfirmAndRemoveGroup"/> so the wording rules are separate from the
+    ///     dialog. An empty group gets a single sentence; otherwise the sentences about its repos and its
+    ///     subgroups are included only when there are some, so the text never reads "0 repo(s)", followed
+    ///     by the reminder that nothing on disk changes. Pure and thread-safe.
+    /// </remarks>
+    /// <param name="contents">What is directly and indirectly in the group.</param>
+    /// <param name="parent">The group it is inside, or <see langword="null"/> at the top level.</param>
+    /// <returns>The message text.</returns>
+    private static string BuildRemoveGroupMessage(GroupContents contents, string? parent)
+    {
+        var message = $"Delete the group \"{contents.Name}\"?\n\n";
+        if (contents.IsEmpty)
+        {
+            return message + "The group has no repos or subgroups.";
+        }
+
+        var sentences = new List<string>();
+        if (contents.DirectRepoCount > 0)
+        {
+            sentences.Add(DescribeKeptRepos(contents, parent));
+        }
+
+        if (contents.DirectSubgroupCount > 0)
+        {
+            var target = parent is null ? "to the top level" : $"into \"{parent}\"";
+            var also = contents.DirectRepoCount > 0 ? " too" : string.Empty;
+            var subgroups = contents.DirectSubgroupCount == 1 ? "subgroup moves" : "subgroups move";
+            sentences.Add($"Its {contents.DirectSubgroupCount} {subgroups} {target}{also}.");
+        }
+
+        sentences.Add("This only changes how AgentControl lists them - nothing on disk or in any repository is changed.");
+        return message + string.Join(' ', sentences);
+    }
+
+    /// <summary>
+    ///     Describes where the repos directly in a group go when the group is deleted but its contents
+    ///     are kept.
+    /// </summary>
+    /// <remarks>
+    ///     Extracted from <see cref="BuildRemoveGroupMessage"/>. Favorites among the group's own repos
+    ///     stay in Favorites, while the other repos go to the group it was inside or become ungrouped, so
+    ///     the sentence differs for no favorites, only favorites and a mix. Pure and thread-safe.
+    /// </remarks>
+    /// <param name="contents">What is in the group; <see cref="GroupContents.DirectRepoCount"/> is above zero.</param>
+    /// <param name="parent">The group it is inside, or <see langword="null"/> at the top level.</param>
+    /// <returns>The sentence.</returns>
+    private static string DescribeKeptRepos(GroupContents contents, string? parent)
+    {
+        var where = parent is null ? "ungrouped" : $"in the group \"{parent}\"";
+        var favorites = contents.DirectFavoriteCount;
+        var others = contents.DirectRepoCount - favorites;
+        var repos = $"Its {contents.DirectRepoCount} {(contents.DirectRepoCount == 1 ? "repo stays" : "repos stay")} in AgentControl's list";
+        if (favorites == 0)
+        {
+            return $"{repos}, {where}.";
+        }
+
+        if (others == 0)
+        {
+            var allFavorites = contents.DirectRepoCount == 1
+                ? "it is a favorite and stays in Favorites"
+                : "all of them favorites that stay in Favorites";
+            return $"{repos}, {allFavorites}.";
+        }
+
+        return $"{repos}: {others} {where}, and {favorites} {(favorites == 1 ? "favorite stays" : "favorites stay")} in Favorites.";
     }
 
     /// <summary>

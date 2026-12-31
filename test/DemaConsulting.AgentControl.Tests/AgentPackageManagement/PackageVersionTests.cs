@@ -483,7 +483,8 @@ public class PackageVersionTests
         Assert.True(low <= lowCopy);
         Assert.True(high > low);
         Assert.True(high >= lowCopy);
-        Assert.Throws<ArgumentNullException>(() => (null as PackageVersion)! <= low);
-        Assert.Throws<ArgumentNullException>(() => (null as PackageVersion)! >= low);
+        PackageVersion? missing = null;
+        Assert.Throws<ArgumentNullException>(() => missing! <= low);
+        Assert.Throws<ArgumentNullException>(() => missing! >= low);
     }
 }

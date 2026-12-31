@@ -472,9 +472,8 @@ internal static class ApplicationTeardown
             {
                 var handle = HandleOf(topLevel);
                 windows.Add(Describe(topLevel, handle, handle != IntPtr.Zero && handle == mainHandle, isNested: false));
-                foreach (var nested in topLevel.FindAllDescendants(cf => cf.ByControlType(ControlType.Window)))
+                foreach (var window in topLevel.FindAllDescendants(cf => cf.ByControlType(ControlType.Window)).Select(nested => nested.AsWindow()))
                 {
-                    var window = nested.AsWindow();
                     windows.Add(Describe(window, HandleOf(window), isMain: false, isNested: true));
                 }
             }

@@ -2682,7 +2682,7 @@ public sealed class RepoCardViewModelTests : IDisposable
         card.RefreshCheap();
 
         // Act
-        await card.RefreshUpgradeStatusAsync(TestContext.Current.CancellationToken, allowPrompt: allowPrompt);
+        await card.RefreshUpgradeStatusAsync(allowPrompt: allowPrompt, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the reason is on the card and no sign-in is offered
         Assert.True(card.HasSourceProblem);
@@ -2713,7 +2713,7 @@ public sealed class RepoCardViewModelTests : IDisposable
         var card = CreateCardOverFakeProvider(provider);
 
         // Act: a check the user asked for
-        await card.RefreshUpgradeStatusAsync(TestContext.Current.CancellationToken, allowPrompt: true);
+        await card.RefreshUpgradeStatusAsync(allowPrompt: true, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: a failed check, no source problem and no sign-in chip
         Assert.True(card.IsUpgradeStatusUnknown);
@@ -2748,7 +2748,7 @@ public sealed class RepoCardViewModelTests : IDisposable
         var card = CreateCardOverFakeProvider(provider);
 
         // Act: a check the user asked for
-        await card.RefreshUpgradeStatusAsync(TestContext.Current.CancellationToken, allowPrompt: true);
+        await card.RefreshUpgradeStatusAsync(allowPrompt: true, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the sign-in-needed chip, saying what to do, and not a failed check
         Assert.True(card.SourceNeedsSignIn);
@@ -3519,7 +3519,7 @@ public sealed class RepoCardViewModelTests : IDisposable
     ///     Creates a card whose single source ("Default") is served by the given provider, so a
     ///     test controls exactly when the source answers.
     /// </summary>
-    private RepoCardViewModel CreateCardWithProvider(
+    private static RepoCardViewModel CreateCardWithProvider(
         string repoRoot, string? pinnedPackageName, string? pinnedVersion, IPackageSourceProvider provider,
         AppSettings? settings = null, FakeAgentToolProcessStarter? starter = null)
     {

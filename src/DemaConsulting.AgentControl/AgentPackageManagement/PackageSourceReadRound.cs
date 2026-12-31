@@ -168,6 +168,7 @@ internal sealed class PackageSourceReadRound : IDisposable
         // The generation is taken before the memo is read: a failure read before a clear that happens
         // afterwards then carries the old generation, and Record drops it
         var generation = Failures.Generation;
+        // codeql[cs/linq/missed-where] The condition binds the failure and the known entry that the body uses, so it cannot move into a Where
         foreach (var alias in sourceAliases)
         {
             if (Failures.TryGetFailure(alias, packageId, out var failure)

@@ -82,6 +82,11 @@ internal sealed partial class GitRepositoryAddress
     private const int CacheKeyLength = 16;
 
     /// <summary>
+    ///     The scheme of an <c>https://</c> address, in the lower case the parsed scheme is compared in.
+    /// </summary>
+    private const string HttpsScheme = "https";
+
+    /// <summary>
     ///     The text of the message for an address that is not one of the accepted forms.
     /// </summary>
     private const string FormsMessage =
@@ -125,7 +130,7 @@ internal sealed partial class GitRepositoryAddress
     /// </summary>
     public string GitAllowProtocolName => Kind switch
     {
-        GitAddressKind.Https => "https",
+        GitAddressKind.Https => HttpsScheme,
         GitAddressKind.Ssh => "ssh",
         _ => "file"
     };
@@ -302,19 +307,15 @@ internal sealed partial class GitRepositoryAddress
     {
         address = null;
         var lowerScheme = scheme.ToLowerInvariant();
-        if (lowerScheme is not ("https" or "ssh"))
+        if (lowerScheme is not (HttpsScheme or "ssh"))
         {
             return "Only https and ssh addresses are supported (not http, git, file or other schemes). " + FormsMessage;
         }
 
-        if (value.Contains('?', StringComparison.Ordinal) || value.Contains('#', StringComparison.Ordinal))
+        var characterProblem = ValidateUrlCharacters(value);
+        if (characterProblem is not null)
         {
-            return "The repository address must not contain a query string or fragment.";
-        }
-
-        if (value.Any(char.IsWhiteSpace) || value.Contains('\\', StringComparison.Ordinal))
-        {
-            return "The repository address must not contain spaces or backslashes.";
+            return characterProblem;
         }
 
         var rest = value[schemeLength..];
@@ -330,24 +331,10 @@ internal sealed partial class GitRepositoryAddress
         var userInfo = at >= 0 ? authority[..at] : null;
         var hostAndPort = at >= 0 ? authority[(at + 1)..] : authority;
 
-        // Credentials never belong in the address: it is persisted, shown and logged
-        if (lowerScheme == "https" && at >= 0)
+        var userInfoProblem = ValidateUserInfo(lowerScheme, userInfo);
+        if (userInfoProblem is not null)
         {
-            return "An https repository address must not contain a user name, password or token; " +
-                   "AgentControl never stores credentials. Sign in through your Git credential helper.";
-        }
-
-        if (userInfo is not null)
-        {
-            if (userInfo.Contains(':', StringComparison.Ordinal))
-            {
-                return "An ssh repository address must not contain a password; AgentControl never stores credentials.";
-            }
-
-            if (!UserPattern().IsMatch(userInfo))
-            {
-                return "The user name in the repository address contains characters that are not allowed.";
-            }
+            return userInfoProblem;
         }
 
         if (!TrySplitHostAndPort(hostAndPort, out var host, out var port))
@@ -355,11 +342,73 @@ internal sealed partial class GitRepositoryAddress
             return "The host (and port) in the repository address is not valid.";
         }
 
-        var kind = lowerScheme == "https" ? GitAddressKind.Https : GitAddressKind.Ssh;
+        var kind = lowerScheme == HttpsScheme ? GitAddressKind.Https : GitAddressKind.Ssh;
         var normalized = lowerScheme + "://" + (userInfo is null ? string.Empty : userInfo + "@") +
                          host.ToLowerInvariant() + port + path;
         address = new GitRepositoryAddress(kind, value, normalized);
         return null;
+    }
+
+    /// <summary>
+    ///     Rejects a <c>scheme://</c> address that carries a query string, a fragment, whitespace or a
+    ///     backslash.
+    /// </summary>
+    /// <remarks>
+    ///     Extracted from <see cref="ValidateUrl"/> so the character-level checks are separated from the
+    ///     structural checks; the query/fragment check deliberately runs before the whitespace check so
+    ///     the reported message is unchanged. Pure and thread-safe.
+    /// </remarks>
+    /// <param name="value">The trimmed address.</param>
+    /// <returns>The problem message, or <see langword="null"/> when the characters are acceptable.</returns>
+    private static string? ValidateUrlCharacters(string value)
+    {
+        // Query strings and fragments can smuggle options or credentials into the address
+        if (value.Contains('?', StringComparison.Ordinal) || value.Contains('#', StringComparison.Ordinal))
+        {
+            return "The repository address must not contain a query string or fragment.";
+        }
+
+        // Whitespace and backslashes make the address ambiguous when it is passed to git
+        if (value.Any(char.IsWhiteSpace) || value.Contains('\\', StringComparison.Ordinal))
+        {
+            return "The repository address must not contain spaces or backslashes.";
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    ///     Validates the optional <c>user</c> part of a <c>scheme://</c> address authority.
+    /// </summary>
+    /// <remarks>
+    ///     Extracted from <see cref="ValidateUrl"/> to keep the credential policy in one place: the address
+    ///     is persisted, shown and logged, so credentials never belong in it. Pure and thread-safe.
+    /// </remarks>
+    /// <param name="lowerScheme">The lower-cased scheme.</param>
+    /// <param name="userInfo">The text before the last <c>@</c> of the authority, or <see langword="null"/> when there is none.</param>
+    /// <returns>The problem message, or <see langword="null"/> when the user part is acceptable.</returns>
+    private static string? ValidateUserInfo(string lowerScheme, string? userInfo)
+    {
+        if (userInfo is null)
+        {
+            return null;
+        }
+
+        // Credentials never belong in the address: it is persisted, shown and logged
+        if (lowerScheme == HttpsScheme)
+        {
+            return "An https repository address must not contain a user name, password or token; " +
+                   "AgentControl never stores credentials. Sign in through your Git credential helper.";
+        }
+
+        if (userInfo.Contains(':', StringComparison.Ordinal))
+        {
+            return "An ssh repository address must not contain a password; AgentControl never stores credentials.";
+        }
+
+        return UserPattern().IsMatch(userInfo)
+            ? null
+            : "The user name in the repository address contains characters that are not allowed.";
     }
 
     /// <summary>
@@ -394,10 +443,48 @@ internal sealed partial class GitRepositoryAddress
     /// <returns><see langword="true"/> when both parts are valid.</returns>
     private static bool TrySplitHostAndPort(string text, out string host, out string port)
     {
-        host = string.Empty;
         port = string.Empty;
-        string portText;
-        bool hasPortSeparator;
+        if (!TrySplitHostText(text, out host, out var portText))
+        {
+            return false;
+        }
+
+        // No port at all is fine; a separator with nothing after it is not
+        if (portText is null)
+        {
+            return true;
+        }
+
+        if (!int.TryParse(portText, NumberStyles.None, CultureInfo.InvariantCulture, out var number) ||
+            number is < 1 or > 65535)
+        {
+            return false;
+        }
+
+        port = ":" + number.ToString(CultureInfo.InvariantCulture);
+        return true;
+    }
+
+    /// <summary>
+    ///     Separates the host from the optional port text and validates the host.
+    /// </summary>
+    /// <remarks>
+    ///     Extracted from <see cref="TrySplitHostAndPort"/> so host recognition (bracketed IPv6 literal
+    ///     versus name or IPv4) is separate from port validation. Pure and thread-safe.
+    /// </remarks>
+    /// <param name="text">The host and optional port.</param>
+    /// <param name="host">The host, including brackets for an IPv6 literal.</param>
+    /// <param name="portText">
+    ///     The text after the port separator (empty when the separator has nothing after it), or
+    ///     <see langword="null"/> when there is no port separator.
+    /// </param>
+    /// <returns><see langword="true"/> when the host is valid and the text is well formed.</returns>
+    private static bool TrySplitHostText(string text, out string host, out string? portText)
+    {
+        host = string.Empty;
+        portText = null;
+
+        // A bracketed host is an IPv6 literal; only a colon may follow the closing bracket
         if (text.StartsWith('['))
         {
             var close = text.IndexOf(']', StringComparison.Ordinal);
@@ -413,39 +500,15 @@ internal sealed partial class GitRepositoryAddress
                 return false;
             }
 
-            hasPortSeparator = tail.Length > 0;
-            portText = hasPortSeparator ? tail[1..] : string.Empty;
-            if (!Ipv6Pattern().IsMatch(host))
-            {
-                return false;
-            }
-        }
-        else
-        {
-            var colon = text.IndexOf(':', StringComparison.Ordinal);
-            hasPortSeparator = colon >= 0;
-            host = hasPortSeparator ? text[..colon] : text;
-            portText = hasPortSeparator ? text[(colon + 1)..] : string.Empty;
-            if (!HostPattern().IsMatch(host))
-            {
-                return false;
-            }
+            portText = tail.Length > 0 ? tail[1..] : null;
+            return Ipv6Pattern().IsMatch(host);
         }
 
-        // No port at all is fine; a separator with nothing after it is not
-        if (!hasPortSeparator)
-        {
-            return true;
-        }
-
-        if (!int.TryParse(portText, NumberStyles.None, CultureInfo.InvariantCulture, out var number) ||
-            number is < 1 or > 65535)
-        {
-            return false;
-        }
-
-        port = ":" + number.ToString(CultureInfo.InvariantCulture);
-        return true;
+        // Otherwise the first colon separates a host name or IPv4 address from the port
+        var colon = text.IndexOf(':', StringComparison.Ordinal);
+        host = colon >= 0 ? text[..colon] : text;
+        portText = colon >= 0 ? text[(colon + 1)..] : null;
+        return HostPattern().IsMatch(host);
     }
 
     /// <summary>

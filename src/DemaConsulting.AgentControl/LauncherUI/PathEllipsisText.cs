@@ -139,7 +139,7 @@ internal sealed class PathEllipsisText : Decorator
         var tail = keep / 2;
 
         // Never cut a surrogate pair in two
-        if (head > 0 && char.IsHighSurrogate(text[head - 1]))
+        if (char.IsHighSurrogate(text[head - 1]))
         {
             head--;
         }

@@ -380,8 +380,8 @@ public sealed class RepoCardGitAwarenessTests : IDisposable
         // Act
         await card.ApplySelectedPackageAsync(
             new PackageReference("Repo", "contoso-agents", "1.2.3"),
-            TestContext.Current.CancellationToken,
-            acceptContentChange: true);
+            acceptContentChange: true,
+            cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Empty(errors);

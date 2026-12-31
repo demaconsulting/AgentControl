@@ -417,6 +417,7 @@ internal static partial class RepoImageLocator
             throw;
         }
 
+        // codeql[cs/dispose-not-called-on-throw] A throw from the check above is caught, disposes the stream and is rethrown; this line is reached only when the check returned false
         stream.Dispose();
         return null;
     }

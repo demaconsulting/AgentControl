@@ -156,7 +156,7 @@ public sealed class GlobalProgressViewModelTests
         // Arrange
         var progress = new GlobalProgressViewModel();
         using var refresh = progress.Begin("Refreshing repositories...");
-        var add = progress.Begin("Adding repositories...", () => { });
+        using var add = progress.Begin("Adding repositories...", () => { });
 
         // Act: the older operation reports while the newer one is shown
         refresh.Report(1, 3, "Refreshing repositories...");
@@ -187,7 +187,7 @@ public sealed class GlobalProgressViewModelTests
         // Arrange: an add (cancelable), then a refresh that cannot be canceled begins
         var progress = new GlobalProgressViewModel();
         var cancels = 0;
-        var add = progress.Begin("Adding repositories...", () => cancels++);
+        using var add = progress.Begin("Adding repositories...", () => cancels++);
         using var refresh = progress.Begin("Refreshing repositories 0 of 3...");
 
         // Assert: the add stays shown, with its Cancel
@@ -226,8 +226,8 @@ public sealed class GlobalProgressViewModelTests
     {
         // Arrange
         var progress = new GlobalProgressViewModel();
-        var first = progress.Begin("Adding repositories...");
-        var second = progress.Begin("Refreshing repositories...");
+        using var first = progress.Begin("Adding repositories...");
+        using var second = progress.Begin("Refreshing repositories...");
 
         // Act
         first.Dispose();
@@ -295,7 +295,7 @@ public sealed class GlobalProgressViewModelTests
         var idle = progress.HasCancelableOperation;
 
         // Act: an operation that cannot be canceled
-        var refresh = progress.Begin("Refreshing repositories...");
+        using var refresh = progress.Begin("Refreshing repositories...");
         var withoutCancel = progress.HasCancelableOperation;
 
         // Act: one that can

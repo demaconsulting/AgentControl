@@ -2368,7 +2368,7 @@ public sealed class RepoReorderWindowTests : IDisposable
     {
         var flyout = Assert.IsType<Flyout>(FlyoutBase.GetAttachedFlyout(owner));
         Assert.True(flyout.IsOpen);
-        var palette = Assert.IsAssignableFrom<Control>(flyout.Content);
+        var palette = Assert.IsType<Control>(flyout.Content, exactMatch: false);
         palette.GetLogicalDescendants().OfType<Button>()
             .Single(button => AutomationProperties.GetAutomationId(button) == automationId)
             .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

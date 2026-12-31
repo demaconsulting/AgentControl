@@ -286,16 +286,15 @@ internal static class PackageContentExtractor
             .Select(folder => PathHelpers.SafePathCombine(repoRoot, folder))
             .Concat(managedFiles.Select(file => Path.GetDirectoryName(file.DestinationPath)!))
             .Distinct(StringComparer.OrdinalIgnoreCase);
-        foreach (var directory in directoriesToCheck)
+        var linked = directoriesToCheck
+            .Select(directory => FindUnsafeComponent(repoRoot, directory))
+            .FirstOrDefault(found => found is not null);
+        if (linked is not null)
         {
-            var linked = FindUnsafeComponent(repoRoot, directory);
-            if (linked is not null)
-            {
-                throw new InvalidOperationException(
-                    $"Refusing to extract package '{reader.Description}' into '{repoRoot}': '{linked}' is a " +
-                    "symbolic link or junction, or is not a folder (or its type could not be determined), so deleting or " +
-                    "writing through it could affect files outside the repository. Nothing was changed.");
-            }
+            throw new InvalidOperationException(
+                $"Refusing to extract package '{reader.Description}' into '{repoRoot}': '{linked}' is a " +
+                "symbolic link or junction, or is not a folder (or its type could not be determined), so deleting or " +
+                "writing through it could affect files outside the repository. Nothing was changed.");
         }
 
         // Step 4: blind-delete the four known folders (if present). Links at or below the repo

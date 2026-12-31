@@ -176,7 +176,7 @@ internal sealed class SelectPackageWindowViewModel : ViewModelBase
         _isLoading = Sources.Count > 0;
         _selectedSource = Sources.FirstOrDefault(
                               source => string.Equals(source.Alias, preferredSourceAlias, StringComparison.OrdinalIgnoreCase))
-                          ?? Sources.FirstOrDefault();
+                          ?? (Sources.Count > 0 ? Sources[0] : null);
         if (_selectedSource is not null)
         {
             _selectedSource.PropertyChanged += OnSelectedSourceChanged;

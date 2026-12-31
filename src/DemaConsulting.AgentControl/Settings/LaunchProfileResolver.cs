@@ -171,7 +171,7 @@ internal static class LaunchProfileResolver
             settings.LaunchProfiles ?? [],
             repoProfileId,
             GetGroupChain(settings, startGroup),
-            settings.GroupLaunchProfiles ?? new Dictionary<string, string>(),
+            settings.GroupLaunchProfiles ?? [],
             settings.DefaultLaunchProfileId);
     }
 
@@ -238,7 +238,7 @@ internal static class LaunchProfileResolver
 
         var chain = new List<string>();
         var visited = new HashSet<string>(RepoGroupName.Comparer);
-        var parents = settings.GroupParents ?? new Dictionary<string, string>();
+        var parents = settings.GroupParents ?? [];
         var current = RepoGroupName.Sanitize(group);
         while (current is not null && visited.Add(current))
         {

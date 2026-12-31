@@ -319,6 +319,12 @@ internal sealed class RepoCardViewModel : ViewModelBase
     private const string BusyReason = "Busy with another operation.";
 
     /// <summary>
+    ///     The result text of a card whose part of a group action (Pull all, Refresh, Switch branch)
+    ///     was canceled.
+    /// </summary>
+    private const string CanceledReason = "Canceled.";
+
+    /// <summary>
     ///     The <c>files-sha256:</c> content identity the pin recorded for the pinned version, read
     ///     from the pin file; <see langword="null"/> when none (an older pin, or a source that
     ///     reported none). What a configured source's files are verified against.
@@ -589,6 +595,10 @@ internal sealed class RepoCardViewModel : ViewModelBase
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="recentRepo"/>,
     ///     <paramref name="getSettings"/>, or <paramref name="packageVersionCache"/> is
     ///     <see langword="null"/>.</exception>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Major Code Smell",
+        "S107:Methods should not have too many parameters",
+        Justification = "A card is created with the window's shared services; after the three required ones every parameter is an optional seam that the application leaves null or shares between cards and tests replace; grouping them would need an options type that repeats this list.")]
     public RepoCardViewModel(
         RecentRepo recentRepo,
         Func<AppSettings> getSettings,
@@ -1965,7 +1975,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
     /// </summary>
     /// <remarks>
     ///     Mutually exclusive with <see cref="IsUpgradeAvailable"/> being ever <see langword="true"/>
-    ///     - <see cref="RefreshUpgradeStatusAsync"/> already short-circuits to <see langword="false"/>
+    ///     - <see cref="RefreshUpgradeStatusAsync(CancellationToken)"/> already short-circuits to <see langword="false"/>
     ///     whenever <see cref="PinnedPackageName"/> is <see langword="null"/>, so a repo is either
     ///     never-pinned (this is <see langword="true"/>) or already-pinned (this is
     ///     <see langword="false"/>), never both.
@@ -2785,11 +2795,11 @@ internal sealed class RepoCardViewModel : ViewModelBase
     public event EventHandler<string>? AgentsMdTemplateOfferRequested;
 
     /// <summary>
-    ///     Raised by <see cref="ApplySelectedPackageAsync"/> when the user selects the version the
+    ///     Raised by <see cref="ApplySelectedPackageAsync(PackageReference, bool, CancellationToken)"/> when the user selects the version the
     ///     repo is already pinned to but the source now delivers different content for it (a
     ///     republished package). Nothing in the repo has been changed at that point; the view layer
     ///     shows the request's message in a modal <see cref="ConfirmationWindow"/> and, if the user
-    ///     agrees, calls <see cref="ApplySelectedPackageAsync"/> again with the request's selection
+    ///     agrees, calls <see cref="ApplySelectedPackageAsync(PackageReference, bool, CancellationToken)"/> again with the request's selection
     ///     and <c>acceptContentChange: true</c>. Does not itself show any dialog - that is a
     ///     view-layer concern, like <see cref="AgentsMdTemplateOfferRequested"/>.
     /// </summary>
@@ -2855,7 +2865,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
     ///     tree - is read through the shared refresh queue at the priority of a user action, ahead of
     ///     the background reads and joined with any read of the card that already waits there, so no
     ///     git runs on the UI thread and the card shows <see cref="IsRefreshing"/> meanwhile; then
-    ///     <see cref="RefreshUpgradeStatusAsync"/> runs as before.
+    ///     <see cref="RefreshUpgradeStatusAsync(CancellationToken)"/> runs as before.
     ///     It holds <see cref="IsBusy"/> while it runs so no other card action starts meanwhile.
     ///     Because the user asked for it, every configured source (NuGet, zip folder and Git) is read
     ///     again rather than answered from the cache, so a package published since the last listing
@@ -2878,7 +2888,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
     /// <returns>A task that completes when every property is current.</returns>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="token"/> is
     ///     canceled; the card keeps whatever was already applied.</exception>
-    private Task RefreshCoreAsync(CancellationToken token) => RefreshCoreAsync(token, round: null);
+    private Task RefreshCoreAsync(CancellationToken token) => RefreshCoreAsync(round: null, token);
 
     /// <summary>
     ///     Performs the full refresh for <see cref="RefreshCoreAsync(CancellationToken)"/> and, given the
@@ -2894,14 +2904,14 @@ internal sealed class RepoCardViewModel : ViewModelBase
     ///     (see <see cref="PackageSourceReadRound"/>). Either way a server that needs a sign-in may ask
     ///     for it, because the user asked for the refresh.
     /// </remarks>
-    /// <param name="token">Cancels the refresh (see <see cref="RefreshAsync"/>).</param>
     /// <param name="round">The group refresh this card's refresh is part of, or
     ///     <see langword="null"/> for a refresh of this card alone.</param>
+    /// <param name="token">Cancels the refresh (see <see cref="RefreshAsync"/>).</param>
     /// <returns>A task that completes when every property is current.</returns>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="token"/> is
     ///     canceled (also while the card waits for its turn); the card keeps whatever was already
     ///     applied.</exception>
-    private async Task RefreshCoreAsync(CancellationToken token, PackageSourceReadRound? round)
+    private async Task RefreshCoreAsync(PackageSourceReadRound? round, CancellationToken token)
     {
         // The repo state is read through the queue, ahead of the background reads; the upgrade check
         // that follows needs the pin it reads
@@ -2916,7 +2926,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
         // needs a sign-in may ask for it
         if (round is null)
         {
-            await RefreshUpgradeStatusAsync(token, allowPrompt: true, relistSources: true);
+            await RefreshUpgradeStatusAsync(allowPrompt: true, relistSources: true, cancellationToken: token);
             return;
         }
 
@@ -2926,7 +2936,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
         await round.RunInSourceTurnAsync(
             PinnedPackageName,
             () => _getSettings().GetEffectiveSources().Select(source => source.Alias),
-            () => RefreshUpgradeStatusAsync(token, allowPrompt: true, failureMemo: round.Failures),
+            () => RefreshUpgradeStatusAsync(allowPrompt: true, failureMemo: round.Failures, cancellationToken: token),
             token);
     }
 
@@ -2970,7 +2980,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
     ///     Deliberately excludes the working-tree dirty/clean check
     ///     (<see cref="RefreshDirtyStatus"/>), which is not cacheable and is instead deferred/lazy
     ///     per architecture.md's repo-fact caching strategy, and the upgrade-availability check
-    ///     (<see cref="RefreshUpgradeStatusAsync"/>), which reads a package source and is
+    ///     (<see cref="RefreshUpgradeStatusAsync(CancellationToken)"/>), which reads a package source and is
     ///     therefore asynchronous. When
     ///     <see cref="IsMissing"/> is <see langword="true"/>, every other check short-circuits to
     ///     its "unavailable" default rather than attempting a git/filesystem operation against a
@@ -3214,6 +3224,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
 
         // Given up, retired meanwhile, or a newer result has already been applied: that one has the
         // last word
+        // codeql[cs/constant-condition] _isRetired and the applied generation change while the read above is awaited (Retire and newer reads run in between)
         if (facts is null || _isRetired || generation <= _appliedCheapGeneration)
         {
             return;
@@ -3583,6 +3594,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
 
         // Given up, retired meanwhile, or a newer answer has already been applied: that one has the
         // last word
+        // codeql[cs/constant-condition] _isRetired and the applied generation change while the read above is awaited (Retire and newer reads run in between)
         if (answer is null || _isRetired || generation <= _appliedGitStatusGeneration)
         {
             return;
@@ -4151,18 +4163,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
                     offering, recordedPin!.ContentIdentity, SupplyingSource, registry, listingAccessDenied, cancellationToken);
                 if (verified is null)
                 {
-                    if (_logger.IsEnabled(LogLevel.Warning))
-                    {
-                        _logger.LogWarning(
-                            "Not re-syncing repo '{RepoName}' before launch: no configured source delivers '{PackageName} {Version}' with the files the pin recorded ({Pinned})",
-                            RepoName, pinnedPackageName, pinnedVersion,
-                            PackageContentIdentity.Describe(recordedPin.ContentIdentity));
-                    }
-
-                    return new RestoreResult(
-                        false,
-                        $"The agent files were not synced. {DescribeNoMatchingFiles(pinnedPackageName, pinnedVersion)}",
-                        $"Launching without them. {ContentChangeAdvice}");
+                    return NoMatchingFilesResult(pinnedPackageName, pinnedVersion, recordedPin.ContentIdentity);
                 }
 
                 pinnedPackage = verified.Package;
@@ -4194,35 +4195,100 @@ internal sealed class RepoCardViewModel : ViewModelBase
         }
         catch (InvalidOperationException ex)
         {
-            if (_logger.IsEnabled(LogLevel.Error))
-            {
-                _logger.LogError(ex, "Failed to sync agent files for repo '{RepoName}' before launch", RepoName);
-            }
-
-            return new RestoreResult(false, $"Failed to sync agent files: {SecretRedactor.SafeMessage(ex)}", "Launching anyway.");
+            return LogRestoreFailure(ex);
         }
         catch (DirectoryNotFoundException ex)
         {
-            if (_logger.IsEnabled(LogLevel.Error))
-            {
-                _logger.LogError(
-                    ex, "Package source is unreachable while syncing repo '{RepoName}' before launch", RepoName);
-            }
-
-            return new RestoreResult(false, $"Package source is unreachable: {SecretRedactor.SafeMessage(ex)}", "Launching anyway.");
+            return LogSourceUnreachable(ex);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // Every configured source failing (listing rethrows the first failure) or the copy into
             // the repo failing can surface as a plain I/O or access error; it is an ordinary
             // restore failure, not an unhandled one
-            if (_logger.IsEnabled(LogLevel.Error))
-            {
-                _logger.LogError(ex, "An I/O failure stopped the agent files of repo '{RepoName}' being restored", RepoName);
-            }
-
-            return new RestoreResult(false, $"Failed to sync agent files: {SecretRedactor.SafeMessage(ex)}", "Launching anyway.");
+            return LogRestoreIoFailure(ex);
         }
+    }
+
+    /// <summary>
+    ///     Logs that no configured source delivers the pinned package with the files the pin recorded and
+    ///     builds the failed result for it.
+    /// </summary>
+    /// <remarks>
+    ///     Extracted from <see cref="RestorePinnedFilesAsync"/>. The package name and version alone never
+    ///     identify the files, so a source whose files differ is never used; the user is told the files were
+    ///     not synced and the launch goes on without them.
+    /// </remarks>
+    /// <param name="pinnedPackageName">The pinned package name.</param>
+    /// <param name="pinnedVersion">The pinned version, or <see langword="null"/>.</param>
+    /// <param name="recordedIdentity">The files identity the pin recorded.</param>
+    /// <returns>The failed result.</returns>
+    private RestoreResult NoMatchingFilesResult(string pinnedPackageName, string? pinnedVersion, string? recordedIdentity)
+    {
+        if (_logger.IsEnabled(LogLevel.Warning))
+        {
+            _logger.LogWarning(
+                "Not re-syncing repo '{RepoName}' before launch: no configured source delivers '{PackageName} {Version}' with the files the pin recorded ({Pinned})",
+                RepoName, pinnedPackageName, pinnedVersion,
+                PackageContentIdentity.Describe(recordedIdentity));
+        }
+
+        return new RestoreResult(
+            false,
+            $"The agent files were not synced. {DescribeNoMatchingFiles(pinnedPackageName, pinnedVersion)}",
+            $"Launching without them. {ContentChangeAdvice}");
+    }
+
+    /// <summary>
+    ///     Logs an <see cref="InvalidOperationException"/> that stopped the restore of the agent files and
+    ///     builds the failed result for it.
+    /// </summary>
+    /// <remarks>Extracted from <see cref="RestorePinnedFilesAsync"/>; the message is redacted before it is shown.</remarks>
+    /// <param name="ex">The exception.</param>
+    /// <returns>The failed result; the launch goes on anyway.</returns>
+    private RestoreResult LogRestoreFailure(InvalidOperationException ex)
+    {
+        if (_logger.IsEnabled(LogLevel.Error))
+        {
+            _logger.LogError(ex, "Failed to sync agent files for repo '{RepoName}' before launch", RepoName);
+        }
+
+        return new RestoreResult(false, $"Failed to sync agent files: {SecretRedactor.SafeMessage(ex)}", "Launching anyway.");
+    }
+
+    /// <summary>
+    ///     Logs that a package source folder was not found while the agent files were restored and builds
+    ///     the failed result for it.
+    /// </summary>
+    /// <remarks>Extracted from <see cref="RestorePinnedFilesAsync"/>; the message is redacted before it is shown.</remarks>
+    /// <param name="ex">The exception.</param>
+    /// <returns>The failed result; the launch goes on anyway.</returns>
+    private RestoreResult LogSourceUnreachable(DirectoryNotFoundException ex)
+    {
+        if (_logger.IsEnabled(LogLevel.Error))
+        {
+            _logger.LogError(
+                ex, "Package source is unreachable while syncing repo '{RepoName}' before launch", RepoName);
+        }
+
+        return new RestoreResult(false, $"Package source is unreachable: {SecretRedactor.SafeMessage(ex)}", "Launching anyway.");
+    }
+
+    /// <summary>
+    ///     Logs an I/O or access failure that stopped the restore of the agent files and builds the failed
+    ///     result for it.
+    /// </summary>
+    /// <remarks>Extracted from <see cref="RestorePinnedFilesAsync"/>; the message is redacted before it is shown.</remarks>
+    /// <param name="ex">The exception (an <see cref="IOException"/> or <see cref="UnauthorizedAccessException"/>).</param>
+    /// <returns>The failed result; the launch goes on anyway.</returns>
+    private RestoreResult LogRestoreIoFailure(Exception ex)
+    {
+        if (_logger.IsEnabled(LogLevel.Error))
+        {
+            _logger.LogError(ex, "An I/O failure stopped the agent files of repo '{RepoName}' being restored", RepoName);
+        }
+
+        return new RestoreResult(false, $"Failed to sync agent files: {SecretRedactor.SafeMessage(ex)}", "Launching anyway.");
     }
 
     /// <summary>
@@ -4338,7 +4404,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
         LastActionFailed = failed;
         try
         {
-            await RefreshCoreAsync(token, round);
+            await RefreshCoreAsync(round, token);
         }
         catch (OperationCanceledException)
         {
@@ -4625,7 +4691,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
         return outcome.End switch
         {
             CardOperationEnd.Completed => outcome.Result!,
-            CardOperationEnd.Canceled => new PullAllCardResult(PullAllCardKind.Canceled, "Canceled."),
+            CardOperationEnd.Canceled => new PullAllCardResult(PullAllCardKind.Canceled, CanceledReason),
             CardOperationEnd.Refused => MarkSkippedAndDescribe(outcome.Reason!),
             _ => new PullAllCardResult(PullAllCardKind.Skipped, SkipBecauseBusy())
         };
@@ -4714,7 +4780,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
                 cancelable: true,
                 async token =>
                 {
-                    await RefreshCoreAsync(token, round);
+                    await RefreshCoreAsync(round, token);
                     return DescribeGroupRefreshResult();
                 },
                 cancellationToken);
@@ -4736,7 +4802,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
         return outcome.End switch
         {
             CardOperationEnd.Completed => outcome.Result!,
-            CardOperationEnd.Canceled => new RefreshAllCardResult(RefreshAllCardKind.Canceled, "Canceled."),
+            CardOperationEnd.Canceled => new RefreshAllCardResult(RefreshAllCardKind.Canceled, CanceledReason),
             CardOperationEnd.Refused => new RefreshAllCardResult(RefreshAllCardKind.Skipped, MarkSkippedAndReturn(outcome.Reason!)),
             _ => new RefreshAllCardResult(RefreshAllCardKind.Skipped, SkipBecauseBusy())
         };
@@ -4796,7 +4862,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
         catch (OperationCanceledException)
         {
             StatusMessage = "Pull canceled.";
-            return new PullAllCardResult(PullAllCardKind.Canceled, "Canceled.");
+            return new PullAllCardResult(PullAllCardKind.Canceled, CanceledReason);
         }
         catch (Exception ex) when (ex is GitCommandTimeoutException or InvalidOperationException or ArgumentException)
         {
@@ -5206,7 +5272,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
                 var fetch = await RunJobThroughQueueAsync(
                     RepoRefreshKind.Fetch,
                     RepoRefreshPriority.UserAction,
-                    queueToken => RunWithLinkedCancellation(queueToken, cancellationToken, token => git.Fetch(repoPath, token)),
+                    queueToken => RunWithLinkedCancellation(token => git.Fetch(repoPath, token), queueToken, cancellationToken),
                     cancellationToken);
                 if (!fetch.Succeeded)
                 {
@@ -5230,10 +5296,10 @@ internal sealed class RepoCardViewModel : ViewModelBase
             RepoRefreshKind.BranchListing,
             RepoRefreshPriority.UserAction,
             queueToken => RunWithLinkedCancellation(
-                queueToken,
-                cancellationToken,
                 token => new RepoBranchSnapshot(
-                    git.GetBranches(repoPath, token), git.IsWorkingTreeClean(repoPath, token), fetchProblem)),
+                    git.GetBranches(repoPath, token), git.IsWorkingTreeClean(repoPath, token), fetchProblem),
+                queueToken,
+                cancellationToken),
             cancellationToken);
     }
 
@@ -5242,12 +5308,12 @@ internal sealed class RepoCardViewModel : ViewModelBase
     ///     shuts down and when its requester gives up.
     /// </summary>
     /// <typeparam name="T">The job's result type.</typeparam>
+    /// <param name="run">The job.</param>
     /// <param name="first">The first token, for example the queue's.</param>
     /// <param name="second">The second token, for example the requester's.</param>
-    /// <param name="run">The job.</param>
     /// <returns>The job's result.</returns>
     private static T RunWithLinkedCancellation<T>(
-        CancellationToken first, CancellationToken second, Func<CancellationToken, T> run)
+        Func<CancellationToken, T> run, CancellationToken first, CancellationToken second)
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(first, second);
         return run(linked.Token);
@@ -5326,7 +5392,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
         return outcome.End switch
         {
             CardOperationEnd.Completed => outcome.Result!,
-            CardOperationEnd.Canceled => new SwitchBranchAllCardResult(SwitchBranchAllCardKind.Canceled, "Canceled."),
+            CardOperationEnd.Canceled => new SwitchBranchAllCardResult(SwitchBranchAllCardKind.Canceled, CanceledReason),
             CardOperationEnd.Refused => new SwitchBranchAllCardResult(
                 SwitchBranchAllCardKind.Skipped, MarkSkippedAndReturn(outcome.Reason!)),
             _ => new SwitchBranchAllCardResult(SwitchBranchAllCardKind.Skipped, SkipBecauseBusy())
@@ -5383,7 +5449,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
                 return FailSwitch(DescribeJobFailure("Switch", execution.Failure!));
             default:
                 StatusMessage = "Switch canceled.";
-                return new SwitchBranchAllCardResult(SwitchBranchAllCardKind.Canceled, "Canceled.");
+                return new SwitchBranchAllCardResult(SwitchBranchAllCardKind.Canceled, CanceledReason);
         }
     }
 
@@ -5426,7 +5492,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
                 RepoRefreshKind.SwitchBranch,
                 RepoRefreshPriority.Visible,
                 queueToken => RunWithLinkedCancellation(
-                    queueToken, token, jobToken => RunGroupSwitchJob(git, repoPath, branchName, jobToken)),
+                    jobToken => RunGroupSwitchJob(git, repoPath, branchName, jobToken), queueToken, token),
                 token);
         }
         catch (ArgumentException ex)
@@ -5643,35 +5709,18 @@ internal sealed class RepoCardViewModel : ViewModelBase
         }
         catch (DirectoryNotFoundException ex)
         {
-            if (_logger.IsEnabled(LogLevel.Error))
-            {
-                _logger.LogError(ex, "Package source is unreachable while upgrading repo '{RepoName}'", RepoName);
-            }
-
-            ErrorOccurred?.Invoke(this, $"Package source is unreachable: {SecretRedactor.SafeMessage(ex)}");
+            ReportUpgradeSourceUnreachable(ex);
             return;
         }
         catch (InvalidOperationException ex)
         {
-            if (_logger.IsEnabled(LogLevel.Error))
-            {
-                _logger.LogError(ex, "Package source failed while upgrading repo '{RepoName}'", RepoName);
-            }
-
-            ErrorOccurred?.Invoke(this, $"Upgrade failed: {SecretRedactor.SafeMessage(ex)}");
+            ReportUpgradeSourceFailed(ex);
             return;
         }
 
         if (latest is null)
         {
-            if (_logger.IsEnabled(LogLevel.Warning))
-            {
-                _logger.LogWarning(
-                    "No package named '{PackageName}' was found at the configured source for repo '{RepoName}'",
-                    packageName, RepoName);
-            }
-
-            ErrorOccurred?.Invoke(this, $"No package named '{packageName}' was found at the configured source.");
+            ReportPackageNotFound(packageName);
             return;
         }
 
@@ -5687,6 +5736,75 @@ internal sealed class RepoCardViewModel : ViewModelBase
     }
 
     /// <summary>
+    ///     Logs and reports that a package source folder was not found while upgrading.
+    /// </summary>
+    /// <remarks>
+    ///     Extracted from <see cref="UpgradeCoreAsync"/>. The message is redacted before it is raised
+    ///     through <see cref="ErrorOccurred"/>.
+    /// </remarks>
+    /// <param name="ex">The exception.</param>
+    private void ReportUpgradeSourceUnreachable(DirectoryNotFoundException ex)
+    {
+        if (_logger.IsEnabled(LogLevel.Error))
+        {
+            _logger.LogError(ex, "Package source is unreachable while upgrading repo '{RepoName}'", RepoName);
+        }
+
+        ErrorOccurred?.Invoke(this, $"Package source is unreachable: {SecretRedactor.SafeMessage(ex)}");
+    }
+
+    /// <summary>
+    ///     Logs and reports that a package source failed while upgrading.
+    /// </summary>
+    /// <remarks>
+    ///     Extracted from <see cref="UpgradeCoreAsync"/>. The message is redacted before it is raised
+    ///     through <see cref="ErrorOccurred"/>.
+    /// </remarks>
+    /// <param name="ex">The exception.</param>
+    private void ReportUpgradeSourceFailed(InvalidOperationException ex)
+    {
+        if (_logger.IsEnabled(LogLevel.Error))
+        {
+            _logger.LogError(ex, "Package source failed while upgrading repo '{RepoName}'", RepoName);
+        }
+
+        ErrorOccurred?.Invoke(this, $"Upgrade failed: {SecretRedactor.SafeMessage(ex)}");
+    }
+
+    /// <summary>
+    ///     Logs and reports that no source offers the pinned package.
+    /// </summary>
+    /// <remarks>Extracted from <see cref="UpgradeCoreAsync"/>; reported through <see cref="ErrorOccurred"/>.</remarks>
+    /// <param name="packageName">The pinned package name.</param>
+    private void ReportPackageNotFound(string packageName)
+    {
+        if (_logger.IsEnabled(LogLevel.Warning))
+        {
+            _logger.LogWarning(
+                "No package named '{PackageName}' was found at the configured source for repo '{RepoName}'",
+                packageName, RepoName);
+        }
+
+        ErrorOccurred?.Invoke(this, $"No package named '{packageName}' was found at the configured source.");
+    }
+
+    /// <summary>
+    ///     Applies a user-selected package to this repo, as
+    ///     <see cref="ApplySelectedPackageAsync(PackageReference, bool, CancellationToken)"/> does when the
+    ///     user has not yet confirmed a changed copy of the selected version.
+    /// </summary>
+    /// <param name="selection">The package the user selected, naming the source it was selected
+    ///     from.</param>
+    /// <param name="cancellationToken">Cancels reading the source; a copy into the repo that has
+    ///     started is not interrupted.</param>
+    /// <returns>A task that completes when the package has been applied or the failure has been
+    ///     reported.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="selection"/> is
+    ///     <see langword="null"/>.</exception>
+    public Task ApplySelectedPackageAsync(PackageReference selection, CancellationToken cancellationToken = default) =>
+        ApplySelectedPackageAsync(selection, acceptContentChange: false, cancellationToken);
+
+    /// <summary>
     ///     Applies a user-selected package to this repo: resolves the exact
     ///     <see cref="DiscoveredPackage"/> at the chosen source, then applies it via
     ///     <see cref="ApplyPackageAndShowReleaseNotesAsync"/>.
@@ -5694,18 +5812,18 @@ internal sealed class RepoCardViewModel : ViewModelBase
     /// <param name="selection">The package the user selected, naming the source it was selected
     ///     from; the source alias is recorded in the repo's pin. The version is matched against
     ///     the source's discovered versions.</param>
-    /// <param name="cancellationToken">Cancels reading the source; a copy into the repo that has
-    ///     started is not interrupted.</param>
     /// <param name="acceptContentChange">When <see langword="true"/>, the user has already confirmed
     ///     (through <see cref="ContentChangeConfirmationRequested"/>) that the selected version may
     ///     replace a copy of the same version whose content differs; otherwise such a change asks
     ///     for that confirmation first.</param>
+    /// <param name="cancellationToken">Cancels reading the source; a copy into the repo that has
+    ///     started is not interrupted.</param>
     /// <returns>A task that completes when the package has been applied or the failure has been
     ///     reported.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="selection"/> is
     ///     <see langword="null"/>.</exception>
     public Task ApplySelectedPackageAsync(
-        PackageReference selection, CancellationToken cancellationToken = default, bool acceptContentChange = false)
+        PackageReference selection, bool acceptContentChange, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(selection);
 
@@ -5718,7 +5836,8 @@ internal sealed class RepoCardViewModel : ViewModelBase
     }
 
     /// <summary>
-    ///     Performs the package application for <see cref="ApplySelectedPackageAsync"/>.
+    ///     Performs the package application for
+    ///     <see cref="ApplySelectedPackageAsync(PackageReference, bool, CancellationToken)"/>.
     /// </summary>
     /// <param name="selection">The package the user selected.</param>
     /// <param name="acceptContentChange">Whether a changed copy of the pinned version is already
@@ -5804,7 +5923,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
 
     /// <summary>
     ///     Shared extract-and-pin sequence reused by both <see cref="UpgradeAsync"/> (after resolving
-    ///     the latest version) and <see cref="ApplySelectedPackageAsync"/> (after resolving the exact
+    ///     the latest version) and <see cref="ApplySelectedPackageAsync(PackageReference, bool, CancellationToken)"/> (after resolving the exact
     ///     user-selected version): acquires the package from its source, extracts it
     ///     (blind-delete-and-replace), proactively ensures the repo's <c>.gitignore</c> covers the
     ///     managed agent folders, rewrites the pin file (recording the package's source alias and
@@ -5939,15 +6058,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
             // The .gitignore, the pin, the release notes and the re-read of the pin all touch the
             // disk: one step on a worker, whose outcome is applied here
             var written = await _backgroundWork.RunAsync(() => WriteAppliedPackage(repoPath, pin, reader), CancellationToken.None);
-            if (written.GitIgnoreError is not null)
-            {
-                ErrorOccurred?.Invoke(this, written.GitIgnoreError);
-            }
-
-            if (written.Failure is not null)
-            {
-                ExceptionDispatchInfo.Capture(written.Failure).Throw();
-            }
+            ReportAppliedPackageWrite(written);
 
             // The package is applied; the follow-up status refresh is no longer cancelable so
             // the card never shows the old pin's upgrade state next to the new pin. The source it
@@ -5983,25 +6094,11 @@ internal sealed class RepoCardViewModel : ViewModelBase
         }
         catch (InvalidOperationException ex)
         {
-            if (_logger.IsEnabled(LogLevel.Error))
-            {
-                _logger.LogError(
-                    ex,
-                    "{FailureVerb} failed for package '{PackageName} {Version}' on repo '{RepoName}'",
-                    failureVerb, package.PackageName, package.Version, RepoName);
-            }
-
-            ErrorOccurred?.Invoke(this, $"{failureVerb} failed: {SecretRedactor.SafeMessage(ex)}");
+            ReportApplyFailure(ex, package, failureVerb);
         }
         catch (DirectoryNotFoundException ex)
         {
-            if (_logger.IsEnabled(LogLevel.Error))
-            {
-                _logger.LogError(
-                    ex, "Package source is unreachable while applying a package to repo '{RepoName}'", RepoName);
-            }
-
-            ErrorOccurred?.Invoke(this, $"Package source is unreachable: {SecretRedactor.SafeMessage(ex)}");
+            ReportApplySourceUnreachable(ex);
         }
         finally
         {
@@ -6013,6 +6110,72 @@ internal sealed class RepoCardViewModel : ViewModelBase
                 await RefreshGitStateAfterUntrackAsync();
             }
         }
+    }
+
+    /// <summary>
+    ///     Reports the problems the disk work of an apply carried in its result: a <c>.gitignore</c>
+    ///     failure first, then a failure to write the pin or read the release notes, which is rethrown.
+    /// </summary>
+    /// <remarks>
+    ///     Extracted from <see cref="ApplyPackageAndShowReleaseNotesAsync"/>. The worker does not throw
+    ///     these (so the caller can report them in order, on the thread that owns the card); the failure is
+    ///     rethrown with its original stack through <see cref="ExceptionDispatchInfo"/>, to be handled by the
+    ///     caller's catch blocks. Runs on the UI thread.
+    /// </remarks>
+    /// <param name="written">What the worker did.</param>
+    private void ReportAppliedPackageWrite(AppliedPackageWrite written)
+    {
+        if (written.GitIgnoreError is not null)
+        {
+            ErrorOccurred?.Invoke(this, written.GitIgnoreError);
+        }
+
+        if (written.Failure is not null)
+        {
+            ExceptionDispatchInfo.Capture(written.Failure).Throw();
+        }
+    }
+
+    /// <summary>
+    ///     Logs and reports that applying a package failed.
+    /// </summary>
+    /// <remarks>
+    ///     Extracted from <see cref="ApplyPackageAndShowReleaseNotesAsync"/>. The message is redacted before
+    ///     it is raised through <see cref="ErrorOccurred"/>.
+    /// </remarks>
+    /// <param name="ex">The exception.</param>
+    /// <param name="package">The package that was being applied.</param>
+    /// <param name="failureVerb">The verb phrase that prefixes the message, e.g. <c>Upgrade</c>.</param>
+    private void ReportApplyFailure(InvalidOperationException ex, DiscoveredPackage package, string failureVerb)
+    {
+        if (_logger.IsEnabled(LogLevel.Error))
+        {
+            _logger.LogError(
+                ex,
+                "{FailureVerb} failed for package '{PackageName} {Version}' on repo '{RepoName}'",
+                failureVerb, package.PackageName, package.Version, RepoName);
+        }
+
+        ErrorOccurred?.Invoke(this, $"{failureVerb} failed: {SecretRedactor.SafeMessage(ex)}");
+    }
+
+    /// <summary>
+    ///     Logs and reports that a package source folder was not found while applying a package.
+    /// </summary>
+    /// <remarks>
+    ///     Extracted from <see cref="ApplyPackageAndShowReleaseNotesAsync"/>. The message is redacted before
+    ///     it is raised through <see cref="ErrorOccurred"/>.
+    /// </remarks>
+    /// <param name="ex">The exception.</param>
+    private void ReportApplySourceUnreachable(DirectoryNotFoundException ex)
+    {
+        if (_logger.IsEnabled(LogLevel.Error))
+        {
+            _logger.LogError(
+                ex, "Package source is unreachable while applying a package to repo '{RepoName}'", RepoName);
+        }
+
+        ErrorOccurred?.Invoke(this, $"Package source is unreachable: {SecretRedactor.SafeMessage(ex)}");
     }
 
     /// <summary>
@@ -6268,7 +6431,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
     /// <param name="failureMemo">The failures recorded so far by the upgrade check the listing
     ///     belongs to: the current background check round's (the periodic round or the launch-time
     ///     check), or the memo a repo card's check the user started (Refresh, the "Sign-in needed"
-    ///     chip) keeps of its own for its length - <see cref="RefreshUpgradeStatusAsync"/> always
+    ///     chip) keeps of its own for its length - <see cref="RefreshUpgradeStatusAsync(CancellationToken)"/> always
     ///     passes one; or <see langword="null"/> for a listing outside any such check (restoring the
     ///     pinned files when the agent tool is launched); see
     ///     <see cref="PackageVersionCache.GetVersionsDescendingAsync"/>.</param>
@@ -6371,6 +6534,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
         foreach (var offer in offering.OrderBy(
                      candidate => string.Equals(candidate.SourceAlias, preferredAlias, StringComparison.OrdinalIgnoreCase) ? 0 : 1))
         {
+            // codeql[cs/missed-using-statement] Ownership moves to the verified source when it matches (reader is then set to null); the finally block disposes it on every other path
             IPackageContentReader? reader = null;
             try
             {
@@ -6388,30 +6552,15 @@ internal sealed class RepoCardViewModel : ViewModelBase
                     return verified;
                 }
 
-                if (_logger.IsEnabled(LogLevel.Information))
-                {
-                    _logger.LogInformation(
-                        "Source '{Source}' offers '{PackageName} {Version}' but its files differ from the pin of repo '{RepoName}' ({Pinned} vs {Actual}); not used",
-                        offer.SourceAlias, offer.PackageName, offer.Version, RepoName,
-                        PackageContentIdentity.Describe(pinnedIdentity), PackageContentIdentity.Describe(identity));
-                }
+                LogDifferingFiles(offer, pinnedIdentity, identity);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException
                                            or ArgumentException)
             {
                 // A source that cannot deliver the package says nothing about the others; a refusal
                 // of access is remembered so that it is reported when no source verifies
-                if (ex is PackageSourceAccessException { Kind: PackageSourceFailureKind.AccessDenied } denied)
-                {
-                    firstAccessDenied ??= denied;
-                }
-
-                if (_logger.IsEnabled(LogLevel.Information))
-                {
-                    _logger.LogInformation(
-                        ex, "Source '{Source}' could not deliver '{PackageName} {Version}' for repo '{RepoName}'; trying the next source",
-                        offer.SourceAlias, offer.PackageName, offer.Version, RepoName);
-                }
+                var denied = LogUndeliverableSource(ex, offer);
+                firstAccessDenied ??= denied;
             }
             finally
             {
@@ -6425,6 +6574,54 @@ internal sealed class RepoCardViewModel : ViewModelBase
         }
 
         return null;
+    }
+
+    /// <summary>
+    ///     Logs that a source offers the pinned package and version but delivers other files than the pin
+    ///     recorded, so it is not used.
+    /// </summary>
+    /// <remarks>Extracted from <see cref="FindVerifiedSourceAsync"/>; only the descriptions of the identities are logged, never the files.</remarks>
+    /// <param name="offer">The offer that was acquired.</param>
+    /// <param name="pinnedIdentity">The files identity the pin recorded.</param>
+    /// <param name="identity">The files identity the source delivered.</param>
+    private void LogDifferingFiles(DiscoveredPackage offer, string? pinnedIdentity, string? identity)
+    {
+        if (_logger.IsEnabled(LogLevel.Information))
+        {
+            _logger.LogInformation(
+                "Source '{Source}' offers '{PackageName} {Version}' but its files differ from the pin of repo '{RepoName}' ({Pinned} vs {Actual}); not used",
+                offer.SourceAlias, offer.PackageName, offer.Version, RepoName,
+                PackageContentIdentity.Describe(pinnedIdentity), PackageContentIdentity.Describe(identity));
+        }
+    }
+
+    /// <summary>
+    ///     Logs that a source could not deliver a package and tells whether the failure was a refusal of
+    ///     access.
+    /// </summary>
+    /// <remarks>
+    ///     Extracted from <see cref="FindVerifiedSourceAsync"/>, where a source that cannot deliver the
+    ///     package says nothing about the others, so the search goes on; the caller remembers the first
+    ///     refusal of access so that it can be reported when no source verifies.
+    /// </remarks>
+    /// <param name="ex">Why the source could not deliver.</param>
+    /// <param name="offer">The offer that was tried.</param>
+    /// <returns>The exception when it is a refusal of access (<see cref="PackageSourceFailureKind.AccessDenied"/>);
+    ///     otherwise <see langword="null"/>.</returns>
+    private PackageSourceAccessException? LogUndeliverableSource(Exception ex, DiscoveredPackage offer)
+    {
+        var denied = ex is PackageSourceAccessException { Kind: PackageSourceFailureKind.AccessDenied } access
+            ? access
+            : null;
+
+        if (_logger.IsEnabled(LogLevel.Information))
+        {
+            _logger.LogInformation(
+                ex, "Source '{Source}' could not deliver '{PackageName} {Version}' for repo '{RepoName}'; trying the next source",
+                offer.SourceAlias, offer.PackageName, offer.Version, RepoName);
+        }
+
+        return denied;
     }
 
     /// <summary>
@@ -6712,12 +6909,17 @@ internal sealed class RepoCardViewModel : ViewModelBase
             default:
                 if (_logger.IsEnabled(LogLevel.Error))
                 {
-                    _logger.LogError(
-                        failure,
-                        outcome == AgentsMdWriteOutcome.CreateFailed
-                            ? "Failed to create AGENTS.md template for repo '{RepoName}'"
-                            : "Failed to write AGENTS.md template for repo '{RepoName}'",
-                        RepoName);
+                    // Two literal templates, not a ternary between them, so each call keeps a constant template
+                    if (outcome == AgentsMdWriteOutcome.CreateFailed)
+                    {
+                        _logger.LogError(
+                            failure, "Failed to create AGENTS.md template for repo '{RepoName}'", RepoName);
+                    }
+                    else
+                    {
+                        _logger.LogError(
+                            failure, "Failed to write AGENTS.md template for repo '{RepoName}'", RepoName);
+                    }
                 }
 
                 ErrorOccurred?.Invoke(this, $"Failed to write AGENTS.md: {failure?.Message}");
@@ -6993,6 +7195,20 @@ internal sealed class RepoCardViewModel : ViewModelBase
     }
 
     /// <summary>
+    ///     Re-checks, in the background, whether a configured source supplies the pinned package,
+    ///     as the background check at start-up and after settings change does: it never opens a
+    ///     sign-in dialog and may answer from cached listings (see
+    ///     <see cref="RefreshUpgradeStatusAsync(bool, bool, SourceFailureMemo?, CancellationToken)"/>
+    ///     for what the check does).
+    /// </summary>
+    /// <param name="cancellationToken">Cancels reading the source.</param>
+    /// <returns>A task that completes when the card's upgrade state is current.</returns>
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/>
+    ///     is canceled; the card keeps its previous upgrade state.</exception>
+    public Task RefreshUpgradeStatusAsync(CancellationToken cancellationToken = default) =>
+        RefreshUpgradeStatusAsync(allowPrompt: false, cancellationToken: cancellationToken);
+
+    /// <summary>
     ///     Re-checks, in the background, whether a configured source supplies the pinned package
     ///     (and a newer version than the pinned one is available), via the shared
     ///     <see cref="PackageVersionCache"/>, updating <see cref="IsUpgradeAvailable"/>,
@@ -7017,9 +7233,8 @@ internal sealed class RepoCardViewModel : ViewModelBase
     ///     example after the sources were edited while an earlier check was still waiting) only the
     ///     most recently started one updates the card.
     /// </remarks>
-    /// <param name="cancellationToken">Cancels reading the source.</param>
     /// <param name="allowPrompt">Whether a server that needs a sign-in may open the sign-in
-    ///     dialog. <see langword="false"/> (the default) for the background check at start-up and
+    ///     dialog. <see langword="false"/> for the background check at start-up and
     ///     after settings change, which must never interrupt the user with a dialog: it uses a
     ///     remembered credential if there is one and otherwise reports that a sign-in is needed.
     ///     <see langword="true"/> when the user asked for the check; when the user then cancels or
@@ -7037,14 +7252,15 @@ internal sealed class RepoCardViewModel : ViewModelBase
     ///     check. A source that already failed in the round is not read again - this card ends in
     ///     the same state the card that hit the failure did - and a failure here is recorded for
     ///     the cards that follow. Nothing in it outlives the round.</param>
+    /// <param name="cancellationToken">Cancels reading the source.</param>
     /// <returns>A task that completes when the card's upgrade state is current.</returns>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/>
     ///     is canceled; the card keeps its previous upgrade state.</exception>
     public async Task RefreshUpgradeStatusAsync(
-        CancellationToken cancellationToken = default,
-        bool allowPrompt = false,
+        bool allowPrompt,
         bool relistSources = false,
-        SourceFailureMemo? failureMemo = null)
+        SourceFailureMemo? failureMemo = null,
+        CancellationToken cancellationToken = default)
     {
         // A card that was removed from the list checks nothing any more
         if (_isRetired)
@@ -7093,10 +7309,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
             // for one cannot put its older answer back.
             if (relistSources)
             {
-                foreach (var definition in registry.GetDefinitions())
-                {
-                    _packageVersionCache.Invalidate(definition.Alias);
-                }
+                InvalidateConfiguredSources(registry);
             }
 
             // The pin names no source: the user's configured sources, in Settings order, are asked
@@ -7111,41 +7324,8 @@ internal sealed class RepoCardViewModel : ViewModelBase
                 ExceptionDispatchInfo.Capture(firstFailure).Throw();
             }
 
-            string? supplier = null;
-            string? problem = null;
-            if (offering.Count == 0)
-            {
-                // (A pin whose version does not parse as a version is left to the normal result:
-                // "not listed" says nothing about it.)
-                if (PackageVersion.TryParse(pinnedVersion, out _))
-                {
-                    problem = DescribeNoSourceOffers(pinnedPackageName, pinnedVersion);
-                }
-            }
-            else if (PackageContentIdentity.IsFilesIdentity(_pinnedContentIdentity))
-            {
-                // The source this card was last supplied from is accepted as it is (the files are
-                // checked whenever they are applied); otherwise the sources are asked for their
-                // files, in Settings order, and the first with exactly the recorded identity wins
-                supplier = offering.FirstOrDefault(
-                    offer => string.Equals(offer.SourceAlias, SupplyingSource, StringComparison.OrdinalIgnoreCase))?.SourceAlias;
-                if (supplier is null)
-                {
-                    using var verified = await FindVerifiedSourceAsync(
-                        offering, _pinnedContentIdentity, SupplyingSource, registry, listingAccessDenied, cancellationToken);
-                    supplier = verified?.Package.SourceAlias;
-                    if (supplier is null)
-                    {
-                        problem = DescribeNoMatchingFiles(pinnedPackageName, pinnedVersion);
-                    }
-                }
-            }
-            else
-            {
-                // Nothing to verify against (an older pin): the source it was last supplied from,
-                // else the one an older version recorded in the file, else the first that offers it
-                supplier = ChooseUnverifiedOffer(offering).SourceAlias;
-            }
+            var (supplier, problem) = await ResolveSupplierAsync(
+                registry, offering, listingAccessDenied, pinnedPackageName, pinnedVersion, cancellationToken);
 
             // The newest version across all the configured sources that offer the package (a tie
             // keeps Settings order). With a problem it is still offered when newer: upgrading is the
@@ -7155,20 +7335,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
 
             if (generation == _upgradeCheckGeneration)
             {
-                SupplyingSource = supplier;
-                if (problem is not null)
-                {
-                    SetSourceProblem(
-                        check.IsNewerAvailable
-                            ? $"{problem} Upgrade to {check.Latest?.Version} to move to a version a configured source offers."
-                            : problem,
-                        needsSignIn: false);
-                }
-
-                LatestAvailableVersion = check.Latest?.Version.ToString();
-                IsUpgradeAvailable = check.IsNewerAvailable;
-                IsUpgradeStatusUnknown = false;
-                _publishedCheckGeneration = generation;
+                PublishUpgradeCheck(generation, supplier, problem, check);
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
@@ -7179,35 +7346,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
             // check failed (a neutral status) rather than claiming currency nothing established.
             if (generation == _upgradeCheckGeneration)
             {
-                IsUpgradeAvailable = false;
-                IsUpgradeStatusUnknown = true;
-                LatestAvailableVersion = null;
-                _publishedCheckGeneration = generation;
-
-                // A server that needs a sign-in is worth telling the user about: the background
-                // check must not ask, and a check the user started whose sign-in dialog was
-                // canceled or closed, or whose sign-in the server rejected, still has none. Either
-                // way the source still needs a sign-in, so the card shows the same problem in the
-                // same words and says what to do - click its "Sign-in needed" chip or choose
-                // Refresh, both of which run the check that may ask
-                if (ex is PackageSourceAccessException
-                    {
-                        Kind: PackageSourceFailureKind.AuthenticationFailed or PackageSourceFailureKind.SignInCanceled
-                    } signIn)
-                {
-                    SetSourceProblem(DescribeSignInNeeded(signIn), needsSignIn: true);
-                }
-                else if (ex is PackageSourceAccessException { Kind: PackageSourceFailureKind.AccessDenied })
-                {
-                    // Signed in, but the account may not read the feed: no sign-in can fix it, so the card
-                    // says what the server said and does not offer one
-                    SetSourceProblem(SecretRedactor.SafeMessage(ex), needsSignIn: false);
-                }
-                else if (ex is GitRemoteException { Kind: GitFailureKind.GitTooOld })
-                {
-                    // Nothing can be checked until Git is updated: say so on the card
-                    SetSourceProblem(SecretRedactor.SafeMessage(ex), needsSignIn: false);
-                }
+                PublishUpgradeCheckFailure(generation, ex);
             }
         }
         finally
@@ -7216,6 +7355,168 @@ internal sealed class RepoCardViewModel : ViewModelBase
             {
                 IsCheckingUpgrade = false;
             }
+        }
+    }
+
+    /// <summary>
+    ///     Drops what the shared cache learned about every configured source, so the next check reads
+    ///     them again.
+    /// </summary>
+    /// <remarks>
+    ///     Extracted from <see cref="RefreshUpgradeStatusAsync(bool, bool, SourceFailureMemo?, CancellationToken)"/>.
+    ///     A package published since the last listing (a NuGet version, a zip added to a folder, a pushed
+    ///     tag) is only visible in a fresh listing. The cache discards the entries of just those sources, and
+    ///     a read that was already running for one cannot put its older answer back.
+    /// </remarks>
+    /// <param name="registry">The configured sources.</param>
+    private void InvalidateConfiguredSources(PackageSourceRegistry registry)
+    {
+        foreach (var definition in registry.GetDefinitions())
+        {
+            _packageVersionCache.Invalidate(definition.Alias);
+        }
+    }
+
+    /// <summary>
+    ///     Decides which source supplies the pinned package, and what is wrong when none does.
+    /// </summary>
+    /// <remarks>
+    ///     Extracted from <see cref="RefreshUpgradeStatusAsync(bool, bool, SourceFailureMemo?, CancellationToken)"/>.
+    ///     With no offer at all that is a problem (unless the pinned version does not even parse, which is
+    ///     left to the normal result). For a pin that recorded a files identity the source this card was last
+    ///     supplied from is accepted as it is (the files are checked whenever they are applied); otherwise
+    ///     the sources are asked for their files, in Settings order, and the first with exactly the recorded
+    ///     identity wins, or the files are reported as not matching. A pin with nothing to verify against (an
+    ///     older pin) takes the source it was last supplied from, else the one an older version recorded in
+    ///     the file, else the first that offers it. May read the sources.
+    /// </remarks>
+    /// <param name="registry">The configured sources.</param>
+    /// <param name="offering">The offers of the pinned package and version, in Settings order.</param>
+    /// <param name="listingAccessDenied">The first refusal of access a source gave while it was listed, or <see langword="null"/>.</param>
+    /// <param name="pinnedPackageName">The pinned package name.</param>
+    /// <param name="pinnedVersion">The pinned version text.</param>
+    /// <param name="cancellationToken">Cancels reading the sources.</param>
+    /// <returns>The alias of the supplying source (or <see langword="null"/> when none) and the problem to show
+    ///     (or <see langword="null"/> when there is none).</returns>
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/> is canceled.</exception>
+    /// <exception cref="PackageSourceAccessException">Thrown when no source verified and a source refused access.</exception>
+    private async Task<(string? Supplier, string? Problem)> ResolveSupplierAsync(
+        PackageSourceRegistry registry,
+        IReadOnlyList<DiscoveredPackage> offering,
+        PackageSourceAccessException? listingAccessDenied,
+        string pinnedPackageName,
+        string pinnedVersion,
+        CancellationToken cancellationToken)
+    {
+        string? supplier = null;
+        string? problem = null;
+        if (offering.Count == 0)
+        {
+            // (A pin whose version does not parse as a version is left to the normal result:
+            // "not listed" says nothing about it.)
+            if (PackageVersion.TryParse(pinnedVersion, out _))
+            {
+                problem = DescribeNoSourceOffers(pinnedPackageName, pinnedVersion);
+            }
+        }
+        else if (PackageContentIdentity.IsFilesIdentity(_pinnedContentIdentity))
+        {
+            // The source this card was last supplied from is accepted as it is (the files are
+            // checked whenever they are applied); otherwise the sources are asked for their
+            // files, in Settings order, and the first with exactly the recorded identity wins
+            supplier = offering.FirstOrDefault(
+                offer => string.Equals(offer.SourceAlias, SupplyingSource, StringComparison.OrdinalIgnoreCase))?.SourceAlias;
+            if (supplier is null)
+            {
+                using var verified = await FindVerifiedSourceAsync(
+                    offering, _pinnedContentIdentity, SupplyingSource, registry, listingAccessDenied, cancellationToken);
+                supplier = verified?.Package.SourceAlias;
+                if (supplier is null)
+                {
+                    problem = DescribeNoMatchingFiles(pinnedPackageName, pinnedVersion);
+                }
+            }
+        }
+        else
+        {
+            // Nothing to verify against (an older pin): the source it was last supplied from,
+            // else the one an older version recorded in the file, else the first that offers it
+            supplier = ChooseUnverifiedOffer(offering).SourceAlias;
+        }
+
+        return (supplier, problem);
+    }
+
+    /// <summary>
+    ///     Publishes the result of a successful upgrade check on the card.
+    /// </summary>
+    /// <remarks>
+    ///     Extracted from <see cref="RefreshUpgradeStatusAsync(bool, bool, SourceFailureMemo?, CancellationToken)"/>.
+    ///     The caller has already checked that this is still the most recently started check. A problem is
+    ///     shown with an upgrade hint when a newer version is offered, because upgrading is the natural way
+    ///     out of it. Runs on the UI thread.
+    /// </remarks>
+    /// <param name="generation">The generation of the check that is published.</param>
+    /// <param name="supplier">The alias of the supplying source, or <see langword="null"/>.</param>
+    /// <param name="problem">The problem to show, or <see langword="null"/>.</param>
+    /// <param name="check">What the check found out about newer versions.</param>
+    private void PublishUpgradeCheck(int generation, string? supplier, string? problem, UpgradeCheck check)
+    {
+        SupplyingSource = supplier;
+        if (problem is not null)
+        {
+            SetSourceProblem(
+                check.IsNewerAvailable
+                    ? $"{problem} Upgrade to {check.Latest?.Version} to move to a version a configured source offers."
+                    : problem,
+                needsSignIn: false);
+        }
+
+        LatestAvailableVersion = check.Latest?.Version.ToString();
+        IsUpgradeAvailable = check.IsNewerAvailable;
+        IsUpgradeStatusUnknown = false;
+        _publishedCheckGeneration = generation;
+    }
+
+    /// <summary>
+    ///     Publishes a failed upgrade check on the card: no upgrade is offered, the status is unknown and a
+    ///     sign-in or access problem is explained.
+    /// </summary>
+    /// <remarks>
+    ///     Extracted from <see cref="RefreshUpgradeStatusAsync(bool, bool, SourceFailureMemo?, CancellationToken)"/>.
+    ///     The caller has already checked that this is still the most recently started check. A server that
+    ///     needs a sign-in is worth telling the user about: the background check must not ask, and a check the
+    ///     user started whose sign-in dialog was canceled or closed, or whose sign-in the server rejected,
+    ///     still has none. Either way the source still needs a sign-in, so the card shows the same problem in
+    ///     the same words and says what to do - click its "Sign-in needed" chip or choose Refresh, both of
+    ///     which run the check that may ask. Runs on the UI thread.
+    /// </remarks>
+    /// <param name="generation">The generation of the check that failed.</param>
+    /// <param name="ex">Why the check failed.</param>
+    private void PublishUpgradeCheckFailure(int generation, Exception ex)
+    {
+        IsUpgradeAvailable = false;
+        IsUpgradeStatusUnknown = true;
+        LatestAvailableVersion = null;
+        _publishedCheckGeneration = generation;
+
+        if (ex is PackageSourceAccessException
+            {
+                Kind: PackageSourceFailureKind.AuthenticationFailed or PackageSourceFailureKind.SignInCanceled
+            } signIn)
+        {
+            SetSourceProblem(DescribeSignInNeeded(signIn), needsSignIn: true);
+        }
+        else if (ex is PackageSourceAccessException { Kind: PackageSourceFailureKind.AccessDenied })
+        {
+            // Signed in, but the account may not read the feed: no sign-in can fix it, so the card
+            // says what the server said and does not offer one
+            SetSourceProblem(SecretRedactor.SafeMessage(ex), needsSignIn: false);
+        }
+        else if (ex is GitRemoteException { Kind: GitFailureKind.GitTooOld })
+        {
+            // Nothing can be checked until Git is updated: say so on the card
+            SetSourceProblem(SecretRedactor.SafeMessage(ex), needsSignIn: false);
         }
     }
 

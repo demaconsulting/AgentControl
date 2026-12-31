@@ -273,7 +273,7 @@ public class RepoRefreshQueueTests
     public async Task RepoRefreshQueue_Dispose_CancelsWaitingAndSignalsRunningAndRefusesNew()
     {
         // Arrange: one slot whose read waits for its token, and a counted read waiting behind it
-        var queue = CreateQueue(maxConcurrentReads: 1);
+        using var queue = CreateQueue(maxConcurrentReads: 1);
         var probe = new ReadProbe();
         var runningStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var running = Enqueue(queue, Key("running"), RepoRefreshPriority.Background, token =>
@@ -313,7 +313,7 @@ public class RepoRefreshQueueTests
     {
         // Arrange: a runner that holds the read before it begins
         var runner = new GatedBackgroundWorkRunner();
-        var queue = CreateQueue(maxConcurrentReads: 1, backgroundWork: runner);
+        using var queue = CreateQueue(maxConcurrentReads: 1, backgroundWork: runner);
         var begun = 0;
         var read = Enqueue(queue, Key("held"), RepoRefreshPriority.Background, token =>
         {
@@ -343,7 +343,7 @@ public class RepoRefreshQueueTests
     public async Task RepoRefreshQueue_Dispose_ReadStillRunning_KeepsWorkingTokenAndIsCanceled()
     {
         // Arrange: a read that is held while it runs, then uses its token as git does
-        var queue = CreateQueue(maxConcurrentReads: 1);
+        using var queue = CreateQueue(maxConcurrentReads: 1);
         var running = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var read = Enqueue(queue, Key("running"), RepoRefreshPriority.Background, token =>

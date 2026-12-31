@@ -367,9 +367,8 @@ public class RangeObservableCollectionTests
     {
         var runs = 0;
         var inRun = false;
-        foreach (var item in items)
+        foreach (var matches in items.Select(predicate))
         {
-            var matches = predicate(item);
             if (matches && !inRun)
             {
                 runs++;

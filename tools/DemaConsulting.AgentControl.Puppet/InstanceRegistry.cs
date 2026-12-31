@@ -246,6 +246,7 @@ internal sealed class InstanceRegistry
     internal Process? TryOpenValidated(InstanceRecord record, out InstanceState state)
     {
         ArgumentNullException.ThrowIfNull(record);
+        // codeql[cs/missed-using-statement] The handle is handed to the caller on success, so the finally block disposes it only on the other paths
         Process process;
         try
         {
@@ -257,15 +258,28 @@ internal sealed class InstanceRegistry
             return null;
         }
 
-        state = Validate(record);
-        if (state == InstanceState.Running && !HasExited(process))
+        // The handle is released on every path but the one that returns it: Validate can throw (a record
+        // that cannot be checked), which must not leak the handle
+        var keepOpen = false;
+        try
         {
-            return process;
-        }
+            state = Validate(record);
+            if (state == InstanceState.Running && !HasExited(process))
+            {
+                keepOpen = true;
+                return process;
+            }
 
-        state = state == InstanceState.Running ? InstanceState.NotRunning : state;
-        process.Dispose();
-        return null;
+            state = state == InstanceState.Running ? InstanceState.NotRunning : state;
+            return null;
+        }
+        finally
+        {
+            if (!keepOpen)
+            {
+                process.Dispose();
+            }
+        }
     }
 
     /// <summary>
@@ -414,14 +428,11 @@ internal sealed class InstanceRegistry
             return live;
         }
 
-        foreach (var file in Directory.EnumerateFiles(_directory, "*.json").Order(StringComparer.OrdinalIgnoreCase))
+        // Only files named like a valid alias are instance records; anything else in the folder is left alone
+        foreach (var alias in Directory.EnumerateFiles(_directory, "*.json").Order(StringComparer.OrdinalIgnoreCase)
+                     .Select(file => Path.GetFileNameWithoutExtension(file))
+                     .Where(name => IsValidAlias(name)))
         {
-            var alias = Path.GetFileNameWithoutExtension(file);
-            if (!IsValidAlias(alias))
-            {
-                continue;
-            }
-
             var record = TryLoad(alias);
             var state = record is null ? InstanceState.NotRunning : Validate(record);
             if (state == InstanceState.Running)

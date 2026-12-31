@@ -104,7 +104,7 @@ public class PackageSourceServerLocationTests
         var cause = Assert.IsType<SanitizedException>(exception.InnerException);
         Assert.NotSame(inner, cause);
         Assert.Contains("inner detail", cause.Message, StringComparison.Ordinal);
-        Assert.IsAssignableFrom<InvalidOperationException>(exception);
+        Assert.IsType<InvalidOperationException>(exception, exactMatch: false);
 
         // A failure that says nothing about a sign-in carries no sign-in-needed words
         Assert.Null(exception.SignInNeededMessage);

@@ -225,7 +225,7 @@ public sealed class MainWindowViewModelPullAllTests : IDisposable
         PushNewCommit(fixture, "second.txt");
         var gate = new GatedBackgroundWorkRunner();
         gate.Release();
-        var viewModel = await CreateViewModelAsync(parents: null, gate, [.. paths.Select(path => (path, (string?)"G"))]);
+        var viewModel = await CreateViewModelAsync(parents: null, gate, [.. paths.Select(path => (path, "G"))]);
         gate.Close();
         var callsBefore = gate.Calls;
 
@@ -273,7 +273,7 @@ public sealed class MainWindowViewModelPullAllTests : IDisposable
         PushNewCommit(fixture, "second.txt");
         var gate = new GatedBackgroundWorkRunner();
         gate.Release();
-        var viewModel = await CreateViewModelAsync(parents: null, gate, [.. paths.Select(path => (path, (string?)"G"))]);
+        var viewModel = await CreateViewModelAsync(parents: null, gate, [.. paths.Select(path => (path, "G"))]);
         var raised = false;
         viewModel.PullAllCompleted += (_, _) => raised = true;
         gate.Close();
@@ -374,7 +374,7 @@ public sealed class MainWindowViewModelPullAllTests : IDisposable
         {
             HasUserRepoOrder = true,
             RecentRepos = [.. repos.Select(repo => new RecentRepo { Path = repo.Path, GroupName = repo.Group })],
-            GroupParents = new Dictionary<string, string>(parents ?? new Dictionary<string, string>(), RepoGroupName.Comparer)
+            GroupParents = new Dictionary<string, string>(parents ?? [], RepoGroupName.Comparer)
         };
         settings.RepairGroupSettings();
         var viewModel = new MainWindowViewModel(settings, configDirectory: configDirectory, backgroundWork: gate);
