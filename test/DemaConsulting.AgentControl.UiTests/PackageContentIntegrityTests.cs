@@ -551,12 +551,16 @@ public sealed class PackageContentIntegrityTests
     {
         using var archive = ZipFile.OpenRead(zipPath);
         var root = Path.GetFullPath(repoPath).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+
+        // File names are compared as the file system does: ignoring case on Windows, exactly elsewhere
+        var comparison = System.OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         foreach (var entry in archive.Entries.Where(
                      entry => entry.Name.Length > 0 && entry.FullName.StartsWith(".github/", StringComparison.Ordinal)))
         {
-            // An entry that would land outside the repo (a '..' segment) is refused rather than written
+            // An entry that would land outside the repo (a '..' segment) is refused rather than written: the
+            // full path, with the '..' segments resolved, must start with the repo folder and a separator
             var target = Path.GetFullPath(Path.Combine(repoPath, entry.FullName.Replace('/', Path.DirectorySeparatorChar)));
-            if (!target.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+            if (!target.StartsWith(root, comparison))
             {
                 throw new InvalidOperationException($"The package entry '{entry.FullName}' is outside the repo.");
             }
