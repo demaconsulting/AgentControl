@@ -378,8 +378,8 @@ public sealed class RepoOrderingTests : IDisposable
         Assert.Equal(["c", "a", "b"], fixture.Names());
         Assert.Equal(["c", "a", "b"], fixture.Displayed());
         Assert.Equal(["c", "a", "b"], fixture.StoredNames());
-        Assert.Single(fixture.Failures);
-        Assert.Contains("could not be saved", fixture.Failures[0], StringComparison.Ordinal);
+        var failure = Assert.Single(fixture.Failures);
+        Assert.Contains("could not be saved", failure, StringComparison.Ordinal);
 
         // Act: saving works again, and the next change is made
         fixture.RestoreSaving();

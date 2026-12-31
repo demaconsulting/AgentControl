@@ -261,7 +261,7 @@ public sealed class MainWindowViewModelSwitchBranchAllTests : IDisposable
         var paths = Enumerable.Range(1, 4).Select(i => Clone(fixture, $"r{i}")).ToList();
         var gate = new GatedBackgroundWorkRunner();
         gate.Release();
-        var viewModel = await CreateViewModelAsync(parents: null, gate, feed: null, [.. paths.Select(path => (path, (string?)"G"))]);
+        var viewModel = await CreateViewModelAsync(parents: null, gate, feed: null, [.. paths.Select(path => (path, "G"))]);
         gate.Close();
         var callsBefore = gate.Calls;
 
@@ -309,7 +309,7 @@ public sealed class MainWindowViewModelSwitchBranchAllTests : IDisposable
         var paths = Enumerable.Range(1, 3).Select(i => Clone(fixture, $"r{i}")).ToList();
         var gate = new GatedBackgroundWorkRunner();
         gate.Release();
-        var viewModel = await CreateViewModelAsync(parents: null, gate, feed: null, [.. paths.Select(path => (path, (string?)"G"))]);
+        var viewModel = await CreateViewModelAsync(parents: null, gate, feed: null, [.. paths.Select(path => (path, "G"))]);
         var raised = false;
         viewModel.SwitchBranchAllCompleted += (_, _) => raised = true;
         gate.Close();
@@ -341,7 +341,7 @@ public sealed class MainWindowViewModelSwitchBranchAllTests : IDisposable
         PublishFeature(fixture, pinScratch: CreateTempDirectory());
         var paths = Enumerable.Range(1, 3).Select(i => Clone(fixture, $"r{i}")).ToList();
         var feed = new FakePackageSourceProvider("Feed", ("contoso-agents", "1.0.0"));
-        var viewModel = await CreateViewModelAsync(parents: null, gate: null, feed, [.. paths.Select(path => (path, (string?)"G"))]);
+        var viewModel = await CreateViewModelAsync(parents: null, gate: null, feed, [.. paths.Select(path => (path, "G"))]);
         feed.Publish("contoso-agents", "1.1.0");
         var readsBefore = feed.ListVersionsCalls;
 
@@ -494,7 +494,7 @@ public sealed class MainWindowViewModelSwitchBranchAllTests : IDisposable
                 ? []
                 : [new PackageSourceDefinition { Alias = feed.Alias, Type = PackageSourceType.Zip, Location = "unused" }],
             RecentRepos = [.. repos.Select(repo => new RecentRepo { Path = repo.Path, GroupName = repo.Group })],
-            GroupParents = new Dictionary<string, string>(parents ?? new Dictionary<string, string>(), RepoGroupName.Comparer)
+            GroupParents = new Dictionary<string, string>(parents ?? [], RepoGroupName.Comparer)
         };
         settings.RepairGroupSettings();
         var viewModel = new MainWindowViewModel(

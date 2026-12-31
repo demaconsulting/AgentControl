@@ -213,7 +213,7 @@ internal sealed class SettingsWindowViewModel : ViewModelBase, IDisposable
         }
 
         _profileReferenceCounts = initial.RecentRepos.Select(repo => repo.LaunchProfileId)
-            .Concat((initial.GroupLaunchProfiles ?? new Dictionary<string, string>()).Values)
+            .Concat((initial.GroupLaunchProfiles ?? []).Values)
             .OfType<string>()
             .GroupBy(id => id, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(group => group.Key, group => group.Count(), StringComparer.OrdinalIgnoreCase);

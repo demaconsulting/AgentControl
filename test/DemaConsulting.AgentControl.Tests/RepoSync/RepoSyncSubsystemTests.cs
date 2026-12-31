@@ -74,7 +74,7 @@ public sealed class RepoSyncSubsystemTests : IDisposable
             // Assert (while held): on Windows the file could not be swapped under the reader
             if (OperatingSystem.IsWindows())
             {
-                Assert.IsAssignableFrom<IOException>(replaceWhileHeld);
+                Assert.IsType<IOException>(replaceWhileHeld, exactMatch: false);
             }
         }
 

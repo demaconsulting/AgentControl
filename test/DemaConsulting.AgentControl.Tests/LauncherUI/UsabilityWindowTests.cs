@@ -518,7 +518,7 @@ public sealed class UsabilityWindowTests : IDisposable
             FindMenuItem(menu, "CardColorMenuItem").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             menu.Hide();
             Dispatcher.UIThread.RunJobs();
-            var palette = Assert.IsAssignableFrom<Control>(flyout.Content);
+            var palette = Assert.IsType<Control>(flyout.Content, exactMatch: false);
 
             // Act / Assert: automatic first, then the chosen color
             var heading = palette.GetVisualDescendants().OfType<TextBlock>().Single(text => text.Name == "CardColorHeadingText");
@@ -764,7 +764,7 @@ public sealed class UsabilityWindowTests : IDisposable
             Dispatcher.UIThread.RunJobs();
 
             // Assert: the first control has the focus, with the keyboard focus ring
-            var first = Assert.IsAssignableFrom<Control>(settings.FocusManager.GetFocusedElement());
+            var first = Assert.IsType<Control>(settings.FocusManager.GetFocusedElement(), exactMatch: false);
             Assert.Equal("AddSourceButton", first.Name);
             Assert.Contains(":focus-visible", first.Classes);
 
@@ -788,7 +788,7 @@ public sealed class UsabilityWindowTests : IDisposable
             // Act: Shift+Tab from the first control goes to the last one, not out of the dialog
             first.Focus(NavigationMethod.Tab);
             PressKey(settings, PhysicalKey.Tab, RawInputModifiers.Shift);
-            var previous = Assert.IsAssignableFrom<Control>(settings.FocusManager.GetFocusedElement());
+            var previous = Assert.IsType<Control>(settings.FocusManager.GetFocusedElement(), exactMatch: false);
             Assert.Same(settings, TopLevel.GetTopLevel(previous));
             Assert.Equal("SaveSettingsButton", previous.Name);
 

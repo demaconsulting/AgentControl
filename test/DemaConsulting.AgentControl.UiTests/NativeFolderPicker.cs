@@ -244,8 +244,9 @@ internal static class NativeFolderPicker
         EnumWindows(
             (handle, _) =>
             {
-                GetWindowThreadProcessId(handle, out var owner);
-                if (owner == processId)
+                // A zero thread id means the call failed: the window then belongs to nobody we can name
+                var threadId = GetWindowThreadProcessId(handle, out var owner);
+                if (threadId != 0 && owner == processId)
                 {
                     windows.Add(new NativeWindow(
                         handle,

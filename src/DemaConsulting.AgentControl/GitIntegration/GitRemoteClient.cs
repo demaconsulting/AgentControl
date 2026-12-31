@@ -306,6 +306,12 @@ internal sealed partial class GitRemoteClient
     private const int MaxBatchHeaderBytes = 256;
 
     /// <summary>
+    ///     The git subcommand that reads objects (<c>git cat-file --batch</c>); also the name the failures
+    ///     and timeouts of that command are reported under.
+    /// </summary>
+    private const string CatFileCommand = "cat-file";
+
+    /// <summary>
     ///     The oldest git AgentControl supports for Git repository sources: 2.29, which added
     ///     <c>fetch --no-write-fetch-head</c>.
     /// </summary>
@@ -729,11 +735,11 @@ internal sealed partial class GitRemoteClient
             declared += blob.Size.Value;
         }
 
-        var arguments = BuildArguments(repositoryPath, GitTransport.File, "cat-file", "--batch");
+        var arguments = BuildArguments(repositoryPath, GitTransport.File, CatFileCommand, "--batch");
         var startInfo = CreateStartInfo(arguments, GitTransport.File, null);
         _logger.LogDebug(
             "Running git cat-file ({Interactive}).", _options.Interactive ? "interactive" : "background");
-        using var process = await StartOffCallerThreadAsync("cat-file", startInfo, cancellationToken).ConfigureAwait(false);
+        using var process = await StartOffCallerThreadAsync(CatFileCommand, startInfo, cancellationToken).ConfigureAwait(false);
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         limit.CancelAfter(FetchTimeout);
 
@@ -750,7 +756,7 @@ internal sealed partial class GitRemoteClient
             var (errorText, _) = await error.ConfigureAwait(false);
             if (process.ExitCode != 0)
             {
-                throw CreateFailure("cat-file", errorText, process.ExitCode);
+                throw CreateFailure(CatFileCommand, errorText, process.ExitCode);
             }
 
             if (!complete)
@@ -760,19 +766,19 @@ internal sealed partial class GitRemoteClient
         }
         catch (OperationCanceledException ex)
         {
-            await StopProcessAsync(process, "cat-file", output: null, error, requests).ConfigureAwait(false);
+            await StopProcessAsync(process, CatFileCommand, output: null, error, requests).ConfigureAwait(false);
             if (cancellationToken.IsCancellationRequested)
             {
                 throw;
             }
 
-            throw CreateTimeout("cat-file", FetchTimeout, ex);
+            throw CreateTimeout(CatFileCommand, FetchTimeout, ex);
         }
         catch (Exception)
         {
             // Any other failure (a refused answer, a destination that cannot be written) also ends
             // the process: it must not be left waiting for requests or output
-            await StopProcessAsync(process, "cat-file", output: null, error, requests).ConfigureAwait(false);
+            await StopProcessAsync(process, CatFileCommand, output: null, error, requests).ConfigureAwait(false);
             throw;
         }
     }

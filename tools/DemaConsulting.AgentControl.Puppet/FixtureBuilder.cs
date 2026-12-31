@@ -167,6 +167,11 @@ internal interface IGitRunner
 /// </summary>
 internal sealed class ProcessGitRunner : IGitRunner
 {
+    /// <summary>
+    ///     The error code every failure to find, start or run git is reported under.
+    /// </summary>
+    private const string GitFailedCode = "GIT_FAILED";
+
     /// <inheritdoc />
     public void Run(string workingDirectory, IReadOnlyList<string> arguments)
     {
@@ -191,18 +196,18 @@ internal sealed class ProcessGitRunner : IGitRunner
         try
         {
             using var process = Process.Start(startInfo)
-                ?? throw new PuppetException(ExitCodes.Error, "GIT_FAILED", "git could not be started.");
+                ?? throw new PuppetException(ExitCodes.Error, GitFailedCode, "git could not be started.");
             var output = process.StandardOutput.ReadToEndAsync();
             var error = process.StandardError.ReadToEndAsync();
             process.WaitForExit();
             if (process.ExitCode != 0)
             {
-                throw new PuppetException(ExitCodes.Error, "GIT_FAILED", $"git {string.Join(' ', arguments)} failed with exit code {process.ExitCode}: {error.Result.Trim()} {output.Result.Trim()}".Trim());
+                throw new PuppetException(ExitCodes.Error, GitFailedCode, $"git {string.Join(' ', arguments)} failed with exit code {process.ExitCode}: {error.Result.Trim()} {output.Result.Trim()}".Trim());
             }
         }
         catch (System.ComponentModel.Win32Exception ex)
         {
-            throw new PuppetException(ExitCodes.Error, "GIT_FAILED", $"git could not be started: {ex.Message}");
+            throw new PuppetException(ExitCodes.Error, GitFailedCode, $"git could not be started: {ex.Message}");
         }
     }
 
@@ -218,7 +223,7 @@ internal sealed class ProcessGitRunner : IGitRunner
         return folders
                 .SelectMany(folder => names.Select(name => Path.Combine(folder, name)))
                 .FirstOrDefault(File.Exists)
-            ?? throw new PuppetException(ExitCodes.Error, "GIT_FAILED", "git was not found on the PATH.");
+            ?? throw new PuppetException(ExitCodes.Error, GitFailedCode, "git was not found on the PATH.");
     }
 }
 

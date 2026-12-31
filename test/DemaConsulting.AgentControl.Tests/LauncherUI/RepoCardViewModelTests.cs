@@ -3519,7 +3519,7 @@ public sealed class RepoCardViewModelTests : IDisposable
     ///     Creates a card whose single source ("Default") is served by the given provider, so a
     ///     test controls exactly when the source answers.
     /// </summary>
-    private RepoCardViewModel CreateCardWithProvider(
+    private static RepoCardViewModel CreateCardWithProvider(
         string repoRoot, string? pinnedPackageName, string? pinnedVersion, IPackageSourceProvider provider,
         AppSettings? settings = null, FakeAgentToolProcessStarter? starter = null)
     {

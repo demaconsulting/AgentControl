@@ -353,7 +353,7 @@ public sealed class RepoGroupTreeWindowTests : IDisposable
     {
         // Arrange: three top-level groups, Home, Play and Work
         var (window, viewModel, _) = CreateWindow(
-            new Dictionary<string, string>(), ("h1", "Home"), ("p1", "Play"), ("w1", "Work"));
+            [], ("h1", "Home"), ("p1", "Play"), ("w1", "Work"));
 
         try
         {
@@ -427,7 +427,7 @@ public sealed class RepoGroupTreeWindowTests : IDisposable
     public void MainWindow_HeaderMenu_MoveInto_OnlyGroup_OffersJustNewGroup() => HeadlessTestApp.Run(() =>
     {
         // Arrange: one group
-        var (window, _, _) = CreateWindow(new Dictionary<string, string>(), ("h1", "Home"));
+        var (window, _, _) = CreateWindow([], ("h1", "Home"));
 
         try
         {
@@ -573,7 +573,7 @@ public sealed class RepoGroupTreeWindowTests : IDisposable
     {
         // Arrange
         var (window, viewModel, configDirectory) = CreateWindow(
-            new Dictionary<string, string>(), ("w1", "Work"), ("h1", "Home"));
+            [], ("w1", "Work"), ("h1", "Home"));
         string[] expected;
         try
         {

@@ -1051,7 +1051,7 @@ public sealed class MainWindowTests : IDisposable
             Dispatcher.UIThread.RunJobs();
 
             // Assert: disabled with the reason while the add runs, as before afterwards
-            Assert.Equal((true, (object?)"Clone a repository"), idle);
+            Assert.Equal((true, "Clone a repository"), idle);
             Assert.False(whileAdding.IsEnabled);
             Assert.Equal(
                 "Wait for the running clone or other operation to finish, or cancel it, before cloning again",

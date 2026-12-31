@@ -531,7 +531,7 @@ public sealed class RepoGroupDeleteTests : IDisposable
                     IsFavorite = spec.IsFavorite
                 })
             ],
-            GroupParents = new Dictionary<string, string>(parents ?? new Dictionary<string, string>(), RepoGroupName.Comparer)
+            GroupParents = new Dictionary<string, string>(parents ?? [], RepoGroupName.Comparer)
         };
         settings.RepairGroupSettings();
         var viewModel = new MainWindowViewModel(settings, configDirectory: configDir);

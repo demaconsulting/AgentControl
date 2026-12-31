@@ -379,7 +379,7 @@ public class GitIntegrationSubsystemTests
             // Assert: a timeout naming the limit, a cancellation, and neither process finished
             Assert.Multiple(
                 () => Assert.Equal(TimeSpan.FromSeconds(1), Assert.IsType<GitCommandTimeoutException>(timedOut).Timeout),
-                () => Assert.IsAssignableFrom<OperationCanceledException>(canceled),
+                () => Assert.IsType<OperationCanceledException>(canceled, exactMatch: false),
                 () => Assert.False(hungRanToTheEnd));
         }
         finally

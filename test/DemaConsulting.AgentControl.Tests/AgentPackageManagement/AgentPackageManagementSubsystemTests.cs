@@ -1258,7 +1258,7 @@ public sealed class AgentPackageManagementSubsystemTests : IDisposable, IAsyncLi
             () => Assert.Equal(PackageSourceFailureKind.NotFound, missing.Kind),
             () => Assert.DoesNotContain("sentinel-missing-repository", missing.Message, StringComparison.Ordinal),
             () => Assert.Contains("Settings", unavailable.Message, StringComparison.Ordinal),
-            () => Assert.IsAssignableFrom<OperationCanceledException>(stopped));
+            () => Assert.IsType<OperationCanceledException>(stopped, exactMatch: false));
     }
 
     /// <summary>

@@ -212,7 +212,7 @@ internal sealed class AppSettings
 
         // Colors: a known color for an existing group, the first entry of a group winning
         var colors = new Dictionary<string, string>(RepoGroupName.Comparer);
-        foreach (var (key, value) in GroupColors ?? new Dictionary<string, string>())
+        foreach (var (key, value) in GroupColors ?? [])
         {
             var name = RepoGroupName.Sanitize(key);
             var color = RecentRepo.NormalizeCardColor(value);
@@ -239,7 +239,7 @@ internal sealed class AppSettings
         // profile that exists
         LaunchProfiles ??= [];
         var groupProfiles = new Dictionary<string, string>(RepoGroupName.Comparer);
-        foreach (var (key, value) in GroupLaunchProfiles ?? new Dictionary<string, string>())
+        foreach (var (key, value) in GroupLaunchProfiles ?? [])
         {
             var name = RepoGroupName.Sanitize(key);
             var reference = LaunchProfileRules.RepairReference(value, LaunchProfiles);
@@ -360,21 +360,21 @@ internal sealed class AppSettings
         snapshot.RecentRepos = [.. (RecentRepos ?? []).Select(repo => repo.Clone())];
         snapshot.CollapsedGroups = [.. CollapsedGroups ?? []];
         snapshot.GroupColors = new Dictionary<string, string>(RepoGroupName.Comparer);
-        foreach (var (group, color) in GroupColors ?? new Dictionary<string, string>())
+        foreach (var (group, color) in GroupColors ?? [])
         {
             snapshot.GroupColors.TryAdd(group, color);
         }
 
         snapshot.GroupOrder = [.. GroupOrder ?? []];
         snapshot.GroupParents = new Dictionary<string, string>(RepoGroupName.Comparer);
-        foreach (var (child, parent) in GroupParents ?? new Dictionary<string, string>())
+        foreach (var (child, parent) in GroupParents ?? [])
         {
             snapshot.GroupParents.TryAdd(child, parent);
         }
 
         snapshot.LaunchProfiles = [.. (LaunchProfiles ?? []).Where(profile => profile is not null).Select(profile => profile.Clone())];
         snapshot.GroupLaunchProfiles = new Dictionary<string, string>(RepoGroupName.Comparer);
-        foreach (var (group, profile) in GroupLaunchProfiles ?? new Dictionary<string, string>())
+        foreach (var (group, profile) in GroupLaunchProfiles ?? [])
         {
             snapshot.GroupLaunchProfiles.TryAdd(group, profile);
         }
@@ -493,7 +493,7 @@ internal sealed class AppSettings
     ///     value is not blank, cleaned up (see <see cref="LaunchProfileRules.NormalizeArguments"/>), or
     ///     <see langword="null"/>.</returns>
     private string? GetLegacyAgentToolArguments(AgentToolKind tool) =>
-        (LegacyAgentToolArguments ?? new Dictionary<string, string>())
+        (LegacyAgentToolArguments ?? [])
             .Where(entry => LaunchProfileRules.ParseToolName(entry.Key) == tool)
             .Select(entry => LaunchProfileRules.NormalizeArguments(entry.Value))
             .FirstOrDefault(arguments => arguments is not null);
@@ -1147,7 +1147,7 @@ internal sealed class AppSettings
         public override void Write(Utf8JsonWriter writer, Dictionary<string, string> value, JsonSerializerOptions options)
         {
             writer.WriteStartObject();
-            foreach (var (key, entry) in value ?? new Dictionary<string, string>())
+            foreach (var (key, entry) in value ?? [])
             {
                 writer.WriteString(key, entry);
             }

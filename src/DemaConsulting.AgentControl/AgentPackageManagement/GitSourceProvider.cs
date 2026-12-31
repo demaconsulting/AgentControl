@@ -1272,13 +1272,10 @@ internal sealed class GitSourceProvider : IPackageSourceProvider, IGitTagPreview
                 return;
             }
 
-            try
+            // The lease is released even when the inner reader throws
+            using (lease)
             {
                 inner.Dispose();
-            }
-            finally
-            {
-                lease.Dispose();
             }
         }
     }

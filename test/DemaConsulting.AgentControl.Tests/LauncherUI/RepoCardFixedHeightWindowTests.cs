@@ -149,7 +149,7 @@ public sealed class RepoCardFixedHeightWindowTests : IDisposable
             // Assert: the badge sits on the path row, right of the path, and is no taller than the path text
             var path = Assert.Single(CardBorder(window, "r1").GetVisualDescendantsOf<Control>("RepoPathText"));
             Assert.True(badge.Bounds.Height <= path.Bounds.Height);
-            var badges = Assert.IsAssignableFrom<Visual>(badge.GetVisualParent());
+            var badges = Assert.IsType<Visual>(badge.GetVisualParent(), exactMatch: false);
             Assert.True(badges.Bounds.X >= path.Bounds.Right - 0.5);
         }
         finally

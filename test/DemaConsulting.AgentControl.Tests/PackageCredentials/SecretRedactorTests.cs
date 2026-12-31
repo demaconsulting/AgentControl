@@ -244,7 +244,7 @@ public sealed class SecretRedactorTests
             var sanitized = SecretRedactor.Sanitize(original);
 
             // Assert
-            var text = sanitized.ToString() + sanitized.Message + sanitized.StackTrace;
+            var text = sanitized + sanitized.Message + sanitized.StackTrace;
             Assert.DoesNotContain("sentinel", text, StringComparison.Ordinal);
             Assert.DoesNotContain(secret, text, StringComparison.Ordinal);
             Assert.Contains("AggregateException", sanitized.OriginalTypeName, StringComparison.Ordinal);

@@ -331,7 +331,7 @@ public sealed class RepoGroupSortTests : IDisposable
     /// <param name="specs">The repos, in the user's stored order.</param>
     /// <returns>The view model.</returns>
     private MainWindowViewModel CreateViewModel(string configDir, params Spec[] specs) =>
-        CreateViewModel(configDir, new Dictionary<string, string>(), specs);
+        CreateViewModel(configDir, [], specs);
 
     /// <summary>
     ///     Creates a view model over repos described by <paramref name="specs"/>.

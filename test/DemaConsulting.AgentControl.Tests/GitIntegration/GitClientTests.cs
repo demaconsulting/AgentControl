@@ -924,7 +924,7 @@ public class GitClientTests
 
             // Assert: reported as a timeout of the local limit (still an InvalidOperationException for
             // existing callers), and the process never got to finish
-            Assert.IsAssignableFrom<InvalidOperationException>(failure);
+            Assert.IsType<InvalidOperationException>(failure, exactMatch: false);
             Assert.Equal(TimeSpan.FromSeconds(1), failure.Timeout);
             Assert.Contains("git status", failure.Message, StringComparison.Ordinal);
             Assert.False(await stub.RanToTheEndOfItsHangAsync());
@@ -1907,7 +1907,7 @@ public class GitClientTests
             Assert.Contains(work, canceled.Message, StringComparison.Ordinal);
             Assert.Contains("could not be removed; delete it yourself", canceled.Message, StringComparison.Ordinal);
             Assert.Equal(cancellation.Token, canceled.CancellationToken);
-            Assert.IsAssignableFrom<OperationCanceledException>(canceled);
+            Assert.IsType<OperationCanceledException>(canceled, exactMatch: false);
             Assert.True(Directory.Exists(work));
             Assert.False(Directory.Exists(destination));
         }

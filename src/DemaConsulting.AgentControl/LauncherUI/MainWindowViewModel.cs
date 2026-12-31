@@ -4252,10 +4252,10 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
         others.RecentRepos = [];
         others.HasUserRepoOrder = false;
         others.CollapsedGroups = [];
-        others.GroupColors = new Dictionary<string, string>();
+        others.GroupColors = [];
         others.GroupOrder = [];
-        others.GroupParents = new Dictionary<string, string>();
-        others.GroupLaunchProfiles = new Dictionary<string, string>();
+        others.GroupParents = [];
+        others.GroupLaunchProfiles = [];
         return JsonSerializer.Serialize(others);
     }
 

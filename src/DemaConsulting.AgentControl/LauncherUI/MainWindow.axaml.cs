@@ -68,6 +68,15 @@ namespace DemaConsulting.AgentControl.LauncherUI;
 internal sealed partial class MainWindow : Window
 {
     /// <summary>
+    ///     The name the repo list has in the window's XAML, which the code behind finds it by.
+    /// </summary>
+    private const string RepoListName = "RepoListBox";
+
+    /// <summary>
+    ///     The style class a row carries while it is dragged (it dims the row).
+    /// </summary>
+    private const string DraggingClass = "dragging";
+    /// <summary>
     ///     Tracks which repo cards have already had their (lazy, non-cacheable) working-tree check
     ///     (<see cref="RepoCardViewModel.RefreshRepoStateAsync"/>) triggered by this window, so the
     ///     first-attach trigger (see remarks on <see cref="RepoCard_AttachedToVisualTree"/>) does
@@ -1561,7 +1570,7 @@ internal sealed partial class MainWindow : Window
     /// </summary>
     private void WireRepoListSelection()
     {
-        if (this.FindControl<ListBox>("RepoListBox") is not RepoListBox list)
+        if (this.FindControl<ListBox>(RepoListName) is not RepoListBox list)
         {
             return;
         }
@@ -1642,7 +1651,7 @@ internal sealed partial class MainWindow : Window
     /// <param name="viewModel">The window's view model.</param>
     private void SyncListSelectionFromViewModel(MainWindowViewModel viewModel)
     {
-        if (_isSyncingSelection || this.FindControl<ListBox>("RepoListBox") is not { } list)
+        if (_isSyncingSelection || this.FindControl<ListBox>(RepoListName) is not { } list)
         {
             return;
         }
@@ -1665,13 +1674,10 @@ internal sealed partial class MainWindow : Window
         try
         {
             list.Selection.Clear();
-            foreach (var item in wanted)
+            // Items no longer in the list have no index and are skipped
+            foreach (var index in wanted.Select(item => list.Items.IndexOf(item)).Where(index => index >= 0))
             {
-                var index = list.Items.IndexOf(item);
-                if (index >= 0)
-                {
-                    list.Selection.Select(index);
-                }
+                list.Selection.Select(index);
             }
         }
         finally
@@ -1888,7 +1894,7 @@ internal sealed partial class MainWindow : Window
     /// </remarks>
     private void WireRepoListDragAndDrop()
     {
-        var list = this.FindControl<ListBox>("RepoListBox");
+        var list = this.FindControl<ListBox>(RepoListName);
         if (list is null)
         {
             return;
@@ -2015,9 +2021,11 @@ internal sealed partial class MainWindow : Window
     private async Task StartDragAsync(RepoCardViewModel card, ListBoxItem container, PointerPressedEventArgs press)
     {
         // The selection stays as it is: the press that began this drag must not reduce it on release
-        var list = this.FindControl<ListBox>("RepoListBox");
+        var list = this.FindControl<ListBox>(RepoListName);
         (list as RepoListBox)?.CancelDeferredSelection();
         var cards = DataContext is MainWindowViewModel viewModel ? viewModel.GetDragCards(card) : [card];
+        // The drag source owns the transfer from the moment it is handed over and disposes it when the
+        // drag ends (Avalonia's DragDrop.DoDragDropAsync does so on every path), so it is not disposed here
         var transfer = new DataTransfer();
         transfer.Add(DataTransferItem.Create(RepoCardDataFormat, card.RepoPath));
         foreach (var other in cards.Where(other => !ReferenceEquals(other, card)))
@@ -2029,7 +2037,7 @@ internal sealed partial class MainWindow : Window
             .OfType<Control>().ToList();
         foreach (var row in dimmed)
         {
-            row.Classes.Add("dragging");
+            row.Classes.Add(DraggingClass);
         }
 
         try
@@ -2041,7 +2049,7 @@ internal sealed partial class MainWindow : Window
         {
             foreach (var row in dimmed)
             {
-                row.Classes.Remove("dragging");
+                row.Classes.Remove(DraggingClass);
             }
 
             ClearDropFeedback();
@@ -2069,10 +2077,11 @@ internal sealed partial class MainWindow : Window
         RepoGroupHeaderViewModel header, ListBoxItem container, PointerPressedEventArgs press)
     {
         press.Pointer.Capture(null);
-        var list = this.FindControl<ListBox>("RepoListBox");
+        var list = this.FindControl<ListBox>(RepoListName);
         (list as RepoListBox)?.CancelDeferredSelection();
         var viewModel = DataContext as MainWindowViewModel;
         var groups = viewModel?.GetActionGroups(header.Name) ?? [header.Name];
+        // Owned by the drag source once handed over, as in StartDragAsync
         var transfer = new DataTransfer();
         transfer.Add(DataTransferItem.Create(RepoGroupDataFormat, header.Name));
         foreach (var other in groups.Where(other => !RepoGroupName.Comparer.Equals(other, header.Name)))
@@ -2087,7 +2096,7 @@ internal sealed partial class MainWindow : Window
 
         foreach (var row in dimmed)
         {
-            row.Classes.Add("dragging");
+            row.Classes.Add(DraggingClass);
         }
 
         try
@@ -2099,7 +2108,7 @@ internal sealed partial class MainWindow : Window
         {
             foreach (var row in dimmed)
             {
-                row.Classes.Remove("dragging");
+                row.Classes.Remove(DraggingClass);
             }
 
             ClearDropFeedback();
@@ -2204,7 +2213,7 @@ internal sealed partial class MainWindow : Window
     ///     hidden).</returns>
     private ListBoxItem? GetRowAt(Point pointInWindow)
     {
-        var list = this.FindControl<ListBox>("RepoListBox");
+        var list = this.FindControl<ListBox>(RepoListName);
         if (list is null || !list.IsVisible ||
             this.TranslatePoint(pointInWindow, list) is not { } point ||
             !new Rect(list.Bounds.Size).Contains(point))
@@ -2665,7 +2674,7 @@ internal sealed partial class MainWindow : Window
                 var groupHeader = viewModel.DisplayedItems
                     .OfType<RepoGroupHeaderViewModel>()
                     .FirstOrDefault(other => other.IsUserGroup && RepoGroupName.Comparer.Equals(other.Name, groupName));
-                var list = this.FindControl<ListBox>("RepoListBox");
+                var list = this.FindControl<ListBox>(RepoListName);
                 var headerContainer = groupHeader is null ? null : list?.ContainerFromItem(groupHeader) as ListBoxItem;
                 return (groupName, headerContainer);
 
@@ -2928,7 +2937,7 @@ internal sealed partial class MainWindow : Window
     /// <returns>The scroll viewer.</returns>
     private ScrollViewer? GetRepoListScroller()
     {
-        var list = this.FindControl<ListBox>("RepoListBox");
+        var list = this.FindControl<ListBox>(RepoListName);
         return list is { IsVisible: true } ? list.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault() : null;
     }
 
@@ -3028,7 +3037,7 @@ internal sealed partial class MainWindow : Window
     /// <param name="pointInWindow">The pointer's position, relative to this window.</param>
     private void UpdateDragFeedback(IDataTransfer data, Point pointInWindow)
     {
-        var list = this.FindControl<ListBox>("RepoListBox");
+        var list = this.FindControl<ListBox>(RepoListName);
         var overList = list is { IsVisible: true } &&
                        this.TranslatePoint(pointInWindow, list) is { } point &&
                        new Rect(list.Bounds.Size).Contains(point);
@@ -3183,7 +3192,7 @@ internal sealed partial class MainWindow : Window
     private T? FindControlOfItem<T>(object item, string name)
         where T : Control
     {
-        var list = this.FindControl<ListBox>("RepoListBox");
+        var list = this.FindControl<ListBox>(RepoListName);
         return list?.ContainerFromItem(item)?
             .GetVisualDescendants()
             .OfType<T>()

@@ -319,6 +319,12 @@ internal sealed class RepoCardViewModel : ViewModelBase
     private const string BusyReason = "Busy with another operation.";
 
     /// <summary>
+    ///     The result text of a card whose part of a group action (Pull all, Refresh, Switch branch)
+    ///     was canceled.
+    /// </summary>
+    private const string CanceledReason = "Canceled.";
+
+    /// <summary>
     ///     The <c>files-sha256:</c> content identity the pin recorded for the pinned version, read
     ///     from the pin file; <see langword="null"/> when none (an older pin, or a source that
     ///     reported none). What a configured source's files are verified against.
@@ -4625,7 +4631,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
         return outcome.End switch
         {
             CardOperationEnd.Completed => outcome.Result!,
-            CardOperationEnd.Canceled => new PullAllCardResult(PullAllCardKind.Canceled, "Canceled."),
+            CardOperationEnd.Canceled => new PullAllCardResult(PullAllCardKind.Canceled, CanceledReason),
             CardOperationEnd.Refused => MarkSkippedAndDescribe(outcome.Reason!),
             _ => new PullAllCardResult(PullAllCardKind.Skipped, SkipBecauseBusy())
         };
@@ -4736,7 +4742,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
         return outcome.End switch
         {
             CardOperationEnd.Completed => outcome.Result!,
-            CardOperationEnd.Canceled => new RefreshAllCardResult(RefreshAllCardKind.Canceled, "Canceled."),
+            CardOperationEnd.Canceled => new RefreshAllCardResult(RefreshAllCardKind.Canceled, CanceledReason),
             CardOperationEnd.Refused => new RefreshAllCardResult(RefreshAllCardKind.Skipped, MarkSkippedAndReturn(outcome.Reason!)),
             _ => new RefreshAllCardResult(RefreshAllCardKind.Skipped, SkipBecauseBusy())
         };
@@ -4796,7 +4802,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
         catch (OperationCanceledException)
         {
             StatusMessage = "Pull canceled.";
-            return new PullAllCardResult(PullAllCardKind.Canceled, "Canceled.");
+            return new PullAllCardResult(PullAllCardKind.Canceled, CanceledReason);
         }
         catch (Exception ex) when (ex is GitCommandTimeoutException or InvalidOperationException or ArgumentException)
         {
@@ -5326,7 +5332,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
         return outcome.End switch
         {
             CardOperationEnd.Completed => outcome.Result!,
-            CardOperationEnd.Canceled => new SwitchBranchAllCardResult(SwitchBranchAllCardKind.Canceled, "Canceled."),
+            CardOperationEnd.Canceled => new SwitchBranchAllCardResult(SwitchBranchAllCardKind.Canceled, CanceledReason),
             CardOperationEnd.Refused => new SwitchBranchAllCardResult(
                 SwitchBranchAllCardKind.Skipped, MarkSkippedAndReturn(outcome.Reason!)),
             _ => new SwitchBranchAllCardResult(SwitchBranchAllCardKind.Skipped, SkipBecauseBusy())
@@ -5383,7 +5389,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
                 return FailSwitch(DescribeJobFailure("Switch", execution.Failure!));
             default:
                 StatusMessage = "Switch canceled.";
-                return new SwitchBranchAllCardResult(SwitchBranchAllCardKind.Canceled, "Canceled.");
+                return new SwitchBranchAllCardResult(SwitchBranchAllCardKind.Canceled, CanceledReason);
         }
     }
 
@@ -6712,12 +6718,17 @@ internal sealed class RepoCardViewModel : ViewModelBase
             default:
                 if (_logger.IsEnabled(LogLevel.Error))
                 {
-                    _logger.LogError(
-                        failure,
-                        outcome == AgentsMdWriteOutcome.CreateFailed
-                            ? "Failed to create AGENTS.md template for repo '{RepoName}'"
-                            : "Failed to write AGENTS.md template for repo '{RepoName}'",
-                        RepoName);
+                    // Two literal templates, not a ternary between them, so each call keeps a constant template
+                    if (outcome == AgentsMdWriteOutcome.CreateFailed)
+                    {
+                        _logger.LogError(
+                            failure, "Failed to create AGENTS.md template for repo '{RepoName}'", RepoName);
+                    }
+                    else
+                    {
+                        _logger.LogError(
+                            failure, "Failed to write AGENTS.md template for repo '{RepoName}'", RepoName);
+                    }
                 }
 
                 ErrorOccurred?.Invoke(this, $"Failed to write AGENTS.md: {failure?.Message}");

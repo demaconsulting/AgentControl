@@ -343,6 +343,11 @@ internal sealed partial class GitClient
     private const string CloneWorkFolderPrefix = ".agentcontrol-clone-";
 
     /// <summary>
+    ///     The git subcommand that resolves revisions and branch names to what they name.
+    /// </summary>
+    private const string RevParseCommand = "rev-parse";
+
+    /// <summary>
     ///     How many names <see cref="CreateCloneWorkFolder"/> tries before it gives up; a try fails only
     ///     when something already exists under the name it picked.
     /// </summary>
@@ -758,7 +763,7 @@ internal sealed partial class GitClient
 
         var upstream = RunGit(
             repositoryPath, _timeouts.LocalCommand, cancellationToken,
-            "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}");
+            RevParseCommand, "--abbrev-ref", "--symbolic-full-name", "@{upstream}");
         if (!upstream.Succeeded)
         {
             return new GitPullOutcome(GitPullOutcomeKind.SkippedNoUpstream, "No upstream branch.");
@@ -888,7 +893,7 @@ internal sealed partial class GitClient
         // A repository with no commits yet is a normal state: git answers it with a failure, which must
         // not be logged as a warning. The failure is only a warning when it is not that state
         var result = RunGitCore(
-            repositoryPath, _timeouts.LocalCommand, cancellationToken, null, failureIsExpected: true, ["rev-parse", "HEAD"]);
+            repositoryPath, _timeouts.LocalCommand, cancellationToken, null, failureIsExpected: true, [RevParseCommand, "HEAD"]);
         if (!result.Succeeded)
         {
             if (HasNoCommitsYet(repositoryPath, cancellationToken))
@@ -931,7 +936,7 @@ internal sealed partial class GitClient
     {
         var probe = RunGitCore(
             repositoryPath, _timeouts.LocalCommand, cancellationToken, null, failureIsExpected: true,
-            ["rev-parse", "--verify", "--quiet", "HEAD"]);
+            [RevParseCommand, "--verify", "--quiet", "HEAD"]);
         if (probe.ExitCode != 1)
         {
             return false;
@@ -1173,7 +1178,7 @@ internal sealed partial class GitClient
             return fastPathResult;
         }
 
-        var result = RunGit(repositoryPath, _timeouts.LocalCommand, cancellationToken, "rev-parse", "--abbrev-ref", "HEAD");
+        var result = RunGit(repositoryPath, _timeouts.LocalCommand, cancellationToken, RevParseCommand, "--abbrev-ref", "HEAD");
         if (!result.Succeeded)
         {
             throw new InvalidOperationException(
@@ -1365,7 +1370,7 @@ internal sealed partial class GitClient
         string? detachedAt = null;
         if (currentBranch is null)
         {
-            var head = RunGit(repositoryPath, _timeouts.LocalCommand, cancellationToken, "rev-parse", "--short", "HEAD");
+            var head = RunGit(repositoryPath, _timeouts.LocalCommand, cancellationToken, RevParseCommand, "--short", "HEAD");
             if (head.Succeeded && head.StandardOutput.Trim().Length > 0)
             {
                 detachedAt = head.StandardOutput.Trim();

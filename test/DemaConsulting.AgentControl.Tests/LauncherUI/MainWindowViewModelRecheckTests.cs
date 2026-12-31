@@ -464,9 +464,9 @@ public sealed class MainWindowViewModelRecheckTests : IDisposable
         clock.Advance(MainWindowViewModel.DefaultUpgradeRecheckInterval);
 
         // Assert: nothing ran yet; running the queued tick performs the round
-        Assert.Single(queued);
+        var tick = Assert.Single(queued);
         Assert.Equal(0, feed.ListVersionsCalls);
-        queued[0]();
+        tick();
         await viewModel.PendingPeriodicRecheck;
         Assert.True(card.IsUpgradeAvailable);
     }
@@ -1995,7 +1995,7 @@ public sealed class MainWindowViewModelRecheckTests : IDisposable
                 })
             ],
             RecentRepos = [.. paths.Select((path, index) => new RecentRepo { Path = path, GroupName = repos[index].Group })],
-            GroupParents = new Dictionary<string, string>(parents ?? new Dictionary<string, string>(), RepoGroupName.Comparer)
+            GroupParents = new Dictionary<string, string>(parents ?? [], RepoGroupName.Comparer)
         };
         settings.RepairGroupSettings();
 

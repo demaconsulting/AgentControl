@@ -82,6 +82,11 @@ internal sealed partial class GitRepositoryAddress
     private const int CacheKeyLength = 16;
 
     /// <summary>
+    ///     The scheme of an <c>https://</c> address, in the lower case the parsed scheme is compared in.
+    /// </summary>
+    private const string HttpsScheme = "https";
+
+    /// <summary>
     ///     The text of the message for an address that is not one of the accepted forms.
     /// </summary>
     private const string FormsMessage =
@@ -125,7 +130,7 @@ internal sealed partial class GitRepositoryAddress
     /// </summary>
     public string GitAllowProtocolName => Kind switch
     {
-        GitAddressKind.Https => "https",
+        GitAddressKind.Https => HttpsScheme,
         GitAddressKind.Ssh => "ssh",
         _ => "file"
     };
@@ -302,7 +307,7 @@ internal sealed partial class GitRepositoryAddress
     {
         address = null;
         var lowerScheme = scheme.ToLowerInvariant();
-        if (lowerScheme is not ("https" or "ssh"))
+        if (lowerScheme is not (HttpsScheme or "ssh"))
         {
             return "Only https and ssh addresses are supported (not http, git, file or other schemes). " + FormsMessage;
         }
@@ -331,7 +336,7 @@ internal sealed partial class GitRepositoryAddress
         var hostAndPort = at >= 0 ? authority[(at + 1)..] : authority;
 
         // Credentials never belong in the address: it is persisted, shown and logged
-        if (lowerScheme == "https" && at >= 0)
+        if (lowerScheme == HttpsScheme && at >= 0)
         {
             return "An https repository address must not contain a user name, password or token; " +
                    "AgentControl never stores credentials. Sign in through your Git credential helper.";
@@ -355,7 +360,7 @@ internal sealed partial class GitRepositoryAddress
             return "The host (and port) in the repository address is not valid.";
         }
 
-        var kind = lowerScheme == "https" ? GitAddressKind.Https : GitAddressKind.Ssh;
+        var kind = lowerScheme == HttpsScheme ? GitAddressKind.Https : GitAddressKind.Ssh;
         var normalized = lowerScheme + "://" + (userInfo is null ? string.Empty : userInfo + "@") +
                          host.ToLowerInvariant() + port + path;
         address = new GitRepositoryAddress(kind, value, normalized);

@@ -1114,7 +1114,7 @@ public sealed class GroupOperationRunnerTests : IDisposable
         /// <summary>
         ///     The work posted to the thread, in order.
         /// </summary>
-        private readonly System.Collections.Concurrent.BlockingCollection<(SendOrPostCallback Callback, object? State)> _queue = new();
+        private readonly System.Collections.Concurrent.BlockingCollection<(SendOrPostCallback Callback, object? State)> _queue = [];
 
         /// <summary>
         ///     The thread that runs the posted work.

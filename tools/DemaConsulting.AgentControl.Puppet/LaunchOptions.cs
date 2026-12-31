@@ -200,9 +200,10 @@ internal static class AppLocator
                     continue;
                 }
 
-                foreach (var framework in Directory.EnumerateDirectories(folder, "net10.0*"))
+                foreach (var candidate in Directory.EnumerateDirectories(folder, "net10.0*")
+                             .Select(framework => Path.Combine(framework, ExeFileName)))
                 {
-                    yield return Path.Combine(framework, ExeFileName);
+                    yield return candidate;
                 }
             }
         }
