@@ -424,7 +424,9 @@ internal sealed class AgentControlTestContext : IDisposable
     /// </remarks>
     public void CloseApplication()
     {
+        // codeql[cs/missed-using-statement] Both are taken over from the context's fields and are released in the order app, then automation, which a pair of using declarations would reverse
         var app = App;
+        // codeql[cs/missed-using-statement] See the line above: the pair is released in a fixed order in the finally block
         var automation = Automation;
         App = null;
         Automation = null;

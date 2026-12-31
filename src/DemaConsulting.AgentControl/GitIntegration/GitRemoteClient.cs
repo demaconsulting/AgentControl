@@ -1342,6 +1342,10 @@ internal sealed partial class GitRemoteClient
     ///     <paramref name="allowFailure"/>).</returns>
     /// <exception cref="GitRemoteException">Thrown when git cannot be started, times out, exits
     ///     with a failure, or prints more than the cap.</exception>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Major Code Smell",
+        "S107:Methods should not have too many parameters",
+        Justification = "A private helper that every remote operation goes through: the operation name, arguments, transport, limits and token are required, and the two optional flags are the only per-call variation; a parameter type would have to be built at each call for no gain.")]
     private async Task<GitRunResult> RunAsync(
         string operation,
         IReadOnlyList<string> arguments,

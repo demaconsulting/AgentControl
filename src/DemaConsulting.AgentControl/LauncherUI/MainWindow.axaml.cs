@@ -2115,6 +2115,7 @@ internal sealed partial class MainWindow : Window
         var cards = DataContext is MainWindowViewModel viewModel ? viewModel.GetDragCards(card) : [card];
         // The drag source owns the transfer from the moment it is handed over and disposes it when the
         // drag ends (Avalonia's DragDrop.DoDragDropAsync does so on every path), so it is not disposed here
+        // codeql[cs/local-not-disposed] The drag source owns the transfer from the moment it is handed over and disposes it when the drag ends
         var transfer = new DataTransfer();
         transfer.Add(DataTransferItem.Create(RepoCardDataFormat, card.RepoPath));
         foreach (var other in cards.Where(other => !ReferenceEquals(other, card)))
@@ -2171,6 +2172,7 @@ internal sealed partial class MainWindow : Window
         var viewModel = DataContext as MainWindowViewModel;
         var groups = viewModel?.GetActionGroups(header.Name) ?? [header.Name];
         // Owned by the drag source once handed over, as in StartDragAsync
+        // codeql[cs/local-not-disposed] The drag source owns the transfer from the moment it is handed over and disposes it when the drag ends
         var transfer = new DataTransfer();
         transfer.Add(DataTransferItem.Create(RepoGroupDataFormat, header.Name));
         foreach (var other in groups.Where(other => !RepoGroupName.Comparer.Equals(other, header.Name)))

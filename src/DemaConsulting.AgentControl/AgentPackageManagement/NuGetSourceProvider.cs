@@ -203,6 +203,10 @@ internal sealed class NuGetSourceProvider : IPackageSourceProvider
     ///     The logger given to the NuGet library, wrapped so that secrets are removed from every
     ///     message.
     /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Minor Code Smell",
+        "S6669:Logger field or property name should comply with a naming convention",
+        Justification = "This is not the provider's own logger but the secret-redacting adapter that is handed to the NuGet library; the name tells it apart at the ten places where it is used.")]
     private readonly ILogger _nugetLogger;
 
     /// <summary>
@@ -420,6 +424,7 @@ internal sealed class NuGetSourceProvider : IPackageSourceProvider
         // Skip versions our version type cannot represent rather than failing the whole list;
         // the library reports normalized strings, so this only drops exotic ones
         var results = new List<DiscoveredPackage>();
+        // codeql[cs/linq/missed-where] The check needs the parsed version that TryParse produces; a Where would parse each version twice
         foreach (var version in versions.Where(v => v.IsListed))
         {
             if (PackageVersion.TryParse(version.Version, out var parsed) && parsed is not null)

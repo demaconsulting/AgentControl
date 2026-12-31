@@ -159,6 +159,7 @@ public sealed class NuGetSourceProviderTests : IDisposable
         var folder = CreateTempDirectory();
         var configPath = Path.Combine(folder, "nuget.config");
         File.WriteAllText(configPath, "<configuration />");
+        // codeql[cs/missed-using-statement] The Delay callback closes the file in the middle of the call and clears the variable, so a using declaration would dispose it a second time
         FileStream? holder = new(configPath, FileMode.Open, FileAccess.Read, share);
         var delays = new List<TimeSpan>();
         void Delay(TimeSpan wait)

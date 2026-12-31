@@ -2755,6 +2755,10 @@ internal sealed partial class GitClient
     ///     the bound.</exception>
     /// <exception cref="OperationCanceledException">Thrown when
     ///     <paramref name="cancellationToken"/> was signaled while waiting.</exception>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Major Code Smell",
+        "S107:Methods should not have too many parameters",
+        Justification = "A private helper split out of RunGitCore: its inputs are the process, its two output reads and the values for the log and the timeout message, all of which only RunGitCore has; a parameter type used by this one call would only move the list.")]
     private (string Stdout, string Stderr) ReadOutput(
         Process process,
         Task<string> stdoutTask,

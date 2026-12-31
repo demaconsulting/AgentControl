@@ -189,6 +189,7 @@ public class SettingsStoreLockTests
         {
             SettingsStore.Save(new AppSettings { GitExecutablePath = "before" }, configDir);
             var filePath = Path.Combine(configDir, "settings.json");
+            // codeql[cs/missed-using-statement] The Delay callback closes the file in the middle of the call and clears the variable, so a using declaration would dispose it a second time
             FileStream? holder = new(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
             var delays = 0;
             void Delay(TimeSpan wait)

@@ -246,6 +246,7 @@ internal sealed class InstanceRegistry
     internal Process? TryOpenValidated(InstanceRecord record, out InstanceState state)
     {
         ArgumentNullException.ThrowIfNull(record);
+        // codeql[cs/missed-using-statement] The handle is handed to the caller on success, so the finally block disposes it only on the other paths
         Process process;
         try
         {

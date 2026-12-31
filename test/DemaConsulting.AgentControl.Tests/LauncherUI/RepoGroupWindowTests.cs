@@ -287,6 +287,7 @@ public sealed class RepoGroupWindowTests : IDisposable
     {
         // Arrange
         var (window, viewModel) = CreateWindow(("a", "Work", false), ("b", "Work", false));
+        // codeql[cs/missed-using-statement] Assigned only part-way through the test (when the window's view model is replaced), so it cannot be a using declaration; the finally block disposes it with the window
         MainWindowViewModel? other = null;
 
         try

@@ -162,6 +162,7 @@ public sealed class SessionCredentialStoreTests
 
         // Act
         var json = JsonSerializer.Serialize(store);
+        // codeql[cs/call-to-object-tostring] The test checks the default ToString of the store, which must not print what it holds
         var text = store.ToString();
 
         // Assert

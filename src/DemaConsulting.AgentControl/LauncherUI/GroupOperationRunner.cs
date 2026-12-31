@@ -740,12 +740,15 @@ internal sealed class GroupOperationRunner
         var total = cards.Count;
         var done = 0;
         var noun = total == 1 ? "repository" : "repositories";
+        // codeql[cs/missed-using-statement] Disposed in the finally block before the operation leaves the running list, in that order (see the comment there); a using declaration would dispose it after
         var progress = _progress.Begin(
             $"{display.Verb} {total} {noun}...", () => cancellation.Cancel(), display.CancelDescription);
         try
         {
             // Every card starts at once; each one counts towards the strip as it finishes, however it ended
+#pragma warning disable S2589 // _stopped is volatile and Stop sets it from another thread after the locked check above
             if (!_stopped)
+#pragma warning restore S2589
             {
                 progress.Report(0, total, $"{display.Verb} {total} {noun}... (0 of {total})");
             }

@@ -62,6 +62,7 @@ internal sealed class RangeObservableCollection<T> : ObservableCollection<T>
 
         CheckReentrancy();
         var added = new List<T>(items);
+        // codeql[cs/cast-from-abstract-to-concrete-collection] Collection<T> built without a list wraps a new List<T> (documented), so Items is that list; the cast reaches its range methods
         ((List<T>)Items).InsertRange(index, added);
         OnPropertyChanged(new PropertyChangedEventArgs(nameof(Count)));
         OnPropertyChanged(new PropertyChangedEventArgs("Item[]"));
@@ -87,6 +88,7 @@ internal sealed class RangeObservableCollection<T> : ObservableCollection<T>
         }
 
         CheckReentrancy();
+        // codeql[cs/cast-from-abstract-to-concrete-collection] Collection<T> built without a list wraps a new List<T> (documented), so Items is that list; the cast reaches its range methods
         var list = (List<T>)Items;
         var removed = list.GetRange(index, count);
         list.RemoveRange(index, count);

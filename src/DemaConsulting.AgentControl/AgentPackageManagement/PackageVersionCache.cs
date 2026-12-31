@@ -505,7 +505,11 @@ internal sealed class PackageVersionCache
         // Every consulted source failing means nothing is known: say so instead of reporting an
         // empty offer. A refusal of access (HTTP 403) is the failure to report when there is one: it is
         // the one a person can act on (and carries the server's reason), whatever order the sources failed in
+        // A consulted source that does not succeed has recorded a failure, so the last test always holds at run
+        // time; it stays because the compiler needs it to know that firstFailure is not null
+#pragma warning disable S2589 // See the comment above: the test proves the nullability, not a run-time condition
         if (consulted > 0 && succeeded == 0 && firstFailure is not null)
+#pragma warning restore S2589
         {
             ExceptionDispatchInfo.Capture(firstAccessDenied ?? firstFailure).Throw();
         }

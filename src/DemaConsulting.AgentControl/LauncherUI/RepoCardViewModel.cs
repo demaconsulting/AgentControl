@@ -595,6 +595,10 @@ internal sealed class RepoCardViewModel : ViewModelBase
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="recentRepo"/>,
     ///     <paramref name="getSettings"/>, or <paramref name="packageVersionCache"/> is
     ///     <see langword="null"/>.</exception>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Major Code Smell",
+        "S107:Methods should not have too many parameters",
+        Justification = "A card is created with the window's shared services; after the three required ones every parameter is an optional seam that the application leaves null or shares between cards and tests replace; grouping them would need an options type that repeats this list.")]
     public RepoCardViewModel(
         RecentRepo recentRepo,
         Func<AppSettings> getSettings,
@@ -3220,6 +3224,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
 
         // Given up, retired meanwhile, or a newer result has already been applied: that one has the
         // last word
+        // codeql[cs/constant-condition] _isRetired and the applied generation change while the read above is awaited (Retire and newer reads run in between)
         if (facts is null || _isRetired || generation <= _appliedCheapGeneration)
         {
             return;
@@ -3589,6 +3594,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
 
         // Given up, retired meanwhile, or a newer answer has already been applied: that one has the
         // last word
+        // codeql[cs/constant-condition] _isRetired and the applied generation change while the read above is awaited (Retire and newer reads run in between)
         if (answer is null || _isRetired || generation <= _appliedGitStatusGeneration)
         {
             return;
@@ -6528,6 +6534,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
         foreach (var offer in offering.OrderBy(
                      candidate => string.Equals(candidate.SourceAlias, preferredAlias, StringComparison.OrdinalIgnoreCase) ? 0 : 1))
         {
+            // codeql[cs/missed-using-statement] Ownership moves to the verified source when it matches (reader is then set to null); the finally block disposes it on every other path
             IPackageContentReader? reader = null;
             try
             {

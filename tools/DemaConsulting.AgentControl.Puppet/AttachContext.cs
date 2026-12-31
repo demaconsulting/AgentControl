@@ -189,6 +189,7 @@ internal sealed class AttachContext : IDisposable
     /// <returns>The context, or <see langword="null"/> on failure.</returns>
     internal static AttachContext? TryAttach(string alias, Process process, out string error)
     {
+        // codeql[cs/missed-using-statement] Ownership moves to the returned context once attached; the finally block disposes it only on the paths that do not attach
         var automation = new UIA3Automation();
         var attached = false;
         try

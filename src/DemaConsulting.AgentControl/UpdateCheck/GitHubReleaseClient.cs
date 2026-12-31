@@ -239,7 +239,9 @@ internal sealed class GitHubReleaseClient : IDisposable
             _activeCalls.Add(call);
         }
 
+#pragma warning disable S2589 // Dispose can run on another thread between the check above and the registration
         if (_disposed)
+#pragma warning restore S2589
         {
             // Disposed between the check above and the registration: Dispose may not have seen this call
             call.End(LookUpCancellation.Disposed);

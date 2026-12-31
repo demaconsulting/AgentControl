@@ -218,6 +218,7 @@ internal sealed class LaunchedShellCleaner
         for (var index = 0; index < owned.Count; index++)
         {
             var parent = owned[index];
+            // codeql[cs/linq/missed-where] Adding to seen is a side effect of the test, so it stays visible in the loop body instead of being hidden in a Where predicate
             foreach (var child in snapshot.Values.Where(
                          c => c.ParentId == parent.Id && c.Created >= parent.Created - CreationTimeTolerance))
             {

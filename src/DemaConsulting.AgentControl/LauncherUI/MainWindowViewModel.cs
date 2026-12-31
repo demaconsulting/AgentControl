@@ -441,6 +441,7 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     ///     settings save of the window goes through it, so none runs on the UI thread. See the
     ///     constructor.
     /// </summary>
+    // codeql[cs/missed-using-statement] A field, not a local: it lives as long as the view model, which disposes it in its own Dispose
     private readonly SettingsWriter _settingsWriter;
 
     /// <summary>
@@ -743,6 +744,10 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     ///     <paramref name="upgradeRecheckInterval"/> is zero or negative, or
     ///     <paramref name="settingsWriteDelay"/>, <paramref name="settingsFlushTimeout"/> or
     ///     <paramref name="cloneStopTimeout"/> or <paramref name="updateCheckDelay"/> is negative.</exception>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Major Code Smell",
+        "S107:Methods should not have too many parameters",
+        Justification = "The window's composition root: after the settings every parameter is an optional seam (clock, delays, factories) that the application leaves null and tests replace; grouping them would need an options type that repeats this list.")]
     public MainWindowViewModel(
         AppSettings settings,
         StartupOptions? startupOptions = null,
@@ -2156,8 +2161,10 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     ///     card), otherwise how it ended.</returns>
     private async Task<CloneRepositoryResult> RunCloneAsync(CloneRepositoryRequest request, string destination)
     {
+        // codeql[cs/missed-using-statement] The source is registered in _cloneCancellations so that closing the window can cancel the clone; it is removed and disposed in the finally block below
         var cancellation = new CancellationTokenSource();
         _cloneCancellations.Add(cancellation);
+        // codeql[cs/missed-using-statement] Ended first in the finally block, before the work is forgotten and the cancellation source is unregistered and disposed; a using declaration would end it last
         var operation = GlobalProgress.Begin(
             $"Cloning {GetFolderDisplayName(destination)}...",
             () => cancellation.Cancel(),
@@ -2431,6 +2438,7 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
         }
 
         // The last moment to stop: nothing has been saved or added yet
+        // codeql[cs/constant-condition] _disposed is set by Dispose while the inspections above are awaited, so it can differ from its value at the start of the method
         if (_disposed || cancellationToken.IsCancellationRequested)
         {
             return new AddReposBatchResult([], Canceled: true);
@@ -3691,6 +3699,7 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     /// <param name="cancellation">The round's cancellation source, which this round disposes.</param>
     /// <returns>A task that completes when every card has been re-checked or the round was
     ///     canceled; cancellation is not an error.</returns>
+    // codeql[cs/missed-using-statement] The round owns the source it was handed (see the parameter): the finally block first stops it being the current round's source, then disposes it
     private async Task RecheckUpgradesAsync(CancellationTokenSource cancellation)
     {
         var token = cancellation.Token;

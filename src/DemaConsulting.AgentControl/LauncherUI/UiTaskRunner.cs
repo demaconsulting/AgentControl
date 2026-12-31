@@ -43,6 +43,10 @@ internal static class UiTaskRunner
     /// <summary>
     ///     The application logger used when the caller supplies none.
     /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Minor Code Smell",
+        "S6669:Logger field or property name should comply with a naming convention",
+        Justification = "The name says what the logger is for: the one used when the caller supplies none, as the fallback in Run.")]
     private static readonly ILogger DefaultLogger = AppLogging.Factory.CreateLogger(nameof(UiTaskRunner));
 
     /// <summary>
