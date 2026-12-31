@@ -4740,9 +4740,7 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
                 card.RepoPath.Contains(filter!, StringComparison.OrdinalIgnoreCase));
         }
 
-        var items = new List<object>();
-        var cards = new List<RepoCardViewModel>();
-        var usedHeaders = new HashSet<RepoGroupHeaderViewModel>();
+        var build = new DisplayedListBuild(isFiltering);
 
         if (!HasGroups)
         {
@@ -4750,8 +4748,8 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
             foreach (var card in filtered.OrderByDescending(card => card.IsFavorite))
             {
                 card.Depth = 0;
-                items.Add(card);
-                cards.Add(card);
+                build.Items.Add(card);
+                build.Cards.Add(card);
             }
         }
         else
@@ -4762,14 +4760,17 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
             // A favorite is listed only under Favorites; every other repo under its group, or, with
             // none, under Ungrouped. The groups form a tree: a group's header is followed by its
             // subgroups (each with theirs) and then by the group's own repos.
-            AddSection(RepoGroupKind.Favorites, RepoGroupName.FavoritesName, matches.Where(card => card.IsFavorite));
-            AddGroupTree(matches, plan);
+            AddSection(build, RepoGroupKind.Favorites, RepoGroupName.FavoritesName, matches.Where(card => card.IsFavorite));
+            AddGroupTree(build, matches, plan);
             AddSection(
-                RepoGroupKind.Ungrouped, RepoGroupName.UngroupedName, matches.Where(card => !card.IsFavorite && !card.HasGroup));
+                build,
+                RepoGroupKind.Ungrouped,
+                RepoGroupName.UngroupedName,
+                matches.Where(card => !card.IsFavorite && !card.HasGroup));
         }
 
         // Forget the headers of sections that no longer have a match
-        foreach (var stale in _headers.Where(pair => !usedHeaders.Contains(pair.Value)).Select(pair => pair.Key).ToList())
+        foreach (var stale in _headers.Where(pair => !build.UsedHeaders.Contains(pair.Value)).Select(pair => pair.Key).ToList())
         {
             _headers.Remove(stale);
         }
@@ -4777,8 +4778,8 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
         _isUpdatingList = true;
         try
         {
-            SyncCollection(DisplayedItems, items);
-            SyncCollection(DisplayedRepoCards, cards);
+            SyncCollection(DisplayedItems, build.Items);
+            SyncCollection(DisplayedRepoCards, build.Cards);
         }
         finally
         {
@@ -4793,133 +4794,234 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(HasNoDisplayedRepos));
         OnPropertyChanged(nameof(ShowEmptyState));
         OnPropertyChanged(nameof(EmptyStateMessage));
+    }
 
-        // Adds one built-in section: its header (when it has any match) and, unless collapsed, its
-        // cards. A filter shows everything, whatever the remembered collapsed state.
-        void AddSection(RepoGroupKind kind, string name, IEnumerable<RepoCardViewModel> sectionCards)
+    /// <summary>
+    ///     The rows being collected by <see cref="UpdateDisplayedRepoCards"/> before they are brought
+    ///     into <see cref="DisplayedItems"/> and <see cref="DisplayedRepoCards"/>.
+    /// </summary>
+    /// <remarks>
+    ///     Replaces the variables the two local functions of <see cref="UpdateDisplayedRepoCards"/>
+    ///     used to share, so the listing steps can be separate methods. Used on the UI thread only;
+    ///     not thread-safe.
+    /// </remarks>
+    /// <param name="isFiltering">Whether the filter has text (shows everything, whatever the remembered
+    ///     collapsed state).</param>
+    private sealed class DisplayedListBuild(bool isFiltering)
+    {
+        /// <summary>Gets a value indicating whether the filter has text.</summary>
+        public bool IsFiltering { get; } = isFiltering;
+
+        /// <summary>Gets the rows of the list: group headers and cards, in display order.</summary>
+        public List<object> Items { get; } = [];
+
+        /// <summary>Gets the cards of the list, in display order.</summary>
+        public List<RepoCardViewModel> Cards { get; } = [];
+
+        /// <summary>Gets the headers that are listed, so the others can be forgotten.</summary>
+        public HashSet<RepoGroupHeaderViewModel> UsedHeaders { get; } = [];
+    }
+
+    /// <summary>
+    ///     The per-group data <see cref="AddGroupTree"/> needs while it lists the group tree.
+    /// </summary>
+    /// <remarks>
+    ///     Replaces the variables the local function used to capture. Used on the UI thread only; not
+    ///     thread-safe.
+    /// </remarks>
+    /// <param name="Own">The shown repos listed under each group itself.</param>
+    /// <param name="SubtreeCount">How many shown repos are in each group's subtree.</param>
+    /// <param name="Stored">The repos stored in each group (favorites excluded), shown or not.</param>
+    /// <param name="InGroup">The groups with a repo in them or in a group inside them, favorites
+    ///     included.</param>
+    /// <param name="Pending">The explicit stack of groups still to be listed.</param>
+    private sealed record GroupListData(
+        Dictionary<string, List<RepoCardViewModel>> Own,
+        Dictionary<string, int> SubtreeCount,
+        Dictionary<string, List<RepoCardViewModel>> Stored,
+        HashSet<string> InGroup,
+        Stack<GroupWork> Pending);
+
+    /// <summary>
+    ///     Adds one built-in section: its header (when it has any match) and, unless collapsed, its
+    ///     cards. A filter shows everything, whatever the remembered collapsed state.
+    /// </summary>
+    /// <remarks>
+    ///     Extracted from <see cref="UpdateDisplayedRepoCards"/> (it was a local function) so the
+    ///     complexity of that method stays reviewable. Runs on the UI thread.
+    /// </remarks>
+    /// <param name="build">The rows being collected.</param>
+    /// <param name="kind">The kind of section.</param>
+    /// <param name="name">The section's name.</param>
+    /// <param name="sectionCards">The matching cards that belong to the section.</param>
+    private void AddSection(
+        DisplayedListBuild build, RepoGroupKind kind, string name, IEnumerable<RepoCardViewModel> sectionCards)
+    {
+        var members = sectionCards.ToList();
+        if (members.Count == 0)
         {
-            var members = sectionCards.ToList();
-            if (members.Count == 0)
+            return;
+        }
+
+        var collapsed = !build.IsFiltering && IsGroupCollapsed(name);
+        var header = GetHeader(kind, name);
+        header.Update(members.Count, collapsed, isToggleEnabled: !build.IsFiltering);
+        header.UpdatePlace(depth: 0, parentName: null);
+        header.UpdateColor(null);
+        build.UsedHeaders.Add(header);
+        build.Items.Add(header);
+        if (!collapsed)
+        {
+            foreach (var member in members)
             {
-                return;
+                member.Depth = 0;
             }
 
-            var collapsed = !isFiltering && IsGroupCollapsed(name);
-            var header = GetHeader(kind, name);
-            header.Update(members.Count, collapsed, isToggleEnabled: !isFiltering);
-            header.UpdatePlace(depth: 0, parentName: null);
-            header.UpdateColor(null);
-            usedHeaders.Add(header);
-            items.Add(header);
-            if (!collapsed)
+            build.Items.AddRange(members);
+            build.Cards.AddRange(members);
+        }
+    }
+
+    /// <summary>
+    ///     Adds the user's groups depth first with an explicit stack (so any depth works): each group's
+    ///     header, then its subgroups, then its own repos.
+    /// </summary>
+    /// <remarks>
+    ///     Extracted from <see cref="UpdateDisplayedRepoCards"/> (it was a local function). A group is
+    ///     listed when something in it (itself or any subgroup) matches, or, with no filter, when it is
+    ///     registered - so a group created empty is shown. A collapsed group hides its whole subtree; a
+    ///     filter ignores that. Runs on the UI thread.
+    /// </remarks>
+    /// <param name="build">The rows being collected.</param>
+    /// <param name="matches">The cards that match the filter.</param>
+    /// <param name="plan">The group tree and the order of its groups.</param>
+    private void AddGroupTree(DisplayedListBuild build, List<RepoCardViewModel> matches, GroupPlan plan)
+    {
+        var data = CollectGroupListData(matches, plan);
+        PushGroups(data.Pending, plan.Tree, parent: null, depth: 0);
+        while (data.Pending.Count > 0)
+        {
+            var work = data.Pending.Pop();
+
+            // A group's own repos come after its whole subtree of subgroups
+            if (work.OwnCards is not null)
             {
-                foreach (var member in members)
+                foreach (var member in work.OwnCards)
                 {
-                    member.Depth = 0;
+                    member.Depth = work.Depth;
                 }
 
-                items.AddRange(members);
-                cards.AddRange(members);
+                build.Items.AddRange(work.OwnCards);
+                build.Cards.AddRange(work.OwnCards);
+                continue;
+            }
+
+            AddGroup(build, plan, data, work);
+        }
+    }
+
+    /// <summary>
+    ///     Gathers what <see cref="AddGroupTree"/> needs to know about each group before it lists any.
+    /// </summary>
+    /// <remarks>
+    ///     Extracted from <see cref="UpdateDisplayedRepoCards"/>. Counts the shown repos under each group
+    ///     itself and in its subtree; finds the groups with a repo in them or in a group inside them,
+    ///     favorites included (a favorite keeps its group), which decides whether deleting the group has
+    ///     contents to keep or delete; and the stored repos of each group, which decide whether it can be
+    ///     sorted. Does not change anything. Runs on the UI thread.
+    /// </remarks>
+    /// <param name="matches">The cards that match the filter.</param>
+    /// <param name="plan">The group tree and the order of its groups.</param>
+    /// <returns>The per-group data, with an empty stack of pending groups.</returns>
+    private GroupListData CollectGroupListData(List<RepoCardViewModel> matches, GroupPlan plan)
+    {
+        // The repos listed under each group itself, and how many are in each group's subtree
+        var own = new Dictionary<string, List<RepoCardViewModel>>(RepoGroupName.Comparer);
+        var subtreeCount = new Dictionary<string, int>(RepoGroupName.Comparer);
+        foreach (var card in matches.Where(card => !card.IsFavorite && card.HasGroup))
+        {
+            if (!own.TryGetValue(card.GroupName!, out var members))
+            {
+                own[card.GroupName!] = members = [];
+            }
+
+            members.Add(card);
+            foreach (var name in plan.Tree.GetAncestors(card.GroupName).Prepend(card.GroupName!))
+            {
+                subtreeCount[name] = subtreeCount.GetValueOrDefault(name) + 1;
             }
         }
 
-        // Adds the user's groups depth first with an explicit stack (so any depth works): each
-        // group's header, then its subgroups, then its own repos. A group is listed when something in
-        // it (itself or any subgroup) matches, or, with no filter, when it is registered - so a group
-        // created empty is shown. A collapsed group hides its whole subtree; a filter ignores that.
-        void AddGroupTree(List<RepoCardViewModel> matches, GroupPlan plan)
+        // The groups with a repo in them or in a group inside them, favorites included (a favorite
+        // keeps its group), which decides whether deleting the group has contents to keep or delete
+        var inGroup = new HashSet<string>(RepoGroupName.Comparer);
+        foreach (var group in RepoCards.Where(card => card.HasGroup).Select(card => card.GroupName!))
         {
-            // The repos listed under each group itself, and how many are in each group's subtree
-            var own = new Dictionary<string, List<RepoCardViewModel>>(RepoGroupName.Comparer);
-            var subtreeCount = new Dictionary<string, int>(RepoGroupName.Comparer);
-            foreach (var card in matches.Where(card => !card.IsFavorite && card.HasGroup))
-            {
-                if (!own.TryGetValue(card.GroupName!, out var members))
-                {
-                    own[card.GroupName!] = members = [];
-                }
-
-                members.Add(card);
-                foreach (var name in plan.Tree.GetAncestors(card.GroupName).Prepend(card.GroupName!))
-                {
-                    subtreeCount[name] = subtreeCount.GetValueOrDefault(name) + 1;
-                }
-            }
-
-            var pending = new Stack<GroupWork>();
-
-            // The groups with a repo in them or in a group inside them, favorites included (a favorite
-            // keeps its group), which decides whether deleting the group has contents to keep or delete
-            var inGroup = new HashSet<string>(RepoGroupName.Comparer);
-            foreach (var group in RepoCards.Where(card => card.HasGroup).Select(card => card.GroupName!))
-            {
-                inGroup.Add(group);
-                inGroup.UnionWith(plan.Tree.GetAncestors(group));
-            }
-
-            var stored = new Dictionary<string, List<RepoCardViewModel>>(RepoGroupName.Comparer);
-            foreach (var card in RepoCards.Where(card => !card.IsFavorite && card.HasGroup))
-            {
-                if (!stored.TryGetValue(card.GroupName!, out var storedMembers))
-                {
-                    stored[card.GroupName!] = storedMembers = [];
-                }
-
-                storedMembers.Add(card);
-            }
-
-            PushGroups(pending, plan.Tree, parent: null, depth: 0);
-            while (pending.Count > 0)
-            {
-                var work = pending.Pop();
-
-                // A group's own repos come after its whole subtree of subgroups
-                if (work.OwnCards is not null)
-                {
-                    foreach (var member in work.OwnCards)
-                    {
-                        member.Depth = work.Depth;
-                    }
-
-                    items.AddRange(work.OwnCards);
-                    cards.AddRange(work.OwnCards);
-                    continue;
-                }
-
-                var name = work.Name;
-                var count = subtreeCount.GetValueOrDefault(name);
-                if (count == 0 && (isFiltering || !plan.Tree.IsRegistered(name)))
-                {
-                    continue;
-                }
-
-                var members = own.TryGetValue(name, out var found) ? found : [];
-                var collapsed = !isFiltering && IsGroupCollapsed(name);
-                var header = GetHeader(RepoGroupKind.Group, name);
-                header.Update(count, collapsed, isToggleEnabled: !isFiltering, directCount: members.Count);
-                header.UpdatePlace(work.Depth, work.Parent);
-                header.UpdateColor(_settings.FindGroupColor(name));
-                header.UpdateOrder(
-                    GetGroupMoveReason(plan, name, RepoGroupMove.Up),
-                    GetGroupMoveReason(plan, name, RepoGroupMove.Down));
-                header.UpdateSort(GetGroupSortReason(stored.TryGetValue(name, out var storedOwn) ? storedOwn : []));
-                header.UpdateContents(inGroup.Contains(name) || plan.Tree.GetChildren(name).Count > 0);
-                usedHeaders.Add(header);
-                items.Add(header);
-                if (collapsed)
-                {
-                    continue;
-                }
-
-                // Pushed first so they are handled last, after the subgroups pushed next
-                if (members.Count > 0)
-                {
-                    pending.Push(new GroupWork(name, work.Depth, work.Parent, members));
-                }
-
-                PushGroups(pending, plan.Tree, name, work.Depth + 1);
-            }
+            inGroup.Add(group);
+            inGroup.UnionWith(plan.Tree.GetAncestors(group));
         }
+
+        var stored = new Dictionary<string, List<RepoCardViewModel>>(RepoGroupName.Comparer);
+        foreach (var card in RepoCards.Where(card => !card.IsFavorite && card.HasGroup))
+        {
+            if (!stored.TryGetValue(card.GroupName!, out var storedMembers))
+            {
+                stored[card.GroupName!] = storedMembers = [];
+            }
+
+            storedMembers.Add(card);
+        }
+
+        return new GroupListData(own, subtreeCount, stored, inGroup, new Stack<GroupWork>());
+    }
+
+    /// <summary>
+    ///     Lists one group of the tree: its header and, unless the group is collapsed, schedules its own
+    ///     repos and its subgroups.
+    /// </summary>
+    /// <remarks>
+    ///     Extracted from <see cref="UpdateDisplayedRepoCards"/>. A group with nothing in it is skipped
+    ///     when a filter is active or when it is not registered. The group's own repos are pushed first so
+    ///     they are handled last, after the subgroups pushed next. Runs on the UI thread.
+    /// </remarks>
+    /// <param name="build">The rows being collected.</param>
+    /// <param name="plan">The group tree and the order of its groups.</param>
+    /// <param name="data">The per-group data and the stack of pending groups.</param>
+    /// <param name="work">The group to list (not a step for the group's own repos).</param>
+    private void AddGroup(DisplayedListBuild build, GroupPlan plan, GroupListData data, GroupWork work)
+    {
+        var name = work.Name;
+        var count = data.SubtreeCount.GetValueOrDefault(name);
+        if (count == 0 && (build.IsFiltering || !plan.Tree.IsRegistered(name)))
+        {
+            return;
+        }
+
+        var members = data.Own.TryGetValue(name, out var found) ? found : [];
+        var collapsed = !build.IsFiltering && IsGroupCollapsed(name);
+        var header = GetHeader(RepoGroupKind.Group, name);
+        header.Update(count, collapsed, isToggleEnabled: !build.IsFiltering, directCount: members.Count);
+        header.UpdatePlace(work.Depth, work.Parent);
+        header.UpdateColor(_settings.FindGroupColor(name));
+        header.UpdateOrder(
+            GetGroupMoveReason(plan, name, RepoGroupMove.Up),
+            GetGroupMoveReason(plan, name, RepoGroupMove.Down));
+        header.UpdateSort(GetGroupSortReason(data.Stored.TryGetValue(name, out var storedOwn) ? storedOwn : []));
+        header.UpdateContents(data.InGroup.Contains(name) || plan.Tree.GetChildren(name).Count > 0);
+        build.UsedHeaders.Add(header);
+        build.Items.Add(header);
+        if (collapsed)
+        {
+            return;
+        }
+
+        // Pushed first so they are handled last, after the subgroups pushed next
+        if (members.Count > 0)
+        {
+            data.Pending.Push(new GroupWork(name, work.Depth, work.Parent, members));
+        }
+
+        PushGroups(data.Pending, plan.Tree, name, work.Depth + 1);
     }
 
     /// <summary>
@@ -6301,37 +6403,10 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
         // complete
         var current = RepoGroupHierarchy.ArrangeGroups(plan.Tree.Groups, _settings.GroupOrder);
         var order = current.Where(group => !roots.Contains(group, RepoGroupName.Comparer)).ToList();
-        int index;
-        if (anchor is null)
-        {
-            index = current.TakeWhile(group => !RepoGroupName.Comparer.Equals(group, roots[0]))
-                .Count(group => !roots.Contains(group, RepoGroupName.Comparer));
-        }
-        else
-        {
-            index = order.FindIndex(group => RepoGroupName.Comparer.Equals(group, anchor)) + (insertBefore ? 0 : 1);
-        }
-
+        var index = GetGroupInsertIndex(current, order, roots, anchor, insertBefore);
         order.InsertRange(index, roots);
 
-        // The parents of all the groups: each group's own entry, and the ancestors of the new parent, which
-        // every placement registers alike (PutInside returns the whole stored hierarchy, so only the entry of
-        // the group it moves is taken over from each call)
-        var parents = plan.Tree.GetStoredParents();
-        foreach (var root in roots)
-        {
-            var placed = plan.Tree.PutInside(root, newParent);
-            if (placed.TryGetValue(root, out var rootParent))
-            {
-                parents[root] = rootParent;
-            }
-
-            foreach (var (name, parent) in placed)
-            {
-                parents.TryAdd(name, parent);
-            }
-        }
-
+        var parents = CollectPlacedParents(plan, roots, newParent);
         var stored = plan.Tree.GetStoredParents();
         var parentsChanged = parents.Count != stored.Count ||
                              parents.Any(pair => !stored.TryGetValue(pair.Key, out var was) || was != pair.Value);
@@ -6361,6 +6436,66 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
         UpdateDisplayedRepoCards();
         return true;
+    }
+
+    /// <summary>
+    ///     Finds the position at which the placed groups are inserted into the order of the other groups.
+    /// </summary>
+    /// <remarks>
+    ///     Extracted from <see cref="PlaceGroups"/>. With no anchor the groups keep together where the first
+    ///     of them is in the current order (counted among the groups that stay); with an anchor they go
+    ///     before or after it. Pure and thread-safe.
+    /// </remarks>
+    /// <param name="current">All the groups in their current order.</param>
+    /// <param name="order">The groups that stay, in their current order (the placed groups removed).</param>
+    /// <param name="roots">The groups to place, in the order the list shows them.</param>
+    /// <param name="anchor">The group to place them next to, or <see langword="null"/>.</param>
+    /// <param name="insertBefore"><see langword="true"/> to place them before the anchor.</param>
+    /// <returns>The index in <paramref name="order"/> at which to insert <paramref name="roots"/>.</returns>
+    private static int GetGroupInsertIndex(
+        List<string> current, List<string> order, IReadOnlyList<string> roots, string? anchor, bool insertBefore)
+    {
+        if (anchor is null)
+        {
+            return current.TakeWhile(group => !RepoGroupName.Comparer.Equals(group, roots[0]))
+                .Count(group => !roots.Contains(group, RepoGroupName.Comparer));
+        }
+
+        return order.FindIndex(group => RepoGroupName.Comparer.Equals(group, anchor)) + (insertBefore ? 0 : 1);
+    }
+
+    /// <summary>
+    ///     Computes the parents of all the groups after the given groups are put inside a parent.
+    /// </summary>
+    /// <remarks>
+    ///     Extracted from <see cref="PlaceGroups"/>. The result holds each placed group's own entry and the
+    ///     ancestors of the new parent, which every placement registers alike (<c>PutInside</c> returns the
+    ///     whole stored hierarchy, so only the entry of the group it moves is taken over from each call).
+    ///     Does not change the plan's tree.
+    /// </remarks>
+    /// <param name="plan">The plan the placement is decided on.</param>
+    /// <param name="roots">The groups to place, as spelled.</param>
+    /// <param name="newParent">The group they end up inside, or <see langword="null"/> for the top level.</param>
+    /// <returns>The group-to-parent map to store.</returns>
+    private static Dictionary<string, string> CollectPlacedParents(
+        GroupPlan plan, IReadOnlyList<string> roots, string? newParent)
+    {
+        var parents = plan.Tree.GetStoredParents();
+        foreach (var root in roots)
+        {
+            var placed = plan.Tree.PutInside(root, newParent);
+            if (placed.TryGetValue(root, out var rootParent))
+            {
+                parents[root] = rootParent;
+            }
+
+            foreach (var (name, parent) in placed)
+            {
+                parents.TryAdd(name, parent);
+            }
+        }
+
+        return parents;
     }
 
     /// <summary>
@@ -6699,19 +6834,7 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
         // The cards that stay, and where the moved ones go among them
         var rest = RepoCards.Where(card => !movedSet.Contains(card)).ToList();
-        int index;
-        if (target.Anchor is { } anchor)
-        {
-            index = rest.IndexOf(anchor) + (target.InsertBefore ? 0 : 1);
-        }
-        else
-        {
-            index = rest.FindLastIndex(other => IsInSection(other, target.Kind, target.Name)) + 1;
-            if (index == 0)
-            {
-                index = rest.Count;
-            }
-        }
+        var index = GetCardInsertIndex(rest, target);
 
         var ordered = new List<RepoCardViewModel>(rest);
         ordered.InsertRange(index, moved);
@@ -6725,14 +6848,7 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
         var changingPaths = new HashSet<string>(changing.Select(card => card.RepoPath), StringComparer.OrdinalIgnoreCase);
         CommitSettingsChange(settings =>
         {
-            foreach (var repo in settings.RecentRepos.Where(repo => changingPaths.Contains(repo.Path)))
-            {
-                repo.IsFavorite = target.Kind == RepoGroupKind.Favorites;
-                if (target.Kind != RepoGroupKind.Favorites)
-                {
-                    repo.GroupName = group;
-                }
-            }
+            MoveReposToSection(settings, changingPaths, target.Kind, group);
 
             if (orderChanged)
             {
@@ -6749,6 +6865,53 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
         SyncCollection(RepoCards, ordered);
         UpdateDisplayedRepoCards();
         return true;
+    }
+
+    /// <summary>
+    ///     Finds where cards dropped at a place are inserted among the cards that stay.
+    /// </summary>
+    /// <remarks>
+    ///     Extracted from <see cref="DropCards"/>. Next to an anchor card the cards go before or after it;
+    ///     for a drop on a header they go at the end of the section (the end of the list when the section
+    ///     has no card among the others). Pure and thread-safe.
+    /// </remarks>
+    /// <param name="rest">The cards that stay, in their current order.</param>
+    /// <param name="target">The place.</param>
+    /// <returns>The index in <paramref name="rest"/> at which to insert the dropped cards.</returns>
+    private static int GetCardInsertIndex(List<RepoCardViewModel> rest, RepoDropTarget target)
+    {
+        if (target.Anchor is { } anchor)
+        {
+            return rest.IndexOf(anchor) + (target.InsertBefore ? 0 : 1);
+        }
+
+        var index = rest.FindLastIndex(other => IsInSection(other, target.Kind, target.Name)) + 1;
+        return index == 0 ? rest.Count : index;
+    }
+
+    /// <summary>
+    ///     Puts the stored entries of the given repos into a section: Favorites marks them as favorites and
+    ///     keeps their groups, any other section un-favorites them and sets the group.
+    /// </summary>
+    /// <remarks>
+    ///     Extracted from <see cref="DropCards"/>; runs inside the settings change so the entries are
+    ///     changed under the settings gate. Paths are matched ignoring letter case.
+    /// </remarks>
+    /// <param name="settings">The settings being changed.</param>
+    /// <param name="paths">The paths of the repos that change section.</param>
+    /// <param name="kind">The kind of the target section.</param>
+    /// <param name="group">The group they join, or <see langword="null"/> for none (unused for Favorites).</param>
+    private static void MoveReposToSection(
+        AppSettings settings, HashSet<string> paths, RepoGroupKind kind, string? group)
+    {
+        foreach (var repo in settings.RecentRepos.Where(repo => paths.Contains(repo.Path)))
+        {
+            repo.IsFavorite = kind == RepoGroupKind.Favorites;
+            if (kind != RepoGroupKind.Favorites)
+            {
+                repo.GroupName = group;
+            }
+        }
     }
 
     /// <summary>
