@@ -233,7 +233,7 @@ internal sealed class GitHubReleaseClient : IDisposable
 
         // Who ends this call - the caller, the time limit, or the disposal - is recorded by the call itself,
         // at the moment it is ended, so a disposal that follows a time-out cannot turn it into a cancellation
-        using var call = new LookUpCancellation(cancellationToken, _timeout);
+        using var call = new LookUpCancellation(_timeout, cancellationToken);
         lock (_activeCalls)
         {
             _activeCalls.Add(call);
@@ -286,13 +286,16 @@ internal sealed class GitHubReleaseClient : IDisposable
         }
 
         // The outcome is logged only: the background check never shows a failure
-        if (result.Outcome == ReleaseLookupOutcome.Found)
+        if (_logger.IsEnabled(LogLevel.Information))
         {
-            _logger.LogInformation("The latest AgentControl release is {Version}", result.Release!.Version);
-        }
-        else
-        {
-            _logger.LogInformation("Checking for AgentControl updates gave no release: {Reason}", result.Reason);
+            if (result.Outcome == ReleaseLookupOutcome.Found)
+            {
+                _logger.LogInformation("The latest AgentControl release is {Version}", result.Release!.Version);
+            }
+            else
+            {
+                _logger.LogInformation("Checking for AgentControl updates gave no release: {Reason}", result.Reason);
+            }
         }
 
         return result;
@@ -360,9 +363,9 @@ internal sealed class GitHubReleaseClient : IDisposable
         /// <summary>
         ///     Initializes the cancellation of a look-up.
         /// </summary>
-        /// <param name="caller">The caller's token.</param>
         /// <param name="timeout">The time limit.</param>
-        public LookUpCancellation(CancellationToken caller, TimeSpan timeout)
+        /// <param name="caller">The caller's token.</param>
+        public LookUpCancellation(TimeSpan timeout, CancellationToken caller)
         {
             _timeoutSource = new CancellationTokenSource(timeout);
             _callerRegistration = caller.Register(() => End(Caller));

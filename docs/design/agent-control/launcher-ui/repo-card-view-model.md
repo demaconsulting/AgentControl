@@ -1059,7 +1059,7 @@ card) is the busy skip (`AgentControl-RepoCardViewModel-PullFastForwardOnly`). T
 Refresh; returns `RefreshAllCardResult(Kind, Reason)` with `Refreshed`, `Skipped`, `Failed` or `Canceled`, and never
 throws (a null round is an `ArgumentNullException`, a programming error). A busy card is skipped at once through
 `SkipBecauseBusy` and reads nothing. Otherwise it is an operation of the card (`"Refreshing..."`, cancelable, no state
-check - the same as `RefreshAsync`) running `RefreshCoreAsync(token, round)`: the same repo-state read as the card's own
+check - the same as `RefreshAsync`) running `RefreshCoreAsync(round, token)`: the same repo-state read as the card's own
 Refresh (`RefreshRepoStateForUserAsync`, through the queue at `UserAction` priority), then, instead of
 `RefreshUpgradeStatusAsync(relistSources: true)`, the check
 `RefreshUpgradeStatusAsync(allowPrompt: true, failureMemo: round.Failures)` inside `round.RunInSourceTurnAsync`, so the
@@ -1073,7 +1073,7 @@ was not read when the cancel came before the check), and `NotStarted` is the bus
 source-problem chip, as after the card's own Refresh, and are not failures. An exception that escapes the operation is
 logged and becomes `FailQuietly("Refresh failed: ...")` - the error badge, no message box, since the group's summary
 reports it - and a `Failed` result (`AgentControl-RepoCardViewModel-RefreshAsPartOfGroup`). `RefreshCoreAsync(token)` is
-`RefreshCoreAsync(token, null)`, so `RefreshAsync` and the refresh after a pull are unchanged.
+`RefreshCoreAsync(null, token)`, so `RefreshAsync` and the refresh after a pull are unchanged.
 
 **The group's source-read round** (`PackageSourceReadRound`, an explicit dependency for the operation): What the cards
 of one group action that reads package sources - a group's Refresh or a group's Switch branch - share is a

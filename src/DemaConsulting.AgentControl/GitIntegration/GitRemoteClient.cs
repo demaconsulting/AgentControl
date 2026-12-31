@@ -737,8 +737,12 @@ internal sealed partial class GitRemoteClient
 
         var arguments = BuildArguments(repositoryPath, GitTransport.File, CatFileCommand, "--batch");
         var startInfo = CreateStartInfo(arguments, GitTransport.File, null);
-        _logger.LogDebug(
-            "Running git cat-file ({Interactive}).", _options.Interactive ? "interactive" : "background");
+        if (_logger.IsEnabled(LogLevel.Debug))
+        {
+            _logger.LogDebug(
+                "Running git cat-file ({Interactive}).", _options.Interactive ? "interactive" : "background");
+        }
+
         using var process = await StartOffCallerThreadAsync(CatFileCommand, startInfo, cancellationToken).ConfigureAwait(false);
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         limit.CancelAfter(FetchTimeout);
@@ -1336,8 +1340,11 @@ internal sealed partial class GitRemoteClient
 
         var startInfo = CreateStartInfo(arguments, transport, sshCommand);
         var stopwatch = Stopwatch.StartNew();
-        _logger.LogDebug(
-            "Running git {Operation} ({Interactive}).", operation, _options.Interactive ? "interactive" : "background");
+        if (_logger.IsEnabled(LogLevel.Debug))
+        {
+            _logger.LogDebug(
+                "Running git {Operation} ({Interactive}).", operation, _options.Interactive ? "interactive" : "background");
+        }
 
         using var process = await StartOffCallerThreadAsync(operation, startInfo, cancellationToken).ConfigureAwait(false);
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -1352,9 +1359,12 @@ internal sealed partial class GitRemoteClient
             await process.WaitForExitAsync(limit.Token).ConfigureAwait(false);
             var (text, truncated) = await output.ConfigureAwait(false);
             var (errorText, _) = await error.ConfigureAwait(false);
-            _logger.LogDebug(
-                "git {Operation} exited with code {ExitCode} after {ElapsedMilliseconds}ms.",
-                operation, process.ExitCode, stopwatch.ElapsedMilliseconds);
+            if (_logger.IsEnabled(LogLevel.Debug))
+            {
+                _logger.LogDebug(
+                    "git {Operation} exited with code {ExitCode} after {ElapsedMilliseconds}ms.",
+                    operation, process.ExitCode, stopwatch.ElapsedMilliseconds);
+            }
 
             if (truncated && !allowFailure)
             {

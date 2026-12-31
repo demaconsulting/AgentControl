@@ -513,7 +513,11 @@ public class PackageCredentialsSubsystemTests
 
         // Act: as message text, as a structured property and in a scope
         LogText(logger, "Requesting " + url);
-        logger.LogInformation("Requesting {Url}", url);
+        if (logger.IsEnabled(LogLevel.Information))
+        {
+            logger.LogInformation("Requesting {Url}", url);
+        }
+
         using (logger.BeginScope("Source {Url}", url))
         {
             logger.LogDebug("inside the scope");
@@ -615,11 +619,14 @@ public class PackageCredentialsSubsystemTests
         // Act
         using (logger.BeginScope(scopeState))
         {
-            logger.LogInformation(
-                "Fetched {Url} in {Attempts} attempts with {Header}",
-                "https://feeds.example.com/v3/index.json?sig=sentinel-sub-u",
-                2,
-                "Cookie: session=sentinel-sub-v");
+            if (logger.IsEnabled(LogLevel.Information))
+            {
+                logger.LogInformation(
+                    "Fetched {Url} in {Attempts} attempts with {Header}",
+                    "https://feeds.example.com/v3/index.json?sig=sentinel-sub-u",
+                    2,
+                    "Cookie: session=sentinel-sub-v");
+            }
         }
 
         // Assert
@@ -687,7 +694,11 @@ public class PackageCredentialsSubsystemTests
         await callback.Callback(FeedIndex, CancellationToken.None);
         await callback.CommitAsync(CancellationToken.None);
         var encoded = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("svc:" + SentinelPassword));
-        logger.LogInformation("GET https://feeds.example.com/v3/index.json?sig={Token}", SentinelPassword);
+        if (logger.IsEnabled(LogLevel.Information))
+        {
+            logger.LogInformation("GET https://feeds.example.com/v3/index.json?sig={Token}", SentinelPassword);
+        }
+
         logger.LogWarning("Authorization: Basic {Encoded}", encoded);
         await callback.RejectAsync(CancellationToken.None);
 

@@ -3600,7 +3600,7 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     ///     <para>
     ///     Users leave the application open all day, and packages are published meanwhile, so the
     ///     upgrade badges would otherwise show only what existed when the window opened. Each round
-    ///     is the same check as the one at launch (<see cref="RepoCardViewModel.RefreshUpgradeStatusAsync"/>
+    ///     is the same check as the one at launch (<see cref="RepoCardViewModel.RefreshUpgradeStatusAsync(CancellationToken)"/>
     ///     without a sign-in prompt): a server that needs a sign-in is reported on the card, never by
     ///     a dialog, and any other failure is shown the way the launch-time check shows it.
     ///     </para>
@@ -3730,7 +3730,8 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
                             token.ThrowIfCancellationRequested();
                             if (CanRecheckUpgrade(card))
                             {
-                                await card.RefreshUpgradeStatusAsync(token, failureMemo: failures);
+                                await card.RefreshUpgradeStatusAsync(
+                                    allowPrompt: false, failureMemo: failures, cancellationToken: token);
                             }
                         }
                     }
@@ -4328,7 +4329,8 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
                     // a check, run once its action ends unless the action checked it meanwhile.
                     if (!card.IsBusy)
                     {
-                        await card.RefreshUpgradeStatusAsync(cancellationToken, failureMemo: failures);
+                        await card.RefreshUpgradeStatusAsync(
+                            allowPrompt: false, failureMemo: failures, cancellationToken: cancellationToken);
                     }
                     else
                     {

@@ -973,7 +973,10 @@ internal sealed class GitSourceProvider : IPackageSourceProvider, IGitTagPreview
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            _logger.LogDebug(ex, "Stale temporary Git folders of source '{Source}' could not be removed.", Alias);
+            if (_logger.IsEnabled(LogLevel.Debug))
+            {
+                _logger.LogDebug(ex, "Stale temporary Git folders of source '{Source}' could not be removed.", Alias);
+            }
         }
     }
 
@@ -1008,7 +1011,10 @@ internal sealed class GitSourceProvider : IPackageSourceProvider, IGitTagPreview
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            _logger.LogDebug(ex, "Old Git cache folders of source '{Source}' could not be pruned.", Alias);
+            if (_logger.IsEnabled(LogLevel.Debug))
+            {
+                _logger.LogDebug(ex, "Old Git cache folders of source '{Source}' could not be pruned.", Alias);
+            }
         }
     }
 

@@ -404,7 +404,10 @@ internal sealed class UpdateNoticeViewModel : ViewModelBase, IDisposable
             }
             else
             {
-                _logger.LogDebug("The background check for AgentControl updates found no release: {Reason}", result.Reason);
+                if (_logger.IsEnabled(LogLevel.Debug))
+                {
+                    _logger.LogDebug("The background check for AgentControl updates found no release: {Reason}", result.Reason);
+                }
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

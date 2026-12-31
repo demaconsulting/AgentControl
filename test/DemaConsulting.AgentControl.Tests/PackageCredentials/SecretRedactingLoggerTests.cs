@@ -63,12 +63,15 @@ public sealed class SecretRedactingLoggerTests
         var logger = new SecretRedactingLogger(inner);
 
         // Act
-        logger.LogInformation(
-            "Fetched {Url} with {Header} ({Count} items) for {Feed}",
-            "http://[::1]:5000/x?token=sentinel-url",
-            "Authorization: Digest response=sentinel-header",
-            3,
-            new Uri("https://svc:sentinel-userinfo@h.example.com/v3/index.json?sig=sentinel-query"));
+        if (logger.IsEnabled(LogLevel.Information))
+        {
+            logger.LogInformation(
+                "Fetched {Url} with {Header} ({Count} items) for {Feed}",
+                "http://[::1]:5000/x?token=sentinel-url",
+                "Authorization: Digest response=sentinel-header",
+                3,
+                new Uri("https://svc:sentinel-userinfo@h.example.com/v3/index.json?sig=sentinel-query"));
+        }
 
         // Assert: the formatted message and each property are clean; the structure is intact
         var line = Assert.Single(inner.Lines);
@@ -129,7 +132,11 @@ public sealed class SecretRedactingLoggerTests
         {
             // Act
             logger.LogError(exception, "the user typed {Typed} into the box and {Value}", password, $"value {password}");
-            logger.LogInformation("and {Value} again", password);
+            if (logger.IsEnabled(LogLevel.Information))
+            {
+                logger.LogInformation("and {Value} again", password);
+            }
+
             logger.BeginScope($"scope {password}");
 
             // Assert

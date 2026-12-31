@@ -234,8 +234,12 @@ internal sealed class GitCredentialClient : IRememberedCredentialStore
         // The secret just read is registered for redaction while this method handles it; what
         // the caller keeps is registered by whoever keeps it
         using var lease = credential is null ? null : SecretRedactor.Lease(credential);
-        _logger.LogDebug(
-            "git credential fill for {FeedOrigin} {Outcome}.", origin, credential is null ? "found nothing" : "found a credential");
+        if (_logger.IsEnabled(LogLevel.Debug))
+        {
+            _logger.LogDebug(
+                "git credential fill for {FeedOrigin} {Outcome}.", origin, credential is null ? "found nothing" : "found a credential");
+        }
+
         return credential;
     }
 
@@ -450,7 +454,10 @@ internal sealed class GitCredentialClient : IRememberedCredentialStore
     {
         var startInfo = CreateStartInfo(arguments);
         var stopwatch = Stopwatch.StartNew();
-        _logger.LogDebug("Running git credential operation {Operation} for {FeedOrigin}.", operation, origin);
+        if (_logger.IsEnabled(LogLevel.Debug))
+        {
+            _logger.LogDebug("Running git credential operation {Operation} for {FeedOrigin}.", operation, origin);
+        }
 
         // Started on a worker: the caller may be the UI thread (the source editor, a sign-in) and
         // must never wait for a process start
@@ -477,9 +484,13 @@ internal sealed class GitCredentialClient : IRememberedCredentialStore
                 var text = await output.ConfigureAwait(false);
                 await error.ConfigureAwait(false);
 
-                _logger.LogDebug(
-                    "git credential operation {Operation} for {FeedOrigin} exited with code {ExitCode} after {ElapsedMilliseconds}ms.",
-                    operation, origin, process.ExitCode, stopwatch.ElapsedMilliseconds);
+                if (_logger.IsEnabled(LogLevel.Debug))
+                {
+                    _logger.LogDebug(
+                        "git credential operation {Operation} for {FeedOrigin} exited with code {ExitCode} after {ElapsedMilliseconds}ms.",
+                        operation, origin, process.ExitCode, stopwatch.ElapsedMilliseconds);
+                }
+
                 return new GitRunResult(true, process.ExitCode, text);
             }
             catch (OperationCanceledException ex)

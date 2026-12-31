@@ -587,7 +587,7 @@ internal sealed partial class GitClient
         RequireRepositoryRoot(repositoryPath);
 
         var result = RunGitCore(
-            repositoryPath, _timeouts.Clean, cancellationToken, StableMessagesEnvironment, ["clean", "-n", "-d", "-x"]);
+            repositoryPath, _timeouts.Clean, StableMessagesEnvironment, ["clean", "-n", "-d", "-x"], cancellationToken);
         var entries = new List<string>();
         var skipped = new List<string>();
         foreach (var line in result.StandardOutput.Split('\n').Select(rawLine => rawLine.TrimEnd('\r')))
@@ -893,7 +893,7 @@ internal sealed partial class GitClient
         // A repository with no commits yet is a normal state: git answers it with a failure, which must
         // not be logged as a warning. The failure is only a warning when it is not that state
         var result = RunGitCore(
-            repositoryPath, _timeouts.LocalCommand, cancellationToken, null, failureIsExpected: true, [RevParseCommand, "HEAD"]);
+            repositoryPath, _timeouts.LocalCommand, null, failureIsExpected: true, [RevParseCommand, "HEAD"], cancellationToken);
         if (!result.Succeeded)
         {
             if (HasNoCommitsYet(repositoryPath, cancellationToken))
@@ -935,16 +935,16 @@ internal sealed partial class GitClient
     private bool HasNoCommitsYet(string repositoryPath, CancellationToken cancellationToken)
     {
         var probe = RunGitCore(
-            repositoryPath, _timeouts.LocalCommand, cancellationToken, null, failureIsExpected: true,
-            [RevParseCommand, "--verify", "--quiet", "HEAD"]);
+            repositoryPath, _timeouts.LocalCommand, null, failureIsExpected: true,
+            [RevParseCommand, "--verify", "--quiet", "HEAD"], cancellationToken);
         if (probe.ExitCode != 1)
         {
             return false;
         }
 
         var commits = RunGitCore(
-            repositoryPath, _timeouts.LocalCommand, cancellationToken, null, failureIsExpected: true,
-            ["rev-list", "--all", "--max-count=1"]);
+            repositoryPath, _timeouts.LocalCommand, null, failureIsExpected: true,
+            ["rev-list", "--all", "--max-count=1"], cancellationToken);
         return commits.Succeeded && string.IsNullOrWhiteSpace(commits.StandardOutput);
     }
 
@@ -1547,9 +1547,9 @@ internal sealed partial class GitClient
             result = RunGitCore(
                 parent,
                 _timeouts.CloneRepository,
-                cancellationToken,
                 new Dictionary<string, string?> { ["GIT_ALLOW_PROTOCOL"] = AllowedCloneProtocols },
-                ["clone", "--", url.Trim(), workFolder]);
+                ["clone", "--", url.Trim(), workFolder],
+                cancellationToken);
         }
         catch (GitCommandTimeoutException ex)
         {
@@ -2371,7 +2371,7 @@ internal sealed partial class GitClient
     ///     <see cref="BlockingCallGuard"/>; nothing was started.</exception>
     private GitCommandResult RunGit(
         string repositoryPath, TimeSpan timeout, CancellationToken cancellationToken, params string[] arguments) =>
-        RunGitCore(repositoryPath, timeout, cancellationToken, null, arguments);
+        RunGitCore(repositoryPath, timeout, null, arguments, cancellationToken);
 
     /// <summary>
     ///     Runs git like <see cref="RunGit"/>, with environment variables for this one command added on
@@ -2385,11 +2385,11 @@ internal sealed partial class GitClient
     /// </remarks>
     /// <param name="repositoryPath">Working directory the git process runs in.</param>
     /// <param name="timeout">How long the command may run before it is stopped.</param>
-    /// <param name="cancellationToken">Stops the command when signaled.</param>
     /// <param name="environment">Environment variables for this command (a <see langword="null"/>
     ///     value removes the variable), or <see langword="null"/> for none.</param>
     /// <param name="arguments">Command-line arguments to pass to git; the first is the
     ///     subcommand.</param>
+    /// <param name="cancellationToken">Stops the command when signaled.</param>
     /// <returns>The captured exit code and output streams.</returns>
     /// <exception cref="ArgumentException">Thrown when <paramref name="repositoryPath"/> is null,
     ///     empty, or whitespace.</exception>
@@ -2403,10 +2403,10 @@ internal sealed partial class GitClient
     private GitCommandResult RunGitCore(
         string repositoryPath,
         TimeSpan timeout,
-        CancellationToken cancellationToken,
         IReadOnlyDictionary<string, string?>? environment,
-        string[] arguments) =>
-        RunGitCore(repositoryPath, timeout, cancellationToken, environment, failureIsExpected: false, arguments);
+        string[] arguments,
+        CancellationToken cancellationToken) =>
+        RunGitCore(repositoryPath, timeout, environment, failureIsExpected: false, arguments, cancellationToken);
 
     /// <summary>
     ///     Runs git like the overload without <paramref name="failureIsExpected"/>, optionally treating a
@@ -2414,12 +2414,12 @@ internal sealed partial class GitClient
     /// </summary>
     /// <param name="repositoryPath">Working directory the git process runs in.</param>
     /// <param name="timeout">How long the command may run before it is stopped.</param>
-    /// <param name="cancellationToken">Stops the command when signaled.</param>
     /// <param name="environment">Environment variables for this command, or <see langword="null"/>.</param>
     /// <param name="failureIsExpected">Whether a non-zero exit code is a normal outcome of this command
     ///     (the caller decides whether it is a real failure and logs it then).</param>
     /// <param name="arguments">Command-line arguments to pass to git; the first is the
     ///     subcommand.</param>
+    /// <param name="cancellationToken">Stops the command when signaled.</param>
     /// <returns>The captured exit code and output streams.</returns>
     /// <exception cref="ArgumentException">Thrown when <paramref name="repositoryPath"/> is null,
     ///     empty, or whitespace.</exception>
@@ -2433,10 +2433,10 @@ internal sealed partial class GitClient
     private GitCommandResult RunGitCore(
         string repositoryPath,
         TimeSpan timeout,
-        CancellationToken cancellationToken,
         IReadOnlyDictionary<string, string?>? environment,
         bool failureIsExpected,
-        string[] arguments)
+        string[] arguments,
+        CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(repositoryPath);
 

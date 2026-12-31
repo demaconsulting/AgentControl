@@ -214,7 +214,11 @@ internal sealed class PackageCredentialCallback
         // gets the credential, and never triggers a prompt either
         if (!_feed.Matches(challengedUri))
         {
-            _logger?.LogDebug("Credential request for a different origin than {FeedOrigin} was refused.", _feed);
+            if (_logger?.IsEnabled(LogLevel.Debug) == true)
+            {
+                _logger.LogDebug("Credential request for a different origin than {FeedOrigin} was refused.", _feed);
+            }
+
             return Task.FromResult<NuGetCredential?>(null);
         }
 
@@ -255,9 +259,12 @@ internal sealed class PackageCredentialCallback
             }
 
             _store.Set(_feed, SuppliedCredential, saved);
-            _logger?.LogInformation(
-                "A credential for {FeedOrigin} is remembered for this session (saved on this computer: {Saved}).",
-                _feed, saved);
+            if (_logger?.IsEnabled(LogLevel.Information) == true)
+            {
+                _logger.LogInformation(
+                    "A credential for {FeedOrigin} is remembered for this session (saved on this computer: {Saved}).",
+                    _feed, saved);
+            }
         }
 
         Release();
@@ -297,9 +304,9 @@ internal sealed class PackageCredentialCallback
         var rejected = SuppliedCredential;
         if (rejected is not null)
         {
-            if (_store.Forget(_feed, rejected))
+            if (_store.Forget(_feed, rejected) && _logger?.IsEnabled(LogLevel.Information) == true)
             {
-                _logger?.LogInformation("The remembered credential for {FeedOrigin} was rejected and forgotten.", _feed);
+                _logger.LogInformation("The remembered credential for {FeedOrigin} was rejected and forgotten.", _feed);
             }
 
             if (SuppliedCredentialWasSaved && _remembered is not null)
@@ -340,7 +347,11 @@ internal sealed class PackageCredentialCallback
         // A silent callback never asks
         if (_prompt is null)
         {
-            _logger?.LogDebug("No session credential for {FeedOrigin} and prompting is not allowed.", _feed);
+            if (_logger?.IsEnabled(LogLevel.Debug) == true)
+            {
+                _logger.LogDebug("No session credential for {FeedOrigin} and prompting is not allowed.", _feed);
+            }
+
             return null;
         }
 
@@ -348,14 +359,22 @@ internal sealed class PackageCredentialCallback
         // it - and not after a failed look-up, which says the user's credential store is unusable
         var canRemember = _remembered is not null && !_savedLookupFailed && await IsRememberAvailableAsync(cancellationToken);
         WasPrompted = true;
-        _logger?.LogDebug("Asking the user for a credential for {FeedOrigin}.", _feed);
+        if (_logger?.IsEnabled(LogLevel.Debug) == true)
+        {
+            _logger.LogDebug("Asking the user for a credential for {FeedOrigin}.", _feed);
+        }
+
         var answer = await _prompt.PromptAsync(
             new CredentialPromptRequest(_feed, _sourceAlias, _previousCredentialRejected, canRemember),
             cancellationToken);
         if (answer is null)
         {
             UserDeclined = true;
-            _logger?.LogDebug("The user declined to sign in to {FeedOrigin}.", _feed);
+            if (_logger?.IsEnabled(LogLevel.Debug) == true)
+            {
+                _logger.LogDebug("The user declined to sign in to {FeedOrigin}.", _feed);
+            }
+
             return null;
         }
 
@@ -383,7 +402,11 @@ internal sealed class PackageCredentialCallback
         HoldLease(lease);
         SuppliedCredential = remembered;
         SuppliedCredentialWasSaved = fromRememberedStore;
-        _logger?.LogDebug("Using the session credential for {FeedOrigin}.", _feed);
+        if (_logger?.IsEnabled(LogLevel.Debug) == true)
+        {
+            _logger.LogDebug("Using the session credential for {FeedOrigin}.", _feed);
+        }
+
         return true;
     }
 
@@ -429,11 +452,17 @@ internal sealed class PackageCredentialCallback
         if (found is not null)
         {
             _store.Set(_feed, found, fromRememberedStore: true);
-            _logger?.LogInformation("A saved sign-in for {FeedOrigin} was found on this computer.", _feed);
+            if (_logger?.IsEnabled(LogLevel.Information) == true)
+            {
+                _logger.LogInformation("A saved sign-in for {FeedOrigin} was found on this computer.", _feed);
+            }
         }
         else
         {
-            _logger?.LogDebug("No saved sign-in for {FeedOrigin} was found on this computer.", _feed);
+            if (_logger?.IsEnabled(LogLevel.Debug) == true)
+            {
+                _logger.LogDebug("No saved sign-in for {FeedOrigin} was found on this computer.", _feed);
+            }
         }
     }
 
@@ -496,9 +525,10 @@ internal sealed class PackageCredentialCallback
     {
         try
         {
-            if (await _remembered!.RejectAsync(_feed, credential, cancellationToken))
+            if (await _remembered!.RejectAsync(_feed, credential, cancellationToken) &&
+                _logger?.IsEnabled(LogLevel.Information) == true)
             {
-                _logger?.LogInformation("The rejected sign-in for {FeedOrigin} was removed from this computer.", _feed);
+                _logger.LogInformation("The rejected sign-in for {FeedOrigin} was removed from this computer.", _feed);
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

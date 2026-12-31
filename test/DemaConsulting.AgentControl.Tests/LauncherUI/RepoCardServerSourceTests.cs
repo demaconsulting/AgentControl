@@ -206,7 +206,7 @@ public sealed class RepoCardServerSourceTests : IAsyncLifetime
         var card = CreateCard(feed, context);
 
         // Act: a user-requested check
-        await card.RefreshUpgradeStatusAsync(TestContext.Current.CancellationToken, allowPrompt: true);
+        await card.RefreshUpgradeStatusAsync(allowPrompt: true, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(1, prompt.AskCount);

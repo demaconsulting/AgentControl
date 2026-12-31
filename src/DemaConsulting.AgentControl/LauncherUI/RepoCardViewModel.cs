@@ -1971,7 +1971,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
     /// </summary>
     /// <remarks>
     ///     Mutually exclusive with <see cref="IsUpgradeAvailable"/> being ever <see langword="true"/>
-    ///     - <see cref="RefreshUpgradeStatusAsync"/> already short-circuits to <see langword="false"/>
+    ///     - <see cref="RefreshUpgradeStatusAsync(CancellationToken)"/> already short-circuits to <see langword="false"/>
     ///     whenever <see cref="PinnedPackageName"/> is <see langword="null"/>, so a repo is either
     ///     never-pinned (this is <see langword="true"/>) or already-pinned (this is
     ///     <see langword="false"/>), never both.
@@ -2791,11 +2791,11 @@ internal sealed class RepoCardViewModel : ViewModelBase
     public event EventHandler<string>? AgentsMdTemplateOfferRequested;
 
     /// <summary>
-    ///     Raised by <see cref="ApplySelectedPackageAsync"/> when the user selects the version the
+    ///     Raised by <see cref="ApplySelectedPackageAsync(PackageReference, bool, CancellationToken)"/> when the user selects the version the
     ///     repo is already pinned to but the source now delivers different content for it (a
     ///     republished package). Nothing in the repo has been changed at that point; the view layer
     ///     shows the request's message in a modal <see cref="ConfirmationWindow"/> and, if the user
-    ///     agrees, calls <see cref="ApplySelectedPackageAsync"/> again with the request's selection
+    ///     agrees, calls <see cref="ApplySelectedPackageAsync(PackageReference, bool, CancellationToken)"/> again with the request's selection
     ///     and <c>acceptContentChange: true</c>. Does not itself show any dialog - that is a
     ///     view-layer concern, like <see cref="AgentsMdTemplateOfferRequested"/>.
     /// </summary>
@@ -2861,7 +2861,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
     ///     tree - is read through the shared refresh queue at the priority of a user action, ahead of
     ///     the background reads and joined with any read of the card that already waits there, so no
     ///     git runs on the UI thread and the card shows <see cref="IsRefreshing"/> meanwhile; then
-    ///     <see cref="RefreshUpgradeStatusAsync"/> runs as before.
+    ///     <see cref="RefreshUpgradeStatusAsync(CancellationToken)"/> runs as before.
     ///     It holds <see cref="IsBusy"/> while it runs so no other card action starts meanwhile.
     ///     Because the user asked for it, every configured source (NuGet, zip folder and Git) is read
     ///     again rather than answered from the cache, so a package published since the last listing
@@ -2884,7 +2884,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
     /// <returns>A task that completes when every property is current.</returns>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="token"/> is
     ///     canceled; the card keeps whatever was already applied.</exception>
-    private Task RefreshCoreAsync(CancellationToken token) => RefreshCoreAsync(token, round: null);
+    private Task RefreshCoreAsync(CancellationToken token) => RefreshCoreAsync(round: null, token);
 
     /// <summary>
     ///     Performs the full refresh for <see cref="RefreshCoreAsync(CancellationToken)"/> and, given the
@@ -2900,14 +2900,14 @@ internal sealed class RepoCardViewModel : ViewModelBase
     ///     (see <see cref="PackageSourceReadRound"/>). Either way a server that needs a sign-in may ask
     ///     for it, because the user asked for the refresh.
     /// </remarks>
-    /// <param name="token">Cancels the refresh (see <see cref="RefreshAsync"/>).</param>
     /// <param name="round">The group refresh this card's refresh is part of, or
     ///     <see langword="null"/> for a refresh of this card alone.</param>
+    /// <param name="token">Cancels the refresh (see <see cref="RefreshAsync"/>).</param>
     /// <returns>A task that completes when every property is current.</returns>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="token"/> is
     ///     canceled (also while the card waits for its turn); the card keeps whatever was already
     ///     applied.</exception>
-    private async Task RefreshCoreAsync(CancellationToken token, PackageSourceReadRound? round)
+    private async Task RefreshCoreAsync(PackageSourceReadRound? round, CancellationToken token)
     {
         // The repo state is read through the queue, ahead of the background reads; the upgrade check
         // that follows needs the pin it reads
@@ -2922,7 +2922,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
         // needs a sign-in may ask for it
         if (round is null)
         {
-            await RefreshUpgradeStatusAsync(token, allowPrompt: true, relistSources: true);
+            await RefreshUpgradeStatusAsync(allowPrompt: true, relistSources: true, cancellationToken: token);
             return;
         }
 
@@ -2932,7 +2932,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
         await round.RunInSourceTurnAsync(
             PinnedPackageName,
             () => _getSettings().GetEffectiveSources().Select(source => source.Alias),
-            () => RefreshUpgradeStatusAsync(token, allowPrompt: true, failureMemo: round.Failures),
+            () => RefreshUpgradeStatusAsync(allowPrompt: true, failureMemo: round.Failures, cancellationToken: token),
             token);
     }
 
@@ -2976,7 +2976,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
     ///     Deliberately excludes the working-tree dirty/clean check
     ///     (<see cref="RefreshDirtyStatus"/>), which is not cacheable and is instead deferred/lazy
     ///     per architecture.md's repo-fact caching strategy, and the upgrade-availability check
-    ///     (<see cref="RefreshUpgradeStatusAsync"/>), which reads a package source and is
+    ///     (<see cref="RefreshUpgradeStatusAsync(CancellationToken)"/>), which reads a package source and is
     ///     therefore asynchronous. When
     ///     <see cref="IsMissing"/> is <see langword="true"/>, every other check short-circuits to
     ///     its "unavailable" default rather than attempting a git/filesystem operation against a
@@ -4344,7 +4344,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
         LastActionFailed = failed;
         try
         {
-            await RefreshCoreAsync(token, round);
+            await RefreshCoreAsync(round, token);
         }
         catch (OperationCanceledException)
         {
@@ -4720,7 +4720,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
                 cancelable: true,
                 async token =>
                 {
-                    await RefreshCoreAsync(token, round);
+                    await RefreshCoreAsync(round, token);
                     return DescribeGroupRefreshResult();
                 },
                 cancellationToken);
@@ -5212,7 +5212,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
                 var fetch = await RunJobThroughQueueAsync(
                     RepoRefreshKind.Fetch,
                     RepoRefreshPriority.UserAction,
-                    queueToken => RunWithLinkedCancellation(queueToken, cancellationToken, token => git.Fetch(repoPath, token)),
+                    queueToken => RunWithLinkedCancellation(token => git.Fetch(repoPath, token), queueToken, cancellationToken),
                     cancellationToken);
                 if (!fetch.Succeeded)
                 {
@@ -5236,10 +5236,10 @@ internal sealed class RepoCardViewModel : ViewModelBase
             RepoRefreshKind.BranchListing,
             RepoRefreshPriority.UserAction,
             queueToken => RunWithLinkedCancellation(
-                queueToken,
-                cancellationToken,
                 token => new RepoBranchSnapshot(
-                    git.GetBranches(repoPath, token), git.IsWorkingTreeClean(repoPath, token), fetchProblem)),
+                    git.GetBranches(repoPath, token), git.IsWorkingTreeClean(repoPath, token), fetchProblem),
+                queueToken,
+                cancellationToken),
             cancellationToken);
     }
 
@@ -5248,12 +5248,12 @@ internal sealed class RepoCardViewModel : ViewModelBase
     ///     shuts down and when its requester gives up.
     /// </summary>
     /// <typeparam name="T">The job's result type.</typeparam>
+    /// <param name="run">The job.</param>
     /// <param name="first">The first token, for example the queue's.</param>
     /// <param name="second">The second token, for example the requester's.</param>
-    /// <param name="run">The job.</param>
     /// <returns>The job's result.</returns>
     private static T RunWithLinkedCancellation<T>(
-        CancellationToken first, CancellationToken second, Func<CancellationToken, T> run)
+        Func<CancellationToken, T> run, CancellationToken first, CancellationToken second)
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(first, second);
         return run(linked.Token);
@@ -5432,7 +5432,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
                 RepoRefreshKind.SwitchBranch,
                 RepoRefreshPriority.Visible,
                 queueToken => RunWithLinkedCancellation(
-                    queueToken, token, jobToken => RunGroupSwitchJob(git, repoPath, branchName, jobToken)),
+                    jobToken => RunGroupSwitchJob(git, repoPath, branchName, jobToken), queueToken, token),
                 token);
         }
         catch (ArgumentException ex)
@@ -5693,6 +5693,22 @@ internal sealed class RepoCardViewModel : ViewModelBase
     }
 
     /// <summary>
+    ///     Applies a user-selected package to this repo, as
+    ///     <see cref="ApplySelectedPackageAsync(PackageReference, bool, CancellationToken)"/> does when the
+    ///     user has not yet confirmed a changed copy of the selected version.
+    /// </summary>
+    /// <param name="selection">The package the user selected, naming the source it was selected
+    ///     from.</param>
+    /// <param name="cancellationToken">Cancels reading the source; a copy into the repo that has
+    ///     started is not interrupted.</param>
+    /// <returns>A task that completes when the package has been applied or the failure has been
+    ///     reported.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="selection"/> is
+    ///     <see langword="null"/>.</exception>
+    public Task ApplySelectedPackageAsync(PackageReference selection, CancellationToken cancellationToken = default) =>
+        ApplySelectedPackageAsync(selection, acceptContentChange: false, cancellationToken);
+
+    /// <summary>
     ///     Applies a user-selected package to this repo: resolves the exact
     ///     <see cref="DiscoveredPackage"/> at the chosen source, then applies it via
     ///     <see cref="ApplyPackageAndShowReleaseNotesAsync"/>.
@@ -5700,18 +5716,18 @@ internal sealed class RepoCardViewModel : ViewModelBase
     /// <param name="selection">The package the user selected, naming the source it was selected
     ///     from; the source alias is recorded in the repo's pin. The version is matched against
     ///     the source's discovered versions.</param>
-    /// <param name="cancellationToken">Cancels reading the source; a copy into the repo that has
-    ///     started is not interrupted.</param>
     /// <param name="acceptContentChange">When <see langword="true"/>, the user has already confirmed
     ///     (through <see cref="ContentChangeConfirmationRequested"/>) that the selected version may
     ///     replace a copy of the same version whose content differs; otherwise such a change asks
     ///     for that confirmation first.</param>
+    /// <param name="cancellationToken">Cancels reading the source; a copy into the repo that has
+    ///     started is not interrupted.</param>
     /// <returns>A task that completes when the package has been applied or the failure has been
     ///     reported.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="selection"/> is
     ///     <see langword="null"/>.</exception>
     public Task ApplySelectedPackageAsync(
-        PackageReference selection, CancellationToken cancellationToken = default, bool acceptContentChange = false)
+        PackageReference selection, bool acceptContentChange, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(selection);
 
@@ -5724,7 +5740,8 @@ internal sealed class RepoCardViewModel : ViewModelBase
     }
 
     /// <summary>
-    ///     Performs the package application for <see cref="ApplySelectedPackageAsync"/>.
+    ///     Performs the package application for
+    ///     <see cref="ApplySelectedPackageAsync(PackageReference, bool, CancellationToken)"/>.
     /// </summary>
     /// <param name="selection">The package the user selected.</param>
     /// <param name="acceptContentChange">Whether a changed copy of the pinned version is already
@@ -5810,7 +5827,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
 
     /// <summary>
     ///     Shared extract-and-pin sequence reused by both <see cref="UpgradeAsync"/> (after resolving
-    ///     the latest version) and <see cref="ApplySelectedPackageAsync"/> (after resolving the exact
+    ///     the latest version) and <see cref="ApplySelectedPackageAsync(PackageReference, bool, CancellationToken)"/> (after resolving the exact
     ///     user-selected version): acquires the package from its source, extracts it
     ///     (blind-delete-and-replace), proactively ensures the repo's <c>.gitignore</c> covers the
     ///     managed agent folders, rewrites the pin file (recording the package's source alias and
@@ -6274,7 +6291,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
     /// <param name="failureMemo">The failures recorded so far by the upgrade check the listing
     ///     belongs to: the current background check round's (the periodic round or the launch-time
     ///     check), or the memo a repo card's check the user started (Refresh, the "Sign-in needed"
-    ///     chip) keeps of its own for its length - <see cref="RefreshUpgradeStatusAsync"/> always
+    ///     chip) keeps of its own for its length - <see cref="RefreshUpgradeStatusAsync(CancellationToken)"/> always
     ///     passes one; or <see langword="null"/> for a listing outside any such check (restoring the
     ///     pinned files when the agent tool is launched); see
     ///     <see cref="PackageVersionCache.GetVersionsDescendingAsync"/>.</param>
@@ -7004,6 +7021,20 @@ internal sealed class RepoCardViewModel : ViewModelBase
     }
 
     /// <summary>
+    ///     Re-checks, in the background, whether a configured source supplies the pinned package,
+    ///     as the background check at start-up and after settings change does: it never opens a
+    ///     sign-in dialog and may answer from cached listings (see
+    ///     <see cref="RefreshUpgradeStatusAsync(bool, bool, SourceFailureMemo?, CancellationToken)"/>
+    ///     for what the check does).
+    /// </summary>
+    /// <param name="cancellationToken">Cancels reading the source.</param>
+    /// <returns>A task that completes when the card's upgrade state is current.</returns>
+    /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/>
+    ///     is canceled; the card keeps its previous upgrade state.</exception>
+    public Task RefreshUpgradeStatusAsync(CancellationToken cancellationToken = default) =>
+        RefreshUpgradeStatusAsync(allowPrompt: false, cancellationToken: cancellationToken);
+
+    /// <summary>
     ///     Re-checks, in the background, whether a configured source supplies the pinned package
     ///     (and a newer version than the pinned one is available), via the shared
     ///     <see cref="PackageVersionCache"/>, updating <see cref="IsUpgradeAvailable"/>,
@@ -7028,9 +7059,8 @@ internal sealed class RepoCardViewModel : ViewModelBase
     ///     example after the sources were edited while an earlier check was still waiting) only the
     ///     most recently started one updates the card.
     /// </remarks>
-    /// <param name="cancellationToken">Cancels reading the source.</param>
     /// <param name="allowPrompt">Whether a server that needs a sign-in may open the sign-in
-    ///     dialog. <see langword="false"/> (the default) for the background check at start-up and
+    ///     dialog. <see langword="false"/> for the background check at start-up and
     ///     after settings change, which must never interrupt the user with a dialog: it uses a
     ///     remembered credential if there is one and otherwise reports that a sign-in is needed.
     ///     <see langword="true"/> when the user asked for the check; when the user then cancels or
@@ -7048,14 +7078,15 @@ internal sealed class RepoCardViewModel : ViewModelBase
     ///     check. A source that already failed in the round is not read again - this card ends in
     ///     the same state the card that hit the failure did - and a failure here is recorded for
     ///     the cards that follow. Nothing in it outlives the round.</param>
+    /// <param name="cancellationToken">Cancels reading the source.</param>
     /// <returns>A task that completes when the card's upgrade state is current.</returns>
     /// <exception cref="OperationCanceledException">Thrown when <paramref name="cancellationToken"/>
     ///     is canceled; the card keeps its previous upgrade state.</exception>
     public async Task RefreshUpgradeStatusAsync(
-        CancellationToken cancellationToken = default,
-        bool allowPrompt = false,
+        bool allowPrompt,
         bool relistSources = false,
-        SourceFailureMemo? failureMemo = null)
+        SourceFailureMemo? failureMemo = null,
+        CancellationToken cancellationToken = default)
     {
         // A card that was removed from the list checks nothing any more
         if (_isRetired)

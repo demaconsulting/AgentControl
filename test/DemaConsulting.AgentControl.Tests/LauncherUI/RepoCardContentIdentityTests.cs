@@ -227,8 +227,8 @@ public sealed class RepoCardContentIdentityTests : IDisposable
         // Act: select it again with the user's confirmation
         await card.ApplySelectedPackageAsync(
             new PackageReference("Default", "contoso-agents", "1.0.0"),
-            TestContext.Current.CancellationToken,
-            acceptContentChange: true);
+            acceptContentChange: true,
+            cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert: the changed content is in the repo and the pin names its identity
         Assert.Empty(errors);

@@ -786,7 +786,7 @@ internal sealed partial class MainWindow : Window
     /// <summary>
     ///     Shows the modal <see cref="SelectPackageWindow"/> for <paramref name="card"/>, and, if
     ///     the user confirmed a package, applies it via
-    ///     <see cref="RepoCardViewModel.ApplySelectedPackageAsync"/>.
+    ///     <see cref="RepoCardViewModel.ApplySelectedPackageAsync(PackageReference, bool, CancellationToken)"/>.
     /// </summary>
     /// <param name="card">The card that requested package selection.</param>
     private async Task ShowSelectPackageDialog(RepoCardViewModel card)

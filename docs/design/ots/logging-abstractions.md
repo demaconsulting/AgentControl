@@ -12,6 +12,8 @@ ships as part of the application, so it is a part of the system in `docs/sysml2/
 ### Features Used
 
 - `ILogger` and `ILogger<T>` with message templates, structured properties, levels and scopes
+- `ILogger.IsEnabled` to guard log calls whose arguments are costly to build, so nothing is evaluated for a
+  disabled level
 - `ILoggerFactory` for creating category loggers
 - `NullLogger` where a caller passes no logger
 
