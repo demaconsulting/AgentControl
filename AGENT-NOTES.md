@@ -18,7 +18,16 @@
   GroupOperationRunner) run continuations on pool threads and race; flaky on CI until run on a test UI context (90357cc)
 - [2026-12-29] In the Windows folder picker, Puppet `click 1` hits a list item that also has AutomationId `1`, not
   Select Folder; clicking the first folder, Ctrl+A, then Select Folder by position worked (#108)
+- [2026-12-31] `dotnet format style --diagnostics IDE0028` rewrites comparer-taking collections to `[with(...)]`, which
+  fails to compile on this SDK; those sites were reverted by hand (branch analyzer-cleanup)
+- [2026-12-31] CodeQL runs in CI only as a SARIF artifact (no code-scanning upload), so the alerts API returns 404;
+  `gh run download {run-id} -n artifacts-codeql` gets `csharp.sarif` (build_on_push.yaml)
 
 ## False Positives and Analyzer Exceptions
+
+- [2026-12-31] Discarding a P/Invoke result (`_ = ...`) for CA1806 trips Sonar S1854 as a build error; using the
+  returned value avoided both (Puppet, branch analyzer-cleanup)
+- [2026-12-31] CodeQL `cs/local-not-disposed` on `DataTransfer` in MainWindow drag code is a false positive: Avalonia's
+  drag source disposes it, so `using` would double-dispose (MainWindow.axaml.cs)
 
 ## Standards and Agent Gaps
