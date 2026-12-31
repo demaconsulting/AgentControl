@@ -137,11 +137,13 @@ HEAD commit hash returns it trimmed of surrounding whitespace; a failed query th
 `InvalidOperationException`; and constructing a `GitClient` with an empty executable path
 throws `ArgumentException`. A repository with no commits yet is a normal state: the failure is still an
 `InvalidOperationException` but is logged at debug level, while any other failure (such as a folder that is not a
-repository) is logged as a warning. This scenario is tested by
+repository, or a repository with commits whose `HEAD` names a missing branch) is logged as a warning. This scenario
+is tested by
 `GitClient_GetHeadCommitHash_Succeeds_ReturnsTrimmedHash`,
 `GitClient_GetHeadCommitHash_Fails_ThrowsInvalidOperationException`,
 `GitClient_GetHeadCommitHash_RealRepoWithoutCommits_ThrowsWithoutWarning`,
-`GitClient_GetHeadCommitHash_RealFolderNotARepository_ThrowsAndWarns`, and
+`GitClient_GetHeadCommitHash_RealFolderNotARepository_ThrowsAndWarns`,
+`GitClient_GetHeadCommitHash_RealRepoWithCommitsAndBrokenHead_ThrowsAndWarns`, and
 `GitClient_Constructor_EmptyExecutablePath_ThrowsArgumentException`, covering
 `AgentControl-GitClient-HeadHash`.
 

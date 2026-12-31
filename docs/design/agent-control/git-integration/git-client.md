@@ -99,8 +99,9 @@ accepts (and refuses anything else).
   exceptional one (`AgentControl-GitClient-Pull`).
 
 **GetHeadCommitHash**: Gets the repo's current `HEAD` commit hash via `git rev-parse HEAD`. A repo with no commits yet
-(`git rev-parse --verify --quiet HEAD` exits with 1, which no other failure does) is an expected state: the call still
-throws but logs only at debug level; any other failure is logged as a warning.
+(`git rev-parse --verify --quiet HEAD` exits with 1 and `git rev-list --all --max-count=1` then succeeds with no
+output) is an expected state: the call still throws but logs only at debug level; any other failure, including a broken
+`HEAD` in a repo that has commits, is logged as a warning.
 
 - *Parameters*: `string repositoryPath`, `CancellationToken cancellationToken = default`.
 - *Returns*: `string` — the trimmed hash. Per architecture.md's repo-fact caching strategy,

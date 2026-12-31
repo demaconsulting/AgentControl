@@ -919,15 +919,29 @@ internal sealed partial class GitClient
     /// <remarks>
     ///     Locale independent: <c>git rev-parse --verify --quiet HEAD</c> exits with 1, and nothing else,
     ///     when <c>HEAD</c> does not resolve to a commit in a repository; any other failure (not a
-    ///     repository, git broken) exits with another code.
+    ///     repository, git broken) exits with another code. Exit code 1 also happens when the repository
+    ///     has commits but <c>HEAD</c> is broken (it names a missing branch), so the repository is only
+    ///     treated as having no commits when <c>git rev-list --all --max-count=1</c> then succeeds and
+    ///     lists none.
     /// </remarks>
     /// <param name="repositoryPath">Absolute path to the repository working directory.</param>
     /// <param name="cancellationToken">Stops git and abandons the call when signaled.</param>
     /// <returns><see langword="true"/> when the repository has no commits yet.</returns>
-    private bool HasNoCommitsYet(string repositoryPath, CancellationToken cancellationToken) =>
-        RunGitCore(
+    private bool HasNoCommitsYet(string repositoryPath, CancellationToken cancellationToken)
+    {
+        var probe = RunGitCore(
             repositoryPath, _timeouts.LocalCommand, cancellationToken, null, failureIsExpected: true,
-            ["rev-parse", "--verify", "--quiet", "HEAD"]).ExitCode == 1;
+            ["rev-parse", "--verify", "--quiet", "HEAD"]);
+        if (probe.ExitCode != 1)
+        {
+            return false;
+        }
+
+        var commits = RunGitCore(
+            repositoryPath, _timeouts.LocalCommand, cancellationToken, null, failureIsExpected: true,
+            ["rev-list", "--all", "--max-count=1"]);
+        return commits.Succeeded && string.IsNullOrWhiteSpace(commits.StandardOutput);
+    }
 
     /// <summary>
     ///     Determines whether any of the four known agent folders (<c>.github/agents</c>,
