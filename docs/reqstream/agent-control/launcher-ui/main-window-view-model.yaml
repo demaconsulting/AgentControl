@@ -1049,6 +1049,38 @@ sections:
         tests:
           - MainWindowViewModel_FilterText_ShowsMatchesInCollapsedGroupsAndHidesEmptyOnes
 
+      - id: AgentControl-MainWindowViewModel-GroupStatusSummary
+        title: >-
+          The MainWindowViewModel class shall give each section header, whether collapsed or expanded, the
+          numbers of the repos its count covers - the matches of the filter; for a group, its repos and those
+          of the groups inside it; a favorite only under Favorites - that have an upgrade available, that have
+          committed agent files, and that have a problem (a missing folder, a package source problem
+          including a needed sign-in, a failed last action, or Git not answering).
+        justification: |
+          A collapsed group hides its repos, so without a summary on its header a repo that needs attention
+          goes unnoticed; summarizing exactly the repos the header counts keeps the chips consistent with
+          the count beside them and summarizes every repo once.
+        tests:
+          - MainWindowViewModel_GroupStatusSummary_CountsTheReposTheHeaderCounts
+          - MainWindowViewModel_GroupStatusSummary_CollapsedGroup_CountsUpgradeFoundByBackgroundCheck
+          - MainWindowViewModel_GroupStatusSummary_CommittedAgentFiles_AreCounted
+          - MainWindowViewModel_GroupStatusSummary_Filter_CountsMatchesOnly
+
+      - id: AgentControl-MainWindowViewModel-GroupStatusSummaryCurrent
+        title: >-
+          The MainWindowViewModel class shall bring the section headers' status summaries up to date on the
+          UI thread when a repo's upgrade availability, committed agent files or problem changes, applying
+          changes that arrive together at once, and whenever the list changes (a repo moved, favorited,
+          added or removed, the filter changed, a group renamed, nested or removed).
+        justification: |
+          A summary that lags behind the cards is misleading; the headers belong to the UI thread, and many
+          repo states are read at once at startup, so the updates must be applied there and batched.
+        tests:
+          - MainWindowViewModel_GroupStatusSummary_CardStatesChangeOffTheUiThread_HeaderUpdatedOnceOnTheUiThread
+          - MainWindowViewModel_GroupStatusSummary_UpgradeCheckCompletes_HeaderCountsIt
+          - MainWindowViewModel_GroupStatusSummary_ListChanges_SummaryFollows
+          - MainWindowViewModel_GroupStatusSummary_RemovedRepo_IsNoLongerCounted
+
       - id: AgentControl-MainWindowViewModel-GroupManagement
         title: >-
           The MainWindowViewModel class shall rename a group, moving all its repos and its

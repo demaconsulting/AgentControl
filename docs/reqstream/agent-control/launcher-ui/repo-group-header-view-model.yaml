@@ -252,3 +252,37 @@ sections:
           tells the user what the switch does and spares.
         tests:
           - RepoGroupHeaderViewModel_SwitchBranchAll_RaisesRequestAndSaysCountForSelection
+
+      - id: AgentControl-RepoGroupHeaderViewModel-StatusSummary
+        title: >-
+          The RepoGroupHeaderViewModel class shall expose how many of the repos its section counts have an
+          upgrade available, committed agent files or a problem, whether each of those numbers is above zero,
+          and a sentence for each number above zero, in the singular for one repo.
+        justification: |
+          The header shows a chip per kind of attention only when a repo needs it, and a chip's tooltip and
+          accessible name must say in words what its number means, so it is never conveyed by color alone.
+        tests:
+          - RepoGroupHeaderViewModel_UpdateSummary_ExposesCountsAndSentences
+          - RepoGroupHeaderViewModel_UpdateSummary_OneRepo_UsesTheSingular
+
+      - id: AgentControl-RepoGroupHeaderViewModel-StatusSummaryDescribed
+        title: >-
+          The RepoGroupHeaderViewModel class shall append the sentences of its status summary numbers that
+          are above zero to its accessible name, and to its text form, leaving them unchanged when no
+          number is above zero.
+        justification: |
+          A screen reader user must hear what the chips show without finding each chip; a section whose
+          repos need no attention keeps the name it always had.
+        tests:
+          - RepoGroupHeaderViewModel_UpdateSummary_AccessibleNameIncludesSummary
+
+      - id: AgentControl-RepoGroupHeaderViewModel-StatusSummaryUpdatesInPlace
+        title: >-
+          The RepoGroupHeaderViewModel class shall update its status summary on the same header instance,
+          announcing the changed numbers, their sentences and the accessible name, and announcing nothing
+          when the summary did not change.
+        justification: |
+          The summary changes while the user works with the list; updating the same header keeps its
+          keyboard focus, and announcing nothing for an unchanged summary keeps repeated updates cheap.
+        tests:
+          - RepoGroupHeaderViewModel_UpdateSummary_AnnouncesOnlyChanges

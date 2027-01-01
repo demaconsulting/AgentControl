@@ -245,6 +245,9 @@ the notice (the check starts ten seconds after start-up) and never clicks View r
 - A group header's Switch branch, for a branch two of three repos know, asks before skipping the third, switches the
   two (creating the local branch from the remote one), leaves the third on its branch with a skipped badge naming the
   reason, and shows a summary.
+- A collapsed group whose repos include one with a newer package version and one whose folder is missing says so on its
+  header in the real application: an upgrade chip and a problem chip named with their sentences, and the same sentences
+  in the header's accessible name.
 
 ## Test Scenarios
 
@@ -841,6 +844,16 @@ path in the filter box lists that repo (the filter expands the group) and nothin
 collapses the group again. This scenario is tested by
 `windows@FilterTextBox_RepoInCollapsedGroup_IsFoundByFilterAndHiddenAgainAfterwards`, covering
 `AgentControl-System-RepoGroupFilter`.
+
+**AgentControl_RepoGroupStatusSummary_CollapsedGroupShowsWhatNeedsAttention**: Settings put the seeded repo, pinned to
+`1.0.0` of a package whose `1.1.0` is published at the configured source, and a repo whose folder does not exist into a
+group that is remembered as collapsed; once the background upgrade check has run, the group's header is named `Work, 2
+repos, collapsed, 1 repo has an upgrade available, 1 repo has a problem`, no repo is listed, the upgrade and problem
+chips are found by automation id with the sentences `1 repo has an upgrade available` and `1 repo has a problem` as
+their names (the same text as their tooltips), and no committed agent files chip is shown. Committed agent files are not
+exercised end to end (the UI tests run git through the argument-logging stub); they are verified at the unit level. This
+scenario is tested by `windows@GroupHeader_CollapsedGroupNeedingAttention_ShowsStatusSummaryChips`, covering
+`AgentControl-System-RepoGroupStatusSummary`.
 
 **AgentControl_RepoGroupsSettingsOnly_GroupIsStoredInSettingsAndNeverInTheRepo**: After a repo is moved to a new
 group, and in another run to an existing group, the group is found in the settings file and the repository folder

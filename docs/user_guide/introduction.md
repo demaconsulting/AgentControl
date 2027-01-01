@@ -364,6 +364,22 @@ subgroup..., Pull all, Refresh and Switch branch..., then Move up and Move down 
 only group), Move into group (with a submenu), Sort by name, Group color... and Default launch profile (with a
 submenu), then Rename group..., Delete group, keep contents and Delete group and its contents](images/group-menu.png)
 
+Each header also **summarizes what needs attention** among the repos it counts, whether the section is collapsed or
+expanded, so you can keep groups collapsed and still see where to look. Next to the count, up to three small chips
+appear, each with the icon of the matching chip on the cards and a number:
+
+- an amber **upgrade** chip (up arrow): how many of the repos have a newer agent package version available;
+- an amber **committed agent files** chip (warning triangle): how many have agent files committed to source control;
+- a red **problem** chip (alert circle): how many have a problem - the repo's folder is missing, its package source has
+  a problem or needs a sign-in, its last action failed, or Git did not answer in time (what its card shows in red).
+
+A chip appears only when its number is above zero, and hovering over it says what it counts in words, for example
+"1 repo has a problem" or "3 repos have upgrades available"; a screen reader hears the same sentences as part of the
+header's name. The chips count the same repos as the header's count: a group's repos together with those of its
+subgroups, a favorite only under **Favorites**, and, while the filter has text, only the matches. The chips follow
+the repos as their state is read and changes, and clicking one collapses or expands the section like the rest of the
+header. Uncommitted changes are not summarized, because they are only checked for the cards on screen.
+
 The **filter box** always searches all repos: while it has text, every section is shown expanded and a section
 without a match disappears, so a repo is never hidden inside a collapsed group; clear the filter and your collapsed
 sections are back as you left them (the headers' toggles are disabled while filtering). While there is no group
@@ -375,7 +391,9 @@ A group can be inside another group, for example one group for each customer and
 project. The groups are then listed as a **tree**: a group's header is followed first by the headers of its subgroups
 (each with its own repos) and then by the group's own repos, and every header and card is drawn further in for each
 group it is inside. A header's count is the number of repos in the whole group, subgroups included, and its
-accessible name says which group it is inside (for example "Phase 1, 2 repos, expanded, inside Work"). Collapsing a
+accessible name says which group it is inside (for example "Phase 1, 2 repos, expanded, inside Work"). The status
+chips of a group's header (see *Organizing Repos with Groups*) likewise summarize the whole group, subgroups included.
+Collapsing a
 group hides everything inside it. Headers and cards are drawn further in for each level only down to the eighth level:
 a group nested deeper looks as deep as level 8, and its accessible name still says which group it is inside.
 
