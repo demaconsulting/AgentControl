@@ -2724,7 +2724,10 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     ///     The settings change (see <see cref="ApplyAddSteps"/>) appends the new entries, moves the
     ///     listed repos into the group at the bottom of their section, and opens the group when
     ///     anything joined it. It runs against the live settings as they are now, so a change the user
-    ///     made while the add was saved (a repo removed, a group renamed) is kept.
+    ///     made while the add was saved (a repo removed, a group renamed) is kept. The cards are then put
+    ///     in the stored order; a card that order does not hold (there is one card per stored path, the
+    ///     one already listed first) leaves the list through <see cref="RemoveCard"/>, like any removed
+    ///     card, and is not checked for upgrades.
     /// </remarks>
     /// <param name="commit">The prepared add.</param>
     private void AdoptAddCommit(AddBatchCommit commit)
@@ -2753,8 +2756,9 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
         }
 
         // The cards follow the stored order, which the change set
+        var candidates = RepoCards.Concat(newCards).ToList();
         var byPath = new Dictionary<string, RepoCardViewModel>(StringComparer.OrdinalIgnoreCase);
-        foreach (var card in RepoCards.Concat(newCards))
+        foreach (var card in candidates)
         {
             byPath.TryAdd(card.RepoPath, card);
         }
@@ -2766,6 +2770,14 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
             .ToList();
         SyncCollection(RepoCards, ordered);
 
+        // A card the stored order does not hold (a second card for a path that already has one) has
+        // left the list: it goes the way of every removed card, so nothing keeps following it
+        var kept = new HashSet<RepoCardViewModel>(ordered, ReferenceEqualityComparer.Instance);
+        foreach (var dropped in candidates.Where(card => !kept.Contains(card)))
+        {
+            RemoveCard(dropped);
+        }
+
         // The moved cards' group changed on their shared entries: tell their views, then rebuild once
         foreach (var step in commit.Steps.Where(step => step.MovedCard is not null))
         {
@@ -2775,7 +2787,7 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
         UpdateDisplayedRepoCards();
 
         // The new cards' upgrade checks read package sources, so they run in the background
-        BeginCardsUpgradeRefresh(newCards);
+        BeginCardsUpgradeRefresh([.. newCards.Where(kept.Contains)]);
     }
 
     /// <summary>
@@ -7198,9 +7210,11 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     ///     it still has running can report back.
     /// </summary>
     /// <remarks>
-    ///     The single place a card leaves the list, so no removal forgets to unsubscribe. The caller
-    ///     brings the displayed list (and with it the summaries) up to date afterwards. Runs on the UI
-    ///     thread.
+    ///     Every card that leaves the list goes through here, so no removal forgets to unsubscribe: the
+    ///     removals call it for the cards they take out, and an add that reorders the list calls it for
+    ///     a card the stored order no longer holds, which its reorder already took out of
+    ///     <see cref="RepoCards"/> (the removal here then finds nothing to remove). The caller brings the
+    ///     displayed list (and with it the summaries) up to date afterwards. Runs on the UI thread.
     /// </remarks>
     /// <param name="card">The card to remove.</param>
     private void RemoveCard(RepoCardViewModel card)

@@ -158,7 +158,8 @@ N/A - standard test environment; `RealProcess` collection applies (see Verificat
 - Group status summary: every header summarizes exactly the repos its count counts (the filter's matches; a group with
   the groups inside it; a favorite only under Favorites), counting upgrades available, committed agent files and
   problems each on its own, also for a collapsed group; the summaries follow card changes on the UI thread in one batch
-  and follow every change of the list, and a removed repo is no longer counted.
+  and follow every change of the list (an added repo and the filter included), a removed repo is no longer counted, and
+  neither a removed repo nor, once the view model was closed, any repo changes them any more.
 
 #### Test Scenarios
 
@@ -904,9 +905,16 @@ problem number changes once, from 0 straight to 3, and the other group is untouc
 number goes from 0 to 2 when the background upgrade check finds upgrades for the group's two pinned repos
 (`MainWindowViewModel_GroupStatusSummary_UpgradeCheckCompletes_HeaderCountsIt`). A missing repo moved to another group,
 favorited, unfavorited and its group renamed is counted wherever it is listed and nowhere else
-(`MainWindowViewModel_GroupStatusSummary_ListChanges_SummaryFollows`), and a removed missing repo is no longer counted
-(`MainWindowViewModel_GroupStatusSummary_RemovedRepo_IsNoLongerCounted`). A group nested under another group makes the
-outer header count its missing repo, and moving it back to the top level undoes that
+(`MainWindowViewModel_GroupStatusSummary_ListChanges_SummaryFollows`). A real repository with a committed agent file
+added to the group is counted by its header (`MainWindowViewModel_GroupStatusSummary_AddedRepo_IsCounted`), and a filter
+and its clearing change the repos summarized (`MainWindowViewModel_GroupStatusSummary_Filter_CountsMatchesOnly`). A
+removed missing repo is no longer counted (`MainWindowViewModel_GroupStatusSummary_RemovedRepo_IsNoLongerCounted`), and
+a removed repo whose folder then goes away and that is read again leaves a marker summary given to its former header in
+place and raises no change on it, while the same change of the repo still listed replaces the marker with the real
+numbers (`MainWindowViewModel_GroupStatusSummary_RemovedRepoChanges_HeaderNotRecomputed`). Once the view model was
+closed, a repo whose folder goes away and that is read again shows the problem on its card, but its header keeps its
+numbers and raises no change (`MainWindowViewModel_GroupStatusSummary_Closed_CardChangesNotCounted`). A group nested
+under another group makes the outer header count its missing repo, and moving it back to the top level undoes that
 (`MainWindowViewModel_GroupStatusSummary_GroupNested_ParentCountsItsProblems`); a group deleted with its contents is
 counted nowhere, and the missing repo of a removed group is counted by the parent group it moves to, then by Ungrouped
 once that top-level group is removed too

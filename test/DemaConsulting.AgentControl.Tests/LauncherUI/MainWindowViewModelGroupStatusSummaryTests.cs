@@ -323,6 +323,95 @@ public sealed class MainWindowViewModelGroupStatusSummaryTests : IDisposable
     }
 
     /// <summary>
+    ///     Test that a repo added to a group is counted by the group's header.
+    /// </summary>
+    [Fact]
+    public async Task MainWindowViewModel_GroupStatusSummary_AddedRepo_IsCounted()
+    {
+        // Arrange: a plain repo in Work, and a real repository with a committed agent file, not listed yet
+        var fixture = GitRepositoryFixture.CreateOrSkip();
+        _fixtures.Add(fixture);
+        fixture.Commit(new Dictionary<string, string> { [".github/agents/a.md"] = "# A\n" }, "Initial commit");
+        var viewModel = CreateViewModel([new Repo("plain", "Work")]);
+        Assert.Equal((1, 0, 0, 0), Summary(Header(viewModel, "Work")));
+
+        // Act: add the repository to Work, and let its state be read
+        var result = await viewModel.AddRepoToGroupAsync(fixture.WorkPath, "Work");
+        await viewModel.WhenRepoStateSettledAsync();
+
+        // Assert: Work counts the new repo and its committed agent files
+        Assert.Equal(AddRepoResult.Added, result);
+        Assert.Equal((2, 0, 1, 0), Summary(Header(viewModel, "Work")));
+    }
+
+    /// <summary>
+    ///     Test that a repo removed from the list no longer makes its former header recompute its
+    ///     summary when its state changes, while a change of a repo still listed does.
+    /// </summary>
+    /// <remarks>
+    ///     A recompute of a header whose numbers did not change announces nothing, so the header is
+    ///     first given a marker summary that every recompute replaces with the real numbers: a marker
+    ///     still in place shows that no recompute ran.
+    /// </remarks>
+    [Fact]
+    public void MainWindowViewModel_GroupStatusSummary_RemovedRepoChanges_HeaderNotRecomputed()
+    {
+        // Arrange: two present repos in Work, one of them removed, and the header given the marker
+        var viewModel = CreateViewModel([new Repo("kept", "Work"), new Repo("removed", "Work")]);
+        var kept = viewModel.RepoCards.Single(card => card.RepoName == "kept");
+        var removed = viewModel.RepoCards.Single(card => card.RepoName == "removed");
+        viewModel.RemoveRepo(removed);
+        var work = Header(viewModel, "Work");
+        work.UpdateSummary(new RepoGroupStatusSummary(UpgradesAvailable: 7, CommittedAgentFiles: 7, Problems: 7));
+        var changes = new List<string?>();
+        work.PropertyChanged += (_, e) => changes.Add(e.PropertyName);
+
+        // Act: the removed repo's folder goes away and the repo is read again
+        Directory.Delete(removed.RepoPath, recursive: true);
+        removed.RefreshCheap();
+
+        // Assert: the header was not recomputed
+        Assert.Equal((1, 7, 7, 7), Summary(work));
+        Assert.Empty(changes);
+
+        // Act: the same happens to the repo still listed
+        Directory.Delete(kept.RepoPath, recursive: true);
+        kept.RefreshCheap();
+
+        // Assert: that change recomputes the header, which shows the real numbers
+        Assert.True(kept.IsMissing);
+        Assert.Equal((1, 0, 0, 1), Summary(work));
+    }
+
+    /// <summary>
+    ///     Test that once the view model was closed a change of a repo's state leaves its header as it
+    ///     was.
+    /// </summary>
+    [Fact]
+    public async Task MainWindowViewModel_GroupStatusSummary_Closed_CardChangesNotCounted()
+    {
+        // Arrange: a present repo in Work, and the view model closed
+        var viewModel = CreateViewModel([new Repo("repo", "Work")]);
+        var card = Assert.Single(viewModel.RepoCards);
+        var work = Header(viewModel, "Work");
+        Assert.Equal((1, 0, 0, 0), Summary(work));
+        await viewModel.CloseAsync();
+        var changes = new List<string?>();
+        work.PropertyChanged += (_, e) => changes.Add(e.PropertyName);
+
+        // Act: the repo's folder goes away and the repo is read again
+        Directory.Delete(card.RepoPath, recursive: true);
+        card.RefreshCheap();
+
+        // Assert: the card shows the problem, but the header does not count it
+        Assert.Multiple(
+            () => Assert.True(card.IsMissing),
+            () => Assert.Equal(RepoCardStatus.Problem, card.Status),
+            () => Assert.Equal((1, 0, 0, 0), Summary(work)),
+            () => Assert.Empty(changes));
+    }
+
+    /// <summary>
     ///     Test that the summaries follow a group nested under another group and moved back to the top
     ///     level: the outer group counts the inner group's repos only while it holds it, and the inner
     ///     group keeps counting its own.

@@ -248,6 +248,8 @@ the notice (the check starts ten seconds after start-up) and never clicks View r
 - A collapsed group whose repos include one with a newer package version and one whose folder is missing says so on its
   header in the real application: an upgrade chip and a problem chip named with their sentences, and the same sentences
   in the header's accessible name.
+- A group header's status summary follows a repo's state while the window is open: a package version published after
+  launch and found by the group's Refresh brings the upgrade chip and its sentence in the header's accessible name.
 
 ## Test Scenarios
 
@@ -854,6 +856,14 @@ their names (the same text as their tooltips), and no committed agent files chip
 exercised end to end (the UI tests run git through the argument-logging stub); they are verified at the unit level. This
 scenario is tested by `windows@GroupHeader_CollapsedGroupNeedingAttention_ShowsStatusSummaryChips`, covering
 `AgentControl-System-RepoGroupStatusSummary`.
+
+**AgentControl_RepoGroupStatusSummaryCurrent_SummaryFollowsRepoStateWhileOpen**: The seeded repo, in the expanded group
+`Work`, is pinned to `1.0.0`, the only version published at the configured source; once the repos were read, the
+header is named `Work, 1 repo, expanded` and no upgrade chip is shown. Version `1.1.0` is then published and the group
+is refreshed through Refresh in the header's `...` menu; the header's name becomes `Work, 1 repo, expanded, 1 repo has
+an upgrade available` and the upgrade chip is found by automation id with that sentence as its name. This scenario is
+tested by `windows@GroupHeader_VersionPublishedWhileOpen_StatusSummaryShowsUpgrade`, covering
+`AgentControl-System-RepoGroupStatusSummaryCurrent`.
 
 **AgentControl_RepoGroupsSettingsOnly_GroupIsStoredInSettingsAndNeverInTheRepo**: After a repo is moved to a new
 group, and in another run to an existing group, the group is found in the settings file and the repository folder

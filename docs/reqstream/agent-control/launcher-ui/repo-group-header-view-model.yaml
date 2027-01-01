@@ -268,8 +268,8 @@ sections:
       - id: AgentControl-RepoGroupHeaderViewModel-StatusSummaryDescribed
         title: >-
           The RepoGroupHeaderViewModel class shall append the sentences of its status summary numbers that
-          are above zero to its accessible name, and to its text form, leaving them unchanged when no
-          number is above zero.
+          are above zero to its accessible name, and to what its `ToString()` returns, leaving them unchanged
+          when no number is above zero.
         justification: |
           A screen reader user must hear what the chips show without finding each chip; a section whose
           repos need no attention keeps the name it always had.

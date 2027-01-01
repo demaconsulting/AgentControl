@@ -93,7 +93,8 @@ whole, read with `Volatile`) and recomputes every summary (`RefreshGroupSummarie
 header that comes into the list already shows the right chips; this covers every change of the list - a repo moved,
 favorited, added or removed, the filter, a group renamed, nested, removed or sorted, collapsed, and settings applied.
 A change of a repo's own state is followed through the card's `PropertyChanged` (subscribed in `AttachCardEvents`,
-unsubscribed by `RemoveCard`, the single place a card leaves `RepoCards`, which also retires it): a change of `Status`
+unsubscribed by `RemoveCard`, which also retires it; every card that leaves `RepoCards` goes through it - the removals,
+and `AdoptAddCommit` for a card the stored order no longer holds after an add): a change of `Status`
 (raised for the missing folder, source problem, failed action, read state and upgrade availability),
 `ShowErrorBadge`, `IsUpgradeAvailable`, `HasCommittedAgentFiles` or of all properties (no name) calls
 `ScheduleGroupSummaryRefresh`, which sets a pending flag with `Interlocked.Exchange` and, only when it was not already
@@ -108,6 +109,9 @@ how deeply they are nested (a card is counted under its group and every group ab
 repos. *Threading*: in the application the view model is built on the UI thread, so every recompute runs there. Without
 a context (a view model built outside a UI, as in tests) the recompute runs at once on the thread that changed the card;
 the compute-and-apply is serialized by a private lock, and the scopes are immutable once published, so this is safe.
+The requirement asks only that the summaries follow the repos and the list, and that a removed repo or a closed view
+model changes them no more; applying the changes on the UI thread (the headers belong to it) and coalescing them into
+one recompute per burst (many states are read together at startup) are how this design does that safely and cheaply.
 
 **DisplayedRepoCards**: `RangeObservableCollection<RepoCardViewModel>` — The filtered/sorted cards of `DisplayedItems`
 (those inside a collapsed section are not included), in the same order. The three lists are
@@ -730,9 +734,10 @@ clone):
    change made while the add was saved is kept), and the new cards are created (`CreateCard` + `ApplyCheapFacts`, or a
    background `RefreshCheapInBackgroundAsync` through the shared queue for a card whose facts were not read - a repo
    that was listed when the add was planned but removed before the commit), their events attached, `RepoCards` put in
-   the stored order (`SyncCollection`: one notification for the run of new cards), the moved cards told their group
-   changed, the list rebuilt **once** (`UpdateDisplayedRepoCards`), and the new cards' upgrade checks started in the
-   background (`BeginCardsUpgradeRefresh`).
+   the stored order (`SyncCollection`: one notification for the run of new cards; there is one card per stored path, the
+   one listed first, and a card the order does not hold leaves through `RemoveCard` like any removed card), the moved
+   cards told their group changed, the list rebuilt **once** (`UpdateDisplayedRepoCards`), and the upgrade checks of
+   the new cards that stayed started in the background (`BeginCardsUpgradeRefresh`).
 
 **NormalizeRepoPath** (internal, static): Gets the form of a repo path that identifies its folder.
 

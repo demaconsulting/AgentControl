@@ -48,8 +48,8 @@ N/A - standard test environment (no window, no files and no processes are involv
   switches, and its tooltip says what it skips and that nothing is forced.
 - The status summary exposes each number, whether it is above zero and its sentence (singular for one repo, none for
   zero), joins the sentences in the fixed order upgrades, committed agent files, problems, appends them to the
-  accessible name and text form (unchanged when every number is zero), announces only the values that changed (nothing
-  for an unchanged summary), and treats a negative number as zero.
+  accessible name and to what `ToString()` returns (unchanged when every number is zero), announces only the values that
+  changed (nothing for an unchanged summary), and treats a negative number as zero.
 
 #### Test Scenarios
 
@@ -197,7 +197,7 @@ number of zero has no sentence and hides its chip (`RepoGroupHeaderViewModel_Upd
 These cover `AgentControl-RepoGroupHeaderViewModel-StatusSummary`.
 
 **RepoGroupHeaderViewModel_StatusSummaryDescribed**: A collapsed nested group of five repos is given three upgrades and
-one problem; its accessible name and text form are `Work, 5 repos, collapsed, inside Clients, 3 repos have upgrades
+one problem; its accessible name and `ToString()` are `Work, 5 repos, collapsed, inside Clients, 3 repos have upgrades
 available, 1 repo has a problem`, and the plain name returns once the summary is empty
 (`RepoGroupHeaderViewModel_UpdateSummary_AccessibleNameIncludesSummary`). This covers
 `AgentControl-RepoGroupHeaderViewModel-StatusSummaryDescribed`.
