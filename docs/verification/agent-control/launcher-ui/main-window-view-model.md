@@ -888,7 +888,13 @@ for upgrades although it is not listed, and its header counts the upgrade and sa
 the background check runs for every repo). A real repository with a committed agent file is counted by its group
 (`MainWindowViewModel_GroupStatusSummary_CommittedAgentFiles_AreCounted`). A filter makes the header summarize only its
 matches, and clearing it summarizes all its repos again
-(`MainWindowViewModel_GroupStatusSummary_Filter_CountsMatchesOnly`). These cover
+(`MainWindowViewModel_GroupStatusSummary_Filter_CountsMatchesOnly`). Each other kind of problem is counted too: a
+repo pinned to a version no configured source offers has a package source problem
+(`MainWindowViewModel_GroupStatusSummary_PackageSourceProblem_IsCountedAsProblem`), a repo whose source needs a sign-in
+(`MainWindowViewModel_GroupStatusSummary_SourceNeedsSignIn_IsCountedAsProblem`), a repo whose group Refresh failed and
+shows its error badge (`MainWindowViewModel_GroupStatusSummary_FailedAction_IsCountedAsProblem`), and a repo whose Git
+did not answer within its one-second limit, which shows its error badge although its status is not a problem
+(`MainWindowViewModel_GroupStatusSummary_GitNotAnswering_IsCountedAsProblem`). These cover
 `AgentControl-MainWindowViewModel-GroupStatusSummary`.
 
 **MainWindowViewModel_GroupStatusSummary_KeptCurrent**: On the headless UI thread, three repos of Work lose their
@@ -899,7 +905,12 @@ number goes from 0 to 2 when the background upgrade check finds upgrades for the
 (`MainWindowViewModel_GroupStatusSummary_UpgradeCheckCompletes_HeaderCountsIt`). A missing repo moved to another group,
 favorited, unfavorited and its group renamed is counted wherever it is listed and nowhere else
 (`MainWindowViewModel_GroupStatusSummary_ListChanges_SummaryFollows`), and a removed missing repo is no longer counted
-(`MainWindowViewModel_GroupStatusSummary_RemovedRepo_IsNoLongerCounted`). These cover
+(`MainWindowViewModel_GroupStatusSummary_RemovedRepo_IsNoLongerCounted`). A group nested under another group makes the
+outer header count its missing repo, and moving it back to the top level undoes that
+(`MainWindowViewModel_GroupStatusSummary_GroupNested_ParentCountsItsProblems`); a group deleted with its contents is
+counted nowhere, and the missing repo of a removed group is counted by the parent group it moves to, then by Ungrouped
+once that top-level group is removed too
+(`MainWindowViewModel_GroupStatusSummary_GroupRemoved_ReposCountedWhereTheyGo`). These cover
 `AgentControl-MainWindowViewModel-GroupStatusSummaryCurrent`.
 
 **MainWindowViewModel_GroupManagement_RenameRemoveAndNothingWrittenToRepos**: Renaming moves every member

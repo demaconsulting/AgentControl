@@ -20,10 +20,12 @@
 
 using Avalonia.Threading;
 using DemaConsulting.AgentControl.AgentPackageManagement;
+using DemaConsulting.AgentControl.GitIntegration;
 using DemaConsulting.AgentControl.LauncherUI;
 using DemaConsulting.AgentControl.RepoConfig;
 using DemaConsulting.AgentControl.Settings;
 using DemaConsulting.AgentControl.Tests.AgentPackageManagement;
+using DemaConsulting.AgentControl.Tests.GitIntegration;
 
 namespace DemaConsulting.AgentControl.Tests.LauncherUI;
 
@@ -43,9 +45,22 @@ namespace DemaConsulting.AgentControl.Tests.LauncherUI;
 public sealed class MainWindowViewModelGroupStatusSummaryTests : IDisposable
 {
     /// <summary>
-    ///     The package every pinned repo of these tests is pinned to (at <c>1.0.0</c>).
+    ///     The package every pinned repo of these tests is pinned to (at <c>1.0.0</c> unless the repo
+    ///     says otherwise).
     /// </summary>
     private const string PackageName = "contoso-agents";
+
+    /// <summary>
+    ///     The view model's only package source, <c>Feed</c>, which offers versions <c>1.0.0</c> and
+    ///     <c>1.1.0</c> of <see cref="PackageName"/>; a test can make its listing fail.
+    /// </summary>
+    private readonly FakePackageSourceProvider _feed =
+        new("Feed", (PackageName, "1.0.0"), (PackageName, "1.1.0"));
+
+    /// <summary>
+    ///     The git stubs a test created, deleted when the test ends.
+    /// </summary>
+    private readonly List<GitStub> _gitStubs = [];
 
     /// <summary>
     ///     The folders to delete after a test.
@@ -308,28 +323,204 @@ public sealed class MainWindowViewModelGroupStatusSummaryTests : IDisposable
     }
 
     /// <summary>
+    ///     Test that the summaries follow a group nested under another group and moved back to the top
+    ///     level: the outer group counts the inner group's repos only while it holds it, and the inner
+    ///     group keeps counting its own.
+    /// </summary>
+    [Fact]
+    public void MainWindowViewModel_GroupStatusSummary_GroupNested_ParentCountsItsProblems()
+    {
+        // Arrange: a missing repo in Work and a present one in Clients, both top-level groups
+        var viewModel = CreateViewModel(
+            [new Repo("work-missing", "Work", Missing: true), new Repo("clients-present", "Clients")]);
+        Assert.Equal((1, 0, 0, 0), Summary(Header(viewModel, "Clients")));
+        Assert.Equal((1, 0, 0, 1), Summary(Header(viewModel, "Work")));
+
+        // Act: nest Work inside Clients
+        Assert.True(viewModel.MoveGroupInto("Work", "Clients"));
+
+        // Assert: Clients now counts Work's missing repo too
+        Assert.Multiple(
+            () => Assert.Equal((2, 0, 0, 1), Summary(Header(viewModel, "Clients"))),
+            () => Assert.Equal((1, 0, 0, 1), Summary(Header(viewModel, "Work"))));
+
+        // Act: move Work back to the top level
+        Assert.True(viewModel.MoveGroupInto("Work", null));
+
+        // Assert: Clients counts its own repo only again
+        Assert.Multiple(
+            () => Assert.Equal((1, 0, 0, 0), Summary(Header(viewModel, "Clients"))),
+            () => Assert.Equal((1, 0, 0, 1), Summary(Header(viewModel, "Work"))));
+    }
+
+    /// <summary>
+    ///     Test that the summaries follow a removed group: a group deleted with its contents is no longer
+    ///     summarized anywhere, and the repos of a group removed with its contents kept are counted by the
+    ///     group they move to - the parent group, or Ungrouped for a top-level group.
+    /// </summary>
+    [Fact]
+    public void MainWindowViewModel_GroupStatusSummary_GroupRemoved_ReposCountedWhereTheyGo()
+    {
+        // Arrange: Work inside Clients, each with one repo (Work's missing), a missing repo in Other, and
+        // a present repo in Keep, which keeps a group (and so the section headers) in the list throughout
+        var viewModel = CreateViewModel(
+            [
+                new Repo("work-missing", "Work", Missing: true),
+                new Repo("clients-present", "Clients"),
+                new Repo("other-missing", "Other", Missing: true),
+                new Repo("keep-present", "Keep")
+            ],
+            parents: new Dictionary<string, string> { ["Work"] = "Clients" });
+        Assert.Equal((1, 0, 0, 1), Summary(Header(viewModel, "Other")));
+
+        // Act: delete Other with its repo
+        Assert.True(viewModel.RemoveGroupWithContents("Other"));
+
+        // Assert: Other and its missing repo are counted nowhere
+        Assert.Multiple(
+            () => Assert.DoesNotContain(Headers(viewModel), header => header.Name == "Other"),
+            () => Assert.Equal((2, 0, 0, 1), Summary(Header(viewModel, "Clients"))),
+            () => Assert.Equal((1, 0, 0, 0), Summary(Header(viewModel, "Keep"))));
+
+        // Act: remove Work but keep its repo, which moves to Clients
+        Assert.True(viewModel.RemoveGroup("Work"));
+
+        // Assert: Clients still counts the missing repo, now as its own
+        Assert.Multiple(
+            () => Assert.DoesNotContain(Headers(viewModel), header => header.Name == "Work"),
+            () => Assert.Equal((2, 0, 0, 1), Summary(Header(viewModel, "Clients"))));
+
+        // Act: remove the top-level group Clients, whose repos become ungrouped
+        Assert.True(viewModel.RemoveGroup("Clients"));
+
+        // Assert: Ungrouped counts them, the missing one as a problem
+        Assert.Multiple(
+            () => Assert.DoesNotContain(Headers(viewModel), header => header.Name == "Clients"),
+            () => Assert.Equal((2, 0, 0, 1), Summary(Header(viewModel, RepoGroupName.UngroupedName))),
+            () => Assert.Equal((1, 0, 0, 0), Summary(Header(viewModel, "Keep"))));
+    }
+
+    /// <summary>
+    ///     Test that a repo with a package source problem (no configured source offers its pinned version)
+    ///     is counted as a problem by its group's header.
+    /// </summary>
+    [Fact]
+    public async Task MainWindowViewModel_GroupStatusSummary_PackageSourceProblem_IsCountedAsProblem()
+    {
+        // Arrange: a repo pinned to a version no source offers, and a plain repo, both in Work
+        var viewModel = CreateViewModel(
+            [new Repo("pinned", "Work", Pinned: true, PinnedVersion: "9.9.9"), new Repo("plain", "Work")]);
+        var card = viewModel.RepoCards.Single(candidate => candidate.RepoName == "pinned");
+
+        // Act: the background upgrade check the window starts at launch
+        await viewModel.BeginUpgradeRefresh();
+
+        // Assert: the card has a source problem, and its header counts it
+        Assert.Multiple(
+            () => Assert.True(card.HasSourceProblem),
+            () => Assert.Equal(RepoCardStatus.Problem, card.Status),
+            () => Assert.Equal((2, 0, 0, 1), Summary(Header(viewModel, "Work"))));
+    }
+
+    /// <summary>
+    ///     Test that a repo whose package source needs a sign-in is counted as a problem by its group's
+    ///     header.
+    /// </summary>
+    [Fact]
+    public async Task MainWindowViewModel_GroupStatusSummary_SourceNeedsSignIn_IsCountedAsProblem()
+    {
+        // Arrange: a pinned repo and a plain repo in Work, and a source that needs a sign-in
+        var viewModel = CreateViewModel([new Repo("pinned", "Work", Pinned: true), new Repo("plain", "Work")]);
+        var card = viewModel.RepoCards.Single(candidate => candidate.RepoName == "pinned");
+        _feed.ListVersionsException = new PackageSourceAccessException(
+            PackageSourceFailureKind.AuthenticationFailed, "Source 'Feed' needs a sign-in.");
+
+        // Act: the background upgrade check the window starts at launch
+        await viewModel.BeginUpgradeRefresh();
+
+        // Assert: the card needs a sign-in, and its header counts it as a problem
+        Assert.Multiple(
+            () => Assert.True(card.SourceNeedsSignIn),
+            () => Assert.Equal((2, 0, 0, 1), Summary(Header(viewModel, "Work"))));
+    }
+
+    /// <summary>
+    ///     Test that a repo whose last action failed (its error badge shows) is counted as a problem by
+    ///     its group's header.
+    /// </summary>
+    [Fact]
+    public async Task MainWindowViewModel_GroupStatusSummary_FailedAction_IsCountedAsProblem()
+    {
+        // Arrange: a pinned repo and a plain repo in Work, checked without a problem, then a source whose
+        // listing fails with an exception no source read is expected to throw
+        var viewModel = CreateViewModel([new Repo("pinned", "Work", Pinned: true), new Repo("plain", "Work")]);
+        var card = viewModel.RepoCards.Single(candidate => candidate.RepoName == "pinned");
+        await viewModel.BeginUpgradeRefresh();
+        Assert.Equal(0, Header(viewModel, "Work").ProblemCount);
+        _feed.ListVersionsException = new NotSupportedException($"Listing '{PackageName}' is not supported.");
+
+        // Act: refresh the group, which fails for the pinned repo
+        await viewModel.RefreshAllAsync(["Work"], TestContext.Current.CancellationToken);
+
+        // Assert: the card shows its error badge, and its header counts it as a problem
+        var work = Header(viewModel, "Work");
+        Assert.Multiple(
+            () => Assert.True(card.LastActionFailed),
+            () => Assert.True(card.ShowErrorBadge),
+            () => Assert.Equal(1, work.ProblemCount),
+            () => Assert.True(work.HasProblems));
+    }
+
+    /// <summary>
+    ///     Test that a repo whose Git did not answer in time (its error badge shows, though the card's
+    ///     status is not a problem) is counted as a problem by its group's header.
+    /// </summary>
+    [Fact]
+    public void MainWindowViewModel_GroupStatusSummary_GitNotAnswering_IsCountedAsProblem()
+    {
+        // Arrange: a plain folder (no .git folder, so its branch is asked of git) and a git that hangs on
+        // HEAD past a one-second limit
+        var stub = GitStub.Create(revParseHeadSleepSeconds: GitStub.HangSeconds);
+        _gitStubs.Add(stub);
+
+        // Act: the card's state is read at construction, and git does not answer
+        var viewModel = CreateViewModel(
+            [new Repo("repo", "Work")],
+            gitExecutablePath: stub.Path,
+            gitTimeouts: new GitClientTimeouts(TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(10)));
+
+        // Assert: the card shows the Git problem on its error badge, and its header counts it
+        var card = Assert.Single(viewModel.RepoCards);
+        Assert.Multiple(
+            () => Assert.True(card.ShowErrorBadge),
+            () => Assert.NotEqual(RepoCardStatus.Problem, card.Status),
+            () => Assert.Equal((1, 0, 0, 1), Summary(Header(viewModel, "Work"))));
+    }
+
+    /// <summary>
     ///     One repo of a test's list.
     /// </summary>
     /// <param name="Name">The repo's folder name.</param>
     /// <param name="Group">The repo's group, or <see langword="null"/> for none.</param>
     /// <param name="Favorite">Whether the repo is a favorite.</param>
     /// <param name="Missing">Whether the repo's folder does not exist.</param>
-    /// <param name="Pinned">Whether the repo is pinned to version <c>1.0.0</c> of <see cref="PackageName"/>,
-    ///     of which <c>1.1.0</c> is published.</param>
+    /// <param name="Pinned">Whether the repo is pinned to version <paramref name="PinnedVersion"/> of
+    ///     <see cref="PackageName"/>, of which <c>1.0.0</c> and <c>1.1.0</c> are published.</param>
     /// <param name="Path">The repo's existing folder, or <see langword="null"/> to create (or leave
     ///     missing) a folder named <paramref name="Name"/>.</param>
+    /// <param name="PinnedVersion">The version a pinned repo is pinned to.</param>
     private sealed record Repo(
         string Name,
         string? Group,
         bool Favorite = false,
         bool Missing = false,
         bool Pinned = false,
-        string? Path = null);
+        string? Path = null,
+        string PinnedVersion = "1.0.0");
 
     /// <summary>
-    ///     Creates a view model over the given repos, whose only source (<c>Feed</c>) offers versions
-    ///     <c>1.0.0</c> and <c>1.1.0</c> of <see cref="PackageName"/>, and waits until the cards' repo state
-    ///     was read.
+    ///     Creates a view model over the given repos, whose only source is <see cref="_feed"/>, and waits
+    ///     until the cards' repo state was read.
     /// </summary>
     /// <param name="repos">The repos, in list order.</param>
     /// <param name="parents">The stored group hierarchy (child to parent), or <see langword="null"/> for
@@ -337,12 +528,17 @@ public sealed class MainWindowViewModelGroupStatusSummaryTests : IDisposable
     /// <param name="collapsed">The collapsed sections, or <see langword="null"/> for none.</param>
     /// <param name="waitOnUiThread">Whether the caller runs on the headless UI thread, which must run its
     ///     jobs while the cards' state is read rather than block.</param>
+    /// <param name="gitExecutablePath">The git executable to run, or <see langword="null"/> for the
+    ///     default.</param>
+    /// <param name="gitTimeouts">The git time limits, or <see langword="null"/> for the defaults.</param>
     /// <returns>The view model.</returns>
     private MainWindowViewModel CreateViewModel(
         Repo[] repos,
         Dictionary<string, string>? parents = null,
         List<string>? collapsed = null,
-        bool waitOnUiThread = false)
+        bool waitOnUiThread = false,
+        string? gitExecutablePath = null,
+        GitClientTimeouts? gitTimeouts = null)
     {
         // One folder per repo (none for a missing one), pinned when asked
         var recent = new List<RecentRepo>();
@@ -356,13 +552,12 @@ public sealed class MainWindowViewModelGroupStatusSummaryTests : IDisposable
 
             if (repo.Pinned)
             {
-                RepoPinStore.Save(path, new RepoPin { PackageName = PackageName, Version = "1.0.0" });
+                RepoPinStore.Save(path, new RepoPin { PackageName = PackageName, Version = repo.PinnedVersion });
             }
 
             recent.Add(new RecentRepo { Path = path, GroupName = repo.Group, IsFavorite = repo.Favorite });
         }
 
-        var feed = new FakePackageSourceProvider("Feed", (PackageName, "1.0.0"), (PackageName, "1.1.0"));
         var settings = new AppSettings
         {
             HasUserRepoOrder = true,
@@ -371,13 +566,19 @@ public sealed class MainWindowViewModelGroupStatusSummaryTests : IDisposable
             GroupParents = new Dictionary<string, string>(parents ?? [], RepoGroupName.Comparer),
             CollapsedGroups = collapsed ?? []
         };
+        if (gitExecutablePath is not null)
+        {
+            settings.GitExecutablePath = gitExecutablePath;
+        }
+
         settings.RepairGroupSettings();
 
         // The cards' repo state is read in the background at construction; the tests start once it settled
         var viewModel = new MainWindowViewModel(
             settings,
             configDirectory: CreateTempDirectory(),
-            registryFactory: _ => new PackageSourceRegistry(settings.Sources, _ => feed));
+            registryFactory: _ => new PackageSourceRegistry(settings.Sources, _ => _feed),
+            gitTimeouts: gitTimeouts);
         _viewModels.Add(viewModel);
         if (waitOnUiThread)
         {
@@ -439,6 +640,18 @@ public sealed class MainWindowViewModelGroupStatusSummaryTests : IDisposable
         foreach (var fixture in _fixtures)
         {
             fixture.Dispose();
+        }
+
+        foreach (var stub in _gitStubs)
+        {
+            try
+            {
+                stub.Delete();
+            }
+            catch (IOException)
+            {
+                // Best-effort cleanup; a leftover stub file does not fail the test.
+            }
         }
 
         foreach (var path in _tempPaths.Where(Directory.Exists))

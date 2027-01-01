@@ -1065,6 +1065,10 @@ sections:
           - MainWindowViewModel_GroupStatusSummary_CollapsedGroup_CountsUpgradeFoundByBackgroundCheck
           - MainWindowViewModel_GroupStatusSummary_CommittedAgentFiles_AreCounted
           - MainWindowViewModel_GroupStatusSummary_Filter_CountsMatchesOnly
+          - MainWindowViewModel_GroupStatusSummary_PackageSourceProblem_IsCountedAsProblem
+          - MainWindowViewModel_GroupStatusSummary_SourceNeedsSignIn_IsCountedAsProblem
+          - MainWindowViewModel_GroupStatusSummary_FailedAction_IsCountedAsProblem
+          - MainWindowViewModel_GroupStatusSummary_GitNotAnswering_IsCountedAsProblem
 
       - id: AgentControl-MainWindowViewModel-GroupStatusSummaryCurrent
         title: >-
@@ -1080,6 +1084,8 @@ sections:
           - MainWindowViewModel_GroupStatusSummary_UpgradeCheckCompletes_HeaderCountsIt
           - MainWindowViewModel_GroupStatusSummary_ListChanges_SummaryFollows
           - MainWindowViewModel_GroupStatusSummary_RemovedRepo_IsNoLongerCounted
+          - MainWindowViewModel_GroupStatusSummary_GroupNested_ParentCountsItsProblems
+          - MainWindowViewModel_GroupStatusSummary_GroupRemoved_ReposCountedWhereTheyGo
 
       - id: AgentControl-MainWindowViewModel-GroupManagement
         title: >-
