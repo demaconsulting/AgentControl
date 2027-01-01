@@ -672,6 +672,30 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     private readonly Dictionary<string, RepoGroupHeaderViewModel> _headers = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
+    ///     The listed section headers, each with the cards its <see cref="RepoGroupHeaderViewModel.Count"/>
+    ///     covers, from which the headers' status summaries are computed (see
+    ///     <see cref="RefreshGroupSummaries"/>). Replaced as a whole (never changed in place) by
+    ///     <see cref="UpdateDisplayedRepoCards"/> and read with <see cref="Volatile"/>, so a recompute
+    ///     always sees one complete list.
+    /// </summary>
+    private IReadOnlyList<GroupSummaryScope> _summaryScopes = [];
+
+    /// <summary>
+    ///     1 while a recompute of the status summaries is scheduled and has not started yet, otherwise 0,
+    ///     so a burst of card changes costs one recompute (see <see cref="ScheduleGroupSummaryRefresh"/>).
+    ///     Changed with <see cref="Interlocked"/> only.
+    /// </summary>
+    private int _groupSummaryRefreshPending;
+
+    /// <summary>
+    ///     Serializes the computing and applying of the status summaries. Never contended on the UI thread;
+    ///     needed only when there is no UI synchronization context (a view model built outside a UI, as in
+    ///     tests), where card changes may be announced on thread-pool threads and the recompute runs on
+    ///     them.
+    /// </summary>
+    private readonly Lock _groupSummaryLock = new();
+
+    /// <summary>
     ///     Initializes a new <see cref="MainWindowViewModel"/>, populating
     ///     <see cref="RepoCards"/> from <paramref name="settings"/>'s recent-repos list.
     /// </summary>
@@ -3165,8 +3189,7 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
         CommitSettingsChange(settings => settings.RecentRepos.RemoveAll(
             r => string.Equals(r.Path, card.RepoPath, StringComparison.OrdinalIgnoreCase)));
-        RepoCards.Remove(card);
-        card.Retire();
+        RemoveCard(card);
 
         UpdateDisplayedRepoCards();
     }
@@ -4784,6 +4807,11 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
             _headers.Remove(stale);
         }
 
+        // Bring the status summaries up to date before the headers are listed, so a header that comes
+        // into the list already shows the right chips
+        Volatile.Write(ref _summaryScopes, build.SummaryScopes);
+        RefreshGroupSummaries();
+
         _isUpdatingList = true;
         try
         {
@@ -4829,7 +4857,26 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
         /// <summary>Gets the headers that are listed, so the others can be forgotten.</summary>
         public HashSet<RepoGroupHeaderViewModel> UsedHeaders { get; } = [];
+
+        /// <summary>
+        ///     Gets each listed header with the cards its count covers, from which its status summary is
+        ///     computed.
+        /// </summary>
+        public List<GroupSummaryScope> SummaryScopes { get; } = [];
     }
+
+    /// <summary>
+    ///     One listed section header and the cards its <see cref="RepoGroupHeaderViewModel.Count"/>
+    ///     covers: the matching favorites for Favorites, the matching non-favorite repos of a group and
+    ///     all the groups inside it, or the matching non-favorite repos in no group for Ungrouped.
+    /// </summary>
+    /// <remarks>
+    ///     Built by <see cref="UpdateDisplayedRepoCards"/> from lists it creates for the purpose and never
+    ///     changes afterwards, so a scope may be read from any thread.
+    /// </remarks>
+    /// <param name="Header">The header whose status summary the cards make up.</param>
+    /// <param name="Cards">The cards the header counts.</param>
+    private readonly record struct GroupSummaryScope(RepoGroupHeaderViewModel Header, IReadOnlyList<RepoCardViewModel> Cards);
 
     /// <summary>
     ///     The per-group data <see cref="AddGroupTree"/> needs while it lists the group tree.
@@ -4839,14 +4886,16 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     ///     thread-safe.
     /// </remarks>
     /// <param name="Own">The shown repos listed under each group itself.</param>
-    /// <param name="SubtreeCount">How many shown repos are in each group's subtree.</param>
+    /// <param name="Subtree">The shown repos in each group's subtree (the group and every group inside
+    ///     it, favorites excluded): their number is the group's count, and they make up its status
+    ///     summary.</param>
     /// <param name="Stored">The repos stored in each group (favorites excluded), shown or not.</param>
     /// <param name="InGroup">The groups with a repo in them or in a group inside them, favorites
     ///     included.</param>
     /// <param name="Pending">The explicit stack of groups still to be listed.</param>
     private sealed record GroupListData(
         Dictionary<string, List<RepoCardViewModel>> Own,
-        Dictionary<string, int> SubtreeCount,
+        Dictionary<string, List<RepoCardViewModel>> Subtree,
         Dictionary<string, List<RepoCardViewModel>> Stored,
         HashSet<string> InGroup,
         Stack<GroupWork> Pending);
@@ -4878,6 +4927,7 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
         header.UpdatePlace(depth: 0, parentName: null);
         header.UpdateColor(null);
         build.UsedHeaders.Add(header);
+        build.SummaryScopes.Add(new GroupSummaryScope(header, members));
         build.Items.Add(header);
         if (!collapsed)
         {
@@ -4944,9 +4994,9 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     /// <returns>The per-group data, with an empty stack of pending groups.</returns>
     private GroupListData CollectGroupListData(List<RepoCardViewModel> matches, GroupPlan plan)
     {
-        // The repos listed under each group itself, and how many are in each group's subtree
+        // The repos listed under each group itself, and the repos in each group's subtree
         var own = new Dictionary<string, List<RepoCardViewModel>>(RepoGroupName.Comparer);
-        var subtreeCount = new Dictionary<string, int>(RepoGroupName.Comparer);
+        var subtree = new Dictionary<string, List<RepoCardViewModel>>(RepoGroupName.Comparer);
         foreach (var card in matches.Where(card => !card.IsFavorite && card.HasGroup))
         {
             if (!own.TryGetValue(card.GroupName!, out var members))
@@ -4957,7 +5007,12 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
             members.Add(card);
             foreach (var name in plan.Tree.GetAncestors(card.GroupName).Prepend(card.GroupName!))
             {
-                subtreeCount[name] = subtreeCount.GetValueOrDefault(name) + 1;
+                if (!subtree.TryGetValue(name, out var inSubtree))
+                {
+                    subtree[name] = inSubtree = [];
+                }
+
+                inSubtree.Add(card);
             }
         }
 
@@ -4981,7 +5036,7 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
             storedMembers.Add(card);
         }
 
-        return new GroupListData(own, subtreeCount, stored, inGroup, new Stack<GroupWork>());
+        return new GroupListData(own, subtree, stored, inGroup, new Stack<GroupWork>());
     }
 
     /// <summary>
@@ -5000,7 +5055,8 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     private void AddGroup(DisplayedListBuild build, GroupPlan plan, GroupListData data, GroupWork work)
     {
         var name = work.Name;
-        var count = data.SubtreeCount.GetValueOrDefault(name);
+        IReadOnlyList<RepoCardViewModel> subtree = data.Subtree.TryGetValue(name, out var inSubtree) ? inSubtree : [];
+        var count = subtree.Count;
         if (count == 0 && (build.IsFiltering || !plan.Tree.IsRegistered(name)))
         {
             return;
@@ -5018,6 +5074,7 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
         header.UpdateSort(GetGroupSortReason(data.Stored.TryGetValue(name, out var storedOwn) ? storedOwn : []));
         header.UpdateContents(data.InGroup.Contains(name) || plan.Tree.GetChildren(name).Count > 0);
         build.UsedHeaders.Add(header);
+        build.SummaryScopes.Add(new GroupSummaryScope(header, subtree));
         build.Items.Add(header);
         if (collapsed)
         {
@@ -5530,8 +5587,7 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
 
         foreach (var card in doomed)
         {
-            RepoCards.Remove(card);
-            card.Retire();
+            RemoveCard(card);
         }
 
         FinishGroupEdit();
@@ -7011,8 +7067,7 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
         CommitSettingsChange(settings => settings.RecentRepos.RemoveAll(repo => paths.Contains(repo.Path)));
         foreach (var card in doomed)
         {
-            RepoCards.Remove(card);
-            card.Retire();
+            RemoveCard(card);
         }
 
         UpdateDisplayedRepoCards();
@@ -7115,7 +7170,9 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
     ///     <see cref="RepoCardViewModel.GroupChanged"/> events so
     ///     <see cref="DisplayedRepoCards"/> is kept current, and to its
     ///     <see cref="RepoCardViewModel.UpgradeCheckOwed"/> event so a card a background upgrade check
-    ///     skipped is checked once its action ends. The change itself has already been applied
+    ///     skipped is checked once its action ends, and to its <see cref="INotifyPropertyChanged.PropertyChanged"/>
+    ///     event so the section headers' status summaries follow the card's state (see
+    ///     <see cref="OnCardPropertyChanged"/>; <see cref="RemoveCard"/> unsubscribes). The change itself has already been applied
     ///     by then (and scheduled to be saved): the card applies it through
     ///     <see cref="CommitRepoChange"/> and raises its event only when that accepted it. Deliberately
     ///     does <em>not</em> subscribe to
@@ -7132,7 +7189,161 @@ internal sealed class MainWindowViewModel : ViewModelBase, IDisposable
         card.FavoriteChanged += (_, _) => UpdateDisplayedRepoCards();
         card.GroupChanged += (_, _) => UpdateDisplayedRepoCards();
         card.UpgradeCheckOwed += OnCardUpgradeCheckOwed;
+        card.PropertyChanged += OnCardPropertyChanged;
     }
+
+    /// <summary>
+    ///     Takes a card out of <see cref="RepoCards"/> for good: stops following its state for the section
+    ///     headers' status summaries and retires it (see <see cref="RepoCardViewModel.Retire"/>) so nothing
+    ///     it still has running can report back.
+    /// </summary>
+    /// <remarks>
+    ///     The single place a card leaves the list, so no removal forgets to unsubscribe. The caller
+    ///     brings the displayed list (and with it the summaries) up to date afterwards. Runs on the UI
+    ///     thread.
+    /// </remarks>
+    /// <param name="card">The card to remove.</param>
+    private void RemoveCard(RepoCardViewModel card)
+    {
+        RepoCards.Remove(card);
+        card.PropertyChanged -= OnCardPropertyChanged;
+        card.Retire();
+    }
+
+    /// <summary>
+    ///     Schedules a recompute of the section headers' status summaries when a card's upgrade
+    ///     availability, committed agent files or problem state may have changed.
+    /// </summary>
+    /// <remarks>
+    ///     Watches <see cref="RepoCardViewModel.Status"/> (raised when the folder goes missing or comes
+    ///     back, the package source problem, the failed last action, the repo state read or the upgrade
+    ///     availability changes), <see cref="RepoCardViewModel.ShowErrorBadge"/> (Git not answering),
+    ///     <see cref="RepoCardViewModel.IsUpgradeAvailable"/> and
+    ///     <see cref="RepoCardViewModel.HasCommittedAgentFiles"/>, and a change of all properties (no
+    ///     name); every other property is ignored. Nothing is scheduled once this view model was
+    ///     disposed. May be called on any thread.
+    /// </remarks>
+    /// <param name="sender">The card whose property changed.</param>
+    /// <param name="e">Which property changed.</param>
+    private void OnCardPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (_disposed || !IsSummaryProperty(e.PropertyName))
+        {
+            return;
+        }
+
+        ScheduleGroupSummaryRefresh();
+    }
+
+    /// <summary>
+    ///     Tells whether a change of a card's property can change a section header's status summary.
+    /// </summary>
+    /// <param name="propertyName">The changed property's name; <see langword="null"/> or empty means all
+    ///     properties changed.</param>
+    /// <returns><see langword="true"/> for the properties the summary depends on and for a change of all
+    ///     properties.</returns>
+    private static bool IsSummaryProperty(string? propertyName) =>
+        propertyName is null or "" or nameof(RepoCardViewModel.Status) or nameof(RepoCardViewModel.ShowErrorBadge)
+            or nameof(RepoCardViewModel.IsUpgradeAvailable) or nameof(RepoCardViewModel.HasCommittedAgentFiles);
+
+    /// <summary>
+    ///     Schedules one recompute of the section headers' status summaries on the UI thread, unless one
+    ///     is already scheduled and has not started.
+    /// </summary>
+    /// <remarks>
+    ///     Coalesces: every card change that arrives before the UI thread runs the scheduled recompute
+    ///     (a whole burst of state reads landing together, for example) costs one post and one
+    ///     recompute. A change that arrives while the recompute runs schedules another, so none is
+    ///     missed. With no UI synchronization context (a view model built outside a UI, as in tests) the
+    ///     recompute runs at once on the calling thread, under <see cref="_groupSummaryLock"/>. Safe to
+    ///     call from any thread.
+    /// </remarks>
+    private void ScheduleGroupSummaryRefresh()
+    {
+        if (Interlocked.Exchange(ref _groupSummaryRefreshPending, 1) != 0)
+        {
+            return;
+        }
+
+        if (_uiContext is null)
+        {
+            RunScheduledGroupSummaryRefresh();
+        }
+        else
+        {
+            _uiContext.Post(_ => RunScheduledGroupSummaryRefresh(), null);
+        }
+    }
+
+    /// <summary>
+    ///     Runs the recompute <see cref="ScheduleGroupSummaryRefresh"/> scheduled, unless this view model
+    ///     was disposed meanwhile.
+    /// </summary>
+    /// <remarks>
+    ///     Clears the scheduled mark first, so a card change during the recompute schedules another.
+    /// </remarks>
+    private void RunScheduledGroupSummaryRefresh()
+    {
+        Volatile.Write(ref _groupSummaryRefreshPending, 0);
+        if (_disposed)
+        {
+            return;
+        }
+
+        RefreshGroupSummaries();
+    }
+
+    /// <summary>
+    ///     Brings every listed section header's status summary up to date from the cards it counts: how
+    ///     many have an upgrade available, committed agent files, or a problem (see
+    ///     <see cref="IsProblem"/>).
+    /// </summary>
+    /// <remarks>
+    ///     Reads only what the cards already know - no Git or disk access - so it is cheap enough to run
+    ///     on the UI thread after every batch of changes: its cost grows with the number of cards times
+    ///     how deeply they are nested, because a card is counted under its group and every group its
+    ///     group is inside. Every listed header is recomputed (rather than tracking which ones a card
+    ///     affects), which stays correct however the cards moved; a header whose numbers did not change
+    ///     announces nothing. Serialized by <see cref="_groupSummaryLock"/>; runs on the UI thread in the
+    ///     application.
+    /// </remarks>
+    private void RefreshGroupSummaries()
+    {
+        lock (_groupSummaryLock)
+        {
+            foreach (var scope in Volatile.Read(ref _summaryScopes))
+            {
+                // Count each condition on its own: one repo may be both upgradable and in a problem
+                var upgrades = 0;
+                var committed = 0;
+                var problems = 0;
+                foreach (var card in scope.Cards)
+                {
+                    upgrades += card.IsUpgradeAvailable ? 1 : 0;
+                    committed += card.HasCommittedAgentFiles ? 1 : 0;
+                    problems += IsProblem(card) ? 1 : 0;
+                }
+
+                scope.Header.UpdateSummary(new RepoGroupStatusSummary(upgrades, committed, problems));
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Tells whether a card counts as a problem in its section header's status summary: exactly what
+    ///     the card itself draws in red.
+    /// </summary>
+    /// <remarks>
+    ///     <see cref="RepoCardStatus.Problem"/> (the red accent bar) covers a missing folder, a package
+    ///     source problem (a needed sign-in included) and a failed last action, and only once the repo's
+    ///     state was read (unknown is not a problem); <see cref="RepoCardViewModel.ShowErrorBadge"/> (the
+    ///     red error badge) adds Git not answering within its time limit. A failed update check, no
+    ///     pinned package, a skipped action and uncommitted changes are not problems.
+    /// </remarks>
+    /// <param name="card">The card to judge.</param>
+    /// <returns><see langword="true"/> when the card shows a problem.</returns>
+    private static bool IsProblem(RepoCardViewModel card) =>
+        card.Status == RepoCardStatus.Problem || card.ShowErrorBadge;
 
     /// <summary>
     ///     Checks, in the background, a card whose action has ended after a background upgrade check

@@ -44,8 +44,32 @@ internal enum RepoGroupKind
 }
 
 /// <summary>
+///     How many of the repos a section header counts need attention, by kind: the numbers the
+///     header's status summary chips show.
+/// </summary>
+/// <remarks>
+///     A plain value computed by the owning <see cref="MainWindowViewModel"/> and handed to
+///     <see cref="RepoGroupHeaderViewModel.UpdateSummary"/>; one repo may be counted under more than
+///     one kind (an upgradable repo whose last action failed counts as both). Immutable and therefore
+///     safe to pass between threads.
+/// </remarks>
+/// <param name="UpgradesAvailable">The number of repos with a newer package version available.</param>
+/// <param name="CommittedAgentFiles">The number of repos with agent files committed to source
+///     control.</param>
+/// <param name="Problems">The number of repos with a problem (missing folder, package source problem,
+///     failed last action, Git not answering).</param>
+internal readonly record struct RepoGroupStatusSummary(int UpgradesAvailable, int CommittedAgentFiles, int Problems)
+{
+    /// <summary>
+    ///     Gets the summary of a section in which no repo needs attention (all counts 0).
+    /// </summary>
+    public static RepoGroupStatusSummary Empty => default;
+}
+
+/// <summary>
 ///     The collapsible header row that starts a section of the main window's repo list: the
-///     section's name, how many repos match in it, and (for the user's own groups) the group's
+///     section's name, how many repos match in it, how many of those need attention (the status
+///     summary: upgrades available, committed agent files, problems), and (for the user's own groups) the group's
 ///     color, its place in the tree of groups inside groups, and the actions that add a repo to,
 ///     create a subgroup in, move, sort by name, color, rename or delete (keeping the contents or
 ///     together with them) the group, and that pull (Pull all), refresh (Refresh) or switch the branch
@@ -56,8 +80,8 @@ internal enum RepoGroupKind
 ///     owning <see cref="MainWindowViewModel"/> keeps one instance per section and updates its
 ///     <see cref="Count"/>, collapsed state, tree place (<see cref="UpdatePlace"/>), color
 ///     (<see cref="UpdateColor"/>), move availability (<see cref="UpdateOrder"/>), sort availability
-///     (<see cref="UpdateSort"/>) and whether the group has contents (<see cref="UpdateContents"/>)
-///     in place (so a header keeps keyboard focus when it is toggled), and handles the request
+///     (<see cref="UpdateSort"/>), whether the group has contents (<see cref="UpdateContents"/>)
+///     and its status summary (<see cref="UpdateSummary"/>) in place (so a header keeps keyboard focus when it is toggled), and handles the request
 ///     events; the actions that need a dialog are forwarded to the window. A group nested deeper
 ///     than <see cref="MaxIndentedDepth"/> levels is drawn no further in (its depth in the data is
 ///     not limited), and its accessible name still says which group it is inside. Not
@@ -316,11 +340,170 @@ internal sealed class RepoGroupHeaderViewModel : ViewModelBase
     /// <summary>
     ///     Gets the header's accessible name, which says the section, how many repos it has and
     ///     whether it is collapsed, so a screen reader (and a UI test) needs no other context. A group
-    ///     that is inside another group says which one, so nested groups are told apart.
+    ///     that is inside another group says which one, so nested groups are told apart. When some of
+    ///     the repos need attention, the sentences of <see cref="StatusSummaryText"/> follow, so the
+    ///     summary the chips show is heard too; otherwise nothing is added.
     /// </summary>
     public string AccessibleName =>
         $"{Name}, {Count} {(Count == 1 ? "repo" : "repos")}, {(IsCollapsed ? "collapsed" : "expanded")}" +
-        (_parentName is null ? string.Empty : $", inside {_parentName}");
+        (_parentName is null ? string.Empty : $", inside {_parentName}") +
+        (StatusSummaryText.Length == 0 ? string.Empty : $", {StatusSummaryText}");
+
+    /// <summary>Backing field for <see cref="UpgradeAvailableCount"/>.</summary>
+    private int _upgradeAvailableCount;
+
+    /// <summary>Backing field for <see cref="CommittedAgentFilesCount"/>.</summary>
+    private int _committedAgentFilesCount;
+
+    /// <summary>Backing field for <see cref="ProblemCount"/>.</summary>
+    private int _problemCount;
+
+    /// <summary>
+    ///     Gets how many of the repos the header counts (see <see cref="Count"/>) have a newer
+    ///     package version available; never negative. Set through <see cref="UpdateSummary"/>.
+    /// </summary>
+    public int UpgradeAvailableCount
+    {
+        get => _upgradeAvailableCount;
+        private set
+        {
+            if (SetField(ref _upgradeAvailableCount, value))
+            {
+                OnPropertyChanged(nameof(HasUpgradesAvailable));
+                OnPropertyChanged(nameof(UpgradeSummaryText));
+                RaiseStatusSummaryChanged();
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Gets how many of the repos the header counts have agent files committed to source control;
+    ///     never negative. Set through <see cref="UpdateSummary"/>.
+    /// </summary>
+    public int CommittedAgentFilesCount
+    {
+        get => _committedAgentFilesCount;
+        private set
+        {
+            if (SetField(ref _committedAgentFilesCount, value))
+            {
+                OnPropertyChanged(nameof(HasCommittedAgentFiles));
+                OnPropertyChanged(nameof(CommittedAgentFilesSummaryText));
+                RaiseStatusSummaryChanged();
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Gets how many of the repos the header counts have a problem; never negative. Set through
+    ///     <see cref="UpdateSummary"/>.
+    /// </summary>
+    public int ProblemCount
+    {
+        get => _problemCount;
+        private set
+        {
+            if (SetField(ref _problemCount, value))
+            {
+                OnPropertyChanged(nameof(HasProblems));
+                OnPropertyChanged(nameof(ProblemSummaryText));
+                RaiseStatusSummaryChanged();
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Gets a value indicating whether any counted repo has an upgrade available, which shows the
+    ///     header's upgrade chip.
+    /// </summary>
+    public bool HasUpgradesAvailable => _upgradeAvailableCount > 0;
+
+    /// <summary>
+    ///     Gets a value indicating whether any counted repo has committed agent files, which shows the
+    ///     header's committed agent files chip.
+    /// </summary>
+    public bool HasCommittedAgentFiles => _committedAgentFilesCount > 0;
+
+    /// <summary>
+    ///     Gets a value indicating whether any counted repo has a problem, which shows the header's
+    ///     problem chip.
+    /// </summary>
+    public bool HasProblems => _problemCount > 0;
+
+    /// <summary>
+    ///     Gets the upgrade chip's tooltip and accessible name, <c>1 repo has an upgrade available</c>
+    ///     or <c>3 repos have upgrades available</c>, or <see langword="null"/> when no counted repo has
+    ///     one (the chip is hidden then).
+    /// </summary>
+    public string? UpgradeSummaryText => _upgradeAvailableCount switch
+    {
+        <= 0 => null,
+        1 => "1 repo has an upgrade available",
+        var n => $"{n} repos have upgrades available"
+    };
+
+    /// <summary>
+    ///     Gets the committed agent files chip's tooltip and accessible name, <c>1 repo has committed
+    ///     agent files</c> or <c>3 repos have committed agent files</c>, or <see langword="null"/> when no
+    ///     counted repo has them (the chip is hidden then).
+    /// </summary>
+    public string? CommittedAgentFilesSummaryText => _committedAgentFilesCount switch
+    {
+        <= 0 => null,
+        1 => "1 repo has committed agent files",
+        var n => $"{n} repos have committed agent files"
+    };
+
+    /// <summary>
+    ///     Gets the problem chip's tooltip and accessible name, <c>1 repo has a problem</c> or
+    ///     <c>3 repos have problems</c>, or <see langword="null"/> when no counted repo has one (the chip
+    ///     is hidden then).
+    /// </summary>
+    public string? ProblemSummaryText => _problemCount switch
+    {
+        <= 0 => null,
+        1 => "1 repo has a problem",
+        var n => $"{n} repos have problems"
+    };
+
+    /// <summary>
+    ///     Gets the whole status summary in words: the sentences of the counts above zero in the fixed
+    ///     order upgrades, committed agent files, problems, separated by <c>", "</c>; an empty string
+    ///     when no counted repo needs attention.
+    /// </summary>
+    public string StatusSummaryText =>
+        string.Join(
+            ", ",
+            new[] { UpgradeSummaryText, CommittedAgentFilesSummaryText, ProblemSummaryText }.OfType<string>());
+
+    /// <summary>
+    ///     Brings the header's status summary up to date: how many of the repos it counts have an
+    ///     upgrade available, committed agent files, or a problem.
+    /// </summary>
+    /// <remarks>
+    ///     Updates this instance in place and announces only the values that changed (the counts, the
+    ///     chip visibility and sentences, <see cref="StatusSummaryText"/> and
+    ///     <see cref="AccessibleName"/>), so the owner may call it as often as it likes; an unchanged
+    ///     summary raises nothing. Applies to every kind of section. Not thread-safe; call it on the UI
+    ///     thread (or under the owner's lock when there is no UI thread).
+    /// </remarks>
+    /// <param name="summary">The counts; a negative count (which the owner never produces) is treated
+    ///     as 0.</param>
+    public void UpdateSummary(RepoGroupStatusSummary summary)
+    {
+        UpgradeAvailableCount = Math.Max(summary.UpgradesAvailable, 0);
+        CommittedAgentFilesCount = Math.Max(summary.CommittedAgentFiles, 0);
+        ProblemCount = Math.Max(summary.Problems, 0);
+    }
+
+    /// <summary>
+    ///     Announces the properties that combine all three counts after one of them changed.
+    /// </summary>
+    private void RaiseStatusSummaryChanged()
+    {
+        OnPropertyChanged(nameof(StatusSummaryText));
+        OnPropertyChanged(nameof(AccessibleName));
+    }
 
     /// <summary>
     ///     Gets the tooltip of the collapse toggle.

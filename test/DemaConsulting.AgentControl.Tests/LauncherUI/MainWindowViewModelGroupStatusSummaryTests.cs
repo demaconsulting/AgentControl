@@ -1,0 +1,456 @@
+// Copyright (c) DEMA Consulting
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+using Avalonia.Threading;
+using DemaConsulting.AgentControl.AgentPackageManagement;
+using DemaConsulting.AgentControl.LauncherUI;
+using DemaConsulting.AgentControl.RepoConfig;
+using DemaConsulting.AgentControl.Settings;
+using DemaConsulting.AgentControl.Tests.AgentPackageManagement;
+
+namespace DemaConsulting.AgentControl.Tests.LauncherUI;
+
+/// <summary>
+///     Tests of the section headers' status summaries kept by <see cref="MainWindowViewModel"/>: which
+///     repos each header summarizes (the ones its count counts), what counts as an upgrade available,
+///     committed agent files or a problem, and how the summaries follow the repos' state and the list.
+/// </summary>
+/// <remarks>
+///     Most tests build the view model without a UI synchronization context (xUnit sets none), so a
+///     recompute runs at once on the thread that changed a card, and the headers are current as soon as
+///     the cards' state has settled. The coalescing test builds the view model on the headless Avalonia UI
+///     thread instead, to show that changes made off the UI thread are applied there in one batch. Runs in
+///     the <c>RealProcess</c> collection because each card's background repo-state read may start git.
+/// </remarks>
+[Collection("RealProcess")]
+public sealed class MainWindowViewModelGroupStatusSummaryTests : IDisposable
+{
+    /// <summary>
+    ///     The package every pinned repo of these tests is pinned to (at <c>1.0.0</c>).
+    /// </summary>
+    private const string PackageName = "contoso-agents";
+
+    /// <summary>
+    ///     The folders to delete after a test.
+    /// </summary>
+    private readonly List<string> _tempPaths = [];
+
+    /// <summary>
+    ///     The view models a test created through <see cref="CreateViewModel"/>, closed when the test ends.
+    /// </summary>
+    private readonly List<MainWindowViewModel> _viewModels = [];
+
+    /// <summary>
+    ///     The real git repositories a test created, deleted when the test ends.
+    /// </summary>
+    private readonly List<GitRepositoryFixture> _fixtures = [];
+
+    /// <summary>
+    ///     Test that each header summarizes exactly the repos its count counts: a group its own repos and
+    ///     those of the groups inside it, favorites only under Favorites, and repos in no group under
+    ///     Ungrouped; each condition is counted on its own.
+    /// </summary>
+    [Fact]
+    public async Task MainWindowViewModel_GroupStatusSummary_CountsTheReposTheHeaderCounts()
+    {
+        // Arrange: Work inside Clients; upgradable and missing repos spread over the sections, and a
+        // missing favorite that belongs to Work
+        var viewModel = CreateViewModel(
+            [
+                new Repo("work-upgradable", "Work", Pinned: true),
+                new Repo("work-missing", "Work", Missing: true),
+                new Repo("clients-upgradable", "Clients", Pinned: true),
+                new Repo("favorite-missing", "Work", Favorite: true, Missing: true),
+                new Repo("loose-missing", null, Missing: true)
+            ],
+            parents: new Dictionary<string, string> { ["Work"] = "Clients" });
+
+        // Act: the background upgrade check the window starts at launch
+        await viewModel.BeginUpgradeRefresh();
+
+        // Assert: the summaries agree with the counts next to them
+        var favorites = Header(viewModel, RepoGroupName.FavoritesName);
+        var clients = Header(viewModel, "Clients");
+        var work = Header(viewModel, "Work");
+        var ungrouped = Header(viewModel, RepoGroupName.UngroupedName);
+        Assert.Multiple(
+            () => Assert.Equal((1, 0, 0, 1), Summary(favorites)),
+            () => Assert.Equal((3, 2, 0, 1), Summary(clients)),
+            () => Assert.Equal((2, 1, 0, 1), Summary(work)),
+            () => Assert.Equal((1, 0, 0, 1), Summary(ungrouped)));
+    }
+
+    /// <summary>
+    ///     Test that a repo in a collapsed group is checked for upgrades like any other, and that the
+    ///     group's header counts the upgrade the background check found although the repo is not listed.
+    /// </summary>
+    [Fact]
+    public async Task MainWindowViewModel_GroupStatusSummary_CollapsedGroup_CountsUpgradeFoundByBackgroundCheck()
+    {
+        // Arrange: a pinned repo with a newer version published, in the collapsed group Work
+        var viewModel = CreateViewModel([new Repo("pinned", "Work", Pinned: true)], collapsed: ["Work"]);
+        var card = Assert.Single(viewModel.RepoCards);
+
+        // Act: the background upgrade check the window starts at launch
+        await viewModel.BeginUpgradeRefresh();
+
+        // Assert: the card is hidden, but it was checked and its header counts the upgrade
+        var work = Header(viewModel, "Work");
+        Assert.Multiple(
+            () => Assert.True(work.IsCollapsed),
+            () => Assert.DoesNotContain(card, viewModel.DisplayedRepoCards),
+            () => Assert.True(card.IsUpgradeAvailable),
+            () => Assert.Equal(1, work.UpgradeAvailableCount),
+            () => Assert.Equal("1 repo has an upgrade available", work.UpgradeSummaryText),
+            () => Assert.Equal("Work, 1 repo, collapsed, 1 repo has an upgrade available", work.AccessibleName));
+    }
+
+    /// <summary>
+    ///     Test that a repo with agent files committed to source control is counted by its group's header.
+    /// </summary>
+    [Fact]
+    public void MainWindowViewModel_GroupStatusSummary_CommittedAgentFiles_AreCounted()
+    {
+        // Arrange: a real repository with a committed agent file, and a plain folder, both in Work
+        var fixture = GitRepositoryFixture.CreateOrSkip();
+        _fixtures.Add(fixture);
+        fixture.Commit(new Dictionary<string, string> { [".github/agents/a.md"] = "# A\n" }, "Initial commit");
+
+        // Act: the cards' state is read at construction
+        var viewModel = CreateViewModel([new Repo("repo", "Work", Path: fixture.WorkPath), new Repo("plain", "Work")]);
+
+        // Assert
+        var work = Header(viewModel, "Work");
+        Assert.Multiple(
+            () => Assert.Equal(1, work.CommittedAgentFilesCount),
+            () => Assert.True(work.HasCommittedAgentFiles),
+            () => Assert.Equal("1 repo has committed agent files", work.CommittedAgentFilesSummaryText));
+    }
+
+    /// <summary>
+    ///     Test that while a filter is active a header summarizes only the matches it counts, and all its
+    ///     repos again once the filter is cleared.
+    /// </summary>
+    [Fact]
+    public void MainWindowViewModel_GroupStatusSummary_Filter_CountsMatchesOnly()
+    {
+        // Arrange: two missing repos and a present one in Work
+        var viewModel = CreateViewModel(
+            [
+                new Repo("alpha-missing", "Work", Missing: true),
+                new Repo("beta-missing", "Work", Missing: true),
+                new Repo("alpha-present", "Work")
+            ]);
+
+        // Act: filter by "alpha"
+        viewModel.FilterText = "alpha";
+
+        // Assert: two matches, one of them missing
+        var work = Header(viewModel, "Work");
+        Assert.Equal((2, 0, 0, 1), Summary(work));
+
+        // Act: clear the filter
+        viewModel.FilterText = string.Empty;
+
+        // Assert
+        Assert.Equal((3, 0, 0, 2), Summary(work));
+    }
+
+    /// <summary>
+    ///     Test that card changes made off the UI thread are applied to the header on the UI thread, in one
+    ///     batch: nothing changes until the UI thread runs its work, and then the problem count goes
+    ///     straight to its final value.
+    /// </summary>
+    [Fact]
+    public void MainWindowViewModel_GroupStatusSummary_CardStatesChangeOffTheUiThread_HeaderUpdatedOnceOnTheUiThread() =>
+        HeadlessTestApp.Run(() =>
+        {
+            // Arrange: three present repos in Work and one in Other, built on the UI thread
+            var viewModel = CreateViewModel(
+                [new Repo("a", "Work"), new Repo("b", "Work"), new Repo("c", "Work"), new Repo("d", "Other")],
+                waitOnUiThread: true);
+            try
+            {
+                var work = Header(viewModel, "Work");
+                Assert.Equal(0, work.ProblemCount);
+                var seen = new List<int>();
+                work.PropertyChanged += (_, e) =>
+                {
+                    if (e.PropertyName == nameof(RepoGroupHeaderViewModel.ProblemCount))
+                    {
+                        seen.Add(work.ProblemCount);
+                    }
+                };
+                var cards = viewModel.RepoCards.Where(card => card.GroupName == "Work").ToList();
+
+                // Act: on a worker thread, the three folders go away and each card reads its state again
+                HeadlessTestApp.RunOffUiThread(() =>
+                {
+                    foreach (var card in cards)
+                    {
+                        Directory.Delete(card.RepoPath, recursive: true);
+                        card.RefreshCheap();
+                    }
+                });
+
+                // Assert: the cards changed, but the header was not touched off the UI thread
+                Assert.All(cards, card => Assert.True(card.IsMissing));
+                Assert.Equal(0, work.ProblemCount);
+                Assert.Empty(seen);
+
+                // Act: the UI thread runs its work
+                Dispatcher.UIThread.RunJobs();
+
+                // Assert: one update, straight to three
+                Assert.Equal(3, work.ProblemCount);
+                Assert.Equal([3], seen);
+                Assert.Equal(0, Header(viewModel, "Other").ProblemCount);
+            }
+            finally
+            {
+                var close = viewModel.CloseAsync();
+                HeadlessTestApp.RunJobsUntil(() => close.IsCompleted, "The view model did not close.");
+                _viewModels.Remove(viewModel);
+            }
+        });
+
+    /// <summary>
+    ///     Test that a header counts an upgrade as soon as the background upgrade check found it.
+    /// </summary>
+    [Fact]
+    public async Task MainWindowViewModel_GroupStatusSummary_UpgradeCheckCompletes_HeaderCountsIt()
+    {
+        // Arrange: two pinned repos with a newer version published, in the expanded group Work, not yet
+        // checked
+        var viewModel = CreateViewModel([new Repo("one", "Work", Pinned: true), new Repo("two", "Work", Pinned: true)]);
+        var work = Header(viewModel, "Work");
+        var before = work.UpgradeAvailableCount;
+
+        // Act
+        await viewModel.BeginUpgradeRefresh();
+
+        // Assert
+        Assert.Equal(0, before);
+        Assert.Equal(2, work.UpgradeAvailableCount);
+        Assert.Equal("2 repos have upgrades available", work.UpgradeSummaryText);
+    }
+
+    /// <summary>
+    ///     Test that the summaries follow the list: a repo moved to another group, favorited, unfavorited
+    ///     and its group renamed is counted wherever it is listed and nowhere else.
+    /// </summary>
+    [Fact]
+    public void MainWindowViewModel_GroupStatusSummary_ListChanges_SummaryFollows()
+    {
+        // Arrange: a missing repo in Work and a present one in Other
+        var viewModel = CreateViewModel([new Repo("missing", "Work", Missing: true), new Repo("present", "Other")]);
+        var card = viewModel.RepoCards.Single(candidate => candidate.RepoName == "missing");
+        Assert.Equal(1, Header(viewModel, "Work").ProblemCount);
+
+        // Act: move it to Other
+        Assert.True(card.MoveToGroup("Other"));
+
+        // Assert
+        Assert.Equal(1, Header(viewModel, "Other").ProblemCount);
+        Assert.All(Headers(viewModel).Where(header => header.Name == "Work"), header => Assert.Equal(0, header.ProblemCount));
+
+        // Act: favorite it
+        card.IsFavorite = true;
+
+        // Assert: counted under Favorites only
+        Assert.Equal(1, Header(viewModel, RepoGroupName.FavoritesName).ProblemCount);
+        Assert.Equal(0, Header(viewModel, "Other").ProblemCount);
+
+        // Act: unfavorite it and rename its group
+        card.IsFavorite = false;
+        Assert.True(viewModel.RenameGroup("Other", "Renamed"));
+
+        // Assert
+        Assert.Equal(1, Header(viewModel, "Renamed").ProblemCount);
+        Assert.DoesNotContain(Headers(viewModel), header => header.IsFavoritesSection);
+    }
+
+    /// <summary>
+    ///     Test that a removed repo is no longer counted by its group's header.
+    /// </summary>
+    [Fact]
+    public void MainWindowViewModel_GroupStatusSummary_RemovedRepo_IsNoLongerCounted()
+    {
+        // Arrange: a missing and a present repo in Work
+        var viewModel = CreateViewModel([new Repo("missing", "Work", Missing: true), new Repo("present", "Work")]);
+        var work = Header(viewModel, "Work");
+        Assert.Equal(1, work.ProblemCount);
+
+        // Act
+        viewModel.RemoveRepo(viewModel.RepoCards.Single(card => card.RepoName == "missing"));
+
+        // Assert
+        Assert.Equal(1, work.Count);
+        Assert.Equal(0, work.ProblemCount);
+        Assert.False(work.HasProblems);
+    }
+
+    /// <summary>
+    ///     One repo of a test's list.
+    /// </summary>
+    /// <param name="Name">The repo's folder name.</param>
+    /// <param name="Group">The repo's group, or <see langword="null"/> for none.</param>
+    /// <param name="Favorite">Whether the repo is a favorite.</param>
+    /// <param name="Missing">Whether the repo's folder does not exist.</param>
+    /// <param name="Pinned">Whether the repo is pinned to version <c>1.0.0</c> of <see cref="PackageName"/>,
+    ///     of which <c>1.1.0</c> is published.</param>
+    /// <param name="Path">The repo's existing folder, or <see langword="null"/> to create (or leave
+    ///     missing) a folder named <paramref name="Name"/>.</param>
+    private sealed record Repo(
+        string Name,
+        string? Group,
+        bool Favorite = false,
+        bool Missing = false,
+        bool Pinned = false,
+        string? Path = null);
+
+    /// <summary>
+    ///     Creates a view model over the given repos, whose only source (<c>Feed</c>) offers versions
+    ///     <c>1.0.0</c> and <c>1.1.0</c> of <see cref="PackageName"/>, and waits until the cards' repo state
+    ///     was read.
+    /// </summary>
+    /// <param name="repos">The repos, in list order.</param>
+    /// <param name="parents">The stored group hierarchy (child to parent), or <see langword="null"/> for
+    ///     top-level groups only.</param>
+    /// <param name="collapsed">The collapsed sections, or <see langword="null"/> for none.</param>
+    /// <param name="waitOnUiThread">Whether the caller runs on the headless UI thread, which must run its
+    ///     jobs while the cards' state is read rather than block.</param>
+    /// <returns>The view model.</returns>
+    private MainWindowViewModel CreateViewModel(
+        Repo[] repos,
+        Dictionary<string, string>? parents = null,
+        List<string>? collapsed = null,
+        bool waitOnUiThread = false)
+    {
+        // One folder per repo (none for a missing one), pinned when asked
+        var recent = new List<RecentRepo>();
+        foreach (var repo in repos)
+        {
+            var path = repo.Path ?? System.IO.Path.Combine(CreateTempDirectory(), repo.Name);
+            if (repo.Path is null && !repo.Missing)
+            {
+                Directory.CreateDirectory(path);
+            }
+
+            if (repo.Pinned)
+            {
+                RepoPinStore.Save(path, new RepoPin { PackageName = PackageName, Version = "1.0.0" });
+            }
+
+            recent.Add(new RecentRepo { Path = path, GroupName = repo.Group, IsFavorite = repo.Favorite });
+        }
+
+        var feed = new FakePackageSourceProvider("Feed", (PackageName, "1.0.0"), (PackageName, "1.1.0"));
+        var settings = new AppSettings
+        {
+            HasUserRepoOrder = true,
+            Sources = [new PackageSourceDefinition { Alias = "Feed", Type = PackageSourceType.Zip, Location = "unused" }],
+            RecentRepos = recent,
+            GroupParents = new Dictionary<string, string>(parents ?? [], RepoGroupName.Comparer),
+            CollapsedGroups = collapsed ?? []
+        };
+        settings.RepairGroupSettings();
+
+        // The cards' repo state is read in the background at construction; the tests start once it settled
+        var viewModel = new MainWindowViewModel(
+            settings,
+            configDirectory: CreateTempDirectory(),
+            registryFactory: _ => new PackageSourceRegistry(settings.Sources, _ => feed));
+        _viewModels.Add(viewModel);
+        if (waitOnUiThread)
+        {
+            HeadlessTestApp.RunJobsUntilRepoStateSettled(viewModel);
+        }
+        else
+        {
+            Task.Run(viewModel.WhenRepoStateSettledAsync).GetAwaiter().GetResult();
+        }
+
+        return viewModel;
+    }
+
+    /// <summary>
+    ///     Lists the section headers of the view model's list.
+    /// </summary>
+    /// <param name="viewModel">The view model.</param>
+    /// <returns>The headers, in list order.</returns>
+    private static IEnumerable<RepoGroupHeaderViewModel> Headers(MainWindowViewModel viewModel) =>
+        viewModel.DisplayedItems.OfType<RepoGroupHeaderViewModel>();
+
+    /// <summary>
+    ///     Finds the listed header of a section.
+    /// </summary>
+    /// <param name="viewModel">The view model.</param>
+    /// <param name="name">The section's name.</param>
+    /// <returns>The header.</returns>
+    private static RepoGroupHeaderViewModel Header(MainWindowViewModel viewModel, string name) =>
+        Headers(viewModel).Single(header => header.Name == name);
+
+    /// <summary>
+    ///     Reads a header's count and its status summary together, so one assertion shows them all.
+    /// </summary>
+    /// <param name="header">The header.</param>
+    /// <returns>The count, the upgrades available, the committed agent files and the problems.</returns>
+    private static (int Count, int Upgrades, int Committed, int Problems) Summary(RepoGroupHeaderViewModel header) =>
+        (header.Count, header.UpgradeAvailableCount, header.CommittedAgentFilesCount, header.ProblemCount);
+
+    /// <summary>
+    ///     Creates a unique temporary directory removed by <see cref="Dispose"/>.
+    /// </summary>
+    /// <returns>The folder.</returns>
+    private string CreateTempDirectory()
+    {
+        var path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "agentcontrol_summary_test_" + Guid.NewGuid());
+        Directory.CreateDirectory(path);
+        _tempPaths.Add(path);
+        return path;
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        foreach (var viewModel in _viewModels)
+        {
+            viewModel.CloseAsync().GetAwaiter().GetResult();
+        }
+
+        foreach (var fixture in _fixtures)
+        {
+            fixture.Dispose();
+        }
+
+        foreach (var path in _tempPaths.Where(Directory.Exists))
+        {
+            try
+            {
+                Directory.Delete(path, recursive: true);
+            }
+            catch (IOException)
+            {
+                // Best-effort cleanup; leftover temp directories do not fail the test.
+            }
+        }
+    }
+}

@@ -820,4 +820,155 @@ public class RepoGroupHeaderViewModelTests
             () => Assert.False(header.IsSelected),
             () => Assert.Equal("Move into group", header.MoveIntoMenuText));
     }
+
+    /// <summary>
+    ///     Test that the status summary exposes each count, whether it is above zero, and a plural sentence
+    ///     per count, joined in the fixed order upgrades, committed agent files, problems.
+    /// </summary>
+    [Fact]
+    public void RepoGroupHeaderViewModel_UpdateSummary_ExposesCountsAndSentences()
+    {
+        // Arrange
+        var header = new RepoGroupHeaderViewModel(RepoGroupKind.Group, "Work");
+
+        // Act
+        header.UpdateSummary(new RepoGroupStatusSummary(UpgradesAvailable: 3, CommittedAgentFiles: 2, Problems: 4));
+
+        // Assert
+        Assert.Multiple(
+            () => Assert.Equal(3, header.UpgradeAvailableCount),
+            () => Assert.Equal(2, header.CommittedAgentFilesCount),
+            () => Assert.Equal(4, header.ProblemCount),
+            () => Assert.True(header.HasUpgradesAvailable),
+            () => Assert.True(header.HasCommittedAgentFiles),
+            () => Assert.True(header.HasProblems),
+            () => Assert.Equal("3 repos have upgrades available", header.UpgradeSummaryText),
+            () => Assert.Equal("2 repos have committed agent files", header.CommittedAgentFilesSummaryText),
+            () => Assert.Equal("4 repos have problems", header.ProblemSummaryText),
+            () => Assert.Equal(
+                "3 repos have upgrades available, 2 repos have committed agent files, 4 repos have problems",
+                header.StatusSummaryText));
+    }
+
+    /// <summary>
+    ///     Test that a count of one uses the singular sentence, and that a count of zero hides its chip and
+    ///     has no sentence.
+    /// </summary>
+    [Fact]
+    public void RepoGroupHeaderViewModel_UpdateSummary_OneRepo_UsesTheSingular()
+    {
+        // Arrange
+        var header = new RepoGroupHeaderViewModel(RepoGroupKind.Group, "Work");
+
+        // Act
+        header.UpdateSummary(new RepoGroupStatusSummary(UpgradesAvailable: 1, CommittedAgentFiles: 1, Problems: 0));
+
+        // Assert
+        Assert.Multiple(
+            () => Assert.Equal("1 repo has an upgrade available", header.UpgradeSummaryText),
+            () => Assert.Equal("1 repo has committed agent files", header.CommittedAgentFilesSummaryText),
+            () => Assert.False(header.HasProblems),
+            () => Assert.Null(header.ProblemSummaryText),
+            () => Assert.Equal(
+                "1 repo has an upgrade available, 1 repo has committed agent files", header.StatusSummaryText));
+
+        // Act: one problem
+        header.UpdateSummary(new RepoGroupStatusSummary(0, 0, 1));
+
+        // Assert
+        Assert.Multiple(
+            () => Assert.Equal("1 repo has a problem", header.ProblemSummaryText),
+            () => Assert.Null(header.UpgradeSummaryText),
+            () => Assert.Null(header.CommittedAgentFilesSummaryText),
+            () => Assert.Equal("1 repo has a problem", header.StatusSummaryText));
+    }
+
+    /// <summary>
+    ///     Test that the accessible name (and the text form of the row) appends the sentences of the counts
+    ///     above zero, after the place in the tree, and is unchanged when no count is above zero.
+    /// </summary>
+    [Fact]
+    public void RepoGroupHeaderViewModel_UpdateSummary_AccessibleNameIncludesSummary()
+    {
+        // Arrange
+        var header = new RepoGroupHeaderViewModel(RepoGroupKind.Group, "Work");
+        header.Update(count: 5, isCollapsed: true, isToggleEnabled: true);
+        header.UpdatePlace(depth: 1, parentName: "Clients");
+
+        // Act
+        header.UpdateSummary(new RepoGroupStatusSummary(UpgradesAvailable: 3, CommittedAgentFiles: 0, Problems: 1));
+
+        // Assert
+        const string Expected =
+            "Work, 5 repos, collapsed, inside Clients, 3 repos have upgrades available, 1 repo has a problem";
+        Assert.Multiple(
+            () => Assert.Equal(Expected, header.AccessibleName),
+            () => Assert.Equal(Expected, header.ToString()));
+
+        // Act: nothing needs attention any more
+        header.UpdateSummary(RepoGroupStatusSummary.Empty);
+
+        // Assert: the plain name again
+        Assert.Equal("Work, 5 repos, collapsed, inside Clients", header.AccessibleName);
+    }
+
+    /// <summary>
+    ///     Test that the summary is updated in place and announces only what changed: a changed count
+    ///     announces its count, chip visibility, sentence, the whole summary and the accessible name, and an
+    ///     unchanged summary announces nothing.
+    /// </summary>
+    [Fact]
+    public void RepoGroupHeaderViewModel_UpdateSummary_AnnouncesOnlyChanges()
+    {
+        // Arrange
+        var header = new RepoGroupHeaderViewModel(RepoGroupKind.Favorites, "Favorites");
+        header.UpdateSummary(new RepoGroupStatusSummary(1, 0, 0));
+        var changed = new List<string?>();
+        header.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        // Act: the same summary again
+        header.UpdateSummary(new RepoGroupStatusSummary(1, 0, 0));
+
+        // Assert: nothing announced
+        Assert.Empty(changed);
+
+        // Act: only the problems change
+        header.UpdateSummary(new RepoGroupStatusSummary(1, 0, 2));
+
+        // Assert: the problem values and the combined texts, nothing about the upgrades or committed files
+        Assert.Multiple(
+            () => Assert.Contains(nameof(RepoGroupHeaderViewModel.ProblemCount), changed),
+            () => Assert.Contains(nameof(RepoGroupHeaderViewModel.HasProblems), changed),
+            () => Assert.Contains(nameof(RepoGroupHeaderViewModel.ProblemSummaryText), changed),
+            () => Assert.Contains(nameof(RepoGroupHeaderViewModel.StatusSummaryText), changed),
+            () => Assert.Contains(nameof(RepoGroupHeaderViewModel.AccessibleName), changed),
+            () => Assert.DoesNotContain(nameof(RepoGroupHeaderViewModel.UpgradeAvailableCount), changed),
+            () => Assert.DoesNotContain(nameof(RepoGroupHeaderViewModel.HasUpgradesAvailable), changed),
+            () => Assert.DoesNotContain(nameof(RepoGroupHeaderViewModel.CommittedAgentFilesCount), changed),
+            () => Assert.DoesNotContain(nameof(RepoGroupHeaderViewModel.CommittedAgentFilesSummaryText), changed),
+            () => Assert.Equal(2, header.ProblemCount));
+    }
+
+    /// <summary>
+    ///     Test that a negative count, which the owner never gives, is treated as zero.
+    /// </summary>
+    [Fact]
+    public void RepoGroupHeaderViewModel_UpdateSummary_NegativeCounts_AreZero()
+    {
+        // Arrange
+        var header = new RepoGroupHeaderViewModel(RepoGroupKind.Ungrouped, "Ungrouped");
+
+        // Act
+        header.UpdateSummary(new RepoGroupStatusSummary(-1, -2, -3));
+
+        // Assert
+        Assert.Multiple(
+            () => Assert.Equal(0, header.UpgradeAvailableCount),
+            () => Assert.Equal(0, header.CommittedAgentFilesCount),
+            () => Assert.Equal(0, header.ProblemCount),
+            () => Assert.False(header.HasUpgradesAvailable),
+            () => Assert.False(header.HasCommittedAgentFiles),
+            () => Assert.False(header.HasProblems),
+            () => Assert.Equal(string.Empty, header.StatusSummaryText));
+    }
 }
