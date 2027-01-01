@@ -65,8 +65,9 @@ runtime.
 # The Main Window
 
 ![The AgentControl main window in the dark theme: the app bar, then repo cards in the Favorites section and in the
-Internal and Client Work groups, listed in the user's own order; the Client Work header has a teal color bar, and the
-repos of that group without a card color of their own, including the favorite payments-api, have teal
+Internal and Client Work groups, listed in the user's own order; the Client Work header has a teal color bar and, next
+to its count, an amber upgrade chip with the number 1, as one of its repos has an upgrade available, and the repos of
+that group without a card color of their own, including the favorite payments-api, have teal
 tiles; each card's Launch Copilot button has an arrow for launching with another launch
 profile](images/main-window-dark.png)
 
@@ -226,7 +227,8 @@ Each repo card shows:
   are selected and you open the menu **of one of the selected cards**, this item removes all of them (see *Selecting
   Several Repos*).
 
-![A card with the repo's own picture and an up-to-date package, a group header with its teal color bar, and a card
+![A card with the repo's own picture and an up-to-date package, a group header with its teal color bar and an upgrade
+summary chip with the number 1, and a card
 with a teal tile from its group, an upgrade chip and an uncommitted-changes warning; each card has the Launch Copilot
 button with its arrow for another launch profile, and a "..." menu button](images/repo-card-anatomy.png)
 
@@ -359,7 +361,8 @@ group...** (the same prompt; another group's name is refused) and the two ways t
 contents** and **Delete group and its contents** (see *Deleting a Group*). Nothing on disk changes. The built-in
 **Favorites** and **Ungrouped** headers have no menu.
 
-![The open "..." menu of the Client Work group header, which has a teal color bar: Add repository..., New
+![The open "..." menu of the Client Work group header, which has a teal color bar and an upgrade summary chip with the
+number 1: Add repository..., New
 subgroup..., Pull all, Refresh and Switch branch..., then Move up and Move down (both disabled, as Client Work is the
 only group), Move into group (with a submenu), Sort by name, Group color... and Default launch profile (with a
 submenu), then Rename group..., Delete group, keep contents and Delete group and its contents](images/group-menu.png)
@@ -399,7 +402,8 @@ a group nested deeper looks as deep as level 8, and its accessible name still sa
 
 ![Nested groups: the top-level group Client Work, with a teal color bar and a count of 4 repos, is followed by its
 subgroups Phase 1 (web-portal and mobile-app) and Phase 2 (search-service), whose headers and cards are drawn further
-in, and then by its own repo payments-api](images/nested-groups.png)
+in, and then by its own repo payments-api; the headers of Client Work and Phase 1 both show an upgrade chip with the
+number 1 for web-portal's upgrade](images/nested-groups.png)
 
 - **Create a subgroup.** Choose **New subgroup...** in the "..." menu of the group that is to contain it and type a
   name. The prompt checks the name as you type like the **New group...** prompt does, and also refuses the name of
