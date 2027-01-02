@@ -3988,6 +3988,60 @@ public sealed class RepoCardViewModelTests : IDisposable
     }
 
     /// <summary>
+    ///     Test that when git hangs on the card's working-tree check, a later read of the card's other
+    ///     facts that git answers (the branch) leaves the message shown - the working tree is still
+    ///     unknown - and that the message goes once the working tree is checked again and git answers.
+    /// </summary>
+    [Fact]
+    public async Task RepoCardViewModel_RefreshRepoStateAsync_WorkingTreeTimesOutThenBranchAnswers_KeepsGitProblemUntilWorkingTreeAnswers()
+    {
+        // Arrange: a repo whose git hangs on its working-tree check but answers everything else, a
+        // card with a three-second git limit (room for the answering commands on a busy machine), and
+        // a git that answers for later
+        var repo = CreateTempDirectory();
+        var hung = GitStub.Create(statusSleepSeconds: GitStub.HangSeconds);
+        var answering = GitStub.Create();
+        _tempPaths.Add(hung.Path);
+        _tempPaths.Add(hung.FinishedMarkerPath);
+        _tempPaths.Add(answering.Path);
+        var settings = new AppSettings { GitExecutablePath = hung.Path };
+        var card = new RepoCardViewModel(
+            new RecentRepo { Path = repo },
+            () => settings,
+            new PackageVersionCache(),
+            gitTimeouts: new GitClientTimeouts(TimeSpan.FromSeconds(3), TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(10)));
+
+        // Act: the working-tree check runs into the limit, then the branch is read and git answers
+        await card.RefreshRepoStateAsync(
+            RepoRefreshPriority.UserAction, cheapFacts: false, workingTree: true,
+            cancellationToken: TestContext.Current.CancellationToken);
+        await card.RefreshRepoStateAsync(
+            RepoRefreshPriority.UserAction, cheapFacts: true, workingTree: false,
+            cancellationToken: TestContext.Current.CancellationToken);
+        var badgeAfterBranchRead = card.ShowErrorBadge;
+        var messageAfterBranchRead = card.StatusMessage;
+        var unavailableAfterBranchRead = card.GitStatusUnavailable;
+        var branchAfterBranchRead = card.CurrentBranch;
+
+        // Act: git answers again, and the working tree is checked again
+        settings.GitExecutablePath = answering.Path;
+        await card.RefreshRepoStateAsync(
+            RepoRefreshPriority.UserAction, cheapFacts: false, workingTree: true,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert: the branch read kept the working tree's timeout shown (the Git state still unknown)
+        // while showing the branch, and the message went once the working tree answered
+        Assert.True(badgeAfterBranchRead);
+        Assert.NotNull(messageAfterBranchRead);
+        Assert.Contains("did not answer within 3 seconds and was stopped", messageAfterBranchRead, StringComparison.Ordinal);
+        Assert.True(unavailableAfterBranchRead);
+        Assert.Equal("main", branchAfterBranchRead);
+        Assert.False(card.ShowErrorBadge);
+        Assert.Null(card.StatusMessage);
+        Assert.False(card.GitStatusUnavailable);
+    }
+
+    /// <summary>
     ///     Test that a card whose repo state has not been read yet shows it as unknown - the "Refreshing"
     ///     status, a dimmed "..." branch chip, no "No agent package" chip and no committed-files or dirty
     ///     warning - and shows the facts once the state was read.

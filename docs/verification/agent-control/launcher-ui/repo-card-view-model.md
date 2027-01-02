@@ -239,8 +239,12 @@ is checked (`RepoCardViewModel_ApplyPackage_UntrackedFolders_RefreshesThroughQue
 stub git hangs on `rev-parse HEAD`; its status message says that git did not answer within 1 seconds and was stopped
 and to use Refresh to try again, and no branch is shown; after the git executable is changed to one that answers and
 the card is refreshed again, the message is gone and the branch is shown
-(`RepoCardViewModel_RefreshRepoStateAsync_GitTimesOut_ShowsGitProblemOnCard`). This covers
-`AgentControl-RepoCardViewModel-GitTimeoutShown`.
+(`RepoCardViewModel_RefreshRepoStateAsync_GitTimesOut_ShowsGitProblemOnCard`). A card whose stub git hangs on its
+working-tree check shows the message; a later read of its branch that git answers shows the branch and leaves the
+message, the error badge and the unknown Git state in place; once the working tree is checked again with a git that
+answers, the message and the badge are gone
+(`RepoCardViewModel_RefreshRepoStateAsync_WorkingTreeTimesOutThenBranchAnswers_KeepsGitProblemUntilWorkingTreeAnswers`).
+These cover `AgentControl-RepoCardViewModel-GitTimeoutShown`.
 
 **RepoCardViewModel_DisplayInfo_ExposesFolderNameAndPackageChip**: The card's display name
 resolves to the repo's leaf folder name, a `Refresh` after a pin file is written populates the

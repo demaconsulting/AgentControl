@@ -440,10 +440,22 @@ internal sealed class RepoCardViewModel : ViewModelBase
     private readonly GitClientTimeouts? _gitTimeouts;
 
     /// <summary>
-    ///     The git problem (a timeout) the card last showed as its status message, so a later read that
-    ///     answers clears it again; <see langword="null"/> when none is shown.
+    ///     The git problem (a timeout) the card last showed as its status message, so it can be cleared
+    ///     again once no read still has one; <see langword="null"/> when none is shown.
     /// </summary>
     private string? _shownGitProblem;
+
+    /// <summary>
+    ///     The git problem (a timeout) found by the latest applied read of the card's cheap facts, or
+    ///     <see langword="null"/> when git answered it; only a later read of the same kind clears it.
+    /// </summary>
+    private string? _cheapFactsGitProblem;
+
+    /// <summary>
+    ///     The git problem (a timeout) found by the latest applied working-tree check, or
+    ///     <see langword="null"/> when git answered it; only a later check clears it.
+    /// </summary>
+    private string? _workingTreeGitProblem;
 
     /// <summary>
     ///     Applies a change to this repo's settings entry on behalf of the card, saving it first; see
@@ -3238,7 +3250,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
             _appliedCheapGeneration = generation;
             if (!facts.IsMissing)
             {
-                ShowGitProblem(facts.GitProblem);
+                ShowGitProblem(RepoRefreshKind.CheapFacts, facts.GitProblem);
                 ApplyBranchFacts(facts.CurrentBranch, facts.HeadHash, facts.HasCommittedAgentFiles, facts.GitQueryFailed);
             }
 
@@ -3418,7 +3430,8 @@ internal sealed class RepoCardViewModel : ViewModelBase
     ///     newer than everything in flight: any upgrade check still in flight is made irrelevant (it was
     ///     started against the old pin), and any background cheap read still in flight is superseded
     ///     (its facts are dropped when they arrive). A git timeout is shown as the card's status message
-    ///     (and cleared again by a later read that got an answer). Starts the background picture
+    ///     (and cleared again by a later cheap-facts read that got an answer, unless the working-tree
+    ///     check still has one). Starts the background picture
     ///     refresh. A retired card is left as it is.
     /// </remarks>
     /// <param name="facts">The facts to apply. Must not be <see langword="null"/>.</param>
@@ -3455,7 +3468,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
         // a new check when one is wanted)
         InvalidateUpgradeCheck();
 
-        ShowGitProblem(facts.GitProblem);
+        ShowGitProblem(RepoRefreshKind.CheapFacts, facts.GitProblem);
         IsMissing = facts.IsMissing;
         if (IsMissing)
         {
@@ -3475,6 +3488,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
             _appliedGitStatusGeneration = ++_gitStatusGeneration;
             GitStatusChecked = false;
             GitStatusUnavailable = false;
+            ShowGitProblem(RepoRefreshKind.WorkingTree, null);
             RaisePackageChipChanged();
 
             // A folder that does not exist has no picture: no lookup, just the generated tile
@@ -3495,12 +3509,55 @@ internal sealed class RepoCardViewModel : ViewModelBase
     }
 
     /// <summary>
-    ///     Shows a git problem (a command that hung and was stopped) as the card's status message, or
-    ///     clears the one shown before once git answered again; a status message from anything else (an
-    ///     action's outcome) is left alone.
+    ///     Records what one kind of read found about git - a command that hung and was stopped, or an
+    ///     answer - and shows the card's git problem accordingly: a problem is shown at once, and the
+    ///     one shown is cleared only once no kind of read still has one.
     /// </summary>
+    /// <remarks>
+    ///     The cheap facts and the working tree are read separately and may land in either order, so
+    ///     an answer to one never clears the problem the other found: a branch read that git answered
+    ///     says nothing about a working tree git could not check, which is still unknown.
+    /// </remarks>
+    /// <param name="read">The kind of read that found it.</param>
     /// <param name="problem">The problem, or <see langword="null"/> when git answered.</param>
-    private void ShowGitProblem(string? problem)
+    private void ShowGitProblem(RepoRefreshKind read, string? problem)
+    {
+        if (read == RepoRefreshKind.WorkingTree)
+        {
+            _workingTreeGitProblem = problem;
+        }
+        else
+        {
+            _cheapFactsGitProblem = problem;
+        }
+
+        // Git answered this read, but the other one's problem still stands: it stays shown
+        if (problem is null && (_cheapFactsGitProblem ?? _workingTreeGitProblem) is not null)
+        {
+            return;
+        }
+
+        SetShownGitProblem(problem);
+    }
+
+    /// <summary>
+    ///     Clears every git problem the card's reads found and the one shown, for an action that
+    ///     starts from a clean slate.
+    /// </summary>
+    private void ClearGitProblems()
+    {
+        _cheapFactsGitProblem = null;
+        _workingTreeGitProblem = null;
+        SetShownGitProblem(null);
+    }
+
+    /// <summary>
+    ///     Shows a git problem (a command that hung and was stopped) as the card's status message, or
+    ///     clears the one shown before; a status message from anything else (an action's outcome) is
+    ///     left alone.
+    /// </summary>
+    /// <param name="problem">The problem, or <see langword="null"/> to clear the one shown.</param>
+    private void SetShownGitProblem(string? problem)
     {
         if (problem is not null)
         {
@@ -3637,7 +3694,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
     /// <param name="answer">The answer (see <see cref="ReadWorkingTreeClean"/>).</param>
     private void ApplyGitStatus(WorkingTreeAnswer answer)
     {
-        ShowGitProblem(answer.GitProblem);
+        ShowGitProblem(RepoRefreshKind.WorkingTree, answer.GitProblem);
         CanPull = answer.Clean ?? false;
         GitStatusUnavailable = answer.Clean is null;
         GitStatusChecked = true;
@@ -7750,7 +7807,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
         // problem shown from an earlier read, no longer describes the card once the user tries again
         LastActionFailed = false;
         SkipReason = null;
-        ShowGitProblem(null);
+        ClearGitProblems();
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         _operationCancellation = cancellation;
         BusyMessage = busyMessage;

@@ -1750,12 +1750,14 @@ sections:
           The RepoCardViewModel class shall, when git did not answer a read of its repo state within
           its time limit and was stopped, show in its status message that git was stopped, that the
           repo's Git state is unknown and that Refresh tries again, show the Git state as unknown,
-          and remove that message once a later read gets an answer.
+          and remove that message once a later read of the same repo state gets an answer.
         justification: |
           The user must learn why the card shows no Git state and what to do; a message that stays
-          after git answers again would be wrong.
+          after git answers again would be wrong. The branch and the working tree are read
+          separately, so an answer about one says nothing about the other.
         tests:
           - RepoCardViewModel_RefreshRepoStateAsync_GitTimesOut_ShowsGitProblemOnCard
+          - RepoCardViewModel_RefreshRepoStateAsync_WorkingTreeTimesOutThenBranchAnswers_KeepsGitProblemUntilWorkingTreeAnswers
 
       - id: AgentControl-RepoCardViewModel-PromoteAndAwait
         title: >-
