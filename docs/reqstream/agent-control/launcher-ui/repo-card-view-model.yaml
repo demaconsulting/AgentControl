@@ -1758,6 +1758,8 @@ sections:
         tests:
           - RepoCardViewModel_RefreshRepoStateAsync_GitTimesOut_ShowsGitProblemOnCard
           - RepoCardViewModel_RefreshRepoStateAsync_WorkingTreeTimesOutThenBranchAnswers_KeepsGitProblemUntilWorkingTreeAnswers
+          - RepoCardViewModel_ShowGitProblem_WorkingTreeThenCheapFactsTimeOutThenCheapFactsAnswer_ShowsWorkingTreeProblem
+          - RepoCardViewModel_ShowGitProblem_CheapFactsThenWorkingTreeTimeOutThenWorkingTreeAnswers_ShowsCheapFactsProblem
 
       - id: AgentControl-RepoCardViewModel-PromoteAndAwait
         title: >-

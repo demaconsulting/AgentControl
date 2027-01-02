@@ -236,14 +236,20 @@ is checked (`RepoCardViewModel_ApplyPackage_UntrackedFolders_RefreshesThroughQue
 `AgentControl-RepoCardViewModel-PostPullRefreshQueued`.
 
 **RepoCardViewModel_GitTimeoutShown_MessageUntilGitAnswers**: A card with a one-second git limit refreshes a repo whose
-stub git hangs on `rev-parse HEAD`; its status message says that git did not answer within 1 seconds and was stopped
-and to use Refresh to try again, and no branch is shown; after the git executable is changed to one that answers and
-the card is refreshed again, the message is gone and the branch is shown
+stub git hangs on `rev-parse HEAD`; its status message says that git did not answer within 1 seconds and was stopped and
+to use Refresh to try again, and no branch is shown; after the git executable is changed to one that answers and the
+card is refreshed again, the message is gone and the branch is shown
 (`RepoCardViewModel_RefreshRepoStateAsync_GitTimesOut_ShowsGitProblemOnCard`). A card whose stub git hangs on its
 working-tree check shows the message; a later read of its branch that git answers shows the branch and leaves the
 message, the error badge and the unknown Git state in place; once the working tree is checked again with a git that
 answers, the message and the badge are gone
 (`RepoCardViewModel_RefreshRepoStateAsync_WorkingTreeTimesOutThenBranchAnswers_KeepsGitProblemUntilWorkingTreeAnswers`).
+When the working-tree check and then the cheap facts both time out, the badge shows the cheap facts' timeout; once the
+cheap facts answer, the badge and the message show the working tree's timeout, and a repeated answer raises no badge
+change
+(`RepoCardViewModel_ShowGitProblem_WorkingTreeThenCheapFactsTimeOutThenCheapFactsAnswer_ShowsWorkingTreeProblem`). In
+the reverse order, once the working tree answers, the badge and the message show the cheap facts' timeout
+(`RepoCardViewModel_ShowGitProblem_CheapFactsThenWorkingTreeTimeOutThenWorkingTreeAnswers_ShowsCheapFactsProblem`).
 These cover `AgentControl-RepoCardViewModel-GitTimeoutShown`.
 
 **RepoCardViewModel_DisplayInfo_ExposesFolderNameAndPackageChip**: The card's display name

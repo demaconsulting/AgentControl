@@ -105,24 +105,28 @@ off, `AgentControl-RepoCardViewModel-RefreshingState`). **RefreshStateTask**, **
 **GitStatusRefreshTask** (`Task`, internal) are the latest combined, cheap-facts and working-tree reads, for callers
 (tests) that wait for the card to settle; they never fault. **_gitTimeouts** (`GitClientTimeouts?`, the optional
 constructor parameter `gitTimeouts`, `null` meaning `GitClientTimeouts.Default`) are the time limits of every
-`GitClient` the card creates (`CreateGitClient`). **_shownGitProblem** (`string?`) is the git timeout message the card
-last put in `StatusMessage`; **_cheapFactsGitProblem** and **_workingTreeGitProblem** (`string?`) are the timeouts found
-by the latest applied cheap-facts read and working-tree check. The two reads land in either order, so an answer to one
-never clears the other's problem: the shown message goes only once a later read of each kind that had a problem got an
-answer (`AgentControl-RepoCardViewModel-GitTimeoutShown`). **_cheapRefreshGeneration** and **_gitStatusGeneration**
-(`int`) are the numbers handed to the most recent cheap-facts and working-tree request: every synchronous refresh, every
-pin applied after an apply, every direct `RefreshGitStatus`, every read queued through the refresh queue,
-`ApplyCheapFacts`, a missing repo (for the Git status) and `Retire` take the next number. **_appliedCheapGeneration**
-and **_appliedGitStatusGeneration** (`int`) are the numbers of the newest cheap facts and working-tree answer applied. A
-background read applies its answer only when its own number is higher than the applied one, then records it, so an
-older, slower read never overwrites what a newer one found, while a newer request that was given up (a canceled Refresh)
-applies nothing and so never voids an older read: the card still leaves "Refreshing" when the older read lands. A direct
-apply (the synchronous refresh, a pin applied after an apply, `RefreshGitStatus`, a missing repo, `Retire`) takes a new
-number and records it as applied at once, so it supersedes every read in flight. Requesters that joined one queued read
-get the same answer; the first to apply records its number and the other applies the same facts again only when its
-number is higher (harmless: the facts are identical). **CheapRefreshTask** and **GitStatusRefreshTask** (internal
-`Task`, never faulting) are the most recent background reads, so callers (tests) can wait for a card to settle, as with
-`RepoImageRefreshTask`.
+`GitClient` the card creates (`CreateGitClient`). **_cheapFactsGitProblem** and **_workingTreeGitProblem** (`string?`)
+are the timeouts found by the latest applied cheap-facts read and working-tree check. **_shownGitProblem** (`string?`)
+is the git timeout the card shows, recomputed by `UpdateShownGitProblem` whenever either is recorded or cleared: the
+cheap facts' timeout when there is one (the branch, `HEAD` and committed folders are then unknown, more of the card than
+the working tree alone), else the working tree's, else none. The two reads land in either order, so an answer to one
+never clears the other's problem, and once one clears the card shows the one still standing. `StatusMessage` is set to
+the shown problem when a read has just reported one, replaced or removed when it still says the problem shown before,
+and otherwise left alone; `ShowErrorBadge`, `ErrorDetail` and `ErrorBadgeAccessibleName` are raised only when the shown
+problem changed (`AgentControl-RepoCardViewModel-GitTimeoutShown`). **_cheapRefreshGeneration** and
+**_gitStatusGeneration** (`int`) are the numbers handed to the most recent cheap-facts and working-tree request: every
+synchronous refresh, every pin applied after an apply, every direct `RefreshGitStatus`, every read queued through the
+refresh queue, `ApplyCheapFacts`, a missing repo (for the Git status) and `Retire` take the next number.
+**_appliedCheapGeneration** and **_appliedGitStatusGeneration** (`int`) are the numbers of the newest cheap facts and
+working-tree answer applied. A background read applies its answer only when its own number is higher than the applied
+one, then records it, so an older, slower read never overwrites what a newer one found, while a newer request that was
+given up (a canceled Refresh) applies nothing and so never voids an older read: the card still leaves "Refreshing" when
+the older read lands. A direct apply (the synchronous refresh, a pin applied after an apply, `RefreshGitStatus`, a
+missing repo, `Retire`) takes a new number and records it as applied at once, so it supersedes every read in flight.
+Requesters that joined one queued read get the same answer; the first to apply records its number and the other applies
+the same facts again only when its number is higher (harmless: the facts are identical). **CheapRefreshTask** and
+**GitStatusRefreshTask** (internal `Task`, never faulting) are the most recent background reads, so callers (tests) can
+wait for a card to settle, as with `RepoImageRefreshTask`.
 
 **RepoCheapFacts** (immutable `record`, in `RepoCardViewModel.cs`: `IsMissing`, `Pin`, `PinLoadError`,
 `CurrentBranch`, `HeadHash`, `HasCommittedAgentFiles`, `GitQueryFailed`): what a cheap refresh learns from the disk and
@@ -480,9 +484,9 @@ folders being added.
 under its `HEAD`), `EvaluatePinnedSource`, the package chip and the background picture refresh. It takes the next
 `_cheapRefreshGeneration` and records it as `_appliedCheapGeneration` (these facts are now the newest applied, so a
 background read still in flight is dropped when it lands), and calls `InvalidateUpgradeCheck`; a queued read applies
-through the private `ApplyNumberedCheapFacts`, which records the read's own number instead; a `GitProblem` is put in
-`StatusMessage`, and a git problem shown before is removed once facts without one arrive, unless the working-tree check
-still has one (`ShowGitProblem`; a status
+through the private `ApplyNumberedCheapFacts`, which records the read's own number instead; the facts' `GitProblem` (or
+its absence) is recorded as the cheap facts' git problem and the shown one recomputed (`ShowGitProblem`, see
+`_shownGitProblem`; a status
 message of anything else, such as an action's outcome, is left alone); a retired card is left as it is; `null` throws
 `ArgumentNullException`. Also called by `MainWindowViewModel` for a card it creates from the
 facts read while the repo was added.
@@ -595,10 +599,10 @@ still running.
 `RefreshRepoStateAsync(Background, cheapFacts: false, workingTree: true)`; also `GitStatusRefreshTask`. The private
 static `ReadWorkingTreeClean` runs `GitClient.IsWorkingTreeClean` on a worker thread and returns a `WorkingTreeAnswer`
 (`Clean`: `true` clean, `false` uncommitted changes, `null` when git could not tell; `GitProblem` for a git that hung);
-`ApplyGitStatus` sets `CanPull`, `GitStatusUnavailable` and `GitStatusChecked` and shows or clears the working tree's
-git problem (a cheap-facts problem still shown stays). Until then the card keeps its previous state, and a card never
-checked shows its Git status as not checked yet, never as dirty. The application now calls `RefreshRepoStateAsync`
-directly (with the priority it needs); the wrapper remains for tests.
+`ApplyGitStatus` sets `CanPull`, `GitStatusUnavailable` and `GitStatusChecked` and records the working tree's git
+problem (or its absence), recomputing the shown one (see `_shownGitProblem`). Until then the card keeps its previous
+state, and a card never checked shows its Git status as not checked yet, never as dirty. The application now calls
+`RefreshRepoStateAsync` directly (with the priority it needs); the wrapper remains for tests.
 
 **Refresh** / **RefreshAsync**: The full refresh behind `RefreshCommand` (the menu's Refresh and the "Sign-in needed"
 chip), under the busy guard (`AgentControl-RepoCardViewModel-RefreshQueuedAtUserAction`). The private refresh core

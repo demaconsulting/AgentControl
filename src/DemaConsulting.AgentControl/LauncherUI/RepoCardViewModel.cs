@@ -440,8 +440,9 @@ internal sealed class RepoCardViewModel : ViewModelBase
     private readonly GitClientTimeouts? _gitTimeouts;
 
     /// <summary>
-    ///     The git problem (a timeout) the card last showed as its status message, so it can be cleared
-    ///     again once no read still has one; <see langword="null"/> when none is shown.
+    ///     The git problem (a timeout) the card shows as its error badge's detail, recomputed from the
+    ///     reads' problems whenever one is recorded or cleared (see <see cref="UpdateShownGitProblem"/>);
+    ///     <see langword="null"/> when none is shown.
     /// </summary>
     private string? _shownGitProblem;
 
@@ -3510,8 +3511,8 @@ internal sealed class RepoCardViewModel : ViewModelBase
 
     /// <summary>
     ///     Records what one kind of read found about git - a command that hung and was stopped, or an
-    ///     answer - and shows the card's git problem accordingly: a problem is shown at once, and the
-    ///     one shown is cleared only once no kind of read still has one.
+    ///     answer - and shows the card's git problem from the ones still active (see
+    ///     <see cref="UpdateShownGitProblem"/>).
     /// </summary>
     /// <remarks>
     ///     The cheap facts and the working tree are read separately and may land in either order, so
@@ -3531,13 +3532,7 @@ internal sealed class RepoCardViewModel : ViewModelBase
             _cheapFactsGitProblem = problem;
         }
 
-        // Git answered this read, but the other one's problem still stands: it stays shown
-        if (problem is null && (_cheapFactsGitProblem ?? _workingTreeGitProblem) is not null)
-        {
-            return;
-        }
-
-        SetShownGitProblem(problem);
+        UpdateShownGitProblem(reported: problem is not null);
     }
 
     /// <summary>
@@ -3548,31 +3543,39 @@ internal sealed class RepoCardViewModel : ViewModelBase
     {
         _cheapFactsGitProblem = null;
         _workingTreeGitProblem = null;
-        SetShownGitProblem(null);
+        UpdateShownGitProblem(reported: false);
     }
 
     /// <summary>
-    ///     Shows a git problem (a command that hung and was stopped) as the card's status message, or
-    ///     clears the one shown before; a status message from anything else (an action's outcome) is
-    ///     left alone.
+    ///     Recomputes the git problem the card shows from the problems its reads still have: the
+    ///     cheap facts' problem when there is one (the branch, <c>HEAD</c> and committed folders are
+    ///     then unknown, more of the card than the working tree alone), else the working tree's, else
+    ///     none.
     /// </summary>
-    /// <param name="problem">The problem, or <see langword="null"/> to clear the one shown.</param>
-    private void SetShownGitProblem(string? problem)
+    /// <remarks>
+    ///     The status message follows the shown problem: it is set to it when a read has just reported
+    ///     a problem, replaced or removed when it still says the problem shown before, and otherwise
+    ///     left alone (a status message from anything else, such as an action's outcome). The error
+    ///     badge's properties are raised only when the shown problem actually changed.
+    /// </remarks>
+    /// <param name="reported">Whether a read has just reported a problem.</param>
+    private void UpdateShownGitProblem(bool reported)
     {
-        if (problem is not null)
-        {
-            _shownGitProblem = problem;
-            StatusMessage = problem;
-            RaiseErrorDetailChanged();
-        }
-        else if (_shownGitProblem is not null)
-        {
-            if (StatusMessage == _shownGitProblem)
-            {
-                StatusMessage = null;
-            }
+        var previous = _shownGitProblem;
+        var current = _cheapFactsGitProblem ?? _workingTreeGitProblem;
+        _shownGitProblem = current;
 
-            _shownGitProblem = null;
+        if (current is not null && (reported || StatusMessage == previous))
+        {
+            StatusMessage = current;
+        }
+        else if (current is null && previous is not null && StatusMessage == previous)
+        {
+            StatusMessage = null;
+        }
+
+        if (!string.Equals(previous, current, StringComparison.Ordinal))
+        {
             RaiseErrorDetailChanged();
         }
     }
