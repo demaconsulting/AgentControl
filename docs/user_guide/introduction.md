@@ -65,8 +65,9 @@ runtime.
 # The Main Window
 
 ![The AgentControl main window in the dark theme: the app bar, then repo cards in the Favorites section and in the
-Internal and Client Work groups, listed in the user's own order; the Client Work header has a teal color bar, and the
-repos of that group without a card color of their own, including the favorite payments-api, have teal
+Internal and Client Work groups, listed in the user's own order; the Client Work header has a teal color bar and, next
+to its count, an amber upgrade chip with the number 1, as one of its repos has an upgrade available, and the repos of
+that group without a card color of their own, including the favorite payments-api, have teal
 tiles; each card's Launch Copilot button has an arrow for launching with another launch
 profile](images/main-window-dark.png)
 
@@ -226,7 +227,8 @@ Each repo card shows:
   are selected and you open the menu **of one of the selected cards**, this item removes all of them (see *Selecting
   Several Repos*).
 
-![A card with the repo's own picture and an up-to-date package, a group header with its teal color bar, and a card
+![A card with the repo's own picture and an up-to-date package, a group header with its teal color bar and an upgrade
+summary chip with the number 1, and a card
 with a teal tile from its group, an upgrade chip and an uncommitted-changes warning; each card has the Launch Copilot
 button with its arrow for another launch profile, and a "..." menu button](images/repo-card-anatomy.png)
 
@@ -359,10 +361,27 @@ group...** (the same prompt; another group's name is refused) and the two ways t
 contents** and **Delete group and its contents** (see *Deleting a Group*). Nothing on disk changes. The built-in
 **Favorites** and **Ungrouped** headers have no menu.
 
-![The open "..." menu of the Client Work group header, which has a teal color bar: Add repository..., New
+![The open "..." menu of the Client Work group header, which has a teal color bar and an upgrade summary chip with the
+number 1: Add repository..., New
 subgroup..., Pull all, Refresh and Switch branch..., then Move up and Move down (both disabled, as Client Work is the
 only group), Move into group (with a submenu), Sort by name, Group color... and Default launch profile (with a
 submenu), then Rename group..., Delete group, keep contents and Delete group and its contents](images/group-menu.png)
+
+Each header also **summarizes what needs attention** among the repos it counts, whether the section is collapsed or
+expanded, so you can keep groups collapsed and still see where to look. Next to the count, up to three small chips
+appear, each with the icon of the matching chip on the cards and a number:
+
+- an amber **upgrade** chip (up arrow): how many of the repos have a newer agent package version available;
+- an amber **committed agent files** chip (warning triangle): how many have agent files committed to source control;
+- a red **problem** chip (alert circle): how many have a problem - the repo's folder is missing, its package source has
+  a problem or needs a sign-in, its last action failed, or Git did not answer in time (what its card shows in red).
+
+A chip appears only when its number is above zero, and hovering over it says what it counts in words, for example
+"1 repo has a problem" or "3 repos have upgrades available"; a screen reader hears the same sentences as part of the
+header's name. The chips count the same repos as the header's count: a group's repos together with those of its
+subgroups, a favorite only under **Favorites**, and, while the filter has text, only the matches. The chips follow
+the repos as their state is read and changes, and clicking one collapses or expands the section like the rest of the
+header. Uncommitted changes are not summarized, because they are only checked for the cards on screen.
 
 The **filter box** always searches all repos: while it has text, every section is shown expanded and a section
 without a match disappears, so a repo is never hidden inside a collapsed group; clear the filter and your collapsed
@@ -375,13 +394,16 @@ A group can be inside another group, for example one group for each customer and
 project. The groups are then listed as a **tree**: a group's header is followed first by the headers of its subgroups
 (each with its own repos) and then by the group's own repos, and every header and card is drawn further in for each
 group it is inside. A header's count is the number of repos in the whole group, subgroups included, and its
-accessible name says which group it is inside (for example "Phase 1, 2 repos, expanded, inside Work"). Collapsing a
+accessible name says which group it is inside (for example "Phase 1, 2 repos, expanded, inside Work"). The status
+chips of a group's header (see *Organizing Repos with Groups*) likewise summarize the whole group, subgroups included.
+Collapsing a
 group hides everything inside it. Headers and cards are drawn further in for each level only down to the eighth level:
 a group nested deeper looks as deep as level 8, and its accessible name still says which group it is inside.
 
 ![Nested groups: the top-level group Client Work, with a teal color bar and a count of 4 repos, is followed by its
 subgroups Phase 1 (web-portal and mobile-app) and Phase 2 (search-service), whose headers and cards are drawn further
-in, and then by its own repo payments-api](images/nested-groups.png)
+in, and then by its own repo payments-api; the headers of Client Work and Phase 1 both show an upgrade chip with the
+number 1 for web-portal's upgrade](images/nested-groups.png)
 
 - **Create a subgroup.** Choose **New subgroup...** in the "..." menu of the group that is to contain it and type a
   name. The prompt checks the name as you type like the **New group...** prompt does, and also refuses the name of

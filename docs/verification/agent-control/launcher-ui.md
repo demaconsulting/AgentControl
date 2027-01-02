@@ -246,6 +246,10 @@ refresh queue, which spawn real subprocesses via `GitStub` or the system git exe
   their coverage, the ones in every repo first, names the repos with uncommitted changes, focuses its filter box, reads
   again with a fetch when Fetch first is checked, asks before a branch some repos lack and returns it once confirmed,
   and returns no branch for Escape and Cancel.
+- A section header shows, collapsed or expanded, a chip with an icon and a number for each of upgrades available,
+  committed agent files and problems among the repos it counts, only when that number is above zero, with the sentence
+  of the number as its tooltip and accessible name and in the header's accessible name, and the chips follow the repos'
+  state while the window is open.
 
 ### Test Scenarios
 
@@ -1480,6 +1484,16 @@ name. The requirements are split by behavior; each is covered by the tests that 
   moves that card alone.
 - `AgentControl-LauncherUI-RepoGroupCollapse` (collapse and expand from the header):
   `MainWindow_HeaderToggle_CollapsesAndExpandsSection`.
+- `AgentControl-LauncherUI-RepoGroupStatusSummary` (the status summary chips on a section header):
+  `MainWindow_GroupHeader_StatusSummary_ShowsChipsWithCountsAndTooltips`: a collapsed group with a present repo and one
+  whose folder is missing shows the problem chip with the number 1, the tooltip and accessible name `1 repo has a
+  problem` and the automation id `GroupProblemSummaryChip`, hides the upgrade and committed agent files chips, and its
+  header button is named `Work, 2 repos, collapsed, 1 repo has a problem`; expanded, the chip stays and the name says
+  `expanded`.
+- `AgentControl-LauncherUI-RepoGroupStatusSummaryCurrent` (the summary follows the repos' state):
+  `MainWindow_GroupHeader_StatusSummary_FollowsRepoStateChanges`: in an open window a repo folder that is deleted and
+  refreshed through the card's Refresh shows the problem chip and the sentence in the header's name, and once the folder
+  is back and refreshed again the chip is hidden and the name is the plain one.
 
 The behaviors that are observable only in the view-model layer the window is drawn from are covered by the
 view-model tests of the units that realize them, cited at this level as the subsystem's convention (see the

@@ -5,22 +5,26 @@
 #### Purpose
 
 `RepoGroupHeaderViewModel` is the collapsible header row that starts a section of the main window's repo list: the
-section's name, how many repos match in it, and - for the user's own groups - the group's color and the actions that add
+section's name, how many repos match in it, how many of those need attention (the status summary: upgrades available,
+committed agent files, problems), and - for the user's own groups - the group's color and the actions that add
 a repository to, move, sort, color, rename or delete the group, and that pull (Pull all), refresh (Refresh) or switch
 the branch of (Switch branch) all its repos. Its single responsibility is to describe one section to the user and to
 assistive technology and to report what the user asked for (collapse or expand, add a repository, move up or down, sort
 by name, rename, delete, delete with contents, Pull all, Refresh, Switch branch); it never changes any state itself. The
-`RepoGroupKind` enumeration that accompanies it (`Favorites`, `Group`, `Ungrouped`) is part of this unit. Its behavior
+`RepoGroupKind` enumeration that accompanies it (`Favorites`, `Group`, `Ungrouped`) and the `RepoGroupStatusSummary`
+value (the three numbers of the status summary) are part of this unit. Its behavior
 is specified by the unit requirements `AgentControl-RepoGroupHeaderViewModel-SectionKind`, `-DescribesSection`,
 `-AccessibleNameIsText`, `-UpdatesInPlace`, `-Toggle`, `-ToggleUnavailable`, `-ToggleExplained`, `-GroupActions`,
 `-RemoveGroupRequest`, `-AddRepoRequest`, `-NewSubgroupRequest`, `-NestedPlace`, `-RequiresName`, `-ShowsGroupColor`,
 `-MoveRequests`, `-SortByNameRequest`, `-RemoveGroupWithContentsRequest`, `-GroupSelection`, `-PullAllRequest`,
-`-RefreshAllRequest` and `-SwitchBranchAllRequest` (each prefixed `AgentControl-RepoGroupHeaderViewModel`), and together
+`-RefreshAllRequest`, `-SwitchBranchAllRequest`, `-StatusSummary`, `-StatusSummaryDescribed` and
+`-StatusSummaryUpdatesInPlace` (each prefixed `AgentControl-RepoGroupHeaderViewModel`), and together
 with `MainWindowViewModel` (which decides which headers the list has) it provides `AgentControl-LauncherUI-RepoGroups`,
 `AgentControl-LauncherUI-GroupColor`, `AgentControl-LauncherUI-GroupMoveMenu`,
 `AgentControl-LauncherUI-GroupSortByName`, `AgentControl-LauncherUI-GroupDeleteKeepContents`,
 `AgentControl-LauncherUI-GroupDeleteWithContents`, `AgentControl-LauncherUI-PullAllGroup`,
-`AgentControl-LauncherUI-RefreshAllGroup` and `AgentControl-LauncherUI-SwitchBranchGroup`.
+`AgentControl-LauncherUI-RefreshAllGroup`, `AgentControl-LauncherUI-SwitchBranchGroup`,
+`AgentControl-LauncherUI-RepoGroupStatusSummary` and `AgentControl-LauncherUI-RepoGroupStatusSummaryCurrent`.
 
 #### Data Model
 
@@ -47,12 +51,27 @@ limited. The static `GetIndentWidth(depth)` is shared with `RepoCardViewModel` s
 
 **AccessibleName**: the section, its count and its state in one sentence, for example `Work, 2 repos, collapsed`
 (singular for one repo), with `, inside {parent}` appended for a nested group so nested groups can be told apart (a
-top-level group's name is unchanged), also the result of `ToString()`, which names the hosting list item for assistive
-technology (otherwise the item would be named after the type)
-(`AgentControl-RepoGroupHeaderViewModel-AccessibleNameIsText`, `-NestedPlace`). **ToggleTooltip** says `Collapse {Name}`
-or `Expand {Name}`, or - while toggling is disabled - that groups stay expanded while a filter is active so no match is
-hidden; **CountTooltip** says `1 repo` or `{n} repos`, followed by `({m} directly in this group)` when `DirectCount`
-differs from `Count` (`AgentControl-RepoGroupHeaderViewModel-DescribesSection`, `-ToggleExplained`, `-NestedPlace`).
+top-level group's name is unchanged), and then `, {StatusSummaryText}` when some of the counted repos need attention
+(for example `Work, 5 repos, collapsed, inside Clients, 3 repos have upgrades available, 1 repo has a problem`;
+unchanged when none does), also the result of `ToString()`, which names the hosting list item for assistive technology
+(otherwise the item would be named after the type) (`AgentControl-RepoGroupHeaderViewModel-AccessibleNameIsText`,
+`-NestedPlace`, `-StatusSummaryDescribed`). **ToggleTooltip** says `Collapse {Name}` or `Expand {Name}`, or - while
+toggling is disabled - that groups stay expanded while a filter is active so no match is hidden; **CountTooltip** says
+`1 repo` or `{n} repos`, followed by `({m} directly in this group)` when `DirectCount` differs from `Count`
+(`AgentControl-RepoGroupHeaderViewModel-DescribesSection`, `-ToggleExplained`, `-NestedPlace`).
+
+**UpgradeAvailableCount**, **CommittedAgentFilesCount**, **ProblemCount** (`int`, never negative): the status summary -
+how many of the repos the header counts have an upgrade available, committed agent files, or a problem; all 0 until
+the owner calls `UpdateSummary`. What counts as each, and which repos are counted, is the owner's
+(`MainWindowViewModel`) decision; one repo may be counted under more than one. **HasUpgradesAvailable**,
+**HasCommittedAgentFiles**, **HasProblems**: whether each number is above zero, which shows the matching chip.
+**UpgradeSummaryText**, **CommittedAgentFilesSummaryText**, **ProblemSummaryText** (`string?`): each chip's tooltip
+and accessible name - `1 repo has an upgrade available` / `{n} repos have upgrades available`, `1 repo has committed
+agent files` / `{n} repos have committed agent files`, `1 repo has a problem` / `{n} repos have problems` - or `null`
+when the number is 0. **StatusSummaryText**: the non-null sentences in the fixed order upgrades, committed agent files,
+problems, joined by `, `, or an empty string (`AgentControl-RepoGroupHeaderViewModel-StatusSummary`). The
+`RepoGroupStatusSummary` record struct (`UpgradesAvailable`, `CommittedAgentFiles`, `Problems`; `Empty` = all 0) is the
+immutable value the owner passes to `UpdateSummary`.
 
 **ToggleCommand**, **RenameCommand**, **RemoveGroupCommand**, **AddRepoCommand**, **NewSubgroupCommand**
 (`RelayCommand`) and the events
@@ -99,7 +118,10 @@ move is available. Throws `ArgumentException`
 (`ArgumentNullException` for `null`) for a blank name (`AgentControl-RepoGroupHeaderViewModel-RequiresName`).
 
 **Update(count, isCollapsed, isToggleEnabled, directCount = null)**: Brings the header up to date with the current list,
-in place, raising change notifications only for what changed (and for the derived accessible name and tooltips). The
+in place, raising change notifications only for what changed (and for the derived accessible name and tooltips). It
+installs all four values before raising anything, then raises each changed value's own notification and each derived
+value (`AccessibleName`, `CountTooltip`, `ToggleTooltip`) once however many of its inputs changed, so a handler never
+reads a half-updated header. The
 owner keeps one header instance per section and updates it rather than replacing it, so a header keeps the keyboard
 focus when it is toggled (`AgentControl-RepoGroupHeaderViewModel-UpdatesInPlace`).
 
@@ -134,6 +156,15 @@ and what it does when `size` is greater than 1 (`AgentControl-RepoGroupHeaderVie
 **UpdateContents(hasContents)**: Records whether the group has contents; raises the change notifications of
 `HasContents`, `RemoveGroupText` and `RemoveGroupTooltip` and the command's `CanExecuteChanged` when it changes; ignored
 (no contents) for *Favorites* and *Ungrouped* (`AgentControl-RepoGroupHeaderViewModel-RemoveGroupWithContentsRequest`).
+
+**UpdateSummary(summary)**: Sets the three status summary numbers from a `RepoGroupStatusSummary`, in place, for every
+kind of section; a negative number (which the owner never produces) is treated as 0. It installs all three numbers
+before raising anything; then, for each number that changed, it raises the change notifications of the number, its
+`Has*` flag and its sentence, and, when any number changed, `StatusSummaryText` and `AccessibleName` once each, so a
+bound screen reader hears only the complete new summary, never an intermediate one;
+an unchanged summary raises nothing, so the owner may call it after every batch of changes
+(`AgentControl-RepoGroupHeaderViewModel-StatusSummaryUpdatesInPlace`). Not thread-safe: the owner calls it on the UI
+thread (or, without a UI thread, under its own lock).
 
 **PullAllCommand** (a `RelayCommand`, available while `Count > 0`; `CanExecuteChanged` is raised when `Count` changes):
 raises `PullAllRequested` for the `MainWindowViewModel` to pull the group's repos and does nothing else.
@@ -180,11 +211,13 @@ simply ignored.
 #### Callers
 
 - **MainWindowViewModel** (`LauncherUI`) - creates one header per section, calls `Update`, `UpdateColor`, `UpdateOrder`,
-  `UpdateSort` and `UpdateContents` whenever the list is recomputed and handles the request events (a move request moves
+  `UpdateSort`, `UpdateContents` and `UpdateSummary` whenever the list is recomputed (and `UpdateSummary` again when a
+  repo's state changes) and handles the request events (a move request moves
   the group, a sort request sorts its repos, `PullAllRequested` and `RefreshAllRequested` start a group's Pull all and
   Refresh over `GetActionGroups`, and `SwitchBranchAllRequested` raises `GroupSwitchBranchRequested` for the dialog),
   and passes the number of selected groups to `UpdateSelection`.
-- **MainWindow** (view) - binds each header row to it (the accent bar, the Move up / Move down / Sort by name items and
+- **MainWindow** (view) - binds each header row to it (the accent bar, the status summary chips with their numbers,
+  tooltips and accessible names, the Move up / Move down / Sort by name items and
   the Pull all / Refresh / Switch branch items with their texts and tooltips, the group palette's heading and chosen
   color) and shows the group-name prompt, the removal confirmation and the folder picker for the requests the view model
   forwards.

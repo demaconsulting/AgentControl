@@ -1207,6 +1207,17 @@ public sealed class RepoGroupWindowTests : IDisposable
                 })
             ]
         };
+        return ShowWindow(settings);
+    }
+
+    /// <summary>
+    ///     Creates and shows a main window over the given settings and waits until the cards' repo state
+    ///     was read.
+    /// </summary>
+    /// <param name="settings">The settings, whose repo folders the caller created (or left missing).</param>
+    /// <returns>The window and its view model.</returns>
+    private (MainWindow Window, MainWindowViewModel ViewModel) ShowWindow(AppSettings settings)
+    {
         var viewModel = new MainWindowViewModel(settings, configDirectory: CreateTempDirectory());
         var window = new MainWindow { DataContext = viewModel, Height = 1600 };
         window.Show();
@@ -1379,6 +1390,105 @@ public sealed class RepoGroupWindowTests : IDisposable
             {
                 menu.Hide();
             }
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    /// <summary>
+    ///     Test that a group header shows the status summary of its repos whether the group is collapsed or
+    ///     expanded: a missing repo folder shows the problem chip with its count, a tooltip and an accessible
+    ///     name in words, the header's accessible name carries the same sentence, and the chips of the
+    ///     conditions no repo has are hidden.
+    /// </summary>
+    [Fact]
+    public void MainWindow_GroupHeader_StatusSummary_ShowsChipsWithCountsAndTooltips() => HeadlessTestApp.Run(() =>
+    {
+        // Arrange: the collapsed group Work holds a present repo and one whose folder is missing
+        var settings = new AppSettings
+        {
+            RecentRepos =
+            [
+                new RecentRepo { Path = CreateRepoDirectory("present"), GroupName = "Work" },
+                new RecentRepo { Path = Path.Combine(CreateTempDirectory(), "gone"), GroupName = "Work" }
+            ],
+            CollapsedGroups = ["Work"]
+        };
+
+        // Act
+        var (window, viewModel) = ShowWindow(settings);
+
+        try
+        {
+            var header = window.GetVisualDescendantsOf<Button>("GroupHeaderToggleButton").Single();
+            var problemChip = window.GetVisualDescendantsOf<Border>("GroupProblemSummaryChip").Single();
+
+            // Assert: collapsed, the problem chip says it with an icon, a count and words
+            Assert.Multiple(
+                () => Assert.Equal("Work, 2 repos, collapsed, 1 repo has a problem", AutomationProperties.GetName(header)),
+                () => Assert.True(problemChip.IsVisible),
+                () => Assert.Equal(
+                    "1", window.GetVisualDescendantsOf<TextBlock>("GroupProblemSummaryCount").Single().Text),
+                () => Assert.Equal("1 repo has a problem", ToolTip.GetTip(problemChip)?.ToString()),
+                () => Assert.Equal("1 repo has a problem", AutomationProperties.GetName(problemChip)),
+                () => Assert.Equal("GroupProblemSummaryChip", AutomationProperties.GetAutomationId(problemChip)),
+                () => Assert.False(window.GetVisualDescendantsOf<Border>("GroupUpgradeSummaryChip").Single().IsVisible),
+                () => Assert.False(
+                    window.GetVisualDescendantsOf<Border>("GroupCommittedAgentFilesSummaryChip").Single().IsVisible));
+
+            // Act: expand the group
+            viewModel.ToggleGroupCollapsed("Work");
+            Dispatcher.UIThread.RunJobs();
+
+            // Assert: the summary stays on the expanded header
+            Assert.Equal("Work, 2 repos, expanded, 1 repo has a problem", AutomationProperties.GetName(header));
+            Assert.True(problemChip.IsVisible);
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    /// <summary>
+    ///     Test that the status summary follows a repo's state while the window is open: a repo folder that
+    ///     goes missing shows the problem chip once the card was refreshed, and hides it again once the folder
+    ///     is back and the card was refreshed again.
+    /// </summary>
+    [Fact]
+    public void MainWindow_GroupHeader_StatusSummary_FollowsRepoStateChanges() => HeadlessTestApp.Run(() =>
+    {
+        // Arrange: two present repos in Work, so no chip
+        var (window, viewModel) = CreateWindow(("a", "Work", false), ("b", "Work", false));
+
+        try
+        {
+            var problemChip = window.GetVisualDescendantsOf<Border>("GroupProblemSummaryChip").Single();
+            var header = window.GetVisualDescendantsOf<Button>("GroupHeaderToggleButton").Single();
+            Assert.False(problemChip.IsVisible);
+            var card = viewModel.RepoCards.Single(candidate => candidate.RepoName == "a");
+            var path = card.RepoPath;
+
+            // Act: the folder goes away and the card is refreshed
+            Directory.Delete(path, recursive: true);
+            var refresh = card.RefreshCommand.ExecuteAsync();
+            HeadlessTestApp.RunJobsUntil(() => refresh.IsCompleted, "The refresh never ended.");
+
+            // Assert
+            Assert.True(problemChip.IsVisible);
+            Assert.Equal("Work, 2 repos, expanded, 1 repo has a problem", AutomationProperties.GetName(header));
+
+            // Act: the folder comes back and the card is refreshed again
+            Directory.CreateDirectory(Path.Combine(path, ".git"));
+            File.WriteAllText(Path.Combine(path, ".git", "HEAD"), "ref: refs/heads/main\n");
+            refresh = card.RefreshCommand.ExecuteAsync();
+            HeadlessTestApp.RunJobsUntil(() => refresh.IsCompleted, "The second refresh never ended.");
+
+            // Assert
+            Assert.False(problemChip.IsVisible);
+            Assert.Equal("Work, 2 repos, expanded", AutomationProperties.GetName(header));
         }
         finally
         {

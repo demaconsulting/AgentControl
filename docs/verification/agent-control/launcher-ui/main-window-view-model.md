@@ -41,7 +41,15 @@ shutdown and a drop from the file manager - is verified at the `LauncherUI` subs
 supports are verified here directly. The group operations (Pull all, Refresh, Switch branch) run through the view
 model's real `GroupOperationRunner`, a documented dependency, so these tests verify them end to end at this unit's
 interface; the runner's own mechanics (the progress text, the cancellation, the shared source-read scope, the clean plan
-and the wording of the summaries) are verified with its own unit tests.
+and the wording of the summaries) are verified with its own unit tests. The section headers' status summaries are
+verified in `MainWindowViewModelGroupStatusSummaryTests.cs`: most tests build the view model with no synchronization
+context current, so a card change recomputes the summaries at once on the thread that made it and the headers are
+current as soon as the cards' state has settled (missing repos are folders that do not exist, upgrades come from a
+`FakePackageSourceProvider` that publishes a newer version of the pinned package, committed agent files from a real
+repository made by `GitRepositoryFixture`); the coalescing test builds the view model on the headless Avalonia UI thread
+(`HeadlessTestApp.Run`), changes three cards on a worker thread (`HeadlessTestApp.RunOffUiThread`) and then runs the UI
+thread's jobs, so that the header is seen not to change off the UI thread and to change once, straight to its final
+number.
 
 #### Test Environment
 
@@ -147,6 +155,11 @@ N/A - standard test environment; `RealProcess` collection applies (see Verificat
   the others end on the branch; the package source is read once for the whole switch and every switched card follows
   the pin of its new branch; Cancel and closing give up every switch that has not started git, leaving those repos on
   their branch; a summary is raised only when a repo was skipped, failed or canceled.
+- Group status summary: every header summarizes exactly the repos its count counts (the filter's matches; a group with
+  the groups inside it; a favorite only under Favorites), counting upgrades available, committed agent files and
+  problems each on its own, also for a collapsed group; the summaries follow card changes on the UI thread in one batch
+  and follow every change of the list (an added repo and the filter included), a removed repo is no longer counted, and
+  neither a removed repo nor, once the view model was closed, any repo changes them any more.
 
 #### Test Scenarios
 
@@ -865,6 +878,48 @@ collapsed state back (`-GroupFilterKeepsCollapsedState`); a filter that matches 
 scenario is tested by `MainWindowViewModel_FilterText_ShowsMatchesInCollapsedGroupsAndHidesEmptyOnes` (covering all
 five requirements) and `MainWindowViewModel_FilterText_NoMatch_ShowsNothing` (covering `-GroupFilter` and
 `-GroupFilterOmitsEmpty`); each requirement id here is prefixed `AgentControl-MainWindowViewModel`.
+
+**MainWindowViewModel_GroupStatusSummary_SummarizesTheCountedRepos**: With Work inside Clients, upgradable and missing
+repos spread over Work, Clients and no group, and a missing favorite that belongs to Work, the launch-time upgrade check
+leaves Favorites with one problem, Clients with two upgrades and one problem (its own repo and Work's, not the
+favorite), Work with one of each and Ungrouped with one problem, each equal in scope to the header's count
+(`MainWindowViewModel_GroupStatusSummary_CountsTheReposTheHeaderCounts`). A pinned repo in a collapsed group is checked
+for upgrades although it is not listed, and its header counts the upgrade and says it in its accessible name
+(`MainWindowViewModel_GroupStatusSummary_CollapsedGroup_CountsUpgradeFoundByBackgroundCheck`, the regression test that
+the background check runs for every repo). A real repository with a committed agent file is counted by its group
+(`MainWindowViewModel_GroupStatusSummary_CommittedAgentFiles_AreCounted`). A filter makes the header summarize only its
+matches, and clearing it summarizes all its repos again
+(`MainWindowViewModel_GroupStatusSummary_Filter_CountsMatchesOnly`). Each other kind of problem is counted too: a
+repo pinned to a version no configured source offers has a package source problem
+(`MainWindowViewModel_GroupStatusSummary_PackageSourceProblem_IsCountedAsProblem`), a repo whose source needs a sign-in
+(`MainWindowViewModel_GroupStatusSummary_SourceNeedsSignIn_IsCountedAsProblem`), a repo whose group Refresh failed and
+shows its error badge (`MainWindowViewModel_GroupStatusSummary_FailedAction_IsCountedAsProblem`), and a repo whose Git
+did not answer within its one-second limit, which shows its error badge although its status is not a problem
+(`MainWindowViewModel_GroupStatusSummary_GitNotAnswering_IsCountedAsProblem`). These cover
+`AgentControl-MainWindowViewModel-GroupStatusSummary`.
+
+**MainWindowViewModel_GroupStatusSummary_KeptCurrent**: On the headless UI thread, three repos of Work lose their
+folders and are read again on a worker thread; the header does not change until the UI thread runs its jobs, then its
+problem number changes once, from 0 straight to 3, and the other group is untouched
+(`MainWindowViewModel_GroupStatusSummary_CardStatesChangeOffTheUiThread_HeaderUpdatedOnceOnTheUiThread`). The upgrade
+number goes from 0 to 2 when the background upgrade check finds upgrades for the group's two pinned repos
+(`MainWindowViewModel_GroupStatusSummary_UpgradeCheckCompletes_HeaderCountsIt`). A missing repo moved to another group,
+favorited, unfavorited and its group renamed is counted wherever it is listed and nowhere else
+(`MainWindowViewModel_GroupStatusSummary_ListChanges_SummaryFollows`). A real repository with a committed agent file
+added to the group is counted by its header (`MainWindowViewModel_GroupStatusSummary_AddedRepo_IsCounted`), and a filter
+and its clearing change the repos summarized (`MainWindowViewModel_GroupStatusSummary_Filter_CountsMatchesOnly`). A
+removed missing repo is no longer counted (`MainWindowViewModel_GroupStatusSummary_RemovedRepo_IsNoLongerCounted`), and
+a removed repo whose folder then goes away and that is read again leaves a marker summary given to its former header in
+place and raises no change on it, while the same change of the repo still listed replaces the marker with the real
+numbers (`MainWindowViewModel_GroupStatusSummary_RemovedRepoChanges_HeaderNotRecomputed`). Once the view model was
+closed, a repo whose folder goes away and that is read again shows the problem on its card, but its header keeps its
+numbers and raises no change (`MainWindowViewModel_GroupStatusSummary_Closed_CardChangesNotCounted`). A group nested
+under another group makes the outer header count its missing repo, and moving it back to the top level undoes that
+(`MainWindowViewModel_GroupStatusSummary_GroupNested_ParentCountsItsProblems`); a group deleted with its contents is
+counted nowhere, and the missing repo of a removed group is counted by the parent group it moves to, then by Ungrouped
+once that top-level group is removed too
+(`MainWindowViewModel_GroupStatusSummary_GroupRemoved_ReposCountedWhereTheyGo`). These cover
+`AgentControl-MainWindowViewModel-GroupStatusSummaryCurrent`.
 
 **MainWindowViewModel_GroupManagement_RenameRemoveAndNothingWrittenToRepos**: Renaming moves every member
 and the collapsed entry and is persisted (`AgentControl-MainWindowViewModel-GroupManagement`), accepts a change of

@@ -27,7 +27,8 @@ namespace DemaConsulting.AgentControl.UiTests;
 /// <summary>
 ///     End-to-end tests of the user-specific repo groups and card colors in the real application:
 ///     moving a repo to a new group through the "..." menu, choosing a card color from the palette,
-///     and finding a repo with the filter although its group is collapsed. Every choice is checked
+///     and finding a repo with the filter although its group is collapsed, and the status summary a
+///     group's header shows and keeps current. Every choice is checked
 ///     to be stored in AgentControl's settings only, never in the repository.
 /// </summary>
 public sealed class RepoGroupsAndColorsTests
@@ -601,6 +602,135 @@ public sealed class RepoGroupsAndColorsTests
             () => !ReadSettings(context).Contains("Teal", StringComparison.Ordinal),
             TimeSpan.FromSeconds(10),
             TimeSpan.FromMilliseconds(200)).Result);
+    }
+
+    /// <summary>
+    ///     A collapsed group whose repos need attention says so on its header: one repo with a newer package
+    ///     version and one whose folder is missing show the upgrade and problem chips with their counts and
+    ///     sentences, and the header's accessible name carries the same sentences; no chip is shown for
+    ///     committed agent files, which no repo has.
+    /// </summary>
+    [Fact]
+    public void GroupHeader_CollapsedGroupNeedingAttention_ShowsStatusSummaryChips()
+    {
+        if (!System.OperatingSystem.IsWindows())
+        {
+            Assert.Skip("FlaUI end-to-end tests require Windows UI Automation.");
+            return;
+        }
+
+        const string packageName = "contoso-agents";
+        var sourceDirectory = Path.Combine(Path.GetTempPath(), "AgentControlUiTests-source-" + Guid.NewGuid());
+
+        try
+        {
+            // Arrange: the seeded repo is pinned to 1.0.0 while 1.1.0 is published; it and a repo whose
+            // folder does not exist are in the collapsed group "Work"
+            FixturePackageBuilder.Create(sourceDirectory, packageName, "1.0.0", "# v1.0.0\n");
+            FixturePackageBuilder.Create(sourceDirectory, packageName, "1.1.0", "# v1.1.0\n");
+            using var context = new AgentControlTestContext(
+                packageSourcePath: sourceDirectory,
+                pinnedPackageName: packageName,
+                pinnedPackageVersion: "1.0.0",
+                customizeSettings: (settings, self) =>
+                {
+                    settings["RecentRepos"] = new object[]
+                    {
+                        new { Path = self.RepoPath, GroupName = "Work" },
+                        new { Path = Path.Combine(self.RootDirectory, "gone"), GroupName = "Work" }
+                    };
+                    settings["CollapsedGroups"] = new[] { "Work" };
+                });
+
+            // Act
+            var mainWindow = context.Launch();
+
+            // Assert: once the background check found the upgrade, the header says both in words
+            const string expectedName =
+                "Work, 2 repos, collapsed, 1 repo has an upgrade available, 1 repo has a problem";
+            Assert.True(
+                Retry.WhileFalse(
+                    () => HeaderNames(mainWindow).Contains(expectedName),
+                    TimeSpan.FromSeconds(20),
+                    TimeSpan.FromMilliseconds(200)).Result,
+                $"Headers: {string.Join(" | ", HeaderNames(mainWindow))}");
+            Assert.Empty(RepoNames(mainWindow));
+            Assert.Equal("1 repo has an upgrade available", Find(mainWindow, "GroupUpgradeSummaryChip").Name);
+            Assert.Equal("1 repo has a problem", Find(mainWindow, "GroupProblemSummaryChip").Name);
+            Assert.Null(mainWindow.FindFirstDescendant(cf => cf.ByAutomationId("GroupCommittedAgentFilesSummaryChip")));
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(sourceDirectory, recursive: true);
+            }
+            catch (IOException)
+            {
+                // Best-effort cleanup only.
+            }
+        }
+    }
+
+    /// <summary>
+    ///     A group header's status summary follows a repo's state while the window is open: once the
+    ///     repos were read the header names no attention, and after a newer package version is published
+    ///     and the group is refreshed, the header shows the upgrade chip with its sentence and its
+    ///     accessible name carries the same sentence.
+    /// </summary>
+    [Fact]
+    public void GroupHeader_VersionPublishedWhileOpen_StatusSummaryShowsUpgrade()
+    {
+        if (!System.OperatingSystem.IsWindows())
+        {
+            Assert.Skip("FlaUI end-to-end tests require Windows UI Automation.");
+            return;
+        }
+
+        const string packageName = "contoso-agents";
+        var sourceDirectory = Path.Combine(Path.GetTempPath(), "AgentControlUiTests-source-" + Guid.NewGuid());
+
+        try
+        {
+            // Arrange: the seeded repo, in the group "Work", is pinned to 1.0.0, the only version published
+            FixturePackageBuilder.Create(sourceDirectory, packageName, "1.0.0", "# v1.0.0\n");
+            using var context = new AgentControlTestContext(
+                packageSourcePath: sourceDirectory,
+                pinnedPackageName: packageName,
+                pinnedPackageVersion: "1.0.0",
+                customizeSettings: (settings, self) =>
+                    settings["RecentRepos"] = new object[] { new { Path = self.RepoPath, GroupName = "Work" } });
+            var mainWindow = context.Launch();
+            Assert.True(CardRefreshWait.WaitUntilCardsAreRead(mainWindow, TimeSpan.FromSeconds(30)));
+            Assert.Contains("Work, 1 repo, expanded", HeaderNames(mainWindow));
+            Assert.Null(mainWindow.FindFirstDescendant(cf => cf.ByAutomationId("GroupUpgradeSummaryChip")));
+
+            // Act: a newer version is published, then ... on the Work header > Refresh
+            FixturePackageBuilder.Create(sourceDirectory, packageName, "1.1.0", "# v1.1.0\n");
+            Find(mainWindow, "GroupHeaderMenuButton").AsButton().Invoke();
+            Find(mainWindow, "GroupRefreshMenuItem").AsMenuItem().Invoke();
+
+            // Assert: the header now says the upgrade, on its chip and in its accessible name
+            const string expectedName = "Work, 1 repo, expanded, 1 repo has an upgrade available";
+            Assert.True(
+                Retry.WhileFalse(
+                    () => HeaderNames(mainWindow).Contains(expectedName),
+                    TimeSpan.FromSeconds(20),
+                    TimeSpan.FromMilliseconds(200)).Result,
+                $"Headers: {string.Join(" | ", HeaderNames(mainWindow))}");
+            Assert.Equal("1 repo has an upgrade available", Find(mainWindow, "GroupUpgradeSummaryChip").Name);
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(sourceDirectory, recursive: true);
+            }
+            catch (IOException)
+            {
+                // Best-effort cleanup only.
+            }
+        }
     }
 
     /// <summary>

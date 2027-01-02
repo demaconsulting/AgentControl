@@ -71,6 +71,48 @@ disabled and the remembered collapsed names are left alone (`AgentControl-MainWi
 `-GroupFilter`, `-GroupFilterCounts`, `-GroupFilterOmitsEmpty`, `-GroupFilterToggleDisabled`,
 `-GroupFilterKeepsCollapsedState`).
 
+**Group status summary**: every listed header also carries how many of the repos its count covers need attention -
+the number with an upgrade available (`RepoCardViewModel.IsUpgradeAvailable`), with committed agent files
+(`HasCommittedAgentFiles`) and with a problem - shown as chips whether the section is collapsed or expanded
+(`AgentControl-MainWindowViewModel-GroupStatusSummary`). A repo **has a problem** exactly when the card itself draws
+red: `Status == RepoCardStatus.Problem` (a missing folder, a package source problem including a needed sign-in, or a
+failed last action, once the repo's state was read - an unread state is not a problem) or `ShowErrorBadge` (which adds
+Git not answering within its time limit); a failed update check, no pinned package, a skipped action and uncommitted
+changes are not problems (uncommitted changes are read only for the cards on screen, so they are unknown for a
+collapsed group). Each condition is counted on its own, so an upgradable repo whose last action failed is counted in
+both. The repos summarized are **exactly those the header's `Count` counts** - the matches of the filter; *Favorites*
+its favorites; a group the non-favorite repos of the group and of every group inside it (a favorite is summarized only
+under *Favorites*, where it is listed); *Ungrouped* the non-favorite repos in no group - so the chips never disagree
+with the count beside them and every repo is summarized once. A flat list has no headers and so no summary.
+
+*How it is kept current* (`-GroupStatusSummaryCurrent`): `UpdateDisplayedRepoCards` collects, for each header it
+lists, the cards its count covers (a private `GroupSummaryScope` of the header and the card list: `AddSection` adds the
+section's members, `AddGroup` the group's subtree from `CollectGroupListData`, whose per-group subtree lists replace the
+former subtree counts, so no extra walk of the tree is needed). It publishes the new scopes (replacing the list as a
+whole, read with `Volatile`) and recomputes every summary (`RefreshGroupSummaries`) *before* `SyncCollection`, so a
+header that comes into the list already shows the right chips; this covers every change of the list - a repo moved,
+favorited, added or removed, the filter, a group renamed, nested, removed or sorted, collapsed, and settings applied.
+A change of a repo's own state is followed through the card's `PropertyChanged` (subscribed in `AttachCardEvents`,
+unsubscribed by `RemoveCard`, which also retires it; every card that leaves `RepoCards` goes through it - the removals,
+and `AdoptAddCommit` for a card the stored order no longer holds after an add): a change of `Status`
+(raised for the missing folder, source problem, failed action, read state and upgrade availability),
+`ShowErrorBadge`, `IsUpgradeAvailable`, `HasCommittedAgentFiles` or of all properties (no name) calls
+`ScheduleGroupSummaryRefresh`, which sets a pending flag with `Interlocked.Exchange` and, only when it was not already
+set, posts one `RunScheduledGroupSummaryRefresh` to the UI synchronization context captured at construction. That
+clears the flag first (a change during the recompute schedules another, so none is missed), does nothing once the view
+model was disposed (the handler ignores changes then too), and recomputes. So a burst of changes - many repo states
+read together at startup, or a group Refresh - costs one post and one recompute. `RefreshGroupSummaries` counts the
+three conditions over each scope and calls `RepoGroupHeaderViewModel.UpdateSummary`, which announces only what changed.
+It reads only what the cards already know (no Git or disk access), every listed header is recomputed (simpler than
+tracking which headers a card affects, and right however the cards moved), and its cost is the number of cards times
+how deeply they are nested (a card is counted under its group and every group above it) - microseconds for hundreds of
+repos. *Threading*: in the application the view model is built on the UI thread, so every recompute runs there. Without
+a context (a view model built outside a UI, as in tests) the recompute runs at once on the thread that changed the card;
+the compute-and-apply is serialized by a private lock, and the scopes are immutable once published, so this is safe.
+The requirement asks only that the summaries follow the repos and the list, and that a removed repo or a closed view
+model changes them no more; applying the changes on the UI thread (the headers belong to it) and coalescing them into
+one recompute per burst (many states are read together at startup) are how this design does that safely and cheaply.
+
 **DisplayedRepoCards**: `RangeObservableCollection<RepoCardViewModel>` — The filtered/sorted cards of `DisplayedItems`
 (those inside a collapsed section are not included), in the same order. The three lists are
 `RangeObservableCollection<T>`s (a supporting type of `LauncherUI`: an `ObservableCollection<T>` that can insert or
@@ -692,9 +734,10 @@ clone):
    change made while the add was saved is kept), and the new cards are created (`CreateCard` + `ApplyCheapFacts`, or a
    background `RefreshCheapInBackgroundAsync` through the shared queue for a card whose facts were not read - a repo
    that was listed when the add was planned but removed before the commit), their events attached, `RepoCards` put in
-   the stored order (`SyncCollection`: one notification for the run of new cards), the moved cards told their group
-   changed, the list rebuilt **once** (`UpdateDisplayedRepoCards`), and the new cards' upgrade checks started in the
-   background (`BeginCardsUpgradeRefresh`).
+   the stored order (`SyncCollection`: one notification for the run of new cards; there is one card per stored path, the
+   one listed first, and a card the order does not hold leaves through `RemoveCard` like any removed card), the moved
+   cards told their group changed, the list rebuilt **once** (`UpdateDisplayedRepoCards`), and the upgrade checks of
+   the new cards that stayed started in the background (`BeginCardsUpgradeRefresh`).
 
 **NormalizeRepoPath** (internal, static): Gets the form of a repo path that identifies its folder.
 
@@ -961,10 +1004,11 @@ and whether its repos can be sorted (`header.UpdateSort`, `-GroupSortAvailabilit
 group that lists it. A group is listed when its subtree has a match or, with no filter, it is registered; a collapsed
 group lists nothing below its header (`-NestedGroupTree`, `-NestedGroupEmptyListed`). A section is collapsed only if no
 filter is active and its name is in `AppSettings.CollapsedGroups` (`AgentControl-MainWindowViewModel-GroupCollapse`,
-`-GroupFilter`). Both collections are brought to the new state **in place** (remove what is gone, move and insert the
-rest) rather than cleared, so unchanged rows keep their controls and focus. Also re-raises change notifications for
-`HasGroups`, `GroupNames`, `HasNoDisplayedRepos`, `ShowEmptyState` and `EmptyStateMessage`, since every path that can
-change the displayed set (add/remove, filter, favorite-toggle, grouping) runs through this method.
+`-GroupFilter`). Each listed header is also given its status summary before the collections change (see *Group status
+summary* under *DisplayedItems*). Both collections are brought to the new state **in place** (remove what is gone, move
+and insert the rest) rather than cleared, so unchanged rows keep their controls and focus. Also re-raises change
+notifications for `HasGroups`, `GroupNames`, `HasNoDisplayedRepos`, `ShowEmptyState` and `EmptyStateMessage`, since
+every path that can change the displayed set (add/remove, filter, favorite-toggle, grouping) runs through this method.
 
 **ToggleGroupCollapsed** / **IsGroupCollapsed**: Collapse or expand a section by name (a group, or
 `Favorites` / `Ungrouped`; letter case ignored), add or remove the name in
@@ -1351,7 +1395,8 @@ finishes (`AgentControl-MainWindowViewModel-SwitchBranchAllCancel`). `StartSwitc
 **AttachCardEvents**
 (private): Subscribes to each card's `FavoriteChanged` and `GroupChanged` events so the displayed list is refreshed, and
 to its `UpgradeCheckOwed` event (`OnCardUpgradeCheckOwed`, which starts `BeginCardsUpgradeRefresh` for that card; see
-*Busy cards* under **BeginUpgradeRefresh**). It
+*Busy cards* under **BeginUpgradeRefresh**), and to its `PropertyChanged` event (`OnCardPropertyChanged`, which
+schedules a recompute of the headers' status summaries; see *Group status summary*; `RemoveCard` unsubscribes it). It
 deliberately does **not** subscribe to `LaunchRecorded` (the card still raises it): nothing displayed depends on a
 launch any more, so a launch cannot move a card - structurally, not just through the sort
 (`AgentControl-MainWindowViewModel-StableOrder`). The change itself was already applied (and scheduled to be written) by

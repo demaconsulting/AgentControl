@@ -3,10 +3,11 @@
 #### Verification Approach
 
 `RepoGroupHeaderViewModel` is verified with unit tests in `RepoGroupHeaderViewModelTests.cs`. Each test constructs a
-real header, drives it through its constructor, `Update`, `UpdateColor`, `UpdateOrder`, `UpdateSort`, `UpdateContents`
-and its commands, and reads its properties and the events it raises; nothing is mocked and no Avalonia `Window` is
-constructed. How the owning `MainWindowViewModel` creates, updates and reacts to headers is verified by that unit, and
-how the window shows them by the headless window tests of the `LauncherUI` subsystem (`RepoGroupWindowTests.cs`).
+real header, drives it through its constructor, `Update`, `UpdateColor`, `UpdateOrder`, `UpdateSort`, `UpdateContents`,
+`UpdateSummary` and its commands, and reads its properties and the events it raises; nothing is mocked and no Avalonia
+`Window` is constructed. How the owning `MainWindowViewModel` creates, updates and reacts to headers is verified by that
+unit, and how the window shows them by the headless window tests of the `LauncherUI` subsystem
+(`RepoGroupWindowTests.cs`).
 
 #### Test Environment
 
@@ -45,6 +46,13 @@ N/A - standard test environment (no window, no files and no processes are involv
   refreshes, and its tooltip says what it reads and that a busy repo is skipped.
 - Switch branch is available only for a group that has a repo, raises only its own request, says how many groups it
   switches, and its tooltip says what it skips and that nothing is forced.
+- The status summary exposes each number, whether it is above zero and its sentence (singular for one repo, none for
+  zero), joins the sentences in the fixed order upgrades, committed agent files, problems, appends them to the
+  accessible name and to what `ToString()` returns (unchanged when every number is zero), announces only the values that
+  changed (nothing for an unchanged summary), announces the joined summary and the accessible name once with the
+  complete new summary when several numbers change at once, and treats a negative number as zero.
+- An update that changes the count and the collapsed state at once announces the accessible name once, with the
+  complete new description.
 
 #### Test Scenarios
 
@@ -64,7 +72,9 @@ covering `AgentControl-RepoGroupHeaderViewModel-AccessibleNameIsText`.
 
 **RepoGroupHeaderViewModel_UpdatesInPlace**: The same header instance is updated twice, to one repo expanded and to
 three repos collapsed, and raises the change notification of its accessible name. This scenario is tested by
-`RepoGroupHeaderViewModel_Update_DescribesCountAndState`, covering
+`RepoGroupHeaderViewModel_Update_DescribesCountAndState`. When the count and the collapsed state change in one update,
+the accessible name is announced exactly once and already reads `Work, 3 repos, collapsed` inside the handler
+(`RepoGroupHeaderViewModel_Update_CountAndStateChanged_AnnouncesCompleteNameOnce`). Both cover
 `AgentControl-RepoGroupHeaderViewModel-UpdatesInPlace`.
 
 **RepoGroupHeaderViewModel_Toggle**: With toggling enabled the toggle command can execute and raises one request.
@@ -184,3 +194,26 @@ text is "Switch branch in 3 selected groups..." with three groups selected and "
 the command is unavailable again once the group has no repo
 (`RepoGroupHeaderViewModel_SwitchBranchAll_RaisesRequestAndSaysCountForSelection`). This covers
 `AgentControl-RepoGroupHeaderViewModel-SwitchBranchAllRequest`.
+
+**RepoGroupHeaderViewModel_StatusSummary**: A group header is given three upgrades, two repos with committed agent files
+and four problems; each number, its `Has*` flag, its plural sentence and the joined summary are checked
+(`RepoGroupHeaderViewModel_UpdateSummary_ExposesCountsAndSentences`). Numbers of one give the singular sentences, and a
+number of zero has no sentence and hides its chip (`RepoGroupHeaderViewModel_UpdateSummary_OneRepo_UsesTheSingular`).
+These cover `AgentControl-RepoGroupHeaderViewModel-StatusSummary`.
+
+**RepoGroupHeaderViewModel_StatusSummaryDescribed**: A collapsed nested group of five repos is given three upgrades and
+one problem; its accessible name and `ToString()` are `Work, 5 repos, collapsed, inside Clients, 3 repos have upgrades
+available, 1 repo has a problem`, and the plain name returns once the summary is empty
+(`RepoGroupHeaderViewModel_UpdateSummary_AccessibleNameIncludesSummary`). This covers
+`AgentControl-RepoGroupHeaderViewModel-StatusSummaryDescribed`.
+
+**RepoGroupHeaderViewModel_StatusSummaryUpdatesInPlace**: The same summary given again raises nothing; a changed number
+of problems raises the problem number, its flag and sentence, the joined summary and the accessible name and nothing
+about the other two numbers (`RepoGroupHeaderViewModel_UpdateSummary_AnnouncesOnlyChanges`). When all three numbers
+change in one update, the joined summary and the accessible name are each announced exactly once and already hold the
+complete new summary inside the handler, and the same summary given again announces neither
+(`RepoGroupHeaderViewModel_UpdateSummary_SeveralCountsChanged_AnnouncesCompleteSummaryOnce`). These cover
+`AgentControl-RepoGroupHeaderViewModel-StatusSummaryUpdatesInPlace`.
+
+**RepoGroupHeaderViewModel_StatusSummaryNegative** (defensive, no requirement): negative numbers are shown as zero with
+no chip and an empty summary (`RepoGroupHeaderViewModel_UpdateSummary_NegativeCounts_AreZero`).

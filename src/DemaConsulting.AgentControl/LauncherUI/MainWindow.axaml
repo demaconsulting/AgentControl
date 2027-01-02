@@ -285,10 +285,11 @@
                  repo card. Each has its own template, chosen by the row's type. -->
             <vm:RepoListBox.DataTemplates>
                 <DataTemplate DataType="vm:RepoGroupHeaderViewModel" x:DataType="vm:RepoGroupHeaderViewModel">
-                    <!-- Section header: one flat button (chevron, icon, name, count) collapses or
-                         expands the section; a user's own group also has a color accent (when it has
-                         a color) and a "..." menu to add a repo to it, move, color, rename or remove
-                         it. The accessible name says the section, its count and its state. A user's
+                    <!-- Section header: one flat button (chevron, icon, name, count, status summary
+                         chips) collapses or expands the section; a user's own group also has a color
+                         accent (when it has a color) and a "..." menu to add a repo to it, move, color,
+                         rename or remove it. The accessible name says the section, its count, its state
+                         and the status summary. A user's
                          group header can be dragged above or below another group's header; the two
                          lines show where it would land. -->
                     <Panel>
@@ -357,6 +358,55 @@
                                         <TextBlock Name="GroupHeaderCountText"
                                                     AutomationProperties.AutomationId="GroupHeaderCountText"
                                                     Text="{Binding Count}" />
+                                    </Border>
+                                    <!-- Status summary: how many of the counted repos have an upgrade
+                                         available, committed agent files or a problem, with the card
+                                         chips' classes and icons; each is shown only when its count is
+                                         above zero and says it in words in its tooltip and accessible
+                                         name (never by color alone). Shown whether the section is
+                                         collapsed or expanded; clicking one toggles the section like the
+                                         rest of the header. -->
+                                    <Border Name="GroupUpgradeSummaryChip"
+                                             AutomationProperties.AutomationId="GroupUpgradeSummaryChip"
+                                             AutomationProperties.AccessibilityView="Content"
+                                             AutomationProperties.Name="{Binding UpgradeSummaryText}"
+                                             Classes="Chip amber"
+                                             IsVisible="{Binding HasUpgradesAvailable}"
+                                             ToolTip.Tip="{Binding UpgradeSummaryText}">
+                                        <StackPanel Orientation="Horizontal" Spacing="3">
+                                            <materialIcons:MaterialIcon Kind="ArrowUpBold" />
+                                            <TextBlock Name="GroupUpgradeSummaryCount"
+                                                        AutomationProperties.AutomationId="GroupUpgradeSummaryCount"
+                                                        Text="{Binding UpgradeAvailableCount}" />
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Name="GroupCommittedAgentFilesSummaryChip"
+                                             AutomationProperties.AutomationId="GroupCommittedAgentFilesSummaryChip"
+                                             AutomationProperties.AccessibilityView="Content"
+                                             AutomationProperties.Name="{Binding CommittedAgentFilesSummaryText}"
+                                             Classes="Chip amber"
+                                             IsVisible="{Binding HasCommittedAgentFiles}"
+                                             ToolTip.Tip="{Binding CommittedAgentFilesSummaryText}">
+                                        <StackPanel Orientation="Horizontal" Spacing="3">
+                                            <materialIcons:MaterialIcon Kind="AlertOutline" />
+                                            <TextBlock Name="GroupCommittedAgentFilesSummaryCount"
+                                                        AutomationProperties.AutomationId="GroupCommittedAgentFilesSummaryCount"
+                                                        Text="{Binding CommittedAgentFilesCount}" />
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Name="GroupProblemSummaryChip"
+                                             AutomationProperties.AutomationId="GroupProblemSummaryChip"
+                                             AutomationProperties.AccessibilityView="Content"
+                                             AutomationProperties.Name="{Binding ProblemSummaryText}"
+                                             Classes="Chip red"
+                                             IsVisible="{Binding HasProblems}"
+                                             ToolTip.Tip="{Binding ProblemSummaryText}">
+                                        <StackPanel Orientation="Horizontal" Spacing="3">
+                                            <materialIcons:MaterialIcon Kind="AlertCircleOutline" />
+                                            <TextBlock Name="GroupProblemSummaryCount"
+                                                        AutomationProperties.AutomationId="GroupProblemSummaryCount"
+                                                        Text="{Binding ProblemCount}" />
+                                        </StackPanel>
                                     </Border>
                                     <materialIcons:MaterialIcon Name="GroupSelectedCheck"
                                                                   Kind="CheckCircle" Width="16" Height="16"

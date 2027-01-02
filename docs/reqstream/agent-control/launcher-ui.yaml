@@ -692,6 +692,35 @@ sections:
         tests:
           - MainWindow_HeaderToggle_CollapsesAndExpandsSection
 
+      - id: AgentControl-LauncherUI-RepoGroupStatusSummary
+        title: >-
+          The LauncherUI subsystem shall show on each section header, whether the section is collapsed or
+          expanded, a chip for each of upgrades available, committed agent files and problems among the repos
+          the header counts, shown only when that number is above zero, each with an icon, the number and a
+          tooltip that says it in words, and shall include the same words in the header's accessible name.
+        justification: |
+          A developer must see which groups need attention without expanding them; icons, numbers and words
+          make the chips readable without relying on color, and a screen reader hears the same summary.
+        children:
+          - AgentControl-MainWindowViewModel-GroupStatusSummary
+          - AgentControl-RepoGroupHeaderViewModel-StatusSummary
+          - AgentControl-RepoGroupHeaderViewModel-StatusSummaryDescribed
+        tests:
+          - MainWindow_GroupHeader_StatusSummary_ShowsChipsWithCountsAndTooltips
+
+      - id: AgentControl-LauncherUI-RepoGroupStatusSummaryCurrent
+        title: >-
+          The LauncherUI subsystem shall keep the section headers' status summaries up to date as the repos'
+          states are read and change and as the list changes, while the window is open.
+        justification: |
+          States are read in the background after the window opens and change as the developer works; a
+          summary that does not follow them would point at the wrong groups.
+        children:
+          - AgentControl-MainWindowViewModel-GroupStatusSummaryCurrent
+          - AgentControl-RepoGroupHeaderViewModel-StatusSummaryUpdatesInPlace
+        tests:
+          - MainWindow_GroupHeader_StatusSummary_FollowsRepoStateChanges
+
       - id: AgentControl-LauncherUI-RepoGroupCollapseRemembered
         title: >-
           The LauncherUI subsystem shall keep the sections the user collapsed collapsed the next

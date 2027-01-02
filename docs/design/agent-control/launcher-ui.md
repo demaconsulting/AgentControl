@@ -1108,24 +1108,37 @@ settings file (on the repo's `RecentRepo`, and the collapsed section names, the 
 `AgentControl-System-CardColor`, `AgentControl-System-GroupColor`, `AgentControl-LauncherUI-RepoGroupsSettingsOnly`).
 *Sections.* The list is a single `ListBox` over `MainWindowViewModel.DisplayedItems` with two row templates: a repo
 card, and a section header - a fixed 8-pixel slot for the group's color accent, one flat button (chevron, icon, name,
-count chip) that collapses or expands the section, plus, for the user's own groups, a "..." menu
+count chip, status summary chips) that collapses or expands the section, plus, for the user's own groups, a "..." menu
 (`GroupHeaderMenuButton`, tooltip "Add a repository to this group, or move, sort, color, rename or delete the group")
 with **Add repository...** (`GroupAddRepoMenuItem`), **New subgroup...** (`GroupNewSubgroupMenuItem`), a separator,
 **Move up** (`MoveGroupUpMenuItem`), **Move down** (`MoveGroupDownMenuItem`), **Move into group**
-(`GroupMoveIntoMenuItem`, a submenu), **Sort by name**
-(`GroupSortByNameMenuItem`), **Group color...** (`GroupColorMenuItem`), a separator, **Rename group...**, **Delete
-group, keep contents** and **Delete group and its contents**. The header button's accessible name says the section, its
-count and its state (`Work, 2 repos, collapsed`, with `, inside Client` for a nested group); the group's color does not
-change it. The header template is wrapped in a `Panel` with two drop indicator borders (`GroupDropIndicatorAbove`,
-`GroupDropIndicatorBelow`) for dragging groups. *Nested groups.* Groups are listed as a tree (see the
-`MainWindowViewModel` design): the header's `Grid` and a card's outer `Border` take their left margin from the row's
-`IndentWidth` (`RepoGroupHeaderViewModel.IndentWidth`, `RepoCardViewModel.IndentWidth`: 20 device-independent pixels per
-level, capped at eight levels) through `GroupIndentConverter`, a stateless `IValueConverter` that turns the number into
-a `Thickness` (the converter parameter is the header's unchanged top margin of 8), so a group's repos line up with its
-header and no UI type enters the view models (`AgentControl-LauncherUI-NestedGroupTree`). **New subgroup...** raises the
-header's `NewSubgroupRequested`, which the window answers with `ShowNewSubgroupPrompt`: the same `GroupNameWindow`,
-titled *New subgroup*, over a `GroupNameViewModel` that must be given a new name (it refuses the name of any group of
-the whole tree), and `MainWindowViewModel.CreateSubgroup` creates the group inside the header's group
+(`GroupMoveIntoMenuItem`, a submenu), **Sort by name** (`GroupSortByNameMenuItem`), **Group color...**
+(`GroupColorMenuItem`), a separator, **Rename group...**, **Delete group, keep contents** and **Delete group and its
+contents**. The header button's accessible name says the section, its count and its state (`Work, 2 repos, collapsed`,
+with `, inside Client` for a nested group); the group's color does not change it. *Status summary.* After the count chip
+the header button shows up to three chips that summarize the repos the header counts, whether the section is collapsed
+or expanded: `GroupUpgradeSummaryChip` (`Chip amber`, the `ArrowUpBold` icon of the card's upgrade chip),
+`GroupCommittedAgentFilesSummaryChip` (`Chip amber`, the `AlertOutline` icon of the card's committed agent files chip)
+and `GroupProblemSummaryChip` (`Chip red`, the `AlertCircleOutline` icon of the card's source-problem chip and error
+badge). Each is shown only while its number is above zero (`HasUpgradesAvailable`, `HasCommittedAgentFiles`,
+`HasProblems`), holds the icon and the number (the TextBlocks `GroupUpgradeSummaryCount`,
+`GroupCommittedAgentFilesSummaryCount`, `GroupProblemSummaryCount`), and has the sentence of its number (for example
+`1 repo has a problem`, `3 repos have upgrades available`) as its tooltip and as its accessible name
+(`AccessibilityView="Content"`), so it is never conveyed by color alone; the header button's accessible name appends the
+same sentences (`Work, 2 repos, collapsed, 1 repo has an upgrade available, 1 repo has a problem`). The chips sit inside
+the toggle button, so clicking one toggles the section like the rest of the header. Which repos are summarized, what
+counts as a problem and how the summaries follow the repos' states are the `MainWindowViewModel`'s (see its design,
+*Group status summary*) (`AgentControl-LauncherUI-RepoGroupStatusSummary`, `-RepoGroupStatusSummaryCurrent`). The header
+template is wrapped in a `Panel` with two drop indicator borders (`GroupDropIndicatorAbove`, `GroupDropIndicatorBelow`)
+for dragging groups. *Nested groups.* Groups are listed as a tree (see the `MainWindowViewModel` design): the header's
+`Grid` and a card's outer `Border` take their left margin from the row's `IndentWidth`
+(`RepoGroupHeaderViewModel.IndentWidth`, `RepoCardViewModel.IndentWidth`: 20 device-independent pixels per level, capped
+at eight levels) through `GroupIndentConverter`, a stateless `IValueConverter` that turns the number into a `Thickness`
+(the converter parameter is the header's unchanged top margin of 8), so a group's repos line up with its header and no
+UI type enters the view models (`AgentControl-LauncherUI-NestedGroupTree`). **New subgroup...** raises the header's
+`NewSubgroupRequested`, which the window answers with `ShowNewSubgroupPrompt`: the same `GroupNameWindow`, titled *New
+subgroup*, over a `GroupNameViewModel` that must be given a new name (it refuses the name of any group of the whole
+tree), and `MainWindowViewModel.CreateSubgroup` creates the group inside the header's group
 (`AgentControl-LauncherUI-NestedGroupCreate`). A decision made here: a favorite repo is listed **only** under
 *Favorites* (not a second time under its group), so every repo appears once and the counts add up; its card shows its
 group as a chip so the user can still see where it belongs, and it returns to its group when it stops being a favorite.
@@ -1140,31 +1153,30 @@ groups with no repo and nested groups included, a nested group's tooltip giving 
 is one of several selected cards the entries - the groups, **New group...** (whose prompt then names the count) and
 **Remove from group** (shown when any selected repo is in a group) - act on the whole selection
 (`MainWindowViewModel.GetDragCards`, `MoveCardsToGroup`), and the item's text and tooltip say so
-(`RepoCardViewModel.MoveToGroupMenuText`, `AgentControl-LauncherUI-RepoMultiMoveToGroup`): the way to move the
-selection that does not need dragging (WCAG 2.2 SC 2.5.7). *Move into group.* The header's submenu is filled the
-same way in the `Opening` event of the header's flyout (`GroupMenu_Opening`, the header found through the flyout's
-target): **Move to top level** (`GroupMoveToTopLevelMenuItem`) first for a nested group, then one entry per group the
-group can go into (`GroupMoveIntoItem`, accessible name the group's name, tooltip the path), from
+(`RepoCardViewModel.MoveToGroupMenuText`, `AgentControl-LauncherUI-RepoMultiMoveToGroup`): the way to move the selection
+that does not need dragging (WCAG 2.2 SC 2.5.7). *Move into group.* The header's submenu is filled the same way in the
+`Opening` event of the header's flyout (`GroupMenu_Opening`, the header found through the flyout's target): **Move to
+top level** (`GroupMoveToTopLevelMenuItem`) first for a nested group, then one entry per group the group can go into
+(`GroupMoveIntoItem`, accessible name the group's name, tooltip the path), from
 `MainWindowViewModel.GetGroupMoveIntoTargets`; choosing one calls `MoveGroupInto`, which makes the group the last
 subgroup of that group (or the last top-level group). The last entry is always **New group...**
 (`GroupMoveIntoNewGroupMenuItem`, accessible name `New group...`, tooltip *Create a new group in the place of X and put
-X inside it*), set apart by a separator only when other entries come before it; so the submenu is never empty and
-the submenu item is disabled, with the reason as its tooltip, only while the filter has text
+X inside it*), set apart by a separator only when other entries come before it; so the submenu is never empty and the
+submenu item is disabled, with the reason as its tooltip, only while the filter has text
 (`GetGroupMoveIntoDisabledReason`). Choosing **New group...** calls `ShowMoveIntoNewGroupPrompt`: the same
-`GroupNameWindow`, titled *New group*, over a `GroupNameViewModel` that must be given a new name (it refuses the name
-of any group of the whole tree, like the prompt of **New subgroup...**); an accepted name is passed to
-`MainWindowViewModel.MoveGroupIntoNewGroup`, which creates the group in the header's group's place and moves the
-group into it, and canceling changes nothing (`AgentControl-LauncherUI-GroupMoveInto`,
-`AgentControl-LauncherUI-GroupMoveIntoNewGroup`). Group names are
-shown in text blocks, so an underscore is not taken as an access key. **New group...** and **Rename group...** show the
-small `GroupNameWindow`, whose `GroupNameViewModel` validates while the user types (blank, longer than 40 characters,
-and the built-in names *Favorites* and *Ungrouped* are refused; a duplicate is refused when renaming and joins the
-existing group, with a note, when creating); the header menu deletes a group in two ways, each after a
-`ConfirmationWindow` (`AgentControl-System-GroupDelete`): **Delete group, keep contents** (`RemoveGroupMenuItem`, text
-and tooltip from the header's `RemoveGroupText` and `RemoveGroupTooltip`; plain **Delete group** for a group with
-nothing in it) says that nothing on disk or in any repository changes and where the group's repos and subgroups go (the
-group it is inside; at the top level the repos become ungrouped and the subgroups become top-level groups, while a
-favorite among the repos is called out separately as staying in Favorites; the group is
+`GroupNameWindow`, titled *New group*, over a `GroupNameViewModel` that must be given a new name (it refuses the name of
+any group of the whole tree, like the prompt of **New subgroup...**); an accepted name is passed to
+`MainWindowViewModel.MoveGroupIntoNewGroup`, which creates the group in the header's group's place and moves the group
+into it, and canceling changes nothing (`AgentControl-LauncherUI-GroupMoveInto`,
+`AgentControl-LauncherUI-GroupMoveIntoNewGroup`). Group names are shown in text blocks, so an underscore is not taken as
+an access key. **New group...** and **Rename group...** show the small `GroupNameWindow`, whose `GroupNameViewModel`
+validates while the user types (blank, longer than 40 characters, and the built-in names *Favorites* and *Ungrouped* are
+refused; a duplicate is refused when renaming and joins the existing group, with a note, when creating); the header menu
+deletes a group in two ways, each after a `ConfirmationWindow` (`AgentControl-System-GroupDelete`): **Delete group, keep
+contents** (`RemoveGroupMenuItem`, text and tooltip from the header's `RemoveGroupText` and `RemoveGroupTooltip`; plain
+**Delete group** for a group with nothing in it) says that nothing on disk or in any repository changes and where the
+group's repos and subgroups go (the group it is inside; at the top level the repos become ungrouped and the subgroups
+become top-level groups, while a favorite among the repos is called out separately as staying in Favorites; the group is
 named as it is stored and the part about repos or subgroups is left out when there are none, `ConfirmAndRemoveGroup`,
 `AgentControl-LauncherUI-GroupDeleteKeepContents`), and **Delete group and its contents**
 (`RemoveGroupWithContentsMenuItem`, shown only while the header's `HasContents` is true) names the group and says how

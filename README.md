@@ -46,7 +46,8 @@ places them in the .github folders (normally git-ignored), and launches the agen
   failed and skipped, so a card is the same height whatever it is doing
 - ⭐ **Groups and Favorites**: Organizes repos with favorites, colored groups that can nest inside each other, card
   colors and a sort by name, all in your own order; select several repos or several groups to move them together,
-  delete a group with or without its repos, and refresh every repo of a group at once
+  delete a group with or without its repos, and refresh every repo of a group at once; group headers summarize the
+  upgrades, committed agent files and problems of their repos, even when collapsed
 - 🌗 **Light and Dark Themes**: Follows the system theme or uses a fixed choice
 - 🔔 **Release Notifications**: Tells you when a newer AgentControl release is published - checking in the background at
   most once a day, or on demand from About - without interrupting; view the release, be reminded later, skip that

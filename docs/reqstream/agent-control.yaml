@@ -459,6 +459,35 @@ sections:
         tests:
           - windows@FilterTextBox_RepoInCollapsedGroup_IsFoundByFilterAndHiddenAgainAfterwards
 
+      - id: AgentControl-System-RepoGroupStatusSummary
+        title: >-
+          The tool shall show on each section header of the recent-repos list, whether the section is
+          collapsed or expanded, how many of the repos it counts have an upgrade available, committed agent
+          files or a problem, as icon chips with a number and a tooltip in words, and include the same words
+          in the header's accessible name.
+        tags: [system]
+        justification: |
+          Collapsing groups keeps a long list manageable, but must not hide that a repo in a collapsed
+          group needs an upgrade, has agent files committed by mistake or has a problem; the words make
+          the chips readable without relying on color, and a screen reader hears the same summary.
+        children:
+          - AgentControl-LauncherUI-RepoGroupStatusSummary
+        tests:
+          - windows@GroupHeader_CollapsedGroupNeedingAttention_ShowsStatusSummaryChips
+
+      - id: AgentControl-System-RepoGroupStatusSummaryCurrent
+        title: >-
+          The tool shall keep the status summaries on the section headers of the recent-repos list up to
+          date as the repos' states change while the window is open.
+        tags: [system]
+        justification: |
+          Repo states are read in the background after the window opens and change as the developer
+          works; a summary that did not follow them would point at the wrong groups.
+        children:
+          - AgentControl-LauncherUI-RepoGroupStatusSummaryCurrent
+        tests:
+          - windows@GroupHeader_VersionPublishedWhileOpen_StatusSummaryShowsUpgrade
+
       - id: AgentControl-System-RepoGroupsSettingsOnly
         title: >-
           The tool shall store the user's groups only in the user's own AgentControl settings and

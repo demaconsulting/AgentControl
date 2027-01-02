@@ -1049,6 +1049,49 @@ sections:
         tests:
           - MainWindowViewModel_FilterText_ShowsMatchesInCollapsedGroupsAndHidesEmptyOnes
 
+      - id: AgentControl-MainWindowViewModel-GroupStatusSummary
+        title: >-
+          The MainWindowViewModel class shall give each section header, whether collapsed or expanded, the
+          numbers of the repos its count covers - the matches of the filter; for a group, its repos and those
+          of the groups inside it; a favorite only under Favorites - that have an upgrade available, that have
+          committed agent files, and that have a problem (a missing folder, a package source problem
+          including a needed sign-in, a failed last action, or Git not answering).
+        justification: |
+          A collapsed group hides its repos, so without a summary on its header a repo that needs attention
+          goes unnoticed; summarizing exactly the repos the header counts keeps the chips consistent with
+          the count beside them and summarizes every repo once.
+        tests:
+          - MainWindowViewModel_GroupStatusSummary_CountsTheReposTheHeaderCounts
+          - MainWindowViewModel_GroupStatusSummary_CollapsedGroup_CountsUpgradeFoundByBackgroundCheck
+          - MainWindowViewModel_GroupStatusSummary_CommittedAgentFiles_AreCounted
+          - MainWindowViewModel_GroupStatusSummary_Filter_CountsMatchesOnly
+          - MainWindowViewModel_GroupStatusSummary_PackageSourceProblem_IsCountedAsProblem
+          - MainWindowViewModel_GroupStatusSummary_SourceNeedsSignIn_IsCountedAsProblem
+          - MainWindowViewModel_GroupStatusSummary_FailedAction_IsCountedAsProblem
+          - MainWindowViewModel_GroupStatusSummary_GitNotAnswering_IsCountedAsProblem
+
+      - id: AgentControl-MainWindowViewModel-GroupStatusSummaryCurrent
+        title: >-
+          The MainWindowViewModel class shall bring the section headers' status summaries up to date when a
+          repo's upgrade availability, committed agent files or problem changes, and whenever the list
+          changes (a repo moved, favorited, added or removed, the filter changed, a group renamed, nested or
+          removed), and shall no longer change them for a repo once it was removed, nor for any repo once
+          the view model was closed.
+        justification: |
+          A summary that lags behind the cards is misleading, and a repo that is no longer listed, or a
+          window that was closed, must not change what the headers say.
+        tests:
+          - MainWindowViewModel_GroupStatusSummary_CardStatesChangeOffTheUiThread_HeaderUpdatedOnceOnTheUiThread
+          - MainWindowViewModel_GroupStatusSummary_UpgradeCheckCompletes_HeaderCountsIt
+          - MainWindowViewModel_GroupStatusSummary_ListChanges_SummaryFollows
+          - MainWindowViewModel_GroupStatusSummary_AddedRepo_IsCounted
+          - MainWindowViewModel_GroupStatusSummary_Filter_CountsMatchesOnly
+          - MainWindowViewModel_GroupStatusSummary_RemovedRepo_IsNoLongerCounted
+          - MainWindowViewModel_GroupStatusSummary_RemovedRepoChanges_HeaderNotRecomputed
+          - MainWindowViewModel_GroupStatusSummary_Closed_CardChangesNotCounted
+          - MainWindowViewModel_GroupStatusSummary_GroupNested_ParentCountsItsProblems
+          - MainWindowViewModel_GroupStatusSummary_GroupRemoved_ReposCountedWhereTheyGo
+
       - id: AgentControl-MainWindowViewModel-GroupManagement
         title: >-
           The MainWindowViewModel class shall rename a group, moving all its repos and its
