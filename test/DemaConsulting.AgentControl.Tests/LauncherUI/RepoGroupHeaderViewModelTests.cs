@@ -950,6 +950,78 @@ public class RepoGroupHeaderViewModelTests
     }
 
     /// <summary>
+    ///     Test that a summary in which several counts change at once announces the whole summary and the
+    ///     accessible name exactly once each, already holding the complete new summary when announced, and
+    ///     that giving the same summary again announces nothing.
+    /// </summary>
+    [Fact]
+    public void RepoGroupHeaderViewModel_UpdateSummary_SeveralCountsChanged_AnnouncesCompleteSummaryOnce()
+    {
+        // Arrange: a header whose handler records every accessible name and summary it is told about
+        var header = new RepoGroupHeaderViewModel(RepoGroupKind.Group, "Work");
+        header.Update(count: 4, isCollapsed: false, isToggleEnabled: true);
+        var announcedNames = new List<string>();
+        var announcedSummaries = new List<string>();
+        header.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(RepoGroupHeaderViewModel.AccessibleName))
+            {
+                announcedNames.Add(header.AccessibleName);
+            }
+            else if (e.PropertyName == nameof(RepoGroupHeaderViewModel.StatusSummaryText))
+            {
+                announcedSummaries.Add(header.StatusSummaryText);
+            }
+        };
+
+        // Act: all three counts change together
+        header.UpdateSummary(new RepoGroupStatusSummary(UpgradesAvailable: 2, CommittedAgentFiles: 1, Problems: 3));
+
+        // Assert: one announcement of each, carrying the complete summary
+        const string ExpectedSummary =
+            "2 repos have upgrades available, 1 repo has committed agent files, 3 repos have problems";
+        Assert.Multiple(
+            () => Assert.Equal([ExpectedSummary], announcedSummaries),
+            () => Assert.Equal([$"Work, 4 repos, expanded, {ExpectedSummary}"], announcedNames));
+
+        // Act: the same summary again
+        announcedNames.Clear();
+        announcedSummaries.Clear();
+        header.UpdateSummary(new RepoGroupStatusSummary(UpgradesAvailable: 2, CommittedAgentFiles: 1, Problems: 3));
+
+        // Assert: nothing announced
+        Assert.Multiple(
+            () => Assert.Empty(announcedSummaries),
+            () => Assert.Empty(announcedNames));
+    }
+
+    /// <summary>
+    ///     Test that an update in which the count and the collapsed state change at once announces the
+    ///     accessible name exactly once, already holding the complete new description when announced.
+    /// </summary>
+    [Fact]
+    public void RepoGroupHeaderViewModel_Update_CountAndStateChanged_AnnouncesCompleteNameOnce()
+    {
+        // Arrange: a header whose handler records every accessible name it is told about
+        var header = new RepoGroupHeaderViewModel(RepoGroupKind.Group, "Work");
+        header.Update(count: 1, isCollapsed: false, isToggleEnabled: true);
+        var announcedNames = new List<string>();
+        header.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(RepoGroupHeaderViewModel.AccessibleName))
+            {
+                announcedNames.Add(header.AccessibleName);
+            }
+        };
+
+        // Act: the count and the collapsed state change together
+        header.Update(count: 3, isCollapsed: true, isToggleEnabled: true);
+
+        // Assert: one announcement, carrying the complete description
+        Assert.Equal(["Work, 3 repos, collapsed"], announcedNames);
+    }
+
+    /// <summary>
     ///     Test that a negative count, which the owner never gives, is treated as zero.
     /// </summary>
     [Fact]

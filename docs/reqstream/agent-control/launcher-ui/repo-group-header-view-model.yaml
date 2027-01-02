@@ -43,13 +43,15 @@ sections:
       - id: AgentControl-RepoGroupHeaderViewModel-UpdatesInPlace
         title: >-
           The RepoGroupHeaderViewModel class shall update its description on the same header
-          instance, announcing the change of the accessible name, when the count or the
-          collapsed state changes.
+          instance, announcing the change of the accessible name once, with the complete new
+          description, when the count or the collapsed state changes.
         justification: |
           Updating the same header instead of replacing it lets the header keep the keyboard
-          focus when it is toggled.
+          focus when it is toggled; announcing the new name once keeps a screen reader from
+          speaking a half-updated description.
         tests:
           - RepoGroupHeaderViewModel_Update_DescribesCountAndState
+          - RepoGroupHeaderViewModel_Update_CountAndStateChanged_AnnouncesCompleteNameOnce
 
       - id: AgentControl-RepoGroupHeaderViewModel-Toggle
         title: >-
@@ -279,10 +281,14 @@ sections:
       - id: AgentControl-RepoGroupHeaderViewModel-StatusSummaryUpdatesInPlace
         title: >-
           The RepoGroupHeaderViewModel class shall update its status summary on the same header instance,
-          announcing the changed numbers, their sentences and the accessible name, and announcing nothing
-          when the summary did not change.
+          announcing the changed numbers, their sentences and the accessible name, announcing the accessible
+          name once per update with the complete new summary however many numbers changed, and announcing
+          nothing when the summary did not change.
         justification: |
           The summary changes while the user works with the list; updating the same header keeps its
-          keyboard focus, and announcing nothing for an unchanged summary keeps repeated updates cheap.
+          keyboard focus, announcing the accessible name once with the complete summary keeps a screen reader
+          from speaking partial summaries that were never true, and announcing nothing for an unchanged
+          summary keeps repeated updates cheap.
         tests:
           - RepoGroupHeaderViewModel_UpdateSummary_AnnouncesOnlyChanges
+          - RepoGroupHeaderViewModel_UpdateSummary_SeveralCountsChanged_AnnouncesCompleteSummaryOnce

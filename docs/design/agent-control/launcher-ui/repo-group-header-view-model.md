@@ -118,7 +118,10 @@ move is available. Throws `ArgumentException`
 (`ArgumentNullException` for `null`) for a blank name (`AgentControl-RepoGroupHeaderViewModel-RequiresName`).
 
 **Update(count, isCollapsed, isToggleEnabled, directCount = null)**: Brings the header up to date with the current list,
-in place, raising change notifications only for what changed (and for the derived accessible name and tooltips). The
+in place, raising change notifications only for what changed (and for the derived accessible name and tooltips). It
+installs all four values before raising anything, then raises each changed value's own notification and each derived
+value (`AccessibleName`, `CountTooltip`, `ToggleTooltip`) once however many of its inputs changed, so a handler never
+reads a half-updated header. The
 owner keeps one header instance per section and updates it rather than replacing it, so a header keeps the keyboard
 focus when it is toggled (`AgentControl-RepoGroupHeaderViewModel-UpdatesInPlace`).
 
@@ -155,8 +158,10 @@ and what it does when `size` is greater than 1 (`AgentControl-RepoGroupHeaderVie
 (no contents) for *Favorites* and *Ungrouped* (`AgentControl-RepoGroupHeaderViewModel-RemoveGroupWithContentsRequest`).
 
 **UpdateSummary(summary)**: Sets the three status summary numbers from a `RepoGroupStatusSummary`, in place, for every
-kind of section; a negative number (which the owner never produces) is treated as 0. For each number that changed it
-raises the change notifications of the number, its `Has*` flag, its sentence, `StatusSummaryText` and `AccessibleName`;
+kind of section; a negative number (which the owner never produces) is treated as 0. It installs all three numbers
+before raising anything; then, for each number that changed, it raises the change notifications of the number, its
+`Has*` flag and its sentence, and, when any number changed, `StatusSummaryText` and `AccessibleName` once each, so a
+bound screen reader hears only the complete new summary, never an intermediate one;
 an unchanged summary raises nothing, so the owner may call it after every batch of changes
 (`AgentControl-RepoGroupHeaderViewModel-StatusSummaryUpdatesInPlace`). Not thread-safe: the owner calls it on the UI
 thread (or, without a UI thread, under its own lock).

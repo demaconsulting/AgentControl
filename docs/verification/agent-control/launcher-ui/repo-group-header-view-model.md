@@ -49,7 +49,10 @@ N/A - standard test environment (no window, no files and no processes are involv
 - The status summary exposes each number, whether it is above zero and its sentence (singular for one repo, none for
   zero), joins the sentences in the fixed order upgrades, committed agent files, problems, appends them to the
   accessible name and to what `ToString()` returns (unchanged when every number is zero), announces only the values that
-  changed (nothing for an unchanged summary), and treats a negative number as zero.
+  changed (nothing for an unchanged summary), announces the joined summary and the accessible name once with the
+  complete new summary when several numbers change at once, and treats a negative number as zero.
+- An update that changes the count and the collapsed state at once announces the accessible name once, with the
+  complete new description.
 
 #### Test Scenarios
 
@@ -69,7 +72,9 @@ covering `AgentControl-RepoGroupHeaderViewModel-AccessibleNameIsText`.
 
 **RepoGroupHeaderViewModel_UpdatesInPlace**: The same header instance is updated twice, to one repo expanded and to
 three repos collapsed, and raises the change notification of its accessible name. This scenario is tested by
-`RepoGroupHeaderViewModel_Update_DescribesCountAndState`, covering
+`RepoGroupHeaderViewModel_Update_DescribesCountAndState`. When the count and the collapsed state change in one update,
+the accessible name is announced exactly once and already reads `Work, 3 repos, collapsed` inside the handler
+(`RepoGroupHeaderViewModel_Update_CountAndStateChanged_AnnouncesCompleteNameOnce`). Both cover
 `AgentControl-RepoGroupHeaderViewModel-UpdatesInPlace`.
 
 **RepoGroupHeaderViewModel_Toggle**: With toggling enabled the toggle command can execute and raises one request.
@@ -204,7 +209,10 @@ available, 1 repo has a problem`, and the plain name returns once the summary is
 
 **RepoGroupHeaderViewModel_StatusSummaryUpdatesInPlace**: The same summary given again raises nothing; a changed number
 of problems raises the problem number, its flag and sentence, the joined summary and the accessible name and nothing
-about the other two numbers (`RepoGroupHeaderViewModel_UpdateSummary_AnnouncesOnlyChanges`). This covers
+about the other two numbers (`RepoGroupHeaderViewModel_UpdateSummary_AnnouncesOnlyChanges`). When all three numbers
+change in one update, the joined summary and the accessible name are each announced exactly once and already hold the
+complete new summary inside the handler, and the same summary given again announces neither
+(`RepoGroupHeaderViewModel_UpdateSummary_SeveralCountsChanged_AnnouncesCompleteSummaryOnce`). These cover
 `AgentControl-RepoGroupHeaderViewModel-StatusSummaryUpdatesInPlace`.
 
 **RepoGroupHeaderViewModel_StatusSummaryNegative** (defensive, no requirement): negative numbers are shown as zero with

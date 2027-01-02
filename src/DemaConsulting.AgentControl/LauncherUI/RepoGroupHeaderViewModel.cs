@@ -196,40 +196,16 @@ internal sealed class RepoGroupHeaderViewModel : ViewModelBase
     /// <summary>
     ///     Gets the number of repos in the section that match the current filter (all of its repos
     ///     when there is no filter), whether or not the section is collapsed. For a group this
-    ///     includes the repos in the groups inside it, however deeply.
+    ///     includes the repos in the groups inside it, however deeply. Set through <see cref="Update"/>.
     /// </summary>
-    public int Count
-    {
-        get => _count;
-        private set
-        {
-            if (SetField(ref _count, value))
-            {
-                OnPropertyChanged(nameof(AccessibleName));
-                OnPropertyChanged(nameof(CountTooltip));
-                PullAllCommand.RaiseCanExecuteChanged();
-                RefreshAllCommand.RaiseCanExecuteChanged();
-                SwitchBranchAllCommand.RaiseCanExecuteChanged();
-            }
-        }
-    }
+    public int Count => _count;
 
     /// <summary>
     ///     Gets the number of repos listed directly under this section (those in a group inside it are
     ///     not counted); equal to <see cref="Count"/> for a group with no group inside it and for the
-    ///     built-in sections.
+    ///     built-in sections. Set through <see cref="Update"/>.
     /// </summary>
-    public int DirectCount
-    {
-        get => _directCount;
-        private set
-        {
-            if (SetField(ref _directCount, value))
-            {
-                OnPropertyChanged(nameof(CountTooltip));
-            }
-        }
-    }
+    public int DirectCount => _directCount;
 
     /// <summary>
     ///     Gets how many groups this section is inside: 0 for a top-level group and for the built-in
@@ -298,21 +274,10 @@ internal sealed class RepoGroupHeaderViewModel : ViewModelBase
 
     /// <summary>
     ///     Gets a value indicating whether the section's cards are hidden. Never
-    ///     <see langword="true"/> while a filter is active: a filter shows every match.
+    ///     <see langword="true"/> while a filter is active: a filter shows every match. Set through
+    ///     <see cref="Update"/>.
     /// </summary>
-    public bool IsCollapsed
-    {
-        get => _isCollapsed;
-        private set
-        {
-            if (SetField(ref _isCollapsed, value))
-            {
-                OnPropertyChanged(nameof(IsExpanded));
-                OnPropertyChanged(nameof(AccessibleName));
-                OnPropertyChanged(nameof(ToggleTooltip));
-            }
-        }
-    }
+    public bool IsCollapsed => _isCollapsed;
 
     /// <summary>
     ///     Gets a value indicating whether the section's cards are shown (the opposite of
@@ -322,20 +287,10 @@ internal sealed class RepoGroupHeaderViewModel : ViewModelBase
 
     /// <summary>
     ///     Gets a value indicating whether the user can collapse or expand the section now. False
-    ///     while a filter is active, because the filter shows every match regardless.
+    ///     while a filter is active, because the filter shows every match regardless. Set through
+    ///     <see cref="Update"/>.
     /// </summary>
-    public bool IsToggleEnabled
-    {
-        get => _isToggleEnabled;
-        private set
-        {
-            if (SetField(ref _isToggleEnabled, value))
-            {
-                ToggleCommand.RaiseCanExecuteChanged();
-                OnPropertyChanged(nameof(ToggleTooltip));
-            }
-        }
-    }
+    public bool IsToggleEnabled => _isToggleEnabled;
 
     /// <summary>
     ///     Gets the header's accessible name, which says the section, how many repos it has and
@@ -362,55 +317,19 @@ internal sealed class RepoGroupHeaderViewModel : ViewModelBase
     ///     Gets how many of the repos the header counts (see <see cref="Count"/>) have a newer
     ///     package version available; never negative. Set through <see cref="UpdateSummary"/>.
     /// </summary>
-    public int UpgradeAvailableCount
-    {
-        get => _upgradeAvailableCount;
-        private set
-        {
-            if (SetField(ref _upgradeAvailableCount, value))
-            {
-                OnPropertyChanged(nameof(HasUpgradesAvailable));
-                OnPropertyChanged(nameof(UpgradeSummaryText));
-                RaiseStatusSummaryChanged();
-            }
-        }
-    }
+    public int UpgradeAvailableCount => _upgradeAvailableCount;
 
     /// <summary>
     ///     Gets how many of the repos the header counts have agent files committed to source control;
     ///     never negative. Set through <see cref="UpdateSummary"/>.
     /// </summary>
-    public int CommittedAgentFilesCount
-    {
-        get => _committedAgentFilesCount;
-        private set
-        {
-            if (SetField(ref _committedAgentFilesCount, value))
-            {
-                OnPropertyChanged(nameof(HasCommittedAgentFiles));
-                OnPropertyChanged(nameof(CommittedAgentFilesSummaryText));
-                RaiseStatusSummaryChanged();
-            }
-        }
-    }
+    public int CommittedAgentFilesCount => _committedAgentFilesCount;
 
     /// <summary>
     ///     Gets how many of the repos the header counts have a problem; never negative. Set through
     ///     <see cref="UpdateSummary"/>.
     /// </summary>
-    public int ProblemCount
-    {
-        get => _problemCount;
-        private set
-        {
-            if (SetField(ref _problemCount, value))
-            {
-                OnPropertyChanged(nameof(HasProblems));
-                OnPropertyChanged(nameof(ProblemSummaryText));
-                RaiseStatusSummaryChanged();
-            }
-        }
-    }
+    public int ProblemCount => _problemCount;
 
     /// <summary>
     ///     Gets a value indicating whether any counted repo has an upgrade available, which shows the
@@ -484,25 +403,57 @@ internal sealed class RepoGroupHeaderViewModel : ViewModelBase
     ///     Updates this instance in place and announces only the values that changed (the counts, the
     ///     chip visibility and sentences, <see cref="StatusSummaryText"/> and
     ///     <see cref="AccessibleName"/>), so the owner may call it as often as it likes; an unchanged
-    ///     summary raises nothing. Applies to every kind of section. Not thread-safe; call it on the UI
-    ///     thread (or under the owner's lock when there is no UI thread).
+    ///     summary raises nothing. All three counts are installed before any notification is raised,
+    ///     and the combined <see cref="StatusSummaryText"/> and <see cref="AccessibleName"/> are
+    ///     announced once however many counts changed, so a bound screen reader never hears a partial
+    ///     summary that was never the real one. Applies to every kind of section. Not thread-safe; call
+    ///     it on the UI thread (or under the owner's lock when there is no UI thread).
     /// </remarks>
     /// <param name="summary">The counts; a negative count (which the owner never produces) is treated
     ///     as 0.</param>
     public void UpdateSummary(RepoGroupStatusSummary summary)
     {
-        UpgradeAvailableCount = Math.Max(summary.UpgradesAvailable, 0);
-        CommittedAgentFilesCount = Math.Max(summary.CommittedAgentFiles, 0);
-        ProblemCount = Math.Max(summary.Problems, 0);
-    }
+        // Normalize the counts and work out which of them changed before touching any state
+        var upgrades = Math.Max(summary.UpgradesAvailable, 0);
+        var committed = Math.Max(summary.CommittedAgentFiles, 0);
+        var problems = Math.Max(summary.Problems, 0);
+        var upgradesChanged = upgrades != _upgradeAvailableCount;
+        var committedChanged = committed != _committedAgentFilesCount;
+        var problemsChanged = problems != _problemCount;
 
-    /// <summary>
-    ///     Announces the properties that combine all three counts after one of them changed.
-    /// </summary>
-    private void RaiseStatusSummaryChanged()
-    {
-        OnPropertyChanged(nameof(StatusSummaryText));
-        OnPropertyChanged(nameof(AccessibleName));
+        // Install the complete summary first, so every handler below reads the final state
+        _upgradeAvailableCount = upgrades;
+        _committedAgentFilesCount = committed;
+        _problemCount = problems;
+
+        // Announce each changed count together with its chip's visibility and sentence
+        if (upgradesChanged)
+        {
+            OnPropertyChanged(nameof(UpgradeAvailableCount));
+            OnPropertyChanged(nameof(HasUpgradesAvailable));
+            OnPropertyChanged(nameof(UpgradeSummaryText));
+        }
+
+        if (committedChanged)
+        {
+            OnPropertyChanged(nameof(CommittedAgentFilesCount));
+            OnPropertyChanged(nameof(HasCommittedAgentFiles));
+            OnPropertyChanged(nameof(CommittedAgentFilesSummaryText));
+        }
+
+        if (problemsChanged)
+        {
+            OnPropertyChanged(nameof(ProblemCount));
+            OnPropertyChanged(nameof(HasProblems));
+            OnPropertyChanged(nameof(ProblemSummaryText));
+        }
+
+        // Announce the values that combine all three counts once, and only when something changed
+        if (upgradesChanged || committedChanged || problemsChanged)
+        {
+            OnPropertyChanged(nameof(StatusSummaryText));
+            OnPropertyChanged(nameof(AccessibleName));
+        }
     }
 
     /// <summary>
@@ -947,6 +898,13 @@ internal sealed class RepoGroupHeaderViewModel : ViewModelBase
     /// <summary>
     ///     Brings the header up to date with the current list.
     /// </summary>
+    /// <remarks>
+    ///     Updates this instance in place and announces only the values that changed. The complete new
+    ///     state is installed before any notification is raised, and each derived value
+    ///     (<see cref="AccessibleName"/>, <see cref="CountTooltip"/>, <see cref="ToggleTooltip"/>) is
+    ///     announced once however many of its inputs changed, so a bound screen reader never hears a
+    ///     half-updated description. Not thread-safe; call it on the UI thread.
+    /// </remarks>
     /// <param name="count">The number of repos in the section that match the filter (for a group, in
     ///     the group and all the groups inside it).</param>
     /// <param name="isCollapsed">Whether the section's cards are hidden.</param>
@@ -955,10 +913,60 @@ internal sealed class RepoGroupHeaderViewModel : ViewModelBase
     ///     <see langword="null"/> when that is all of them.</param>
     public void Update(int count, bool isCollapsed, bool isToggleEnabled, int? directCount = null)
     {
-        Count = count;
-        DirectCount = directCount ?? count;
-        IsCollapsed = isCollapsed;
-        IsToggleEnabled = isToggleEnabled;
+        // Work out which values changed before touching any state
+        var direct = directCount ?? count;
+        var countChanged = count != _count;
+        var directCountChanged = direct != _directCount;
+        var collapsedChanged = isCollapsed != _isCollapsed;
+        var toggleEnabledChanged = isToggleEnabled != _isToggleEnabled;
+
+        // Install the complete new state first, so every handler below reads the final state
+        _count = count;
+        _directCount = direct;
+        _isCollapsed = isCollapsed;
+        _isToggleEnabled = isToggleEnabled;
+
+        // Announce each changed value together with what depends on it alone
+        if (countChanged)
+        {
+            OnPropertyChanged(nameof(Count));
+            PullAllCommand.RaiseCanExecuteChanged();
+            RefreshAllCommand.RaiseCanExecuteChanged();
+            SwitchBranchAllCommand.RaiseCanExecuteChanged();
+        }
+
+        if (directCountChanged)
+        {
+            OnPropertyChanged(nameof(DirectCount));
+        }
+
+        if (collapsedChanged)
+        {
+            OnPropertyChanged(nameof(IsCollapsed));
+            OnPropertyChanged(nameof(IsExpanded));
+        }
+
+        if (toggleEnabledChanged)
+        {
+            OnPropertyChanged(nameof(IsToggleEnabled));
+            ToggleCommand.RaiseCanExecuteChanged();
+        }
+
+        // Announce each value derived from several inputs once, however many of its inputs changed
+        if (countChanged || directCountChanged)
+        {
+            OnPropertyChanged(nameof(CountTooltip));
+        }
+
+        if (collapsedChanged || toggleEnabledChanged)
+        {
+            OnPropertyChanged(nameof(ToggleTooltip));
+        }
+
+        if (countChanged || collapsedChanged)
+        {
+            OnPropertyChanged(nameof(AccessibleName));
+        }
     }
 
     /// <summary>
